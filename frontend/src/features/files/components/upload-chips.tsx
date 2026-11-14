@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { CircleAlert, LoaderCircle, X } from 'lucide-react';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { revealChip, useChipStrip } from '@/shared/hooks/use-chip-strip';
@@ -16,6 +16,8 @@ type UploadChipsProps = {
   onRemove: (key: string) => void;
   /** 견적을 만드는 중처럼 파일을 바꾸면 안 될 때 */
   disabled?: boolean;
+  /** 파일 칩 뒤에 붙일 칩(li). 모델 준비의 말로 만드는 칩 (2차 QA 30번) */
+  after?: ReactNode;
   className?: string;
 };
 
@@ -34,6 +36,7 @@ export function UploadChips({
   onSelect,
   onRemove,
   disabled = false,
+  after,
   className,
 }: Readonly<UploadChipsProps>) {
   const listRef = useRef<HTMLUListElement>(null);
@@ -61,7 +64,7 @@ export function UploadChips({
   }, [focusKey, items.length]);
 
   // 앞뒤로 더 있는 쪽 끝만 흐리고, 세로 휠을 옆으로 밀기로 바꾼다 (제작 조건 화면 파일 칩과 같은 훅)
-  const maskImage = useChipStrip(listRef, items.length);
+  const maskImage = useChipStrip(listRef, items.length + (after ? 1 : 0));
 
   const remove = (index: number) => {
     const key = items[index].key;
@@ -161,6 +164,7 @@ export function UploadChips({
           </li>
         );
       })}
+      {after}
     </ul>
   );
 }

@@ -14,7 +14,6 @@ import { ArrowRight } from 'lucide-react';
 import { ChatComposer } from '@/components/chat/chat-composer';
 import { ChatLog } from '@/components/chat/chat-log';
 import { ChatCard, ChatNote } from '@/components/chat/chat-message';
-import { ExampleChips } from '@/components/chat/example-chips';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { useSessionStore } from '@/features/auth/stores/session-store';
@@ -43,19 +42,25 @@ import {
   GenRemoveConfirm,
   GenStage,
 } from '@/features/model-jobs/components/gen-stage';
+import { GenUploadChip } from '@/features/model-jobs/components/gen-upload-chip';
 import { useDoneNotice } from '@/features/model-jobs/hooks/use-done-notice';
 import {
   useGenRestore,
   useQuoteGen,
 } from '@/features/model-jobs/hooks/use-quote-gen';
+import {
+  GEN_CONFIRM_TEXT,
+  GEN_LIMIT_TEXT,
+  genPending,
+  genSendTarget,
+  readMadeFile,
+  readPrepHold,
+  writeMadeFile,
+  writePrepHold,
+} from '@/features/model-jobs/utils/gen-limit';
 import type { GenRestore } from '@/features/model-jobs/utils/gen-session';
 import { genChipName, genStatus } from '@/features/model-jobs/utils/gen-status';
 import { jobPhase } from '@/features/model-jobs/utils/job-progress';
-import {
-  MODEL_EXAMPLES_LABEL,
-  modelExamples,
-} from '@/features/model-jobs/utils/model-examples';
-import { hasKeyring } from '@/features/model-jobs/utils/model-versions';
 import { FileModelViewer } from '@/features/model-viewer/components/file-model-viewer';
 import { cn } from '@/lib/utils';
 import {
@@ -90,7 +95,6 @@ import {
   readinessSummary,
 } from '../utils/item-readiness';
 import { decodeQuoteNo, quoteEditPath } from '../utils/quote-route';
-import { addExample } from '../utils/start-request';
 import {
   ASSISTANT_COMPOSER,
   AssistantPanel,
@@ -98,6 +102,7 @@ import {
 } from './assistant-panel';
 import { FileTabs } from './file-tabs';
 import { FinalizeConfirm } from './finalize-confirm';
+import { useFlashNotice } from './flash-notice';
 import { FinalizeStatus, finalizeStatusKind } from './finalize-status';
 import { ItemConditions } from './item-conditions';
 import { EstimateTotal } from './live-estimate';
@@ -114,6 +119,9 @@ const GEN_PLACEHOLDER = {
   more: '더 바꾸고 싶은 점을 적어주세요',
   edit: '모양을 대화로 고쳐 보세요. 예: 귀를 조금 더 크게',
 };
+
+/** 모델 준비 칩 줄에서 말로 만드는 칩을 고른 키 (파일 칩 키 'item:품목 번호' · 올린 파일 키와 겹치지 않는다) */
+const GEN_KEY = 'gen';
 
 /** 수량이 빈 품목에 채우는 기본 수량 */
 const DEFAULT_QUANTITY = 1;
@@ -248,27 +256,41 @@ function QuoteEditBody({
   const focusAfterRemove = useRef<number | 'empty' | null>(null);
   const removeInFlight = useRef(false);
   const previewRef = useRef<HTMLDivElement>(null);
-  // 말로 만들기 (P2-06, S15P31D110-236). 견적에 넣기 전 모양은 파일 칩 뒤에 칩 하나로 둔다.
-  // genOpen: '추가 ▾ → 말로 만들기'로 연 빈 칩, genPicked: 그 칩을 골랐다(되살린 말로 만들기가 있으면 그 칩부터)
+  // 말로 만들기 (P2-06, S15P31D110-236). 확정하기 전 모양은 모델 준비 칩 줄의 파일 칩 뒤에 칩 하나로 둔다 (2차 QA 30번).
+  // genOpen: 글을 보내 연 칩(해석 전에도 칩이 보이게)
   const [genOpen, setGenOpen] = useState(false);
-  const [genPicked, setGenPicked] = useState(restore !== undefined);
   const [genRemoving, setGenRemoving] = useState(false);
+  // 확정해 견적에 넣은 말로 만든 모델의 파일. 품목에 표시가 없어 1개 제한을 지키려고 이 탭에 적어 둔다
+  const [madeFileId, setMadeFileId] = useState(() => readMadeFile(quoteNo));
+  // '제작 조건 고르기'를 눌렀는데 확정하지 않은 말로 만들기가 있으면 잠깐 띄우는 안내
+  const flash = useFlashNotice();
   // 빼기 확인 창을 AI 대화의 '새로운 모델 만들기'로 열었는지. 그러면 빼고 나서 칩을 닫지 않고 새 글을 받는다 (S15P31D110-369)
   const [genStartingOver, setGenStartingOver] = useState(false);
-  // 모델 준비로 돌아왔다 (아래 prep). 제작 조건 머리 줄 '파일 추가'는 뺐다(2026-11-14 2차 QA 10 · 29번) — 지금은 켜는 곳이 없다
-  const [preparing, setPreparing] = useState(false);
-  // 휴대폰 AI 대화 시트를 펼쳤는지 (말로 만드는 칩을 볼 때만 시트다)
-  const [sheetOpen, setSheetOpen] = useState(false);
+  // 말로 만들기를 시작했거나 되살렸으면 '제작 조건 고르기'를 누를 때까지 머문다(칩을 빼거나 확정해도).
+  // 이 탭에 적어 두어 새로고침해도 모델 준비로 연다 (2차 QA 30 · 34번)
+  const [preparing, setPreparing] = useState(
+    () => restore !== undefined || readPrepHold(quoteNo),
+  );
+  useEffect(() => {
+    writePrepHold(quoteNo, preparing);
+  }, [quoteNo, preparing]);
   // '이 모양으로 진행'으로 넣은 파일. 견적을 다시 읽으면 그 칩을 고른다
   const [addedFileId, setAddedFileId] = useState<string | null>(null);
+  // 모델 준비 칩 줄에서 고른 칩: 'item:품목 번호' · 올린 파일 키 · 말로 만드는 칩(GEN_KEY). 되살린 말로 만들기가 있으면 그 칩부터
+  const [heldPick, setHeldPick] = useState<string | null>(
+    restore === undefined ? null : GEN_KEY,
+  );
   const gen = useQuoteGen({
     quoteNo,
     restore,
+    // 확정하면 모델 준비에 머물며 넣은 파일 칩을 고른다. 다음은 '제작 조건 고르기'다 (2차 QA 묶음 ④ 7번)
     onAdded: (fileId) => {
       setGenOpen(false);
-      setGenPicked(false);
+      setHeldPick(null);
+      setPreparing(true);
       setAddedFileId(fileId);
-      setChosenTab('conditions');
+      writeMadeFile(quoteNo, fileId);
+      setMadeFileId(fileId);
       void draft.reload();
     },
   });
@@ -312,12 +334,12 @@ function QuoteEditBody({
     if (added) {
       setAddedFileId(null);
       setSelectedNo(added.itemNo);
+      setHeldPick(`item:${added.itemNo}`);
     }
   }
+  // 확정하지 않은 말로 만들기가 있다. 있으면 모델 준비에 머문다(아래 prep, 2차 QA 30 · 34번)
   const genChip =
     genOpen || flow.state.step !== 'idle' || flow.versions.length > 0;
-  // 파일이 없으면 말로 만드는 칩만 있어 그 칩을 보인다
-  const genView = genChip && (genPicked || items.length === 0);
   const genJob = flow.state.step === 'job' ? flow.tracked.job : null;
   const genPhase = genJob ? jobPhase(genJob) : null;
   // 만드는 동안은 그 모델의 입력창을 잠근다 (다 만든 뒤 말로 고친다)
@@ -326,11 +348,6 @@ function QuoteEditBody({
   const genState = genChip
     ? genStatus(flow.state, genJob, flow.versions, genName)
     : null;
-  // 그 모델과 결과 카드가 보이는 동안은 '다 만들었어요' 알림을 띄우지 않는다
-  const done = useDoneNotice({
-    versions: flow.versions,
-    viewing: genView,
-  });
   const {
     analyses,
     unavailable,
@@ -386,7 +403,6 @@ function QuoteEditBody({
   const heldKeys = useRef(new Set<string>());
   const addingHeldNow = useRef(false);
   const [addingHeld, startAddingHeld] = useTransition();
-  const [heldPick, setHeldPick] = useState<string | null>(null);
   // 올린 파일은 서버 확인이 끝나면 품목으로 넣고, 넣었으면 업로드 목록에서 뺀다.
   // 넣지 못하면 그 파일을 실패로 두어 다시 시도(처음부터 올리기)할 수 있게 한다
   const uploads = useModelUploads({
@@ -450,12 +466,12 @@ function QuoteEditBody({
   });
   useQuoteEvents(quoteNo, sessionReady && analysisRunning, refreshAnalyses);
   const addFiles = (files: File[]) => uploads.add(files, unit);
-  // 모델 준비: 파일이 없거나(마지막 파일을 뺐거나 파일 없이 만든 견적) '파일 추가'를 눌렀다. 견적 시작 화면과 같은 파일 칸을 두고
-  // 오른쪽 AI 대화로는 첫 화면처럼 모델을 만든다. '제작 조건 고르기'를 누르면 올린 파일을 넣고 제작 조건으로 돌아온다 (2026-11-13 QA 72번).
-  // 그동안은 파일 칸(ModelDropZone)이 화면 끌어다 놓기를 맡는다 (두 번 올리지 않게). 견적을 불러오는 동안은 그 칸이 없어 이 화면이 받는다.
-  // 말로 만드는 칩이 있으면 파일이 없어도 모델 칸을 보인다('파일 추가'를 누르면 그때도 모델 준비)
+  // 모델 준비: 파일이 없거나(마지막 파일을 뺐거나 파일 없이 만든 견적), 확정하지 않은 말로 만들기가 있거나, 머물기로 했다(preparing).
+  // 견적 시작 화면과 같은 파일 칸을 두고 오른쪽 AI 대화로는 첫 화면처럼 모델을 만든다. 파일을 올려도 대화는 그대로다.
+  // '제작 조건 고르기'를 누르면 올린 파일을 넣고 제작 조건으로 간다 (2026-11-13 QA 72번, 2차 QA 30 · 34번).
+  // 그동안은 파일 칸(ModelDropZone)이 화면 끌어다 놓기를 맡는다 (두 번 올리지 않게). 견적을 불러오는 동안은 그 칸이 없어 이 화면이 받는다
   const prep =
-    draft.quote !== null && (preparing || (items.length === 0 && !genChip));
+    draft.quote !== null && (preparing || items.length === 0 || genChip);
   const { dragging } = useWindowFileDrop(addFiles, !locked && !prep);
   useEffect(() => {
     holdUploads.current = prep;
@@ -501,12 +517,30 @@ function QuoteEditBody({
     })),
     ...uploads.items,
   ];
-  // 모델 준비 미리보기: 고른 칩, 없으면 마지막 칩
+  // 모델 준비 미리보기: 고른 칩, 없으면 마지막 칩. 말로 만드는 칩을 골랐거나 그 칩만 있으면 그 모델(GenStage)
+  const genView = genChip && (heldPick === GEN_KEY || prepChips.length === 0);
   const heldShown =
     prepChips.find((chip) => chip.key === heldPick) ?? prepChips.at(-1) ?? null;
   const heldItem = items.find(
     (item) => `item:${item.itemNo}` === heldShown?.key,
   );
+  // 그 모델과 결과 카드가 보이는 동안은 '다 만들었어요' 알림을 띄우지 않는다
+  const done = useDoneNotice({
+    versions: flow.versions,
+    viewing: genView,
+  });
+  // 확정을 기다리는 말로 만들기(색 · 조건 · 거절 답만 남은 칩은 빼고)
+  const genWaiting = genPending(flow.state, flow.versions.length);
+  // 말로 만들기는 견적 하나에 1개다. 확정한 모델이 견적에 남아 있으면 그것도 센다 (2차 QA 묶음 ④ 5번)
+  const genMade =
+    genWaiting ||
+    (madeFileId !== null &&
+      items.some((item) => item.file.fileId === madeFileId));
+  const genTargetKind = genSendTarget({
+    made: genMade,
+    genSelected: genView,
+  });
+  const genBlocked = prep && genTargetKind === 'blocked';
 
   if (draft.loadError) {
     return (
@@ -547,19 +581,8 @@ function QuoteEditBody({
         : { kind: 'price', amount: totalView.summary.totalWithVat };
     }
   }
-  // 말로 만드는 모양이 견적에 들어가지 않았으면 견적 받기를 막고 그 까닭을 아래 바에 보인다
-  const finalSummary = genState
-    ? {
-        ...summary,
-        allReady: false,
-        hasNote: true,
-        text:
-          items.length === 0
-            ? genState.todo
-            : `${summary.text} · ${genState.todo}`,
-      }
-    : summary;
-  const genTarget = flow.versions[flow.selected] ?? flow.versions[0];
+  // 확정하지 않은 말로 만들기가 있으면 모델 준비에 머물러 아래 바가 없다. 아래 바는 견적 품목만 본다 (2차 QA 34번)
+  const finalSummary = summary;
   // 아래 바 상태 줄이 글 한 줄이면 넓은 화면에서 요약 줄 아래로 내린다(요약 줄이 없으면 그대로)
   const statusBelow =
     selected !== undefined &&
@@ -579,24 +602,22 @@ function QuoteEditBody({
   const goNext = () => {
     // 말로 만드는 칩을 보고 있으면 첫 파일로
     const next = genView ? items[0] : items[(selectedIndex + 1) % items.length];
-    setGenPicked(false);
     if (next) setSelectedNo(next.itemNo);
   };
   const pickItem = (itemNo: number) => {
-    setGenPicked(false);
     setSelectedNo(itemNo);
   };
-  // '추가 ▾ → 말로 만들기': 빈 칩을 열고 AI 대화 입력창으로
+  // 빈 말로 만드는 칩을 열고 AI 대화 입력창으로
   const openGen = () => {
     setGenOpen(true);
-    setGenPicked(true);
+    setHeldPick(GEN_KEY);
     setChosenTab('chat');
     requestAnimationFrame(() => composerRef.current?.focus());
   };
   const removeGen = () => {
     flow.reset();
     setGenOpen(false);
-    setGenPicked(false);
+    if (heldPick === GEN_KEY) setHeldPick(null);
     setGenRemoving(false);
   };
   // '새로운 모델 만들기'(고치는 중에 새로 만들기를 적음): 모양만 빼고 칩은 빈 채로 열어 둔다.
@@ -606,16 +627,19 @@ function QuoteEditBody({
     setGenStartingOver(false);
     openGen();
   };
-  // 말로 만드는 칩을 골랐거나 모델 준비 동안만 입력창을 두고 글을 말로 만들기로 보낸다(비회원은 로그인 안내).
-  // 제작 조건 단계에는 입력창이 없다 (2026-11-14 2차 QA 38번)
-  const sendsToGen = genView || prep;
+  // 모델 준비 동안만 입력창을 두고 글을 말로 만들기로 보낸다(비회원은 로그인 덮개).
+  // 제작 조건 단계에는 입력창이 없다 (2026-11-13 QA 72번 후속, 2차 QA 30 · 38번)
+  const sendsToGen = prep;
   const send = (text: string) => {
+    // 말로 만든 모델이 이미 있는데 다른 칩을 골랐으면 보내지 않는다(입력창도 막혀 있다)
+    if (genBlocked) return;
     setMessage('');
     setChosenTab('chat');
+    // 모델 준비에 머물며 칩 줄에 말로 만드는 칩을 더하고(없으면 새로 만든다) 그 칩을 본다.
+    // 만드는 동안에도 다른 파일을 올리고 다른 칩을 골라 볼 수 있다 (2차 QA 30번)
     setGenOpen(true);
-    setGenPicked(true);
-    // 모델 준비에서 보냈으면 말로 만드는 칩을 보며 이어 간다(들고 있던 파일은 넣는다)
-    setPreparing(false);
+    setHeldPick(GEN_KEY);
+    setPreparing(true);
     void flow.send(text);
   };
   const genMore =
@@ -627,11 +651,7 @@ function QuoteEditBody({
   else if (flow.versions.length > 0) genPlaceholder = GEN_PLACEHOLDER.edit;
   let genHint: string | undefined;
   if (!member) genHint = '대화로 만들려면 로그인해주세요';
-  // 예시는 보내지 않고 입력창에 더한다(쓰던 글은 지우지 않음). 고객이 고쳐서 보낼 수 있게 입력 칸으로 옮긴다
-  const pickExample = (text: string) => {
-    setMessage((prev) => addExample(prev, text));
-    composerRef.current?.focus();
-  };
+  else if (genBlocked) genHint = GEN_LIMIT_TEXT;
   // 파일 빼기: 고른 탭이 빠지면 오른쪽 이웃(없으면 왼쪽)을 고른다
   const openRemove = (item: DraftQuoteItem) => {
     setRemoveError(null);
@@ -643,8 +663,17 @@ function QuoteEditBody({
     if (item) openRemove(item);
     else uploads.remove([key]);
   };
-  // '제작 조건 고르기': 들고 있던 파일을 넣고 제작 조건으로 돌아간다
+  // '제작 조건 고르기': 들고 있던 파일을 넣고 제작 조건으로 간다. 확정하지 않은 말로 만들기가 있으면 잠깐 안내만 띄운다 (2차 QA 묶음 ④ 7번)
   const finishPrep = () => {
+    if (genWaiting) {
+      flash.show(GEN_CONFIRM_TEXT);
+      return;
+    }
+    // 만들 모델 없이 답만 남은 칩은 거두고 넘어간다
+    if (genChip) {
+      flow.reset();
+      setGenOpen(false);
+    }
     addHeld();
     setPreparing(false);
   };
@@ -740,35 +769,74 @@ function QuoteEditBody({
               textToModel
               onTextToModel={() => composerRef.current?.focus()}
               stage={
-                heldItem ? (
-                  <FileModelViewer
-                    file={heldItem.file}
-                    analysis={analyses[heldItem.file.fileId]}
-                    inaccessible={inaccessible.has(heldItem.file.fileId)}
-                    analysisUnavailable={unavailable.has(heldItem.file.fileId)}
-                    onRetryAnalysis={retryAnalyses}
-                    enabled={sessionReady}
-                    scopeKey={viewerScope}
-                  />
-                ) : (
-                  heldShown && (
-                    <UploadStage
-                      item={heldShown}
-                      file={uploads.fileOf(heldShown.key)}
-                      unit={uploads.unitOf(heldShown.key)}
-                      onRetry={uploads.retry}
-                    />
-                  )
+                (genView || heldShown) && (
+                  <PrepStage
+                    notice={
+                      <GenDoneNotice
+                        name={genName}
+                        versions={flow.versions}
+                        index={done.notice}
+                        onView={() => setHeldPick(GEN_KEY)}
+                        onDismiss={done.dismiss}
+                      />
+                    }
+                  >
+                    {genView ? (
+                      <GenStage flow={flow} />
+                    ) : heldItem ? (
+                      <FileModelViewer
+                        file={heldItem.file}
+                        analysis={analyses[heldItem.file.fileId]}
+                        inaccessible={inaccessible.has(heldItem.file.fileId)}
+                        analysisUnavailable={unavailable.has(
+                          heldItem.file.fileId,
+                        )}
+                        onRetryAnalysis={retryAnalyses}
+                        enabled={sessionReady}
+                        scopeKey={viewerScope}
+                      />
+                    ) : (
+                      heldShown && (
+                        <UploadStage
+                          item={heldShown}
+                          file={uploads.fileOf(heldShown.key)}
+                          unit={uploads.unitOf(heldShown.key)}
+                          onRetry={uploads.retry}
+                        />
+                      )
+                    )}
+                  </PrepStage>
                 )
               }
               tray={
-                prepChips.length > 0 && (
+                (prepChips.length > 0 || genChip) && (
                   <UploadChips
                     items={prepChips}
-                    selectedKey={heldShown?.key ?? null}
+                    selectedKey={genView ? null : (heldShown?.key ?? null)}
                     onSelect={setHeldPick}
                     onRemove={removePrepChip}
                     disabled={locked || addingHeld}
+                    after={
+                      genChip && (
+                        <GenUploadChip
+                          name={genName}
+                          badge={genState?.badge ?? null}
+                          dot={done.unseen !== null}
+                          selected={genView}
+                          onSelect={() => setHeldPick(GEN_KEY)}
+                          // 만드는 동안 · 접수 · 견적에 넣는 중에는 대화의 '그만 만들기'를 쓴다
+                          onRemove={
+                            genMaking ||
+                            flow.creating ||
+                            flow.state.step === 'interpreting' ||
+                            gen.accept.accepting
+                              ? undefined
+                              : () => setGenRemoving(true)
+                          }
+                          disabled={locked}
+                        />
+                      )
+                    }
                   />
                 )
               }
@@ -776,6 +844,7 @@ function QuoteEditBody({
             >
               {prepChips.length > 0 && (
                 <UploadNextStep
+                  notice={flash.text}
                   creating={addingHeld}
                   createError={null}
                   busy={uploads.busy}
@@ -809,25 +878,6 @@ function QuoteEditBody({
                     onRemove={openRemove}
                     removeDisabled={locked}
                     reviewItemNos={review?.itemNos}
-                    gen={
-                      genChip
-                        ? {
-                            name: genName,
-                            badge: genState?.badge ?? null,
-                            dot: done.unseen !== null,
-                            selected: genView,
-                            onSelect: () => setGenPicked(true),
-                            // 만드는 동안 · 접수 · 견적에 넣는 중에는 '그만 만들기'를 쓴다
-                            onRemove:
-                              genMaking ||
-                              flow.creating ||
-                              flow.state.step === 'interpreting' ||
-                              gen.accept.accepting
-                                ? undefined
-                                : () => setGenRemoving(true),
-                          }
-                        : undefined
-                    }
                   />
                 </div>
                 {/* 읽지 못한 파일을 바꿀 때 쓰는 칸. 하나만 고른다 */}
@@ -886,18 +936,6 @@ function QuoteEditBody({
                     }
                   />
                 )}
-                <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex [&_section]:pointer-events-auto">
-                  <GenDoneNotice
-                    name={genName}
-                    versions={flow.versions}
-                    index={done.notice}
-                    onView={() => {
-                      setGenPicked(true);
-                      setChosenTab('chat');
-                    }}
-                    onDismiss={done.dismiss}
-                  />
-                </div>
               </div>
 
               {!genView && (
@@ -954,48 +992,54 @@ function QuoteEditBody({
           singleTab={prep ? 'chat' : 'conditions'}
           // 휴대폰은 틀 없이 화면 끝까지 채우고 내용 높이대로 둔다 (docs/ui-rules.md 7.3). 첫 화면(QuoteStart)은 그대로.
           // 말로 만드는 칩을 보는 동안은 화면 아래 낮은 시트(40%)로 올려 모델과 대화를 함께 보이고, 손잡이로 펼친다 (docs/screens.md 5장 73번)
-          className={
-            genView
-              ? cn(
-                  'max-md:fixed max-md:inset-x-0 max-md:bottom-20 max-md:z-30 max-md:max-h-[calc(100dvh-5rem)] max-md:min-h-0 max-md:rounded-t-board max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:shadow-dialog lg:h-[clamp(28rem,calc(100dvh-17.125rem),52rem)]',
-                  sheetOpen ? 'max-md:h-[85dvh]' : 'max-md:h-[40dvh]',
-                )
-              : 'max-md:-mx-4 max-md:min-h-0 max-md:rounded-none max-md:border-0 max-md:bg-background lg:h-[clamp(28rem,calc(100dvh-17.125rem),52rem)]'
-          }
-          top={
-            genView && (
-              <SheetHandle
-                open={sheetOpen}
-                onToggle={() => setSheetOpen((open) => !open)}
-              />
+          // 말로 만들기는 모델 준비에만 있어 휴대폰도 첫 화면처럼 파일 칸 아래에 쌓는다(따로 뜨는 시트 없음)
+          className="max-md:-mx-4 max-md:min-h-0 max-md:rounded-none max-md:border-0 max-md:bg-background lg:h-[clamp(28rem,calc(100dvh-17.125rem),52rem)]"
+          // 비회원은 모델 준비의 AI 대화 칸 전체를 첫 화면처럼 덮고 로그인으로 보낸다 (2차 QA 묶음 ④ 9번)
+          overlay={
+            prep &&
+            sessionReady &&
+            !member && (
+              <>
+                <p className="text-body font-semibold">
+                  대화로 만들려면 로그인해주세요
+                </p>
+                <Link
+                  href={loginHref(quoteEditPath(quote.quoteNo))}
+                  className={buttonVariants({ variant: 'secondary' })}
+                >
+                  로그인
+                </Link>
+              </>
             )
           }
           tab={tab}
           onTabChange={setChosenTab}
           composerRef={composerRef}
           chat={
-            // 모델 준비 동안도 말로 만들기 대화를 둔다. 첫 화면처럼 글로 모델을 만든다 (2026-11-13 QA 72번 후속)
-            genView || prep ? (
+            // 모델 준비 동안은 말로 만들기 대화를 둔다. 첫 화면처럼 글로 모델을 만든다 (2026-11-13 QA 72번 후속)
+            prep ? (
               <>
+                {/* 첫 화면처럼 대화는 칸 안에서 스크롤하고(입력창이 늘 보이게) 좌우 여백을 둔다 */}
                 <ChatLog
                   label="AI 대화"
-                  scrollable={false}
+                  scrollKey={`${flow.state.step}:${flow.versions.length}`}
+                  // 말로 만든 모델을 이미 확정했으면(1개 제한) 만들기를 권하지 않는다
                   intro={
                     flow.state.step === 'idle' &&
-                    flow.versions.length === 0 && (
-                      <GenIntro member={member} quoteNo={quote.quoteNo} />
-                    )
+                    flow.versions.length === 0 &&
+                    !genMade &&
+                    member && <GenIntro />
                   }
-                  className="pt-4"
+                  className="flex-1 px-4"
                 >
                   {member && (
                     <GenChat
                       flow={flow}
+                      // 확정('이 모양으로 진행')은 결과 카드에 둔다. 모델 준비에는 아래 바가 없다 (footer로 옮길지는 팀 회의)
                       proceed={{
                         proceed: (jobId) => void gen.accept.proceed(jobId),
                         accepting: gen.accept.accepting,
                         error: gen.accept.error,
-                        inFooter: true,
                       }}
                       onOpenConditions={() => setChosenTab('conditions')}
                       onStartOver={() => {
@@ -1005,17 +1049,7 @@ function QuoteEditBody({
                     />
                   )}
                 </ChatLog>
-                {flow.versions.length > 0 && (
-                  <ExampleChips
-                    label={MODEL_EXAMPLES_LABEL}
-                    examples={modelExamples(
-                      hasKeyring(flow.versions, flow.selected),
-                    )}
-                    onPick={pickExample}
-                    disabled={genMaking}
-                    className="px-4"
-                  />
-                )}
+                {/* '이런 것도' 예시 칩은 두지 않는다 (2차 QA 31번) */}
               </>
             ) : // 제작 조건 단계에는 AI 대화가 없다 (2026-11-14 2차 QA 38번)
             null
@@ -1086,7 +1120,7 @@ function QuoteEditBody({
             )
           }
           composer={
-            // 말로 만드는 칩 · 모델 준비에서만 모양 글을 받는다 (docs/screens.md 5장 72번). 제작 조건 단계에는 입력창이 없다
+            // 모델 준비에서만 모양 글을 받는다 (docs/screens.md 5장 72번). 제작 조건 단계에는 입력창이 없다
             sendsToGen && (
               <ChatComposer
                 {...ASSISTANT_COMPOSER}
@@ -1101,7 +1135,8 @@ function QuoteEditBody({
                   gate.checking ||
                   !member ||
                   genMaking ||
-                  flow.creating
+                  flow.creating ||
+                  genBlocked
                 }
                 sending={flow.state.step === 'interpreting'}
                 maxLength={MAX_MODEL_TEXT}
@@ -1110,14 +1145,6 @@ function QuoteEditBody({
           }
         />
       </div>
-
-      {/* 휴대폰 시트가 덮는 만큼 아래를 비워 모델 칸 끝까지 내려 볼 수 있게 한다 */}
-      {genView && (
-        <div
-          aria-hidden="true"
-          className={cn('md:hidden', sheetOpen ? 'h-[85dvh]' : 'h-[40dvh]')}
-        />
-      )}
 
       {/* 넓은 화면에서는 요약 줄을 금액 · 버튼과 같은 줄에 맞추고, 작은 설명만 그 위에 둔다.
           준비 상태 글은 요약 줄 아래에 두고 금액 · 버튼은 두 줄 가운데에 맞춘다. 운영자 확인 상자는 금액 왼쪽(2열)에 둔다.
@@ -1201,24 +1228,12 @@ function QuoteEditBody({
             className={cn(
               'grid gap-2 lg:col-start-4 lg:flex',
               // 좁은 화면은 두 버튼을 같은 폭으로 나눈다 (docs/ui-rules.md 7.2)
-              (items.length > 1 || (genView && genTarget)) && 'grid-cols-2',
+              items.length > 1 && 'grid-cols-2',
               footerRow && 'max-lg:col-start-2',
               footerRows && footerSpan,
             )}
           >
             {/* 파일이 하나면 넘어갈 모델이 없어 두지 않는다 */}
-            {genView && genTarget && (
-              <Button
-                variant="primary"
-                onClick={() => void gen.accept.proceed(genTarget.job.jobId)}
-                loading={gen.accept.accepting}
-                loadingText="견적에 넣는 중"
-                disabled={genMaking || flow.state.step === 'interpreting'}
-              >
-                이 모양으로 진행
-                <ArrowRight aria-hidden="true" />
-              </Button>
-            )}
             {!genView && items.length > 1 && (
               <Button onClick={goNext}>다음 모델</Button>
             )}
@@ -1291,47 +1306,27 @@ function QuoteEditBody({
 }
 
 /**
- * 휴대폰 AI 대화 시트의 손잡이. 누르면 시트를 펼치거나 접는다(지난 대화 · 제작 조건 탭을 크게 본다).
- * 끌어 올리기는 돌리기 · 스크롤과 겹쳐 두지 않고 누르기만 받는다. 넓은 화면에는 시트가 아니라 두지 않는다
+ * 모델 준비 미리보기 칸. 말로 만드는 동안 다른 칩을 보다가 다 만들면 왼쪽 아래에 '다 만들었어요' 알림을 겹쳐 둔다.
+ * 화면 읽기가 알림을 읽도록 알림 칸은 늘 그려 둔다 (docs/screens.md 5장 43번)
  */
-function SheetHandle({
-  open,
-  onToggle,
-}: Readonly<{ open: boolean; onToggle: () => void }>) {
+function PrepStage({
+  notice,
+  children,
+}: Readonly<{ notice: ReactNode; children: ReactNode }>) {
   return (
-    <button
-      type="button"
-      aria-expanded={open}
-      aria-label={open ? 'AI 대화 작게 보기' : 'AI 대화 크게 보기'}
-      onClick={onToggle}
-      className="flex min-h-11 w-full shrink-0 items-center justify-center md:hidden"
-    >
-      <span aria-hidden="true" className="h-1 w-10 rounded-full bg-input" />
-    </button>
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {children}
+      <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex [&_section]:pointer-events-auto">
+        {notice}
+      </div>
+    </div>
   );
 }
 
 /**
- * 말로 만드는 칩을 막 열었을 때 AI 대화 맨 위 안내. 비회원은 말로 만들기를 쓸 수 없어(작업 API는 회원 고객만) 로그인을 안내한다
+ * 말로 만드는 칩을 막 열었을 때 AI 대화 맨 위 안내 (회원). 비회원은 대화 칸을 로그인 덮개가 가린다
  */
-function GenIntro({
-  member,
-  quoteNo,
-}: Readonly<{ member: boolean; quoteNo: string }>) {
-  if (!member) {
-    return (
-      <ChatCard title="대화로 만들려면 로그인해주세요">
-        <div className="flex justify-end">
-          <Link
-            href={loginHref(quoteEditPath(quoteNo))}
-            className={buttonVariants({ size: 'sm' })}
-          >
-            로그인
-          </Link>
-        </div>
-      </ChatCard>
-    );
-  }
+function GenIntro() {
   return (
     <ChatCard title="만들고 싶은 모양을 적어주세요">
       <p className="text-foreground">

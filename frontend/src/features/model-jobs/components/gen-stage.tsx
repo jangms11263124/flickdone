@@ -17,8 +17,8 @@ import type { TextToModel } from '../hooks/use-text-to-model';
 import { jobPhase } from '../utils/job-progress';
 import { GenConfirmStage } from './gen-confirm';
 import { GenResultStage } from './gen-result-stage';
-import { ModelJobPanel } from './model-job-panel';
 import type { ModelViewerProps } from './model-viewer-slot';
+import { ShapeLoader } from './shape-loader';
 
 /**
  * 말로 만든 결과를 3D 뷰어(S15P31D110-48 · 56 · 57)로 그린다. 치수는 모델 칸 아래 줄이 보여 주어 뷰어에서 되풀이하지 않고,
@@ -38,8 +38,10 @@ export function renderJobViewer(props: ModelViewerProps): ReactNode {
 }
 
 /**
- * 02 모델 칸의 말로 만들기 (와이어프레임 GenConfirm · GenProgress · GenResult 왼쪽, S15P31D110-236).
- * - 차례 기다리기 · 만드는 중 · 실패: 진행 카드(ModelJobPanel). 그동안 다른 모델 조건을 골라도 된다
+ * 02 모델 준비 미리보기 칸의 말로 만들기 (와이어프레임 GenConfirm · GenProgress · GenResult 왼쪽, S15P31D110-236).
+ * - 차례 기다리기 · 만드는 중: ○ → △ → □ 로딩과 한 줄 (2차 QA 32번). 진행 막대 · '그만 만들기'는 AI 대화의 진행 카드(GenJobPanel)에 있다.
+ *   그동안 다른 파일을 올리거나 다른 칩을 골라 봐도 된다
+ * - 실패: 한 줄. 까닭과 '다시 만들기'는 AI 대화에 있다
  * - 다 만들었으면 고른 모양 하나를 크게(GenResultStage)
  * - 확인 카드를 보는 동안: "확인하면 여기서 모양을 만들어요"
  * - 아직 글이 없으면 무엇을 할지 한 줄
@@ -48,25 +50,32 @@ export function GenStage({ flow }: Readonly<{ flow: TextToModel }>) {
   const { state, tracked, versions, selected } = flow;
   const phase =
     state.step === 'job' && tracked.job ? jobPhase(tracked.job) : null;
-  const interpretation =
-    'interpretation' in state ? state.interpretation : undefined;
 
   let body: ReactNode;
   if (state.step === 'job' && phase !== 'succeeded') {
-    body = (
-      <div className="p-6 max-md:px-4">
-        <ModelJobPanel
-          job={tracked.job}
-          loadError={tracked.error}
-          onReload={tracked.retry}
-          onCancel={() => void flow.cancel()}
-          canceling={tracked.canceling}
-          cancelError={tracked.cancelError}
-          onRetry={() => void flow.retry()}
-          retrying={flow.creating}
-          retryError={flow.createError}
-          onEditValues={interpretation ? flow.editValues : undefined}
-        />
+    const stopped = phase === 'failed' || phase === 'canceled';
+    body = stopped ? (
+      <div className="grid justify-items-center gap-1.5 px-4 py-10 text-center">
+        <p className="text-title font-semibold">
+          {phase === 'failed' ? '모양을 만들지 못했어요' : '그만 만들었어요'}
+        </p>
+        <p className="text-label text-muted-foreground">
+          AI 대화에서 다시 만들 수 있어요
+        </p>
+      </div>
+    ) : (
+      <div className="grid justify-items-center gap-4 px-4 py-10 text-center">
+        <ShapeLoader />
+        <div className="grid gap-1.5">
+          <p className="text-title font-semibold">
+            {phase === 'queued'
+              ? '만들 차례를 기다리고 있어요'
+              : '모양을 만들고 있어요'}
+          </p>
+          <p className="text-label text-muted-foreground">
+            그동안 다른 파일을 올리거나 둘러봐도 돼요
+          </p>
+        </div>
       </div>
     );
   } else if (versions.length > 0) {
