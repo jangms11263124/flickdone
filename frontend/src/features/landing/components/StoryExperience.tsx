@@ -7,8 +7,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 
 import { FlickdoneLogo } from '@/components/layout/flickdone-logo';
-import { useSession } from '@/features/auth/hooks/use-session';
-import { LOGIN_PATH } from '@/features/auth/utils/login-redirect';
 
 import type { SceneResult } from './ChamberScene';
 import styles from './StoryExperience.module.css';
@@ -89,12 +87,9 @@ export function StoryExperience() {
     progress = useRef(0),
     meter = useRef<HTMLSpanElement>(null),
     shown = useRef({ chapter: 0, moving: false });
-  const { status, user } = useSession();
   const updateDeviceOpacity = useCallback((opacity: number) => {
     stage.current?.style.setProperty('--device-opacity', String(opacity));
   }, []);
-  // 로그인을 확인하는 동안과 로그인한 뒤에는 '로그인'을 두지 않는다(고객 머리글과 같다)
-  const guest = status !== 'loading' && !user;
   const [chapter, setChapter] = useState(0),
     [moving, setMoving] = useState(false),
     [sceneStatus, setSceneStatus] = useState<SceneResult | 'loading'>(
@@ -329,17 +324,6 @@ export function StoryExperience() {
       <a className={styles.skip} href="#make">
         서비스 안내로 건너뛰기
       </a>
-      <header className={styles.header}>
-        <a href="#top" className={styles.logoLink} aria-label="flickdone 홈">
-          <FlickdoneLogo className={styles.logo} />
-        </a>
-        <nav aria-label="주 메뉴">
-          {guest && <Link href={LOGIN_PATH}>로그인</Link>}
-          <Link className={styles.quoteButton} href={QUOTE_START}>
-            견적 시작하기 <span aria-hidden="true">↗</span>
-          </Link>
-        </nav>
-      </header>
       <main id="top">
         <section
           ref={section}

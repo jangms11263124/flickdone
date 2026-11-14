@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useSessionStore } from '@/features/auth/stores/session-store';
 import { StoryExperience } from './StoryExperience';
 
-vi.mock('next/dynamic', () => ({
-  default: () => lazy(() => import('./ChamberScene')),
-}));
+vi.mock('next/dynamic', async () => {
+  // 실제 장면은 유지하되 동적 로딩이 끝난 뒤 화면을 검사한다.
+  const { default: ChamberScene } = await import('./ChamberScene');
+  return { default: () => ChamberScene };
+});
 
 afterEach(() => {
   cleanup();
@@ -60,31 +62,35 @@ function renderLanding() {
   );
 }
 
-it('비회원이면 머리글에 로그인을 보인다', () => {
-  useSessionStore.setState({ status: 'guest', user: null });
-  renderLanding();
-  expect(
-    screen.getByRole('link', { name: '로그인' }).getAttribute('href'),
-  ).toBe('/login');
-});
-
-it('로그인했거나 확인 중이면 머리글에 로그인을 두지 않는다', () => {
-  useSessionStore.setState({
-    status: 'authenticated',
-    user: {
-      publicId: 'usr_1',
-      email: 'customer@example.com',
-      role: 'CUSTOMER',
-      name: null,
-      phone: null,
-    },
-  });
-  const { unmount } = renderLanding();
-  expect(screen.queryByRole('link', { name: '로그인' })).toBeNull();
-  unmount();
+it('로그인 상태가 바뀌어도 상단 헤더와 로그인 메뉴를 두지 않는다', () => {
   useSessionStore.setState({ status: 'loading', user: null });
   renderLanding();
-  expect(screen.queryByRole('link', { name: '로그인' })).toBeNull();
+  const expectNoHeader = () => {
+    expect(screen.queryByRole('banner')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: '주 메뉴' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '로그인' })).toBeNull();
+  };
+  expectNoHeader();
+
+  act(() => useSessionStore.setState({ status: 'guest', user: null }));
+  expectNoHeader();
+
+  act(() =>
+    useSessionStore.setState({
+      status: 'authenticated',
+      user: {
+        publicId: 'usr_1',
+        email: 'customer@example.com',
+        role: 'CUSTOMER',
+        name: null,
+        phone: null,
+      },
+    }),
+  );
+  expectNoHeader();
+
+  act(() => useSessionStore.setState({ status: 'guest', user: null }));
+  expectNoHeader();
 });
 
 // 여정 높이 6500px · 무대 1000px로 두면 장면 위치는 0 · 1375 · 2475 · 3630 · 4565 · 5500(06)이다
