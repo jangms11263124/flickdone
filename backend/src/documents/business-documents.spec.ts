@@ -173,6 +173,9 @@ describe('194 견적서·주문서 PDF 내용', () => {
     const doc = quoteDocument(quote(), names, NOW, PARTIES);
     expect(doc.number).toBe('Q-261105-0001 (r2)');
     expect(doc.notes[0]).toContain('청구 금액입니다.');
+    expect(doc.notes[1]).toBe(
+      '공급가는 품목 합계를 100원 단위로 반올림한 금액입니다.',
+    );
     expect(doc.rows[0]).toEqual([
       '1',
       ['bracket-1.stl', '일반 회색 레진 · 레이어 0.1mm', '후공정: 샌딩, 도색'],
@@ -212,6 +215,7 @@ describe('194 견적서·주문서 PDF 내용', () => {
     expect(doc.meta).toContainEqual(['상태', '주문 기한 지남']);
     expect(doc.notes).toEqual([
       expect.stringContaining('공급가'),
+      '공급가는 품목 합계를 100원 단위로 반올림한 금액입니다.',
       '최소 주문 금액까지 12,800원이 부족하여 주문이 제한됩니다.',
       '본 견적서는 주문 기한이 지났습니다. 주문하시려면 견적을 다시 받으시기 바랍니다.',
     ]);
@@ -248,9 +252,10 @@ describe('194 견적서·주문서 PDF 내용', () => {
     expect(doc.number).toBe('ORD-261105-0003');
     expect(doc.notes).toEqual([
       '품목 금액은 부가세 별도 공급가액이며, 합계는 공급가액에 부가세를 포함한 청구 금액입니다.',
+      '공급가는 품목 합계를 100원 단위로 반올림한 금액입니다.',
     ]);
-    expect(doc.notes[0]).toBe(
-      quoteDocument(quote(), names, NOW, PARTIES).notes[0],
+    expect(doc.notes).toEqual(
+      quoteDocument(quote(), names, NOW, PARTIES).notes.slice(0, 2),
     );
     expect(doc.rows).toEqual([
       [

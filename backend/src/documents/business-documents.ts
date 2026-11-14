@@ -71,6 +71,8 @@ const COLUMNS: PdfColumn[] = [
 ];
 const AMOUNT_NOTE =
   '품목 금액은 부가세 별도 공급가액이며, 합계는 공급가액에 부가세를 포함한 청구 금액입니다.';
+// 합계 표에서 '(100원 단위 반올림)'을 뺐으므로 품목 합계와 공급가가 다른 이유는 비고에 남긴다 (2차 QA 13 리뷰)
+const ROUNDING_NOTE = '공급가는 품목 합계를 100원 단위로 반올림한 금액입니다.';
 
 const won = (krw: number) => krw.toLocaleString('ko-KR');
 /** quantityDiscountRate는 가격에 곱하는 계수(0.95 = 5% 할인, 1 = 할인 없음). 화면과 같게 소수 한 자리 */
@@ -251,6 +253,7 @@ export function quoteDocument(
     ],
     notes: [
       AMOUNT_NOTE,
+      ROUNDING_NOTE,
       ...(summary.minimumOrderMet
         ? []
         : [
@@ -331,6 +334,6 @@ export function orderDocument(
       ['부가세', won(order.vat)],
       ['합계', `${won(order.chargeAmount)}원`],
     ],
-    notes: [AMOUNT_NOTE],
+    notes: [AMOUNT_NOTE, ROUNDING_NOTE],
   };
 }
