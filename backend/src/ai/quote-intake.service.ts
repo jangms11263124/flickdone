@@ -862,7 +862,16 @@ export class QuoteIntakeService {
       return this.response(tx, updated);
     });
   }
-  async removeItem(request: Request, quoteNo: string, itemNo: number) {
+  /**
+   * 품목을 뺀다. 마지막 품목이면 견적도 지운다(2026-11-14 2차 QA 6번).
+   * keepQuote면 빈 DRAFT로 남긴다: 확정 전 말로 만든 모델이 이 견적 화면에만 있어 견적을 지우면 함께 사라진다
+   */
+  async removeItem(
+    request: Request,
+    quoteNo: string,
+    itemNo: number,
+    options: { keepQuote?: boolean } = {},
+  ) {
     return this.mutateDraft(request, quoteNo, async (tx, quote) => {
       const [item] = await tx
         .select({ id: s.quoteItems.id })
@@ -881,6 +890,20 @@ export class QuoteIntakeService {
         .update(s.quoteItems)
         .set({ removedAt: now })
         .where(eq(s.quoteItems.id, item.id));
+      const [remaining] = await tx
+        .select({ id: s.quoteItems.id })
+        .from(s.quoteItems)
+        .where(
+          and(
+            eq(s.quoteItems.quoteId, quote.id),
+            isNull(s.quoteItems.removedAt),
+          ),
+        )
+        .limit(1);
+      if (!remaining && !options.keepQuote) {
+        const discarded = await this.discardQuote(tx, quote);
+        return this.response(tx, discarded);
+      }
       const [updated] = await tx
         .update(s.quotes)
         .set({ updatedAt: now })

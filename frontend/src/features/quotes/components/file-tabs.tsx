@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Plus, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { ProgressMark } from '@/features/model-jobs/components/progress-mark';
 import { Button } from '@/components/ui/button';
@@ -14,9 +14,6 @@ import { READINESS_LABEL, type ItemReadiness } from '../utils/item-readiness';
 
 /** 칩 줄 왼쪽에 남길 여백 (휴대폰 pl-4) */
 const GUTTER_PX = 16;
-/** '추가' 버튼: 견적 시작 화면 '파일 추가'처럼 점선 테두리 · 흐린 글. 머리 줄 오른쪽 끝에 붙인다 */
-const ADD_BUTTON =
-  'ml-auto shrink-0 border-dashed border-border px-3 text-muted-foreground hover:border-muted-foreground hover:bg-transparent hover:text-foreground';
 
 /** 파일 칩 · 말로 만드는 칩 테두리 칸. 보이는 높이 36px(누르는 영역은 칩 버튼이 44px로 넓힌다) */
 const chipClassName =
@@ -29,13 +26,10 @@ type FileTabsProps = {
   items: { item: DraftQuoteItem; readiness: ItemReadiness }[];
   selectedNo: number | undefined;
   onSelect: (itemNo: number) => void;
-  onAdd: () => void;
   /** 고른 탭의 ✕를 누름. 없으면 ✕를 두지 않는다 */
   onRemove?: (item: DraftQuoteItem) => void;
-  /** ✕를 누를 수 없을 때 (AI가 글을 읽는 중 · 견적 받는 중 · 삭제하는 중) */
+  /** ✕를 누를 수 없을 때 (견적 받는 중 · 삭제하는 중) */
   removeDisabled?: boolean;
-  /** 더 넣을 수 없을 때 (품목 상한 · 견적 받는 중) */
-  addDisabled?: boolean;
   /** 이대로 받으면 운영자 확인으로 가는 품목 (가격 미리보기 reviewItemNos) */
   reviewItemNos?: ReadonlySet<number>;
   /** 말로 만드는 모델 칩. 아직 견적 품목이 아니라 파일 칩 뒤에 하나만 둔다 (S15P31D110-236) */
@@ -62,16 +56,14 @@ type GenChip = {
  * (줄을 바꾸면 파일이 많을 때 3D 미리보기가 줄고 줄마다 칩이 들쭉날쭉했다, S15P31D110-345).
  * 다른 곳('다음 모델' · 대화의 파일 이름)에서 고르면 고른 칩이 보이게 줄만 옆으로 민다.
  * 말로 만드는 모델은 파일 칩 뒤에 칩 하나로 둔다(배지 '확인 필요' · '만드는 중' · '확정 필요', 안 본 결과면 점).
- * '파일 추가'는 줄 밖 머리 줄 오른쪽 끝에 늘 보이게 두고(점선, 견적 시작 화면 '파일 추가'와 같음), 누르면 모델 준비로 돌아간다 (2026-11-13 QA 72번)
+ * 제작 조건에서는 모델 준비로 돌아가지 않아 '파일 추가'를 두지 않는다 (2026-11-14 2차 QA 10 · 29번)
  */
 export function FileTabs({
   items,
   selectedNo,
   onSelect,
-  onAdd,
   onRemove,
   removeDisabled = false,
-  addDisabled = false,
   reviewItemNos,
   gen,
 }: Readonly<FileTabsProps>) {
@@ -149,17 +141,6 @@ export function FileTabs({
         })}
         {gen && <GenTab {...gen} removeDisabled={removeDisabled} />}
       </ul>
-      {/* 칩 수와 상관없이 머리 줄 오른쪽 끝에 둔다. 견적 시작 화면 '파일 추가'와 같은 점선 · 흐린 글, 칩과 같은 36px.
-          누르면 모델 준비로 돌아가 파일을 더한다(대화로 만들기 메뉴는 뺐다, 2026-11-13 QA 72번) */}
-      <Button
-        size="sm"
-        onClick={onAdd}
-        disabled={addDisabled}
-        className={ADD_BUTTON}
-      >
-        <Plus aria-hidden="true" />
-        파일 추가
-      </Button>
     </div>
   );
 }

@@ -4,10 +4,12 @@ import {
   Delete,
   HttpCode,
   Param,
+  ParseBoolPipe,
   ParseIntPipe,
   Patch,
   Post,
   Put,
+  Query,
   Req,
 } from '@nestjs/common';
 import {
@@ -17,6 +19,7 @@ import {
   ApiTags,
   ApiResponse,
   ApiHeader,
+  ApiQuery,
 } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { ApiErrors, openApiSchema } from '../common/openapi';
@@ -106,12 +109,23 @@ export class QuoteIntakeController {
   })
   @ApiResponse({ status: 404, description: '견적 또는 활성 품목 없음' })
   @ApiResponse({ status: 409, description: 'QUOTE_NOT_EDITABLE' })
+  @ApiQuery({
+    name: 'keepQuote',
+    required: false,
+    type: Boolean,
+    description:
+      '마지막 품목을 빼도 견적을 지우지 않고 빈 DRAFT로 둔다 (확정 전 말로 만든 모델이 있는 모델 준비, 2026-11-14)',
+  })
   removeItem(
     @Req() request: Request,
     @Param('quoteNo') quoteNo: string,
     @Param('itemNo', ParseIntPipe) itemNo: number,
+    @Query('keepQuote', new ParseBoolPipe({ optional: true }))
+    keepQuote?: boolean,
   ) {
-    return this.intake.removeItem(request, quoteNo, itemNo);
+    return this.intake.removeItem(request, quoteNo, itemNo, {
+      keepQuote: keepQuote === true,
+    });
   }
 
   @Delete(':quoteNo')

@@ -28,7 +28,6 @@ function renderTabs(reviewItemNos?: ReadonlySet<number>) {
       items={[entry(1, 'ready'), entry(2, 'review')]}
       selectedNo={1}
       onSelect={() => {}}
-      onAdd={() => {}}
       reviewItemNos={reviewItemNos}
     />,
   );
@@ -60,7 +59,6 @@ describe('FileTabs', () => {
         items={[entry(1, 'ready'), entry(2, 'needsMaterial')]}
         selectedNo={2}
         onSelect={onSelect}
-        onAdd={() => {}}
         onRemove={onRemove}
       />,
     );
@@ -83,7 +81,6 @@ describe('FileTabs', () => {
         items={[entry(1, 'ready')]}
         selectedNo={1}
         onSelect={() => {}}
-        onAdd={() => {}}
         onRemove={() => {}}
         removeDisabled
       />,
@@ -97,7 +94,6 @@ describe('FileTabs', () => {
         items={[entry(1, 'ready')]}
         selectedNo={1}
         onSelect={() => {}}
-        onAdd={() => {}}
       />,
     );
     expect(screen.queryByRole('button', { name: '1.stl 삭제' })).toBeNull();

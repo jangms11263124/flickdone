@@ -1,6 +1,7 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { choiceClassName } from '@/components/chat/choice-chips';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -46,10 +47,6 @@ type MaterialRowsProps = {
   /** 받은 재질 금액 (품목을 바꿔도 남게 화면이 들고 있다) */
   priceCache?: MaterialPriceCache;
   disabled?: boolean;
-  /** 제목 옆 표시 ('추천') */
-  badge?: ReactNode;
-  /** 고정밀 출력 글 옆 표시 */
-  precisionBadge?: ReactNode;
   /**
    * 'rows'는 휴대폰 라디오 줄(금액 오른쪽), 'chips'는 데스크톱 3열 칩(이름 아래 금액).
    * 데스크톱 조건 칸은 높이가 고정이라 줄로 쌓으면 후처리 · 수량이 스크롤 아래로 밀려 칩으로 둔다 (docs/ui-rules.md 3.12 · 2.19)
@@ -75,8 +72,6 @@ export function MaterialRows({
   selectedPrice,
   priceCache,
   disabled = false,
-  badge,
-  precisionBadge,
   layout = 'rows',
   note,
 }: Readonly<MaterialRowsProps>) {
@@ -120,7 +115,7 @@ export function MaterialRows({
 
   return (
     // 제목 줄 오른쪽 '다른 재질 보기'는 legend 안에 두어 잠긴 동안에도 펼칠 수 있게 한다(첫 legend 안은 꺼지지 않는다).
-    // 묶음 이름은 버튼 글을 빼고 '재질'과 배지('골라주세요' · '추천')만 읽히게 aria-labelledby로 준다
+    // 묶음 이름은 버튼 글을 빼고 '재질'과 배지('골라주세요')만 읽히게 aria-labelledby로 준다
     <fieldset
       className="grid gap-3"
       disabled={disabled}
@@ -139,18 +134,25 @@ export function MaterialRows({
               골라주세요
             </Badge>
           )}
-          {badge}
         </span>
         {materials.length > FOLDED_MATERIALS && (
           <Button
             variant="quiet"
-            size="sm"
+            size="icon-sm"
             aria-expanded={open}
             aria-controls={listId}
+            // 글 · 밑줄 없이 화살표만 둔다(▼ 펼치기 · ▲ 접기). 화면 읽기 이름은 그대로 (2026-11-14 2차 QA 4 · 5번)
+            aria-label={open ? '재질 접기' : '다른 재질 보기'}
             onClick={() => setOpen((value) => !value)}
-            className="ml-auto font-normal underline underline-offset-4"
+            className="ml-auto text-muted-foreground"
           >
-            {open ? '재질 접기' : '다른 재질 보기'}
+            <ChevronDown
+              aria-hidden="true"
+              className={cn(
+                'size-5 transition-transform',
+                open && 'rotate-180',
+              )}
+            />
           </Button>
         )}
       </legend>
@@ -272,7 +274,6 @@ export function MaterialRows({
         materials={materials}
         options={options}
         onChange={onChange}
-        badge={precisionBadge}
       />
     </fieldset>
   );

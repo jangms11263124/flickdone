@@ -1,6 +1,5 @@
 'use client';
 
-import { Badge } from '@/components/ui/badge';
 import { formatQuantity } from '@/lib/format';
 import { PHONE_QUERY, useMediaQuery } from '@/shared/hooks/use-media-query';
 import type { Finish, Material } from '../api/catalog-api';
@@ -9,12 +8,9 @@ import type {
   MaterialPrice,
   MaterialPriceCache,
 } from '../hooks/use-material-prices';
-import type { ConditionField } from '../utils/chat-reply';
 import { precisionLabel } from '../utils/item-options';
 import { DueDateField, FinishField, QuantityField } from './condition-fields';
 import { MaterialRows } from './material-rows';
-
-const NONE: ReadonlySet<ConditionField> = new Set();
 
 type ItemConditionsProps = {
   quoteNo: string;
@@ -26,8 +22,6 @@ type ItemConditionsProps = {
   expectedDueDate?: string | null;
   onChange: (patch: ItemOptionsPatch) => void;
   onDueDateChange: (date: string | null) => void;
-  /** AI가 채운 값이 그대로인 칸. 제목 옆에 '추천'을 붙인다 (docs/screens.md 5장 46번) */
-  recommended?: ReadonlySet<ConditionField>;
   /** 재질 금액을 부를 수 있다 (분석이 끝난 파일 · 합계 미리보기가 실패하지 않음) */
   priceable?: boolean;
   /** 고른 재질 금액을 이미 알면 (파일이 하나라 합계 미리보기의 합계) */
@@ -42,7 +36,7 @@ type ItemConditionsProps = {
  * 재질 · 고정밀 출력 → 수량 · 희망 수령일 → 후처리. 꼭 정할 칸을 먼저 둔다 (docs/ui-rules.md 3.12).
  * 출력 방식(docs/screens.md 5장 48번)은 지금 레진만 받아 고를 것이 없어 칸을 두지 않고 재질 제목 옆에 한 줄로 알린다.
  * 고를 수 없는 카드 두 장(약 110px)이 조건 칸 맨 위를 차지해 수량이 아래로 밀렸다. 필라멘트를 받으면 다시 고르는 칸으로 둔다
- * 칸 번호는 쓰지 않는다(5장 5번). AI가 채운 칸은 제목 옆에 '추천', 용도는 P1.
+ * 칸 번호는 쓰지 않는다(5장 5번). AI가 채운 칸의 '추천' 표시는 뺐다(2026-11-14 2차 QA 3 · 33번), 용도는 P1.
  * 수량 · 후처리 칸은 05-2 조건 바꾸기와 함께 쓴다(condition-fields.tsx).
  * 재질은 금액이 붙은 세 개 + '다른 재질 보기'로 둔다. 휴대폰은 라디오 줄, 데스크톱은 칩(material-rows.tsx, 5장 7번 · 58번)
  */
@@ -55,7 +49,6 @@ export function ItemConditions({
   expectedDueDate = null,
   onChange,
   onDueDateChange,
-  recommended = NONE,
   priceable = false,
   selectedPrice,
   priceCache,
@@ -64,8 +57,6 @@ export function ItemConditions({
   const { options, draftOptions } = item;
   // 재질 줄 · 칩은 다른 부품이라 CSS가 아니라 폭을 보고 나눈다(둘 다 그리면 금액을 두 번 부른다)
   const phone = useMediaQuery(PHONE_QUERY);
-  const tag = (field: ConditionField) =>
-    recommended.has(field) && <RecommendedBadge />;
 
   return (
     // 열 최소 폭을 0으로 둔다(grid-cols-1 = minmax(0, 1fr)). 열을 정하지 않으면 줄이기 전 긴 파일 이름 폭만큼 열이 늘어 탭 칸이 옆으로 넘친다
@@ -88,8 +79,6 @@ export function ItemConditions({
         selectedPrice={selectedPrice}
         priceCache={priceCache}
         disabled={disabled}
-        badge={tag('materialCode')}
-        precisionBadge={tag('layerHeightMm')}
         // 출력 방식은 레진뿐이라 재질 제목 옆에 알린다 (위 설명)
         note="레진 · 매끈하고 정밀해요"
         layout={phone ? 'rows' : 'chips'}
@@ -104,7 +93,6 @@ export function ItemConditions({
           value={dueDate}
           expected={expectedDueDate}
           onCommit={onDueDateChange}
-          badge={tag('requestedDueDate')}
           disabled={disabled}
         />
         {/* 수량은 오른쪽 칸 가운데에 둔다 (2026-11-13 QA 85번 후속) */}
@@ -113,7 +101,6 @@ export function ItemConditions({
             key={item.itemNo}
             value={options.quantity}
             onCommit={(quantity) => onChange({ quantity })}
-            badge={tag('quantity')}
             disabled={disabled}
           />
         </div>
@@ -124,7 +111,6 @@ export function ItemConditions({
         finishes={finishes}
         options={options}
         onChange={onChange}
-        badge={tag('finishCodes')}
         disabled={disabled}
       />
     </div>
@@ -158,14 +144,5 @@ function ReferenceConditions({
         금액은 편집 칸에서 선택한 조건과 현재 정책으로 계산돼요.
       </p>
     </div>
-  );
-}
-
-/** AI가 채운 값이 그대로인 칸 표시 (와이어프레임 v1.1 '추천') */
-function RecommendedBadge() {
-  return (
-    <Badge tone="info" icon={null}>
-      추천
-    </Badge>
   );
 }
