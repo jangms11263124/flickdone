@@ -44,12 +44,25 @@ export function FinalizeStatus({
   className?: string;
 }>) {
   const quiet = finalizeStatusKind(summary, review, checkFailed) === 'quiet';
+  const reasons = [
+    dueDateReview,
+    specReview,
+    (review?.itemNos.size ?? 0) > 0,
+  ].filter(Boolean).length;
   return (
     <div role="status" className={cn(quiet && 'sr-only', className)}>
       {review ? (
-        // 넓은 화면은 제목 줄 · 낮춘 사유 태그 줄 두 줄을 버튼 높이(약 48px) 안에 넣어, 상자가 생겨도 아래 바 높이가 그대로다.
-        // 사유가 셋이어도 태그 줄을 바꾸지 않는다. 휴대폰은 제목 옆에 태그를 이어 둔다 (2026-11-14 2차 QA 2번)
-        <div className="flex flex-wrap items-center gap-x-2 rounded-card bg-warning-bg px-3 py-0.5 lg:grid lg:justify-items-start lg:[&_li]:flex lg:[&_li>*]:py-0.5 lg:[&_ul]:flex-nowrap lg:[&_ul]:py-0">
+        // 넓은 화면은 제목과 낮춘 사유 태그를 한 줄에 두어 버튼 높이 안에 들고, 상자가 생겨도 아래 바 높이가 그대로다.
+        // 사유가 둘 이상이면 1024~1279px에서는 한 줄이 아래 바 폭을 넘어 제목 줄 · 태그 줄 두 줄로 둔다(높이는 그대로).
+        // 휴대폰은 제목 옆에 태그를 이어 두고 넘치면 줄을 바꾼다 (2026-11-14 2차 QA 2번)
+        <div
+          className={cn(
+            'flex flex-wrap items-center gap-x-2 rounded-card bg-warning-bg px-3 py-0.5 lg:flex-nowrap lg:[&_li]:flex lg:[&_li>*]:py-0.5 lg:[&_ul]:flex-nowrap lg:[&_ul]:py-0',
+            reasons > 1
+              ? 'lg:grid lg:justify-items-start xl:flex xl:justify-items-normal xl:py-1.5'
+              : 'lg:py-1.5',
+          )}
+        >
           <p className="text-label font-semibold whitespace-nowrap text-warning">
             이대로 받으면 운영자 확인이 필요해요
           </p>
