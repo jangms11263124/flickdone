@@ -279,10 +279,39 @@ describe('잘못 읽어 검토 없이 들어가지 않게 (값을 넣지 않고 
     ['뜻을 뒤집는 앞 글자', '재질: 불투명', 'materialCode'],
     ['공차로 보이는 정밀도', '정밀도: ±0.1mm', 'layerHeightMm'],
     ['앞에 다른 말이 있는 수량', '수량: 총 5개', 'quantity'],
+    ['세트 단위 수량', '수량: 3세트', 'quantity'],
+    ['set 단위 수량', '수량: 2 set', 'quantity'],
+    ['대 단위 수량', '수량: 1대', 'quantity'],
   ])('%s: %s', (_, text, field) => {
     const result = parse([text]);
     expect(result.rows).toEqual([]);
     expect(result.unmatched).toEqual([expect.objectContaining({ field })]);
+  });
+
+  it.each([
+    ['5개', 5],
+    ['12', 12],
+    ['2 EA', 2],
+    ['3pcs', 3],
+    ['1,000개 (예비 포함)', 1000],
+  ])('낱개 단위 수량은 읽는다: %s', (text, value) => {
+    expect(parse([`수량: ${text}`]).rows[0]?.quantity?.value).toBe(value);
+  });
+
+  it('표 칸의 세트 · set · 대 수량도 읽지 않는다', () => {
+    const result = parse([
+      '파일명 재질 수량\na.stl 투명 3세트\nb.stl 화이트 2set\nc.stl 투명 4',
+    ]);
+    expect(
+      result.rows.map((row) => [row.fileName, row.quantity?.value]),
+    ).toEqual([
+      ['a.stl', undefined],
+      ['b.stl', undefined],
+      ['c.stl', 4],
+    ]);
+    expect(
+      result.unmatched.filter((entry) => entry.field === 'quantity'),
+    ).toHaveLength(2);
   });
 
   it.each([

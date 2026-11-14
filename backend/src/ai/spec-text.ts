@@ -21,7 +21,7 @@ export type SpecText =
 
 /**
  * 사양서 원본 → 쪽별 글 (2차 QA 39). 글자 층이 있는 PDF만 읽는다. PNG·JPG·스캔 PDF는 NO_TEXT로 돌려
- * 운영자 확인으로 보낸다(OCR은 다음 단계). 시험에서 바꿔 끼울 수 있게 클래스로 둔다.
+ * 조건을 넣지 않는다(고객이 고른다, OCR은 다음 단계). 시험에서 바꿔 끼울 수 있게 클래스로 둔다.
  */
 export abstract class SpecTextExtractor {
   abstract extract(bytes: Buffer): Promise<SpecText>;

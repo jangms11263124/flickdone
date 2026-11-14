@@ -312,14 +312,13 @@ function readFinishes(raw: string, list: Alias[]) {
 }
 
 /**
- * 값이 수로 시작할 때만 수량으로 본다('5개', '12', '2 EA', '1,000개 (예비 포함)').
- * '±10% 허용'·'총 5개'·'50mm'처럼 수가 다른 뜻이거나 앞에 다른 말이 있으면 읽지 않는다
+ * 값이 수로 시작할 때만 수량으로 본다('5개', '12', '2 EA', '3pcs', '1,000개 (예비 포함)').
+ * 단위는 낱개를 뜻하는 개·ea·pcs만 읽는다. '3세트'·'2 set'·'1대'는 한 벌에 몇 개인지 몰라 읽지 않는다.
+ * '±10% 허용'·'총 5개'·'50mm'처럼 수가 다른 뜻이거나 앞에 다른 말이 있어도 읽지 않는다
  */
 function readQuantity(raw: string) {
   const match =
-    /^\s*(\d{1,3}(?:,\d{3})+|\d+)\s*(?:개|ea|pcs|set|세트|대)?\s*(?:$|[(/,])/i.exec(
-      raw,
-    );
+    /^\s*(\d{1,3}(?:,\d{3})+|\d+)\s*(?:개|ea|pcs)?\s*(?:$|[(/,])/i.exec(raw);
   if (!match) return { reason: 'UNKNOWN' as const };
   const value = Number(match[1]!.replaceAll(',', ''));
   return Number.isInteger(value) && value >= 1 && value <= 10000
