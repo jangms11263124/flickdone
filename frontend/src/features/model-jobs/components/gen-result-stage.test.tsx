@@ -143,7 +143,7 @@ describe('GenResultStage', () => {
     expect(onSelect).toHaveBeenLastCalledWith(2);
   });
 
-  it('수정을 보는 동안 눌러서 비교: 누르면 처음 모양, 한 번 더 누르면 고른 모양 (카메라는 뷰어가 그대로 둔다)', async () => {
+  it('수정을 보는 동안 누르고 있으면 처음 모양, 떼면 고른 모양 (카메라는 뷰어가 그대로 둔다, 3차 QA 4번)', async () => {
     const { last, select } = renderStage([first, shape], 1);
     await waitFor(() =>
       expect(last()?.holdModel).toEqual({
@@ -153,21 +153,38 @@ describe('GenResultStage', () => {
         label: '처음 모양',
       }),
     );
-    const button = screen.getByRole('button', { name: '눌러서 비교' });
+    const button = screen.getByRole('button', {
+      name: '누르고 있으면 처음 모양',
+    });
     expect(last()?.holding).toBe(false);
 
-    fireEvent.click(button);
+    fireEvent.pointerDown(button);
     expect(last()?.holding).toBe(true);
     expect(button.getAttribute('aria-pressed')).toBe('true');
     expect(last()?.model.label).toBe('수정 1');
+    fireEvent.pointerUp(button);
+    expect(last()?.holding).toBe(false);
+
+    // 한 번 눌렀다 떼도(클릭) 켜진 채로 남지 않는다
     fireEvent.click(button);
     expect(last()?.holding).toBe(false);
 
-    // 비교하는 채 처음 모양을 고르면 단추가 사라지고 비교도 끈다
-    fireEvent.click(button);
+    // 키보드는 Space를 누르는 동안
+    fireEvent.keyDown(button, { key: ' ' });
+    expect(last()?.holding).toBe(true);
+    fireEvent.keyUp(button, { key: ' ' });
+    expect(last()?.holding).toBe(false);
+
+    // 누른 채 포커스를 잃으면 놓는다
+    fireEvent.pointerDown(button);
+    fireEvent.blur(button);
+    expect(last()?.holding).toBe(false);
+
+    // 누른 채 처음 모양을 고르면 단추가 사라지고 누르던 것도 놓는다
+    fireEvent.pointerDown(button);
     select(0);
     expect(last()?.holding).toBe(false);
-    expect(screen.queryByRole('button', { name: '눌러서 비교' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /처음 모양/ })).toBeNull();
   });
 
   it('뷰어가 못 열면 그 모양의 주소를 다시 받는다', async () => {

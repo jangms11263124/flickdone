@@ -41,7 +41,9 @@ import { GenDoneNotice } from '@/features/model-jobs/components/gen-done-notice'
 import {
   GenRemoveConfirm,
   GenStage,
+  renderJobViewer,
 } from '@/features/model-jobs/components/gen-stage';
+import { GenResultStage } from '@/features/model-jobs/components/gen-result-stage';
 import { GenUploadChip } from '@/features/model-jobs/components/gen-upload-chip';
 import { useDoneNotice } from '@/features/model-jobs/hooks/use-done-notice';
 import {
@@ -61,7 +63,9 @@ import {
 import type { GenRestore } from '@/features/model-jobs/utils/gen-session';
 import { genChipName, genStatus } from '@/features/model-jobs/utils/gen-status';
 import { jobPhase } from '@/features/model-jobs/utils/job-progress';
+import type { ModelVersion } from '@/features/model-jobs/utils/model-versions';
 import { FileModelViewer } from '@/features/model-viewer/components/file-model-viewer';
+import { previewRevision } from '@/features/model-viewer/hooks/use-file-preview';
 import { cn } from '@/lib/utils';
 import {
   fetchFinishes,
@@ -229,10 +233,9 @@ function QuoteEditBody({
   const [selectedNo, setSelectedNo] = useState<number>();
   // 휴대폰 재질 줄에서 받은 금액. 품목을 바꿔 조건 칸이 다시 그려져도 같은 조건은 다시 부르지 않는다 (docs/screens.md 5장 60번)
   const [materialPrices] = useState<MaterialPriceCache>(() => new Map());
-  // 첫 화면에서 고른 단위를 이어 쓴다 (docs/screens.md 5장 36번)
+  // 첫 화면에서 고른 단위를 이어 쓴다 (docs/screens.md 5장 36번). 크기 · 부피 · 표면적을 보이는 단위이자
+  // 새로 올리는 파일의 단위다. 화면의 단위 칸은 하나라서 보이는 단위와 올라가는 단위가 어긋나지 않는다 (3차 QA 5 · 6번)
   const unit = useUploadUnit();
-  // 크기 · 부피 · 표면적을 보이는 단위. 처음엔 올릴 때 고른 단위 (2026-11-13 QA 71번)
-  const [shownUnit, setShownUnit] = useState<LengthUnit>(unit);
   // 아래 바 금액 자세히 (좁은 화면에서는 아래 바를 펼친다)
   const [detailOpen, setDetailOpen] = useState(false);
   // 고객이 고른 탭. 고르기 전에는 말로 만들기 · 모델 준비면 AI 대화, 아니면 제작 조건
@@ -276,6 +279,12 @@ function QuoteEditBody({
   }, [quoteNo, preparing]);
   // '이 모양으로 진행'으로 넣은 파일. 견적을 다시 읽으면 그 칩을 고른다
   const [addedFileId, setAddedFileId] = useState<string | null>(null);
+  // 확정한 모양(버전)과 그 파일. 큰 파일은 서버 분석이 끝나야 미리보기가 열려, 그동안 보던 모양을 그대로 보인다 (3차 QA 2번)
+  const accepting = useRef<ModelVersion | null>(null);
+  const [madeView, setMadeView] = useState<{
+    fileId: string;
+    version: ModelVersion;
+  } | null>(null);
   // 모델 준비 칩 줄에서 고른 칩: 'item:품목 번호' · 올린 파일 키 · 말로 만드는 칩(GEN_KEY). 되살린 말로 만들기가 있으면 그 칩부터
   const [heldPick, setHeldPick] = useState<string | null>(
     restore === undefined ? null : GEN_KEY,
@@ -291,6 +300,9 @@ function QuoteEditBody({
       setAddedFileId(fileId);
       writeMadeFile(quoteNo, fileId);
       setMadeFileId(fileId);
+      if (accepting.current)
+        setMadeView({ fileId, version: accepting.current });
+      accepting.current = null;
       void draft.reload();
     },
   });
@@ -531,16 +543,40 @@ function QuoteEditBody({
   });
   // 확정을 기다리는 말로 만들기(색 · 조건 · 거절 답만 남은 칩은 빼고)
   const genWaiting = genPending(flow.state, flow.versions.length);
-  // 말로 만들기는 견적 하나에 1개다. 확정한 모델이 견적에 남아 있으면 그것도 센다 (2차 QA 묶음 ④ 5번)
-  const genMade =
-    genWaiting ||
-    (madeFileId !== null &&
+  // 확정한 모델이 견적에 있다. 확정한 뒤 견적을 다시 읽기 전(addedFileId)부터 센다(그 사이 대화가 잠깐 열리지 않게, 3차 QA 3번)
+  const genConfirmed =
+    madeFileId !== null &&
+    (addedFileId === madeFileId ||
       items.some((item) => item.file.fileId === madeFileId));
+  // 말로 만들기는 견적 하나에 1개다. 확정한 모델이 견적에 남아 있으면 그것도 센다 (2차 QA 묶음 ④ 5번)
+  const genMade = genWaiting || genConfirmed;
   const genTargetKind = genSendTarget({
     made: genMade,
     genSelected: genView,
   });
   const genBlocked = prep && genTargetKind === 'blocked';
+  // 확정한 모델 파일의 분석이 끝나기 전에는 확정할 때 보던 모양을 그대로 보인다.
+  // 큰 파일은 분석 전에 원본을 열지 않아 '미리보기가 준비된 뒤 볼 수 있어요'가 떴다 (3차 QA 2번)
+  // 분석을 읽지 못했으면(unavailable · inaccessible) 파일 미리보기의 안내 · 다시 시도를 보이게 넘긴다
+  const madeShown = (fileId: string | undefined) =>
+    madeView !== null &&
+    madeView.fileId === fileId &&
+    !unavailable.has(fileId) &&
+    !inaccessible.has(fileId) &&
+    previewRevision(analyses[fileId]) === 'pending'
+      ? madeView.version
+      : null;
+  const madeStage = (version: ModelVersion) => (
+    <GenResultStage
+      versions={[version]}
+      selected={0}
+      onSelect={() => undefined}
+      renderViewer={renderJobViewer}
+      unit={unit}
+    />
+  );
+  const heldMade = madeShown(heldItem?.file.fileId);
+  const selectedMade = madeShown(selected?.file.fileId);
 
   if (draft.loadError) {
     return (
@@ -620,6 +656,38 @@ function QuoteEditBody({
     if (heldPick === GEN_KEY) setHeldPick(null);
     setGenRemoving(false);
   };
+  // 빼고 나서 견적에 남은 것(품목 · 대화로 만드는 칩 · 올린 파일)이 없으면 견적을 버리고 새 견적 시작 화면으로 간다.
+  // 파일로 시작한 견적에서 마지막 품목을 뺄 때와 같은 결과다 (3차 QA 1번)
+  const discardIfEmpty = ({
+    genLeft,
+    uploadsLeft,
+  }: {
+    genLeft: boolean;
+    uploadsLeft: number;
+  }) => {
+    // 확정한 모델이 견적에 들어가는 중(다시 읽기 전 items가 빈 때)이면 버리지 않는다
+    if (
+      items.length === 0 &&
+      !genLeft &&
+      uploadsLeft === 0 &&
+      !genConfirmed &&
+      addedFileId === null
+    )
+      void draft.discardEmpty();
+  };
+  // 대화로 만드는 칩의 ✕ → '빼기'
+  const removeGenChip = () => {
+    removeGen();
+    discardIfEmpty({ genLeft: false, uploadsLeft: uploads.items.length });
+  };
+  // 아직 견적에 넣지 않은 올린 파일 빼기
+  const removeUpload = (key: string) => {
+    uploads.remove([key]);
+    discardIfEmpty({
+      genLeft: genChip,
+      uploadsLeft: uploads.items.filter((item) => item.key !== key).length,
+    });
+  };
   // '새로운 모델 만들기'(고치는 중에 새로 만들기를 적음): 모양만 빼고 칩은 빈 채로 열어 둔다.
   // 칩까지 닫으면 '추가 ▾ → 말로 만들기'로 다시 열어야 새로 쓸 수 있다
   const startOverGen = () => {
@@ -661,7 +729,7 @@ function QuoteEditBody({
   const removePrepChip = (key: string) => {
     const item = items.find((i) => `item:${i.itemNo}` === key);
     if (item) openRemove(item);
-    else uploads.remove([key]);
+    else removeUpload(key);
   };
   // '제작 조건 고르기': 들고 있던 파일을 넣고 제작 조건으로 간다. 확정하지 않은 말로 만들기가 있으면 잠깐 안내만 띄운다 (2차 QA 묶음 ④ 7번)
   const finishPrep = () => {
@@ -782,7 +850,9 @@ function QuoteEditBody({
                     }
                   >
                     {genView ? (
-                      <GenStage flow={flow} />
+                      <GenStage flow={flow} unit={unit} />
+                    ) : heldMade ? (
+                      madeStage(heldMade)
                     ) : heldItem ? (
                       <FileModelViewer
                         file={heldItem.file}
@@ -902,7 +972,9 @@ function QuoteEditBody({
                   화면 읽기가 알림을 읽도록 알림 칸은 늘 그려 둔다 (docs/screens.md 5장 43번) */}
               <div className="relative flex flex-col lg:min-h-0 lg:flex-1">
                 {genView ? (
-                  <GenStage flow={flow} />
+                  <GenStage flow={flow} unit={unit} />
+                ) : selectedMade ? (
+                  madeStage(selectedMade)
                 ) : (
                   <FileModelViewer
                     file={selected?.file ?? null}
@@ -938,9 +1010,9 @@ function QuoteEditBody({
                 )}
               </div>
 
-              {!genView && (
+              {!genView && !selectedMade && (
                 <Measurements
-                  unit={shownUnit}
+                  unit={unit}
                   analysis={selected && analyses[selected.file.fileId]}
                   unavailable={
                     !!selected && unavailable.has(selected.file.fileId)
@@ -953,11 +1025,12 @@ function QuoteEditBody({
               높이는 단위 칸(44px) + 위아래 6px로 오른쪽 입력창 위 선과 맞춘다(docs/ui-rules.md 2.16, S15P31D110-380) */}
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-border px-4 py-1.5 sm:gap-x-4">
                 {selected && !genView ? (
-                  // 위 크기 · 부피 · 표면적을 보이는 단위만 바꾼다. 파일 · 금액은 그대로다 (2026-11-13 QA 71번)
+                  // 위 크기 · 부피 · 표면적을 보이는 단위를 바꾼다. 이미 넣은 파일 · 금액은 그대로다 (2026-11-13 QA 71번).
+                  // 보이는 단위와 다른 단위로 올라가지 않게, 이 화면에 끌어다 놓는 파일도 이 단위로 올린다 (3차 QA 6번)
                   <UnitField
                     label="표시 단위"
-                    value={shownUnit}
-                    onValueChange={setShownUnit}
+                    value={unit}
+                    onValueChange={setUploadUnit}
                     className="gap-3"
                   />
                 ) : (
@@ -994,11 +1067,13 @@ function QuoteEditBody({
           // 말로 만드는 칩을 보는 동안은 화면 아래 낮은 시트(40%)로 올려 모델과 대화를 함께 보이고, 손잡이로 펼친다 (docs/screens.md 5장 73번)
           // 말로 만들기는 모델 준비에만 있어 휴대폰도 첫 화면처럼 파일 칸 아래에 쌓는다(따로 뜨는 시트 없음)
           className="max-md:-mx-4 max-md:min-h-0 max-md:rounded-none max-md:border-0 max-md:bg-background lg:h-[clamp(28rem,calc(100dvh-17.125rem),52rem)]"
-          // 비회원은 모델 준비의 AI 대화 칸 전체를 첫 화면처럼 덮고 로그인으로 보낸다 (2차 QA 묶음 ④ 9번)
+          // 비회원은 모델 준비의 AI 대화 칸 전체를 첫 화면처럼 덮고 로그인으로 보낸다 (2차 QA 묶음 ④ 9번).
+          // 대화로 만든 모델을 확정해 견적에 넣었으면 같은 덮개로 대화 칸을 잠근다(1개 제한, 3차 QA 3번).
+          // 확정하지 않은 모양이 남아 있으면 그 대화('이 모양으로 진행' · '그만 만들기')를 써야 해서 덮지 않는다
           overlay={
             prep &&
             sessionReady &&
-            !member && (
+            (!member ? (
               <>
                 <p className="text-body font-semibold">
                   대화로 만들려면 로그인해주세요
@@ -1010,7 +1085,19 @@ function QuoteEditBody({
                   로그인
                 </Link>
               </>
-            )
+            ) : (
+              genConfirmed &&
+              !genChip && (
+                <div className="grid gap-1.5">
+                  <p className="text-body font-semibold">
+                    대화로 만든 모델은 견적에 1개만 넣을 수 있어요
+                  </p>
+                  <p className="text-label text-muted-foreground">
+                    다른 모양을 만들려면 넣은 모델을 빼주세요
+                  </p>
+                </div>
+              )
+            ))
           }
           tab={tab}
           onTabChange={setChosenTab}
@@ -1037,7 +1124,13 @@ function QuoteEditBody({
                       flow={flow}
                       // 확정('이 모양으로 진행')은 결과 카드에 둔다. 모델 준비에는 아래 바가 없다 (footer로 옮길지는 팀 회의)
                       proceed={{
-                        proceed: (jobId) => void gen.accept.proceed(jobId),
+                        proceed: (jobId) => {
+                          accepting.current =
+                            flow.versions.find(
+                              (version) => version.job.jobId === jobId,
+                            ) ?? null;
+                          void gen.accept.proceed(jobId);
+                        },
                         accepting: gen.accept.accepting,
                         error: gen.accept.error,
                       }}
@@ -1299,7 +1392,7 @@ function QuoteEditBody({
           setGenRemoving(open);
           if (!open) setGenStartingOver(false);
         }}
-        onConfirm={genStartingOver ? startOverGen : removeGen}
+        onConfirm={genStartingOver ? startOverGen : removeGenChip}
       />
     </div>
   );

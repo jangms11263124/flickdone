@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import type { LengthUnit } from '@/features/files/utils/model-file';
 import { ModelViewer } from '@/features/model-viewer/components/model-viewer';
 import type { TextToModel } from '../hooks/use-text-to-model';
 import { jobPhase } from '../utils/job-progress';
@@ -46,7 +47,14 @@ export function renderJobViewer(props: ModelViewerProps): ReactNode {
  * - 확인 카드를 보는 동안: "확인하면 여기서 모양을 만들어요"
  * - 아직 글이 없으면 무엇을 할지 한 줄
  */
-export function GenStage({ flow }: Readonly<{ flow: TextToModel }>) {
+export function GenStage({
+  flow,
+  unit,
+}: Readonly<{
+  flow: TextToModel;
+  /** 다 만든 모양 아래 치수를 보이는 단위 (3차 QA 5번) */
+  unit?: LengthUnit;
+}>) {
   const { state, tracked, versions, selected } = flow;
   const phase =
     state.step === 'job' && tracked.job ? jobPhase(tracked.job) : null;
@@ -85,6 +93,7 @@ export function GenStage({ flow }: Readonly<{ flow: TextToModel }>) {
         selected={selected}
         onSelect={flow.select}
         renderViewer={renderJobViewer}
+        unit={unit}
       />
     );
   } else if (state.step === 'confirm') {

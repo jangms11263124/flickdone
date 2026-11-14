@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
+import type { LengthUnit } from '@/features/files/utils/model-file';
 import { RetryAlert } from '@/features/quotes/components/retry-alert';
 import { useModelJobPreview } from '../hooks/use-model-job-preview';
 import {
@@ -15,6 +15,7 @@ import {
   type ModelViewerProps,
   type ViewerModel,
 } from './model-viewer-slot';
+import { HoldButton } from './hold-button';
 import { MeasurementList } from './measurement-list';
 import { VersionPicker } from './version-picker';
 
@@ -29,20 +30,24 @@ export const GRID_MM = 10;
  * - 출력될 모습 preview.glb(회색, 두께 보강 · 고리 반영)만 보인다. AI가 그린 색(baked.glb)은 출력물 색이 아니고
  *   색은 제작 조건에서 재질로 고르므로 색 모드를 두지 않는다 (2026-11-04 민석)
  * - 미리보기 주소는 뷰어가 있을 때만 받는다(자리 표시만 그릴 때는 쓰지 않는 주소를 받지 않는다)
- * - 수정을 보는 동안 뷰어 왼쪽 위 '눌러서 비교' 단추: 누르면 처음 모양, 한 번 더 누르면 고른 모양.
- *   카메라 각도는 그대로다 (S15P31D110-234 B안 · 236, 2026-11-13 QA 77번)
+ * - 수정을 보는 동안 뷰어 왼쪽 위 '누르고 있으면 처음 모양' 단추: 누르는 동안 처음 모양, 떼면 고른 모양.
+ *   카메라 각도는 그대로다. 휴대폰도 모델 길게 누르기(돌리기와 겹침) 대신 이 단추를 쓴다
+ *   (S15P31D110-234 B안 · 236. 2026-11-13 QA 77번에서 토글로 바꿨다가 3차 QA 4번에서 되돌림)
  */
 export function GenResultStage({
   versions,
   selected,
   onSelect,
   renderViewer,
+  unit = 'MM',
 }: Readonly<{
   versions: readonly ModelVersion[];
   selected: number;
   onSelect: (index: number) => void;
   /** 3D 뷰어(S15P31D110-48 · 56 · 57). 없으면 자리 표시 */
   renderViewer?: (props: ModelViewerProps) => ReactNode;
+  /** 아래 치수를 보이는 단위 (모델 칸 아래 mm · inch, 3차 QA 5번) */
+  unit?: LengthUnit;
 }>) {
   const version = versions[selected] ?? versions[versions.length - 1];
   const index = version ? versions.indexOf(version) : -1;
@@ -73,7 +78,7 @@ export function GenResultStage({
         label: versionName(0),
       }
     : null;
-  const measurements = resultMeasurements(version.job.result);
+  const measurements = resultMeasurements(version.job.result, unit);
   const picks = pickableVersions(versions.length);
 
   return (
@@ -89,18 +94,15 @@ export function GenResultStage({
           holding={holding}
           corner={
             holdModel && (
-              // 누를 때마다 처음 모양 ↔ 고른 모양 (2026-11-13 QA 77번, 전에는 누르고 있는 동안만)
-              <Button
-                variant="secondary"
-                size="sm"
-                aria-pressed={holding}
-                onClick={() =>
-                  setHold(holding ? null : { jobId: version.job.jobId })
+              // 누르고 있는 동안만 처음 모양, 떼면 고른 모양 (3차 QA 4번: 77번의 토글을 되돌림)
+              <HoldButton
+                holding={holding}
+                onHoldChange={(on) =>
+                  setHold(on ? { jobId: version.job.jobId } : null)
                 }
-                className="aria-pressed:border-primary aria-pressed:bg-accent"
               >
-                눌러서 비교
-              </Button>
+                누르고 있으면 처음 모양
+              </HoldButton>
             )
           }
           renderViewer={renderViewer}
