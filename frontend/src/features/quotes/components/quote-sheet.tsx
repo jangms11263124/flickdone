@@ -340,6 +340,8 @@ function QuoteSheetContent({
   return (
     // 아래 바가 없는 넓은 화면은 본문이 화면 끝에 붙지 않게 06 검토 중과 같은 아래 여백을 둔다
     <div
+      // 스크롤바 자리를 늘 비워 둔다 (styles/globals.css, 3차 QA 8번)
+      data-quote-sheet-page
       className={cn(
         'grid gap-6',
         // 단계 표시가 맨 위에 붙어 시작한다(감싼 py-3). 없으면(이미 주문) 전처럼 제목 위에 여백
@@ -358,7 +360,10 @@ function QuoteSheetContent({
           <Sentences text={EXPIRED_NOTICE} />
         </p>
       )}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)_20rem]">
+      {/* 왼쪽 품목 칸만 상자 밖에 제목('품목 N개', 제목 한 줄 + 12px)이 있어 그 아래 카드가 옆 상자보다 내려간다.
+          옆에 놓인 단가 내역(넓은 화면 둘째 칸) · 견적 금액(세 칸일 때 셋째 칸)을 그만큼 내려 위 선을 맞춘다 (3차 QA 7번).
+          두 칸일 때 견적 금액은 아래 줄이라 내리지 않는다 */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 [--items-heading:calc(var(--text-title)*var(--text-title--line-height)+--spacing(3))] lg:grid-cols-[14rem_minmax(0,1fr)] lg:[&>:nth-child(2)]:mt-(--items-heading) xl:grid-cols-[15rem_minmax(0,1fr)_20rem] xl:[&>:nth-child(3)]:mt-(--items-heading)">
         <QuoteItemList
           items={quote.items}
           names={names}
