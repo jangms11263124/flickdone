@@ -25,7 +25,8 @@ export type SpecTextRead = SpecText & { ms: number };
  * 사양서 전용 파싱 (2차 QA 39, 방향 C). LLM을 부르지 않는다.
  * 1) `read`: 잠금 밖에서 저장소의 원본을 읽어 쪽 글을 뽑는다.
  * 2) `parse`·`log`: 견적 잠금 안에서 정책으로 읽고 `ai_call_logs`(SPEC_READ, promptVersion `spec-parse-v1`, model `rules`)에 남긴다.
- *    가린 사양서 글은 inputText에 남긴다(검토 화면의 '사양서 판독' 기록). 견적 받기는 이 글을 검사하지 않는다(11/14 결정).
+ *    가린 사양서 글은 inputText에 남긴다(검토 화면의 '사양서 판독' 기록). 사양서 글은 금지 키워드 검사도,
+ *    운영자 확인도 하지 않는다(2026-11-14 결정).
  * 3) `stored`: 나중에 품목이 생기거나 파일이 바뀌면 저장한 결과를 다시 쓴다(파일을 다시 읽지 않는다).
  */
 @Injectable()
