@@ -125,7 +125,9 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
         analysis={{ ...previewAnalysis, status: 'RUNNING', bboxMm: null }}
       />,
     );
-    await screen.findByText('이 파일은 미리보기가 준비된 뒤 볼 수 있어요.');
+    // 분석 중이면 실패처럼 보이는 '다시 불러오기' 없이 준비 중으로 (3차 QA 2번 후속)
+    await screen.findByText('미리보기를 준비하고 있어요.');
+    expect(screen.queryByRole('button', { name: '다시 불러오기' })).toBeNull();
     expect(countCalls(calls, 'GET /preview')).toBe(0);
     expect(parseModel).not.toHaveBeenCalled();
     expect(screen.getByText('원본 파일 단위: inch')).toBeTruthy();

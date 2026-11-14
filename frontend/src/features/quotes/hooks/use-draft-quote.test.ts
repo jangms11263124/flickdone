@@ -154,6 +154,42 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('useDraftQuote 빈 견적 버리기 (3차 QA 1번)', () => {
+  const empty = () => ({ ...initialQuote(), items: [] });
+
+  it('견적을 버리고 새 견적 시작 화면으로 간다. 이미 없는 견적(404)도 시작 화면으로 간다', async () => {
+    for (const deleted of [
+      () => new Response(null, { status: 204 }),
+      () => apiError(404, 'NOT_FOUND'),
+    ]) {
+      router.replace.mockClear();
+      const calls = fakeBackend({
+        'GET /api/v1/quotes/Q-1': () => json(200, empty()),
+        'DELETE /api/v1/quotes/Q-1': deleted,
+      });
+      const hook = await renderLoaded();
+      await act(() => hook.result.current.discardEmpty());
+      expect(countCalls(calls, 'DELETE /api/v1/quotes/Q-1')).toBe(1);
+      expect(router.replace).toHaveBeenCalledWith('/quote/new');
+      cleanup();
+    }
+  });
+
+  it('받은 견적(409)이면 이 화면에 남고 다시 읽는다', async () => {
+    router.replace.mockClear();
+    const calls = fakeBackend({
+      'GET /api/v1/quotes/Q-1': () => json(200, empty()),
+      'DELETE /api/v1/quotes/Q-1': () => apiError(409, 'QUOTE_NOT_EDITABLE'),
+    });
+    const hook = await renderLoaded();
+    await act(() => hook.result.current.discardEmpty());
+    expect(router.replace).not.toHaveBeenCalledWith('/quote/new');
+    await waitFor(() =>
+      expect(countCalls(calls, 'GET /api/v1/quotes/Q-1')).toBe(2),
+    );
+  });
+});
+
 describe('useDraftQuote', () => {
   it('같은 품목을 연달아 바꾸면 차례대로 보내 늦게 온 앞 응답이 마지막 값을 덮지 않는다', async () => {
     const first = gate();

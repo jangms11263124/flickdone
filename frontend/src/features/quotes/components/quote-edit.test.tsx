@@ -446,7 +446,7 @@ describe('QuoteEdit 저장 실패 · 단위', () => {
     expect(screen.queryByRole('tab')).toBeNull();
   });
 
-  it('표시 단위를 바꾸면 크기 · 부피 · 표면적만 바꿔 보이고 파일은 다시 올리지 않는다 (QA 71번)', async () => {
+  it('표시 단위를 바꾸면 크기 · 부피 · 표면적만 바꿔 보이고 파일은 다시 올리지 않는다. 새로 올릴 단위도 같이 바뀐다 (QA 71번, 3차 QA 6번)', async () => {
     setUploadUnit('MM');
     const calls = renderScreen(singleQuote());
     const group = await screen.findByRole('radiogroup', { name: '표시 단위' });
@@ -455,7 +455,7 @@ describe('QuoteEdit 저장 실패 · 단위', () => {
     fireEvent.click(within(group).getByRole('radio', { name: 'inch' }));
     expect(screen.getByText('크기 (inch)')).toBeTruthy();
     expect(screen.getByText(/in³$/)).toBeTruthy();
-    // 원본을 다시 올리거나 품목 파일을 바꾸지 않고, 올릴 때 쓸 단위도 그대로다
+    // 원본을 다시 올리거나 품목 파일을 바꾸지 않는다. 이 화면에 새로 끌어다 놓는 파일은 보이는 단위(inch)로 올라간다
     expect(
       calls.some(
         (c) =>
@@ -463,7 +463,8 @@ describe('QuoteEdit 저장 실패 · 단위', () => {
           c.path.endsWith('/file'),
       ),
     ).toBe(false);
-    expect(useUploadUnitStore.getState().unit).toBe('MM');
+    expect(useUploadUnitStore.getState().unit).toBe('INCH');
+    setUploadUnit('MM');
   });
 });
 

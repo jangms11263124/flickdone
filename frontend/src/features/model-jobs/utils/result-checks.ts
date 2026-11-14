@@ -1,3 +1,5 @@
+import { describeMeasurements } from '@/features/files/utils/measurements';
+import type { LengthUnit } from '@/features/files/utils/model-file';
 import { dfmRuleName } from '@/features/quotes/utils/quote-sheet';
 import type { ModelJobResult } from '../api/model-jobs-api';
 
@@ -132,17 +134,22 @@ export const oneDecimal = (value: number) => value.toFixed(1);
 
 /**
  * 모델 칸 아래 치수 (와이어프레임 GenResult "크기 (mm) 26.1 × 22.4 × 40.0 · 부피 9.1 cm³ · 받침 필요 면 36%").
- * AI 서버 측정값이다. 표면적은 결과에 없어 뺀다(등록한 뒤 02 분석값으로 보인다)
+ * AI 서버 측정값이다. 표면적은 결과에 없어 뺀다(등록한 뒤 02 분석값으로 보인다).
+ * unit이 INCH면 올린 파일 치수처럼 inch · in³로 보인다(3차 QA 5번, 같은 환산 describeMeasurements)
  */
-export function resultMeasurements(result: ModelJobResult) {
+export function resultMeasurements(
+  result: ModelJobResult,
+  unit: LengthUnit = 'MM',
+) {
   const { bboxMm, volumeMm3 } = result.mesh;
   const overhang = overhangPercent(result);
+  const shown = describeMeasurements({ bboxMm, volumeMm3 }, unit);
   return [
     {
-      term: '크기 (mm)',
-      value: `${oneDecimal(bboxMm.x)} × ${oneDecimal(bboxMm.y)} × ${oneDecimal(bboxMm.z)}`,
+      term: unit === 'INCH' ? '크기 (inch)' : '크기 (mm)',
+      value: shown.size ?? '',
     },
-    { term: '부피', value: `${oneDecimal(volumeMm3 / 1000)} cm³` },
+    { term: '부피', value: shown.volume ?? '' },
     ...(overhang === null
       ? []
       : [{ term: '받침 필요 면', value: `${overhang}%` }]),

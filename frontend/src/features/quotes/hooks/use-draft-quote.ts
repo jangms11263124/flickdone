@@ -6,6 +6,7 @@ import { loginHref } from '@/features/auth/utils/login-redirect';
 import { createIdempotencyKey, isApiError } from '@/lib/api';
 import {
   addQuoteItem,
+  discardQuote,
   fetchQuote,
   finalizeQuote,
   isDraftQuote,
@@ -342,6 +343,23 @@ export function useDraftQuote(quoteNo: string) {
     [applyLoaded, quoteNo, reload, router, save],
   );
 
+  /**
+   * 품목이 없는 견적을 버리고 새 견적 시작 화면으로 간다. 대화로 만들던 모양 · 올리던 파일까지 고객이 다 빼
+   * 견적에 남은 것이 없을 때 부른다(마지막 품목을 빼면 서버가 지우는 것과 같은 결과, 3차 QA 1번).
+   * 이미 없는 견적(404)도 시작 화면으로 간다. 받은 견적(409) · 그 밖의 실패는 이 화면에 남고 다시 읽는다
+   */
+  const discardEmpty = useCallback(async () => {
+    try {
+      await discardQuote(quoteNo);
+    } catch (error) {
+      if (!isApiError(error, 'NOT_FOUND')) {
+        void reload();
+        return;
+      }
+    }
+    router.replace('/quote/new');
+  }, [quoteNo, reload, router]);
+
   /** 올린 파일을 품목으로 넣고 목록을 다시 읽는다 (POST 응답은 품목 번호뿐) */
   const addFile = useCallback(
     async (fileId: string) => {
@@ -420,6 +438,7 @@ export function useDraftQuote(quoteNo: string) {
     setNeedsReview,
     addFile,
     removeItem,
+    discardEmpty,
     finalize,
   };
 }
