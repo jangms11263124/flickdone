@@ -17,7 +17,6 @@ import { usePathname } from 'next/navigation';
 import {
   ChevronDown,
   ClipboardList,
-  FilePenLine,
   FilePlus,
   LogOut,
   UserRound,
@@ -29,17 +28,12 @@ import { useSession } from '@/features/auth/hooks/use-session';
 import { signOut } from '@/features/auth/stores/session-store';
 import type { SessionUser } from '@/features/auth/types/session';
 import { LOGIN_PATH } from '@/features/auth/utils/login-redirect';
-import {
-  useLatestDraftQuote,
-  type LatestDraftQuote,
-} from '@/features/quotes/hooks/use-latest-draft-quote';
 import { cn } from '@/lib/utils';
 import {
   CUSTOMER_NAV,
   MY_ACCOUNT_PATH,
   headerLoginHref,
   isAuthFormPage,
-  isQuoteEditing,
   navAriaCurrent,
   type CustomerNavItem,
 } from './customer-nav';
@@ -63,7 +57,7 @@ const NAV_ICONS: Record<CustomerNavItem['key'], typeof FilePlus> = {
 
 /**
  * 고객 헤더 (01 ~ 08, docs/screens.md 2장). 로고와 계정 메뉴만 둔다 (docs/ui-rules.md 3.20).
- * 로그인하면 '내 계정' 하나를 눌러 견적 받기 · 만들던 견적 · 내 주문 · 견적 · 내 정보 · 로그아웃을 펼친다.
+ * 로그인하면 '내 계정' 하나를 눌러 견적 받기 · 내 주문 · 견적 · 내 정보 · 로그아웃을 펼친다.
  * 비회원은 '로그인'만 둔다. 견적 받기는 홈 · 로그인 화면에서 들어오고, 내 주문 · 견적은 로그인해야 보여 메뉴로 두지 않는다 (S15P31D110-370).
  * 로그인 · 가입 · 비밀번호 찾기에서는 카드가 그 화면의 할 일이라 '로그인'을 두지 않는다 (docs/ui-rules.md 3.16).
  * 동적 경로(/orders/[orderNo] 등)는 주소가 요청 때 정해져 미리 렌더링할 때는 로고만 있는 헤더를 둔다 (Cache Components)
@@ -88,15 +82,6 @@ function CustomerHeaderContent() {
   const pathname = usePathname();
   const navSection = useCurrentNavSection(pathname);
   const { status, user } = useSession();
-  const customerId =
-    status === 'authenticated' && user?.role === 'CUSTOMER'
-      ? user.publicId
-      : null;
-  // 02 모델 준비 · 제작 조건에서는 부르지 않는다(헤더에 보이지 않는다)
-  const draft = useLatestDraftQuote(
-    isQuoteEditing(pathname) ? null : customerId,
-    pathname,
-  );
 
   const headerRef = useRef<HTMLElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -233,7 +218,6 @@ function CustomerHeaderContent() {
                 user={member}
                 pathname={pathname}
                 navSection={navSection}
-                draft={draft}
                 loggingOut={loggingOut}
                 onLogout={logout}
               />
@@ -319,21 +303,20 @@ function AccountButton({
 }
 
 /**
- * 계정 메뉴 안. 할 일(견적 받기 · 만들던 견적 · 내 주문 · 견적)과 계정(내 정보 · 로그아웃)을 선으로 나눈다.
+ * 계정 메뉴 안. 할 일(견적 받기 · 내 주문 · 견적)과 계정(내 정보 · 로그아웃)을 선으로 나눈다.
+ * 만들던 견적은 내 주문 · 견적의 견적 탭에서 이어 한다(2차 QA 23으로 메뉴에서 뺐다)
  * 운영자 · 관리자는 고객 내 정보 화면이 없어(백오피스로 보냄) 내 정보를 두지 않는다
  */
 function AccountMenu({
   user,
   pathname,
   navSection,
-  draft,
   loggingOut,
   onLogout,
 }: Readonly<{
   user: SessionUser;
   pathname: string;
   navSection: CustomerNavItem['key'] | null;
-  draft: LatestDraftQuote | null;
   loggingOut: boolean;
   onLogout: (event: MouseEvent<HTMLButtonElement>) => void;
 }>) {
@@ -354,11 +337,10 @@ function AccountMenu({
       >
         {user.email}
       </p>
-      {/* 견적 받기 → 만들던 견적 → 내 주문 · 견적: 새로 시작 · 이어 하기 · 지난 것 순서 */}
+      {/* 견적 받기 → 내 주문 · 견적: 새로 시작 · 지난 것 순서 */}
       <nav aria-label="주 메뉴">
         <ul>
           {navItem(quote)}
-          {draft && <DraftQuoteItem {...draft} />}
           {navItem(history)}
         </ul>
       </nav>
@@ -416,28 +398,6 @@ function NavItemLink({
           className={cn(ITEM_ICON_CLASS, current && 'text-current')}
         />
         {item.label}
-      </Link>
-    </li>
-  );
-}
-
-/**
- * 가장 최근 만들던(DRAFT) 견적의 02 제작 조건으로. 숫자는 그 견적의 품목 수 (와이어프레임 08 헤더).
- * 이름은 보이는 글자 그대로('만들던 견적 2')여야 보이는 글자로 부르는 음성 입력이 찾는다. 숫자의 뜻은 설명(title)으로 덧붙인다
- */
-function DraftQuoteItem({ quoteNo, itemsCount }: LatestDraftQuote) {
-  return (
-    <li>
-      <Link
-        href={`/quotes/${encodeURIComponent(quoteNo)}/edit`}
-        title={`품목 ${itemsCount}개`}
-        className={ITEM_CLASS}
-      >
-        <FilePenLine aria-hidden="true" className={ITEM_ICON_CLASS} />
-        만들던 견적
-        <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-button bg-primary px-1.5 text-caption font-bold text-primary-foreground">
-          {itemsCount}
-        </span>
       </Link>
     </li>
   );

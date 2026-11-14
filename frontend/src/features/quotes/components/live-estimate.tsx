@@ -60,12 +60,12 @@ export function ItemEstimate({
 export function EstimateTotal({
   view,
   onRetry,
-  open,
+  open = false,
   onOpenChange,
   label,
   change = null,
   dueChange = null,
-  detailId,
+  detail = true,
   align = 'end',
   stackPhone = false,
   showDue = true,
@@ -74,8 +74,9 @@ export function EstimateTotal({
   view: TotalEstimateView;
   onRetry: () => void;
   requestedDueDate: string | null;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  /** 금액 자세히를 펼쳤는지. detail이 false면 쓰지 않는다 */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   /** 합계 이름. 05-2 조건 바꾸기는 '지금 견적 합계' · '바꾼 견적 합계'. 금액을 정하지 못한 품목이 있으면 '지금까지 예상 금액' */
   label?: string;
   /** 05-2 조건 바꾸기: 지금 견적서보다 합계가 바뀐 금액. 모르면(다시 계산하는 중 · 바꾸지 않음) null. 좁은 화면에서도 접지 않는다 */
@@ -83,10 +84,10 @@ export function EstimateTotal({
   /** 05-2 조건 바꾸기: 지금 견적서보다 예상 납기가 바뀐 날 수(늦어지면 +). change와 같은 줄에 붙인다 */
   dueChange?: number | null;
   /**
-   * 금액 자세히를 다른 곳(05-2 대화상자 본문 맨 아래 EstimateBreakdown)에 그릴 때 그 id.
-   * 주면 여기서는 펼침 버튼만 두고, 펼쳐도 높이가 그대로이게 부가세 · 납기 줄을 좁은 화면에서도 접지 않는다
+   * '자세히' 버튼과 금액 자세히를 둔다. 05-2 조건 바꾸기는 합계 · 차액만 보여 끈다(2차 QA 11).
+   * 끄면 부가세 · 안내 줄을 좁은 화면에서도 접지 않는다
    */
-  detailId?: string;
+  detail?: boolean;
   /** 넓은 화면에서 글을 붙일 쪽. 02 아래 바는 버튼 옆 오른쪽, 05-2는 아래 줄 왼쪽 */
   align?: 'start' | 'end';
   /** 좁은 화면에서 이름을 금액 위에 쌓는다. 02 아래 바가 금액과 견적 받기를 한 줄에 둘 때 */
@@ -96,13 +97,12 @@ export function EstimateTotal({
   /** 아래 바 안 자리 (넓은 화면의 줄 · 칸) */
   className?: string;
 }>) {
-  const ownDetailId = useId();
-  const external = detailId !== undefined;
-  const controlsId = detailId ?? ownDetailId;
+  const controlsId = useId();
   const root = useRef<HTMLDivElement>(null);
-  // 띄운 창일 때만 바깥 누름 · Esc로 닫는다. 본문에 펼친 내역은 그대로 둔다
-  const shown = open && view?.kind === 'total' && !external;
-  const close = useEffectEvent(() => onOpenChange(false));
+  const expanded = detail && open;
+  // 띄운 창일 때만 바깥 누름 · Esc로 닫는다
+  const shown = expanded && view?.kind === 'total';
+  const close = useEffectEvent(() => onOpenChange?.(false));
   useEffect(() => {
     if (!shown) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -214,7 +214,7 @@ export function EstimateTotal({
           className={cn(
             'grid gap-0.5',
             end && 'lg:justify-items-end',
-            !open && !external && 'max-lg:sr-only',
+            detail && !open && 'max-lg:sr-only',
           )}
         >
           <p className="text-caption text-muted-foreground">
@@ -231,62 +231,29 @@ export function EstimateTotal({
           ))}
         </div>
       </div>
-      <button
-        type="button"
-        // 보이는 글(자세히 · 접기)을 담아 무엇을 여는지 밝힌다
-        aria-label={open ? '금액 접기' : '금액 자세히'}
-        aria-expanded={open}
-        // 닫혀 있으면 창이 없어 가리킬 곳이 없다
-        aria-controls={open ? controlsId : undefined}
-        onClick={() => onOpenChange(!open)}
-        // 글자('자세히' ↔ '접기')가 바뀌어도 폭이 같아 옆 금액이 움직이지 않게 한다 (2026-11-13 QA 86번)
-        className="-mt-1.5 inline-flex min-h-11 min-w-18 shrink-0 items-center justify-center gap-0.5 rounded-button px-2 text-caption text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-      >
-        {open ? '접기' : '자세히'}
-        <ChevronUp
-          aria-hidden="true"
-          className={cn('size-4 transition-transform', open && 'rotate-180')}
-        />
-      </button>
-      {open && !external && (
+      {detail && (
+        <button
+          type="button"
+          // 보이는 글(자세히 · 접기)을 담아 무엇을 여는지 밝힌다
+          aria-label={open ? '금액 접기' : '금액 자세히'}
+          aria-expanded={open}
+          // 닫혀 있으면 창이 없어 가리킬 곳이 없다
+          aria-controls={open ? controlsId : undefined}
+          onClick={() => onOpenChange?.(!open)}
+          // 글자('자세히' ↔ '접기')가 바뀌어도 폭이 같아 옆 금액이 움직이지 않게 한다 (2026-11-13 QA 86번)
+          className="-mt-1.5 inline-flex min-h-11 min-w-18 shrink-0 items-center justify-center gap-0.5 rounded-button px-2 text-caption text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {open ? '접기' : '자세히'}
+          <ChevronUp
+            aria-hidden="true"
+            className={cn('size-4 transition-transform', open && 'rotate-180')}
+          />
+        </button>
+      )}
+      {expanded && (
         <EstimateDetail id={controlsId} summary={summary} lines={lines} />
       )}
     </div>
-  );
-}
-
-/**
- * 05-2 조건 바꾸기 본문 맨 아래의 금액 자세히. 위 칸과 같은 폭에 두고,
- * 합계 · 예상 납기는 아래 줄(EstimateTotal detailId)에 늘 보이니 되풀이하지 않는다.
- * 대화상자 안 상자라 테두리 없이 옅은 바탕으로 둔다. 대화상자 바탕이 bg-card와 같은 색이라
- * 테두리 상자에 bg-card를 칠해도 빈 칸처럼 보인다 (docs/ui-rules.md 3.2)
- */
-export function EstimateBreakdown({
-  id,
-  view,
-}: Readonly<{ id: string; view: EstimateTotalShown }>) {
-  const headingId = useId();
-  const { summary, lines, updating } = view;
-  return (
-    <section
-      id={id}
-      aria-labelledby={headingId}
-      className="grid gap-3 rounded-card bg-secondary p-4"
-    >
-      <h3 id={headingId} className="text-label font-semibold">
-        금액 자세히
-      </h3>
-      <FileLinesBasis noun="품목" />
-      <dl
-        className={cn(
-          'grid gap-2 text-label',
-          // 투명도로 흐리면 대비가 모자라 흐린 글자색으로 둔다 (docs/ui-rules.md 10.3)
-          updating && 'text-muted-foreground',
-        )}
-      >
-        <DetailRows summary={summary} lines={lines} />
-      </dl>
-    </section>
   );
 }
 
@@ -360,11 +327,11 @@ function EstimateDetail({
   );
 }
 
-/** 파일별 금액(05-2는 품목별)이 부가세 전이라고 밝힌다. 고객 화면에서 부가세 전 금액은 금액 자세히에만 있다 (S15P31D110-330) */
-function FileLinesBasis({ noun = '파일' }: Readonly<{ noun?: string }>) {
+/** 파일별 금액이 부가세 전이라고 밝힌다. 고객 화면에서 부가세 전 금액은 금액 자세히에만 있다 (S15P31D110-330) */
+function FileLinesBasis() {
   return (
     <p className="-mb-1 text-caption text-muted-foreground">
-      {noun}별 금액 · 부가세 전
+      파일별 금액 · 부가세 전
     </p>
   );
 }

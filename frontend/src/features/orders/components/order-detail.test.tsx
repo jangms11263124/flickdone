@@ -130,7 +130,7 @@ describe('07 주문 품목 다시 견적', () => {
     const dialog = await openRequote();
     const first = dialog.getByRole('checkbox', { name: /bracket_v3.stl/ });
     const second = dialog.getByRole('checkbox', { name: /cover_plate.stl/ });
-    const submit = dialog.getByRole('button', { name: '새 견적 만들기' });
+    const submit = dialog.getByRole('button', { name: '받기' });
     await expectNoAxeViolations();
 
     fireEvent.click(first);
@@ -150,41 +150,14 @@ describe('07 주문 품목 다시 견적', () => {
     );
   });
 
-  it('창에서 희망 수령일을 다시 고르면 새 견적에 그 날을 넣고 편집 화면으로 간다 (QA 106)', async () => {
-    const calls = backend({
-      [POST_REQUOTE]: () => json(201, { quoteNo: 'Q-NEW' }),
-      'PATCH /api/v1/quotes/Q-NEW': () => json(200, { quoteNo: 'Q-NEW' }),
-    });
-    render(<OrderDetail />);
-    const dialog = await openRequote();
-    // 02 희망 수령일과 같은 달력. 원래 주문의 희망 납기는 옮기지 않아 비어 있다
-    const picker = dialog.getByLabelText('희망 수령일');
-    expect(picker.textContent).toContain('날짜 고르기');
-    fireEvent.click(picker);
-    fireEvent.click(screen.getByRole('button', { name: '다음 달' }));
-    const day = document.querySelectorAll<HTMLButtonElement>('[data-day]')[14];
-    const picked = day.getAttribute('data-day');
-    fireEvent.click(day);
-    fireEvent.click(dialog.getByRole('button', { name: '새 견적 만들기' }));
-
-    await waitFor(() =>
-      expect(navigation.push).toHaveBeenCalledWith('/quotes/Q-NEW/edit'),
-    );
-    expect(
-      calls.find(
-        ({ method, path }) =>
-          method === 'PATCH' && path === '/api/v1/quotes/Q-NEW',
-      )?.body,
-    ).toEqual({ requestedDueDate: picked });
-  });
-
-  it('희망 수령일을 고르지 않으면 견적만 만들고, 날짜 저장이 실패해도 편집 화면으로 간다', async () => {
+  it('창에는 희망 수령일 칸이 없고, 받기는 견적만 만들어 편집 화면으로 간다 (2차 QA 21 · 22)', async () => {
     const calls = backend({
       [POST_REQUOTE]: () => json(201, { quoteNo: 'Q-NEW' }),
     });
     render(<OrderDetail />);
     const dialog = await openRequote();
-    fireEvent.click(dialog.getByRole('button', { name: '새 견적 만들기' }));
+    expect(dialog.queryByLabelText('희망 수령일')).toBeNull();
+    fireEvent.click(dialog.getByRole('button', { name: '받기' }));
     await waitFor(() =>
       expect(navigation.push).toHaveBeenCalledWith('/quotes/Q-NEW/edit'),
     );
@@ -200,7 +173,7 @@ describe('07 주문 품목 다시 견적', () => {
     });
     render(<OrderDetail />);
     const dialog = await openRequote();
-    const submit = () => dialog.getByRole('button', { name: '새 견적 만들기' });
+    const submit = () => dialog.getByRole('button', { name: '받기' });
     fireEvent.click(submit());
     expect((await dialog.findByRole('alert')).textContent).toContain(
       'bracket_v3.stl',
@@ -218,7 +191,7 @@ describe('07 주문 품목 다시 견적', () => {
     });
     render(<OrderDetail />);
     const dialog = await openRequote();
-    fireEvent.click(dialog.getByRole('button', { name: '새 견적 만들기' }));
+    fireEvent.click(dialog.getByRole('button', { name: '받기' }));
     const alert = await dialog.findByRole('alert');
     expect(
       within(alert).getByRole('link', { name: '내 견적' }).getAttribute('href'),
@@ -241,7 +214,7 @@ describe('07 주문 품목 다시 견적', () => {
       backend({ [POST_REQUOTE]: () => apiError(status, code, details) });
       render(<OrderDetail />);
       const dialog = await openRequote();
-      fireEvent.click(dialog.getByRole('button', { name: '새 견적 만들기' }));
+      fireEvent.click(dialog.getByRole('button', { name: '받기' }));
       expect((await dialog.findByRole('alert')).textContent).toContain(message);
       expect(navigation.push).not.toHaveBeenCalled();
     },

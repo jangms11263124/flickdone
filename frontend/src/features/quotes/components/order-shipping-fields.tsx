@@ -142,12 +142,12 @@ export function OrderShippingFields({
             className="min-h-11 resize-none field-sizing-content max-md:min-h-18"
           />
         </Field>
-        <Field label="상세 주소 (선택)" error={errors.address2}>
+        {/* 배송에 꼭 필요해 필수로 받는다. 예시 글은 두지 않는다 (2차 QA 16) */}
+        <Field label="상세 주소 (필수)" error={errors.address2}>
           <Input
             ref={detailRef}
             {...text('address2')}
             autoComplete="shipping address-line2"
-            placeholder="동 · 호수"
             maxLength={SHIPPING_MAX.address2}
           />
         </Field>

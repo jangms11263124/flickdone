@@ -7,17 +7,16 @@ const fail = (status: number, code: string, details = {}) =>
   orderErrorMessage(new ApiError(status, code, '', details), nameOf);
 
 describe('orderErrorMessage', () => {
-  it('최소 주문 금액: 모자란 금액을 넣고 새 견적으로 안내한다', () => {
+  it('최소 주문 금액: 모자란 금액을 넣고 견적서의 조건 바꾸기로 안내한다 (링크는 돌아가기 버튼과 겹쳐 넣지 않음)', () => {
     expect(
       fail(409, 'MINIMUM_ORDER_NOT_MET', { total: 7200, shortfallKrw: 12800 }),
     ).toEqual({
       message:
-        '최소 주문 금액까지 12,800원이 모자라요. 품목이나 수량을 늘려 새 견적을 받아주세요.',
+        '최소 주문 금액까지 12,800원이 모자라요. 견적서로 돌아가 조건 바꾸기로 수량을 늘려주세요.',
       canRetry: false,
-      link: { href: '/quote/new', label: '새 견적 받기' },
     });
     expect(fail(409, 'MINIMUM_ORDER_NOT_MET').message).toBe(
-      '최소 주문 금액이 안 돼요. 품목이나 수량을 늘려 새 견적을 받아주세요.',
+      '최소 주문 금액이 안 돼요. 견적서로 돌아가 조건 바꾸기로 수량을 늘려주세요.',
     );
   });
 

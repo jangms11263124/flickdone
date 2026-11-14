@@ -56,6 +56,8 @@ export const SHIPPING_MESSAGES = {
   postalCodeEmpty: '우편번호를 입력해주세요.',
   postalCodeFormat: '우편번호 5자리를 입력해주세요.',
   address1Empty: '주소를 입력해주세요.',
+  address2Empty: '상세 주소를 입력해주세요.',
+  address2Again: '상세 주소를 다시 확인해주세요.',
   postalCodeAgain: '우편번호를 다시 확인해주세요.',
   address1Again: '주소를 다시 확인해주세요.',
   tooLong: (max: number) => `${max}자까지 입력할 수 있어요.`,
@@ -94,7 +96,7 @@ export function address1Input(value: string): string {
 }
 
 /**
- * 받는 분 · 배송지 검증. 상세 주소 · 배송 요청은 비워도 된다.
+ * 받는 분 · 배송지 검증. 배송 요청만 비워도 된다(상세 주소는 2차 QA 16으로 필수).
  * 주소 찾기로 채울 때는 우편번호 · 주소가 빠지면 우편번호 칸 하나에 주소 찾기를 안내한다.
  * 직접 입력(manualAddress)이면 서버 규칙(우편번호 숫자 5자리, 주소 1~200자)대로 칸마다 알린다
  */
@@ -129,23 +131,24 @@ export function validateShipping(
     errors.postalCode = SHIPPING_MESSAGES.addressAgain;
   }
 
-  for (const field of ['address2', 'note'] as const) {
-    if (values[field].trim().length > SHIPPING_MAX[field])
-      errors[field] = SHIPPING_MESSAGES.tooLong(SHIPPING_MAX[field]);
-  }
+  const address2 = values.address2.trim();
+  if (!address2) errors.address2 = SHIPPING_MESSAGES.address2Empty;
+  else if (address2.length > SHIPPING_MAX.address2)
+    errors.address2 = SHIPPING_MESSAGES.tooLong(SHIPPING_MAX.address2);
+  if (values.note.trim().length > SHIPPING_MAX.note)
+    errors.note = SHIPPING_MESSAGES.tooLong(SHIPPING_MAX.note);
   return errors;
 }
 
-/** POST /orders `shipping`. 앞뒤 공백을 빼고, 비운 상세 주소 · 배송 요청은 보내지 않는다 */
+/** POST /orders `shipping`. 앞뒤 공백을 빼고, 비운 배송 요청은 보내지 않는다 */
 export function shippingBody(values: ShippingValues): OrderShipping {
-  const address2 = values.address2.trim();
   const note = values.note.trim();
   return {
     recipientName: values.recipientName.trim(),
     phone: values.phone.trim(),
     postalCode: values.postalCode.trim(),
     address1: values.address1.trim(),
-    ...(address2 && { address2 }),
+    address2: values.address2.trim(),
     ...(note && { note }),
   };
 }
@@ -189,8 +192,10 @@ export function shippingServerErrors(
           : SHIPPING_MESSAGES.addressAgain;
         break;
       case 'address2':
+        errors.address2 = SHIPPING_MESSAGES.address2Again;
+        break;
       case 'note':
-        errors[field] = SHIPPING_MESSAGES.tooLong(SHIPPING_MAX[field]);
+        errors.note = SHIPPING_MESSAGES.tooLong(SHIPPING_MAX.note);
         break;
     }
   }
@@ -207,7 +212,7 @@ export const SHIPPING_PRIVACY_ITEMS: readonly PrivacyItem[] = [
   {
     term: '수집 항목',
     detail:
-      '필수: 받는 분 이름, 연락처, 우편번호, 주소. 선택: 상세 주소, 배송 요청 사항',
+      '필수: 받는 분 이름, 연락처, 우편번호, 주소, 상세 주소. 선택: 배송 요청 사항',
   },
   { term: '이용 목적', detail: '주문 상품 배송 및 배송 관련 연락' },
   { term: '보유 기간', detail: '회원 탈퇴 시까지 보관합니다.' },

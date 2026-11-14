@@ -1,9 +1,7 @@
 import { Fragment, type ReactNode, type Ref } from 'react';
-import Link from 'next/link';
-import { buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { formatMoney } from '@/lib/format';
-import { formatBusinessDays, formatDate } from '@/lib/format-date';
+import { formatDate } from '@/lib/format-date';
 import type { QuoteSheet } from '../api/quote-sheet-api';
 import {
   itemNoLabel,
@@ -126,25 +124,20 @@ function DeliveryNote({ quote }: { quote: QuoteSheet }) {
           최소 주문 금액 충족
         </p>
       ) : (
-        // 조건 바꾸기(05-2)가 아직 없어 품목 · 수량을 늘려 새로 견적을 받게 한다
-        <div className="grid justify-items-start gap-3 rounded-card bg-warning-bg p-3">
-          <p className="text-caption text-warning">
-            최소 주문 금액 {formatMoney(minimumOrderAmount(summary))}(부가세
-            전)까지 <strong>{formatMoney(summary.shortfallKrw)}</strong>이
-            모자라요. <br />
-            품목이나 수량을 늘려 새 견적을 받으면 주문할 수 있어요.
-          </p>
-          <Link href="/quote/new" className={buttonVariants()}>
-            새 견적 받기
-          </Link>
-        </div>
+        // 바로 아래 '조건 바꾸기'로 수량을 늘리면 된다. 같은 일을 하는 버튼을 또 두지 않는다 (2차 QA 추가 1)
+        <p className="rounded-card bg-warning-bg p-3 text-caption text-warning">
+          최소 주문 금액 {formatMoney(minimumOrderAmount(summary))}(부가세
+          전)까지 <strong>{formatMoney(summary.shortfallKrw)}</strong>이
+          모자라요. <br />
+          조건 바꾸기로 수량을 늘리면 주문할 수 있어요.
+        </p>
       )}
     </div>
   );
 }
 
 /**
- * 예상 납기 '11월 12일 (목) · 6영업일' · 희망 납기 '11월 20일 (금)'. 금액 다음으로 주문을 정하는 값이라 금액과 같은 줄 모양으로 둔다.
+ * 예상 납기 '11월 12일 (목)' · 희망 납기 '11월 20일 (금)'. 금액 다음으로 주문을 정하는 값이라 금액과 같은 줄 모양으로 둔다.
  * 05 · 05-3 요약에서 쓴다 (docs/screens.md 5장 24번). 날짜 꼴은 lib/format-date.ts
  */
 export function DueDates({ quote }: { quote: QuoteSheet }) {
@@ -155,16 +148,9 @@ export function DueDates({ quote }: { quote: QuoteSheet }) {
       {summary.expectedDueDate && (
         <div className={AMOUNT_ROW}>
           <dt className="text-muted-foreground">예상 납기</dt>
-          <dd className="tabular-nums">
-            <span className="font-semibold">
-              {formatDate(summary.expectedDueDate)}
-            </span>
-            {summary.leadTimeBusinessDays !== null && (
-              <span className="text-muted-foreground">
-                {' · '}
-                {formatBusinessDays(summary.leadTimeBusinessDays)}
-              </span>
-            )}
+          {/* 영업일 수는 날짜와 겹쳐 빼고 날짜만 둔다 (2차 QA 18) */}
+          <dd className="font-semibold tabular-nums">
+            {formatDate(summary.expectedDueDate)}
           </dd>
         </div>
       )}

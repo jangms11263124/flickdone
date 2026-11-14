@@ -249,7 +249,7 @@ export function orderBlockedReason(
     return '금액이 정해지지 않은 품목이 있어 아직 주문할 수 없어요.';
   }
   if (!quote.summary.minimumOrderMet) {
-    return `최소 주문 금액까지 ${formatMoney(quote.summary.shortfallKrw)}이 모자라요. 품목이나 수량을 늘려 새 견적을 받아주세요.`;
+    return `최소 주문 금액까지 ${formatMoney(quote.summary.shortfallKrw)}이 모자라요. 조건 바꾸기로 수량을 늘리면 주문할 수 있어요.`;
   }
   return null;
 }

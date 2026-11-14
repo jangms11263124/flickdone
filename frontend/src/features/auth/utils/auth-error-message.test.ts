@@ -89,11 +89,21 @@ describe('signupFailure', () => {
     );
   });
 
+  it('이름 · 연락처 거절은 그 칸 오류로 (2차 QA 24)', () => {
+    expect(signupFailure(invalid('name'))).toEqual({
+      message: '이름을 다시 확인해주세요.',
+      field: 'name',
+    });
+    expect(signupFailure(invalid('phone'))).toEqual({
+      message: '연락처를 정확히 입력해주세요. 예: 010-1234-5678',
+      field: 'phone',
+    });
+  });
+
   it('칸을 알 수 없는 검증 실패·이상한 details는 일반 안내', () => {
     const fallback = {
       message: '잠시 후 다시 가입해주세요.',
     };
-    expect(signupFailure(invalid('phone'))).toEqual(fallback);
     expect(signupFailure(invalid('companyName'))).toEqual(fallback);
     expect(
       signupFailure(

@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { QuoteEstimate } from '../api/quotes-api';
 import {
-  allSame,
-  applyToAll,
   changedItemNos,
   changeItem,
   dueChange,
@@ -159,25 +157,6 @@ describe('조건 바꾸기 대화상자 조건', () => {
 
     expect(changedItemNos(sheet, draft).size).toBe(0);
   });
-
-  it('모든 품목에 적용하면 고른 품목의 재질 · 수량 · 후처리 · 적층 두께를 옮긴다', () => {
-    const draft = changeItem(
-      initialDraft(quote()),
-      1,
-      { materialCode: 'TOUGH', quantity: 3 },
-      MATERIALS,
-    );
-    expect(allSame(draft)).toBe(false);
-
-    const applied = applyToAll(draft, 1);
-
-    expect(applied.get(2)).toMatchObject({
-      materialCode: 'TOUGH',
-      quantity: 3,
-    });
-    expect(allSame(applied)).toBe(true);
-    expect([...changedItemNos(quote(), applied)]).toEqual([1, 2]);
-  });
 });
 
 describe('조건 바꾸기 금액', () => {
@@ -245,9 +224,11 @@ describe('조건 바꾸기 금액', () => {
   });
 
   it('이 품목 되돌리기는 그 품목만 견적서 조건으로 돌린다', () => {
-    const changed = applyToAll(
+    const changed = changeItem(
       changeItem(initialDraft(quote()), 1, { quantity: 3 }, MATERIALS),
-      1,
+      2,
+      { quantity: 3 },
+      MATERIALS,
     );
 
     const reverted = revertItem(changed, quote(), 2);

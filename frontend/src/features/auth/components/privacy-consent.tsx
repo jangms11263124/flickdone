@@ -10,11 +10,11 @@ export type PrivacyItem = { term: string; detail: string };
 
 /** 01-2 가입의 개인정보 수집 · 이용 */
 const SIGNUP_ITEMS: readonly PrivacyItem[] = [
-  { term: '수집 항목', detail: '필수: 이메일, 비밀번호' },
+  { term: '수집 항목', detail: '필수: 이메일, 비밀번호, 이름, 연락처' },
   {
     term: '이용 목적',
     detail:
-      '회원가입 · 로그인 및 본인 확인, 견적 · 주문 처리 및 내역 관리, 주문 진행 안내 메일 발송',
+      '회원가입 · 로그인 및 본인 확인, 견적 · 주문 처리 및 내역 관리, 주문 진행 안내 메일 발송 및 주문 관련 연락',
   },
   {
     term: '보유 기간',
