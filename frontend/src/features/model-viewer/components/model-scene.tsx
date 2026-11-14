@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useContext, useEffect, useMemo, useRef } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import {
   BufferAttribute,
@@ -17,6 +17,7 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { useTheme } from '@/features/theme/use-theme';
 import tokens from '@/styles/tokens.json';
+import { ViewerPaletteContext } from './viewer-palette';
 import type { BufferGeometry } from 'three';
 import type { StageGrid } from '../utils/stage-grid';
 import type { ViewerGestures } from './viewer-gestures';
@@ -316,7 +317,9 @@ function Model({
 /** 참조 테스트 페이지와 같은 demand 렌더링·DPR 상한·카메라 방향입니다. */
 export default function ModelScene(props: SceneProps) {
   const { resolvedTheme } = useTheme();
-  const palette = resolvedTheme === 'dark' ? tokens.themes.dark : tokens.color;
+  const override = useContext(ViewerPaletteContext);
+  const palette =
+    override ?? (resolvedTheme === 'dark' ? tokens.themes.dark : tokens.color);
   return (
     <Canvas
       frameloop="demand"
