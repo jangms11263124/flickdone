@@ -1000,6 +1000,39 @@ describe('QuoteEdit 파일 빼기', () => {
     );
   });
 
+  it('끌어다 놓은 새 파일을 올리는 중에 마지막 파일을 빼면 견적을 지우지 않고(keepQuote) 이 화면에 남는다 (!402 리뷰)', async () => {
+    // 올리기가 끝나지 않게 둔다 (빼기가 먼저 끝나는 경우)
+    uploadModel.mockImplementation(() => new Promise(() => {}));
+    // 빼고 나면 모델 준비 칸이 올리는 파일을 미리 보여 준다. jsdom에는 파일 주소 만들기가 없어 정한다
+    const objectUrl = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:more');
+    try {
+      const calls = renderScreen(singleQuote());
+      await screen.findByRole('radio', { name: '스탠다드 그레이' });
+      fireEvent.drop(window, {
+        dataTransfer: {
+          types: ['Files'],
+          files: [new File(['solid a'], 'more.stl')],
+        },
+      });
+      await screen.findByText('more.stl');
+
+      const dialog = await askRemove('bracket.stl');
+      // 견적은 남으므로 견적 삭제를 알리지 않는다
+      expect(dialog.queryByText(/작성 중 견적도 삭제돼요/)).toBeNull();
+      fireEvent.click(dialog.getByRole('button', { name: '삭제하기' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(calls.find((c) => c.method === 'DELETE')?.path).toBe(
+        '/api/v1/quotes/Q-1/items/1?keepQuote=true',
+      );
+      expect(router.replace).not.toHaveBeenCalled();
+    } finally {
+      uploadModel.mockReset();
+      objectUrl.mockRestore();
+    }
+  });
+
   it('다시 할 수 있는 실패는 확인 창 안에 알리고, 다시 누르면 뺀다', async () => {
     let fail = true;
     const calls = renderScreen(readyQuote(null), {
