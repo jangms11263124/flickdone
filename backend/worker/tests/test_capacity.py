@@ -1,4 +1,4 @@
-"""Parallel admission, exclusive memory fallback and deadline preservation."""
+"""Admission precedes DB ownership; every retry receives the solo memory limit."""
 
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -17,22 +17,35 @@ from analysis_worker.models import WorkerError
 from analysis_worker.process import MESH_ANALYZER, MESH_MAX_RSS_BYTES
 
 
-def claim(size=1):
+def claim(size=1, attempt=1):
     return SimpleNamespace(
-        size_bytes=size, attempt=1, request=SimpleNamespace(job_id="job")
+        size_bytes=size, attempt=attempt, request=SimpleNamespace(job_id="job")
     )
 
 
+def repository_for(item):
+    repository = Mock()
+    repository.admission.return_value = {
+        "size_bytes": item.size_bytes,
+        "attempts": item.attempt - 1,
+    }
+    repository.claim.return_value = item
+    return repository
+
+
 class CapacityTests(unittest.TestCase):
-    def invoke(self, capacity, item=None, lease=None, deadline=None):
-        return capacity(
-            MESH_ANALYZER,
-            Path("source"),
-            item or claim(),
-            Path("out"),
-            lease or Mock(),
-            deadline or time.monotonic() + 10,
-        )
+    def invoke(self, capacity, item=None):
+        item = item or claim()
+        repository = repository_for(item)
+        with capacity.admit(item.request, repository, Mock()) as admitted:
+            return capacity(
+                MESH_ANALYZER,
+                Path("source"),
+                admitted,
+                Path("out"),
+                Mock(),
+                time.monotonic() + 10,
+            )
 
     def test_small_jobs_run_together_under_two_gib_limits(self):
         barrier = Barrier(2)
@@ -48,72 +61,126 @@ class CapacityTests(unittest.TestCase):
             self.assertEqual([job.result(timeout=5) for job in jobs], ["done", "done"])
         self.assertEqual(capacity.active, 0)
 
-    def test_memory_fallback_waits_for_other_job_then_runs_alone(self):
-        barrier = Barrier(2)
-        other_started = Event()
-        release_other = Event()
-        fallback_started = Event()
-        capacity = None
+    def test_waiting_does_not_claim_and_renews_queue_visibility(self):
+        capacity = AnalysisCapacity()
+        item = claim()
+        repository = repository_for(item)
+        waiting = Event()
 
-        def execute(
-            _analyzer,
-            _source,
-            item,
-            _directory,
-            _lease,
-            _deadline,
-            *,
-            memory_limit_bytes,
-        ):
-            if memory_limit_bytes == MESH_MAX_RSS_BYTES:
-                self.assertEqual(capacity.active, 1)
-                fallback_started.set()
-                return "fallback"
-            barrier.wait(timeout=3)
-            if item.request.job_id == "retry":
-                raise WorkerError("ANALYZER_MEMORY_LIMIT")
-            other_started.set()
-            self.assertTrue(release_other.wait(timeout=3))
-            return "other"
+        def admit():
+            with capacity.admit(item.request, repository, waiting.set) as result:
+                self.assertIs(result, item)
+                return time.monotonic()
 
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with capacity.slot(True, Mock()):
+                future = pool.submit(admit)
+                self.assertTrue(waiting.wait(timeout=3))
+                repository.claim.assert_not_called()
+                self.assertFalse(future.done())
+            self.assertGreaterEqual(future.result(timeout=3), 0)
+        repository.claim.assert_called_once_with(item.request, first_attempt_only=True)
+        self.assertEqual(capacity.active, 0)
+
+    def test_memory_excess_ends_attempt_and_next_attempt_runs_alone(self):
+        execute = Mock(side_effect=[WorkerError("ANALYZER_MEMORY_LIMIT"), "retried"])
         capacity = AnalysisCapacity(execute)
-        retry = claim()
-        retry.request.job_id = "retry"
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            first = pool.submit(self.invoke, capacity, retry)
-            second = pool.submit(self.invoke, capacity)
-            self.assertTrue(other_started.wait(timeout=3))
-            self.assertFalse(fallback_started.is_set())
-            release_other.set()
-            self.assertEqual(first.result(timeout=5), "fallback")
-            self.assertEqual(second.result(timeout=5), "other")
-
-    def test_large_job_runs_with_existing_limit(self):
-        execute = Mock(return_value="large")
-        capacity = AnalysisCapacity(execute)
-        self.assertEqual(self.invoke(capacity, claim(SMALL_FILE_BYTES + 1)), "large")
+        with self.assertRaises(WorkerError) as error:
+            self.invoke(capacity)
+        self.assertEqual(error.exception.code, "ANALYZER_MEMORY_LIMIT")
+        self.assertEqual(execute.call_count, 1)
+        self.assertEqual(capacity.active, 0)
+        self.assertEqual(self.invoke(capacity, claim(attempt=2)), "retried")
         self.assertEqual(
-            execute.call_args.kwargs["memory_limit_bytes"], MESH_MAX_RSS_BYTES
+            [call.kwargs["memory_limit_bytes"] for call in execute.call_args_list],
+            [PARALLEL_RSS_BYTES, MESH_MAX_RSS_BYTES],
         )
 
-    def test_non_memory_failure_is_not_retried(self):
-        execute = Mock(side_effect=WorkerError("STORAGE_UNAVAILABLE"))
-        with self.assertRaises(WorkerError):
-            self.invoke(AnalysisCapacity(execute))
-        self.assertEqual(execute.call_count, 1)
+    def test_large_jobs_and_all_retries_keep_five_gib_limit(self):
+        for item in (claim(SMALL_FILE_BYTES + 1), claim(attempt=2), claim(attempt=3)):
+            with self.subTest(item=item):
+                execute = Mock(return_value="solo")
+                capacity = AnalysisCapacity(execute)
+                self.assertEqual(self.invoke(capacity, item), "solo")
+                self.assertEqual(
+                    execute.call_args.kwargs["memory_limit_bytes"], MESH_MAX_RSS_BYTES
+                )
+                self.assertEqual(capacity.active, 0)
 
-    def test_expired_deadline_never_starts_child(self):
-        execute = Mock()
-        with self.assertRaises(WorkerError):
-            self.invoke(AnalysisCapacity(execute), deadline=time.monotonic() - 1)
-        execute.assert_not_called()
-
-    def test_lease_loss_releases_exclusive_waiter(self):
+    def test_changed_attempt_rechecks_capacity_before_claim(self):
+        item = claim(attempt=2)
+        repository = repository_for(item)
+        repository.admission.side_effect = [
+            {"size_bytes": 1, "attempts": 0},
+            {"size_bytes": 1, "attempts": 1},
+            {"size_bytes": 1, "attempts": 1},
+            {"size_bytes": 1, "attempts": 1},
+        ]
         capacity = AnalysisCapacity()
-        lease = Mock()
-        lease.check.side_effect = WorkerError("LEASE_LOST")
+        with capacity.admit(item.request, repository, Mock()) as result:
+            self.assertIs(result, item)
+            self.assertTrue(capacity.exclusive)
+        repository.claim.assert_called_once_with(item.request, first_attempt_only=False)
+
+    def test_atomic_claim_race_reacquires_solo_slot_without_losing_message(self):
+        item = claim(attempt=2)
+        repository = repository_for(item)
+        repository.admission.side_effect = [
+            {"size_bytes": 1, "attempts": 0},
+            {"size_bytes": 1, "attempts": 0},
+            {"size_bytes": 1, "attempts": 1},
+            {"size_bytes": 1, "attempts": 1},
+            {"size_bytes": 1, "attempts": 1},
+        ]
+        repository.claim.side_effect = [None, item]
+        capacity = AnalysisCapacity()
+        with capacity.admit(item.request, repository, Mock()) as result:
+            self.assertIs(result, item)
+            self.assertTrue(capacity.exclusive)
+        self.assertEqual(
+            [
+                call.kwargs["first_attempt_only"]
+                for call in repository.claim.call_args_list
+            ],
+            [True, False],
+        )
+
+    def test_missing_or_unclaimable_job_is_returned_without_execution(self):
+        repository = Mock()
+        repository.admission.return_value = None
+        repository.claim.return_value = None
+        capacity = AnalysisCapacity()
+        with capacity.admit(Mock(), repository, Mock()) as result:
+            self.assertIsNone(result)
+        self.assertEqual(capacity.active, 0)
+
+    def test_renew_failure_releases_waiter_without_claiming(self):
+        capacity = AnalysisCapacity()
+        repository = repository_for(claim(SMALL_FILE_BYTES + 1))
         with self.assertRaises(WorkerError):
-            with capacity.slot(True, lease, time.monotonic() + 1):
-                self.fail("lost lease admitted")
+            with capacity.admit(
+                Mock(), repository, Mock(side_effect=WorkerError("PUBSUB_UNAVAILABLE"))
+            ):
+                self.fail("admitted with lost queue visibility")
+        repository.claim.assert_not_called()
         self.assertEqual(capacity.waiting_exclusive, 0)
         self.assertEqual(capacity.active, 0)
+
+    def test_stop_cancels_wait_without_claiming(self):
+        stop = Event()
+        stop.set()
+        capacity = AnalysisCapacity(stop=stop)
+        repository = repository_for(claim())
+        with self.assertRaises(WorkerError) as error:
+            with capacity.admit(Mock(), repository, Mock()):
+                self.fail("admitted while stopping")
+        self.assertEqual(error.exception.code, "WORKER_STOPPING")
+        repository.claim.assert_not_called()
+        self.assertEqual(capacity.active, 0)
+
+    def test_non_mesh_analyzer_is_always_exclusive(self):
+        capacity = AnalysisCapacity(analyzer="trusted.module:analyze")
+        repository = repository_for(claim())
+        with capacity.admit(Mock(), repository, Mock()):
+            self.assertTrue(capacity.exclusive)
+        repository.claim.assert_called_once()

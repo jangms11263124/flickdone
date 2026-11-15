@@ -1,10 +1,15 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from threading import Event
+import time
 import unittest
+from unittest.mock import Mock
 
 import psycopg
 
 from analysis_worker.models import AnalysisRequest, LeaseLost, WorkerError
+from analysis_worker.capacity import AnalysisCapacity, PARALLEL_RSS_BYTES
+from analysis_worker.process import MESH_ANALYZER, MESH_MAX_RSS_BYTES
 from analysis_worker.results import row_measurements, validate_measurements
 from analysis_worker.service import AnalysisWorker
 from tests.database import TestDatabase
@@ -54,6 +59,80 @@ class RepositoryTests(unittest.TestCase):
             rows = list(pool.map(lambda _: self.claim(), range(2)))
         self.assertEqual(sum(row is not None for row in rows), 1)
         self.assertEqual(self.database.row(self.request.job_id)["attempts"], 1)
+
+    def test_admission_is_read_only_and_first_attempt_guard_rejects_retry(self):
+        self.assertEqual(self.repository.admission(self.request)["attempts"], 0)
+        self.assertEqual(self.database.row(self.request.job_id)["attempts"], 0)
+        self.assertIsNone(self.repository.admission(replace(self.request, unit="INCH")))
+        first = self.repository.claim(self.request, first_attempt_only=True)
+        self.repository.fail(first, "ANALYZER_MEMORY_LIMIT")
+        self.sql(
+            "UPDATE analysis_jobs SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=%s",
+            (self.request.job_id,),
+        )
+        self.assertEqual(self.repository.admission(self.request)["attempts"], 1)
+        self.assertIsNone(self.repository.claim(self.request, first_attempt_only=True))
+        second = self.claim()
+        self.assertEqual(second.attempt, 2)
+        self.assertGreater(second.remaining, 890)
+
+    def test_capacity_wait_precedes_db_claim_and_attempt_deadline(self):
+        waiting = Event()
+        queue = FakeQueue()
+        queue.renew = Mock(side_effect=lambda _: waiting.set())
+        execute = Mock(return_value=measurement())
+        capacity = AnalysisCapacity(execute)
+        worker = AnalysisWorker(
+            self.repository,
+            queue,
+            FakeStorage(),
+            MESH_ANALYZER,
+            ANALYZER_VERSION,
+            execute=capacity,
+            capacity=capacity,
+        )
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with capacity.slot(True, Mock()):
+                future = pool.submit(worker.handle, message(self.value))
+                self.assertTrue(waiting.wait(timeout=3))
+                row = self.database.row(self.request.job_id)
+                self.assertEqual(row["attempts"], 0)
+                self.assertIsNone(row["attempt_deadline_at"])
+                released = time.monotonic()
+            self.assertEqual(future.result(timeout=5), "SUCCEEDED")
+        claimed = execute.call_args.args[2]
+        self.assertGreater(claimed.deadline, released + 890)
+        self.assertEqual(capacity.active, 0)
+
+    def test_memory_retry_starts_new_attempt_alone_with_full_budget(self):
+        execute = Mock(
+            side_effect=[WorkerError("ANALYZER_MEMORY_LIMIT"), measurement()]
+        )
+        capacity = AnalysisCapacity(execute)
+        worker = AnalysisWorker(
+            self.repository,
+            FakeQueue(),
+            FakeStorage(),
+            MESH_ANALYZER,
+            ANALYZER_VERSION,
+            execute=capacity,
+            capacity=capacity,
+        )
+        self.assertEqual(worker.handle(message(self.value)), "QUEUED")
+        self.assertEqual(self.database.count(), 0)
+        self.assertEqual(execute.call_count, 1)
+        self.sql(
+            "UPDATE analysis_jobs SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=%s",
+            (self.request.job_id,),
+        )
+        self.assertEqual(worker.handle(message(self.value)), "SUCCEEDED")
+        calls = execute.call_args_list
+        self.assertEqual([call.args[2].attempt for call in calls], [1, 2])
+        self.assertEqual(
+            [call.kwargs["memory_limit_bytes"] for call in calls],
+            [PARALLEL_RSS_BYTES, MESH_MAX_RSS_BYTES],
+        )
+        self.assertTrue(all(call.args[2].remaining > 890 for call in calls))
 
     def test_untrusted_payload_cannot_claim(self):
         self.assertIsNone(

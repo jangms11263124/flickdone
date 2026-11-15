@@ -6,7 +6,7 @@ import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { revealChip, useChipStrip } from '@/shared/hooks/use-chip-strip';
 import { cn } from '@/lib/utils';
 import { modelDisplayName } from '../utils/model-file';
-import { RenameFileButton } from './rename-file';
+import { modelExtension, RenameButton, RenameFileButton } from './rename-file';
 import { isProblem, isUploading, type UploadItem } from '../utils/upload-items';
 
 type UploadChipsProps = {
@@ -164,6 +164,17 @@ export function UploadChips({
                 fileId={item.fileId}
                 disabled={disabled}
                 onRenamed={(name) => onRenamed(item.key, name)}
+              />
+            )}
+            {/* 고르기만 한 파일은 아직 서버에 없어 화면에서 바꾸고, 올릴 때 그 이름으로 올린다 */}
+            {onRenamed && item.status === 'selected' && (
+              <RenameButton
+                look="chip"
+                name={item.name}
+                disabled={disabled}
+                onRename={async (stem) =>
+                  onRenamed(item.key, `${stem}${modelExtension(item.name)}`)
+                }
               />
             )}
             <button

@@ -1,16 +1,19 @@
 import type { UploadStage } from './upload-model-file';
+import type { LengthUnit } from './model-file';
 
 /**
- * rejected: 올리기 전에 걸러짐(형식·크기) · waiting: 차례를 기다림 · done: 서버 확인까지 끝남 · failed: 실패.
+ * selected: 단위 확인 전 로컬 선택 · rejected: 검증 거부 · waiting: 업로드 차례 대기 · done: 서버 확인 완료 · failed: 실패.
  * 나머지는 올리는 중의 단계 (upload-model-file.ts)
  */
 export type UploadStatus =
-  'rejected' | 'waiting' | UploadStage | 'done' | 'failed';
+  'selected' | 'rejected' | 'waiting' | UploadStage | 'done' | 'failed';
 
 export type UploadItem = {
   /** 화면 안에서만 쓰는 키. 같은 파일을 두 번 올려도 따로 센다 */
   key: string;
   name: string;
+  /** 서버에 보내기 전 파일별로 확인한 원본 단위 */
+  unit?: LengthUnit;
   sizeBytes: number;
   status: UploadStatus;
   /** 저장소로 보낸 비율 (0 ~ 1) */
@@ -60,6 +63,7 @@ export function isProblem(item: UploadItem) {
 /** 화면이 다음으로 넘어갈지 정하는 요약. fileIds는 고객이 올린 순서 그대로 */
 export function summarizeUploads(items: UploadItem[]) {
   return {
+    selectedCount: items.filter((item) => item.status === 'selected').length,
     busy: items.some(isUploading),
     problemCount: items.filter(isProblem).length,
     fileIds: items.flatMap((item) =>

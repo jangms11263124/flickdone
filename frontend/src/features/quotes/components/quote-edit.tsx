@@ -5,6 +5,7 @@ import {
   useEffectEvent,
   useRef,
   useState,
+  useTransition,
   type ReactNode,
 } from 'react';
 import { useParams } from 'next/navigation';
@@ -12,17 +13,17 @@ import { ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { useSessionStore } from '@/features/auth/stores/session-store';
+import { ModelDropZone } from '@/features/files/components/model-drop-zone';
 import { UnitField } from '@/features/files/components/unit-field';
-import { UploadList } from '@/features/files/components/upload-list';
+import { UploadChips } from '@/features/files/components/upload-chips';
+import { UploadStage } from '@/features/files/components/upload-stage';
 import { useFileAnalyses } from '@/features/files/hooks/use-file-analyses';
 import { useModelUploads } from '@/features/files/hooks/use-model-uploads';
 import { useReanalyze } from '@/features/files/hooks/use-reanalyze';
 import { useWindowFileDrop } from '@/features/files/hooks/use-window-file-drop';
 import type { FileAnalysis } from '@/features/files/api/files-api';
-import {
-  setUploadUnit,
-  useUploadUnit,
-} from '@/features/files/stores/upload-unit-store';
+import { useUploadUnit } from '@/features/files/stores/upload-unit-store';
+import type { UploadItem } from '@/features/files/utils/upload-items';
 import { describeMeasurements } from '@/features/files/utils/measurements';
 import type { LengthUnit } from '@/features/files/utils/model-file';
 import { fetchModelJob } from '@/features/model-jobs/api/model-jobs-api';
@@ -79,6 +80,7 @@ import { QuoteSteps } from './quote-steps';
 import { RemoveItemConfirm } from './remove-item-confirm';
 import { RetryAlert } from './retry-alert';
 import { SpecAttachment } from './spec-attachment';
+import { UploadNextStep } from './upload-next-step';
 
 /** 수량이 빈 품목에 채우는 기본 수량 */
 const DEFAULT_QUANTITY = 1;
@@ -301,39 +303,41 @@ function QuoteEditBody({
       fillQuantity(item.itemNo);
     }
   }, [draft.quote]);
-  // 올린 파일은 서버 확인이 끝나면 품목으로 넣고, 넣었으면 업로드 목록에서 뺀다.
-  // 넣지 못하면 그 파일을 실패로 두어 다시 시도(처음부터 올리기)할 수 있게 한다
+  // 더 고른 · 바꿀 파일은 바로 올리지 않는다. 파일 칸에서 파일마다 원본 단위를 확인하고 '제작 조건 고르기'를 누르면 올려 품목으로 넣는다 (4차 QA 9번)
+  const addingHeldNow = useRef(false);
+  const [addingHeld, startAddingHeld] = useTransition();
   const uploads = useModelUploads({
     maxFiles: MAX_QUOTE_ITEMS - items.length,
     limitMessage: `견적 하나에 파일은 ${MAX_QUOTE_ITEMS}개까지 넣을 수 있어요.`,
-    onUploaded: (fileId, key) => {
-      void draft.addFile(fileId).then((added) => {
-        if (!added) {
-          uploads.fail(key, '견적에 넣지 못했어요. 다시 시도해주세요.');
-          return;
-        }
-        uploads.remove([key]);
-        const oldNo = replacing.current.get(key);
-        if (oldNo === undefined) return;
-        // 새 파일이 들어온 뒤에 옛 품목을 빼서, 빼기가 실패해도 새 파일은 남는다. 새 칩을 고르고, 고객이 정해 둔 조건(재질 · 수량 · 후처리)을 옮긴다
-        replacing.current.delete(key);
-        setAddedFileId(fileId);
-        const old = draftItemsRef.current.find((item) => item.itemNo === oldNo);
-        if (old)
-          copyOptions.current = { fileId, patch: copyableOptions(old.options) };
-        void draft.removeItem(oldNo).then((result) => {
-          if (result.status !== 'removed' && result.status !== 'gone') return;
-          // 누른 '다른 파일로 바꾸기'가 사라져 포커스가 빠졌으면 새로 고른 칩으로 옮긴다(고객이 옮긴 포커스는 두고)
-          requestAnimationFrame(() => {
-            if (document.activeElement !== document.body) return;
-            previewRef.current
-              ?.querySelector<HTMLElement>('[aria-current]')
-              ?.focus();
-          });
-        });
-      });
-    },
   });
+  // 올린 파일을 품목으로 넣고, 넣었으면 업로드 목록에서 뺀다. 넣지 못하면 그 파일을 실패로 두어 다시 시도(처음부터 올리기)할 수 있게 한다
+  const addUploaded = async (fileId: string, key: string) => {
+    const added = await draft.addFile(fileId);
+    if (!added) {
+      uploads.fail(key, '견적에 넣지 못했어요. 다시 시도해주세요.');
+      return false;
+    }
+    uploads.remove([key]);
+    const oldNo = replacing.current.get(key);
+    if (oldNo === undefined) return true;
+    // 새 파일이 들어온 뒤에 옛 품목을 빼서, 빼기가 실패해도 새 파일은 남는다. 새 칩을 고르고, 고객이 정해 둔 조건(재질 · 수량 · 후처리)을 옮긴다
+    replacing.current.delete(key);
+    setAddedFileId(fileId);
+    const old = draftItemsRef.current.find((item) => item.itemNo === oldNo);
+    if (old)
+      copyOptions.current = { fileId, patch: copyableOptions(old.options) };
+    void draft.removeItem(oldNo).then((result) => {
+      if (result.status !== 'removed' && result.status !== 'gone') return;
+      // 누른 '다른 파일로 바꾸기'가 사라져 포커스가 빠졌으면 새로 고른 칩으로 옮긴다(고객이 옮긴 포커스는 두고)
+      requestAnimationFrame(() => {
+        if (document.activeElement !== document.body) return;
+        previewRef.current
+          ?.querySelector<HTMLElement>('[aria-current]')
+          ?.focus();
+      });
+    });
+    return true;
+  };
   // 준비된 파일이 있으면 화면 조건으로 가격을 미리 계산해 예상 금액을 보인다. 분석 중 · 재질 · 수량이 빈 파일은 빼고 계산한다.
   // 저장 · 올리기를 기다리지 않는다(견적 받기는 저장 · 올리기가 끝나야 눌린다).
   // 다만 재질 · 수량이 빈 파일이 있으면 서버가 저장된 값으로 계산해서, 저장 중에는 끝난 뒤 부른다
@@ -357,9 +361,34 @@ function QuoteEditBody({
     return analysis !== undefined && isAnalyzing(analysis);
   });
   useQuoteEvents(quoteNo, sessionReady && analysisRunning, refreshAnalyses);
-  const addFiles = (files: File[]) => uploads.add(files, uploadUnit);
-  // 모델 준비는 첫 화면(/quote/new)에서 한다. 이 화면은 늘 제작 조건이다 (4차 QA 4번)
-  const { dragging } = useWindowFileDrop(addFiles, !locked);
+  const addFiles = (files: File[]) => uploads.add(files);
+  // 말로 만들기 · 모델 준비는 첫 화면(/quote/new)에서 한다 (4차 QA 4번).
+  // 더 고른 파일이 있는 동안만 미리보기 자리를 파일 칸으로 바꿔 단위를 확인한다(대화 없음, 4차 QA 9번).
+  // 그동안은 파일 칸(ModelDropZone)이 화면 끌어다 놓기를 맡는다 (두 번 받지 않게)
+  const staging = uploads.items.length > 0;
+  const { dragging } = useWindowFileDrop(
+    addFiles,
+    !locked && !addingHeld && !staging,
+  );
+  // 파일 칸 칩: 이미 넣은 파일 뒤에 더 고른 파일. 이미 넣은 파일은 'item:품목 번호' 키로 둔다
+  const [heldPick, setHeldPick] = useState<string | null>(null);
+  const prepChips: UploadItem[] = [
+    ...items.map((item) => ({
+      key: `item:${item.itemNo}`,
+      name: item.file.name,
+      sizeBytes: 0,
+      status: 'done' as const,
+      progress: 1,
+      fileId: item.file.fileId,
+      message: null,
+    })),
+    ...uploads.items,
+  ];
+  const heldShown =
+    prepChips.find((chip) => chip.key === heldPick) ?? prepChips.at(-1) ?? null;
+  const heldItem = items.find(
+    (item) => `item:${item.itemNo}` === heldShown?.key,
+  );
   // 확정한 모델 파일의 분석이 끝나기 전에는 확정할 때 보던 모양을 그대로 보인다.
   // 큰 파일은 분석 전에 원본을 열지 않아 '미리보기가 준비된 뒤 볼 수 있어요'가 떴다 (3차 QA 2번)
   // 분석을 읽지 못했으면(unavailable · inaccessible) 파일 미리보기의 안내 · 다시 시도를 보이게 넘긴다
@@ -381,6 +410,7 @@ function QuoteEditBody({
     />
   );
   const selectedMade = madeShown(selected?.file.fileId);
+  const heldMade = heldItem ? madeShown(heldItem.file.fileId) : null;
 
   // 품목이 없는 견적(올리던 파일까지 다 뺐거나, 예전에 파일 없이 만든 빈 견적을 열었다)은 버리고 첫 화면으로 간다.
   // 모델 준비는 첫 화면에서 하므로 이 화면에는 빈 견적이 남지 않는다 (3차 QA 1번, 4차 QA 4번)
@@ -461,6 +491,30 @@ function QuoteEditBody({
     setRemoveError(null);
     setRemoving(item);
   };
+  // 파일 칸 칩 빼기: 이미 넣은 파일은 빼기 확인 창으로, 더 고른 파일은 바로 뺀다
+  const removePrepChip = (key: string) => {
+    const item = items.find((i) => `item:${i.itemNo}` === key);
+    if (item) openRemove(item);
+    else uploads.remove([key]);
+  };
+  // 파일 칸 '제작 조건 고르기': 더 고른 파일을 이때 올려 품목으로 넣는다. 올리지 못한 파일은 칩에 남겨 다시 올리거나 뺀다
+  const finishStaging = () => {
+    if (addingHeldNow.current) return;
+    addingHeldNow.current = true;
+    startAddingHeld(async () => {
+      try {
+        const ready = await uploads.uploadSelected();
+        if (ready === null) return;
+        let complete = true;
+        for (const { fileId, key } of ready) {
+          if (!(await addUploaded(fileId, key))) complete = false;
+        }
+        if (complete) uploads.removeProblems();
+      } finally {
+        addingHeldNow.current = false;
+      }
+    });
+  };
   const openReplace = (itemNo: number) => {
     replaceTarget.current = itemNo;
     replaceInput.current?.click();
@@ -540,136 +594,194 @@ function QuoteEditBody({
           (와이어프레임 v1.1 QuoteNewMobile, docs/ui-rules.md 7.3, docs/screens.md 5장 58번) */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28.75rem)]">
         <div ref={previewRef} className="contents">
-          <section
-            aria-labelledby="preview-title"
-            className="flex min-w-0 flex-col overflow-hidden rounded-board border border-border bg-stage max-md:-mx-4 max-md:rounded-none max-md:border-x-0 lg:overflow-clip"
-          >
-            {/* 휴대폰은 '미리보기' 제목을 읽는 사람에게만 두고 모델 칩 줄이 화면 끝에서 끝까지 옆으로 밀린다 */}
-            {/* 머리 줄은 견적 시작 화면과 같다: 높이 56px · '미리보기' 옆에 칩 줄 · 오른쪽 끝 '추가' (S15P31D110-370) */}
-            <div className="flex min-h-14 shrink-0 items-center gap-3 border-b border-border px-4 py-0.5 max-md:min-h-0 max-md:p-0">
-              <h2
-                id="preview-title"
-                className="shrink-0 text-label font-semibold max-md:sr-only"
-              >
-                미리보기
-              </h2>
-              <div className="flex min-w-0 flex-1">
-                <FileTabs
-                  items={entries}
-                  selectedNo={selected?.itemNo}
-                  onSelect={pickItem}
-                  onRemove={openRemove}
-                  // 이름을 바꾸면 견적을 다시 읽어 탭 · 아래 바 이름을 맞춘다 (4차 QA 8번)
-                  onRenamed={() => void draft.reload()}
-                  removeDisabled={locked}
-                  reviewItemNos={review?.itemNos}
+          {staging ? (
+            <ModelDropZone
+              unit={
+                heldShown && !heldItem
+                  ? uploads.unitOf(heldShown.key)
+                  : undefined
+              }
+              unitDisabled={heldShown?.status !== 'selected'}
+              onUnitChange={(value) => {
+                if (heldShown) uploads.setUnit(heldShown.key, value);
+              }}
+              onFiles={addFiles}
+              disabled={locked || addingHeld}
+              stage={
+                heldShown && (
+                  <div className="relative flex min-h-0 flex-1 flex-col">
+                    {heldMade ? (
+                      madeStage(heldMade)
+                    ) : heldItem ? (
+                      <FileModelViewer
+                        file={heldItem.file}
+                        analysis={analyses[heldItem.file.fileId]}
+                        inaccessible={inaccessible.has(heldItem.file.fileId)}
+                        analysisUnavailable={unavailable.has(
+                          heldItem.file.fileId,
+                        )}
+                        onRetryAnalysis={retryAnalyses}
+                        enabled={sessionReady}
+                        scopeKey={viewerScope}
+                      />
+                    ) : (
+                      <UploadStage
+                        item={heldShown}
+                        file={uploads.fileOf(heldShown.key)}
+                        unit={uploads.unitOf(heldShown.key)}
+                        onRetry={uploads.retry}
+                      />
+                    )}
+                  </div>
+                )
+              }
+              tray={
+                <UploadChips
+                  items={prepChips}
+                  selectedKey={heldShown?.key ?? null}
+                  onSelect={setHeldPick}
+                  onRemove={removePrepChip}
+                  // 이미 넣은 파일은 견적을 다시 읽고, 더 고른 파일은 칩 이름을 바꾼다 (4차 QA 8번)
+                  onRenamed={(key, name) => {
+                    if (key.startsWith('item:')) void draft.reload();
+                    else uploads.rename(key, name);
+                  }}
+                  disabled={locked || addingHeld}
                 />
-              </div>
-              {/* 읽지 못한 파일을 바꿀 때 쓰는 칸. 하나만 고른다 */}
-              <input
-                ref={replaceInput}
-                type="file"
-                hidden
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0];
-                  event.currentTarget.value = '';
-                  const target = replaceTarget.current;
-                  replaceTarget.current = null;
-                  if (!file || target === null) return;
-                  // 바꾸기는 개수가 늘지 않아 파일 상한(MAX_QUOTE_ITEMS)에서도 자리를 하나 더 내준다
-                  for (const key of uploads.add([file], uploadUnit, 1))
-                    replacing.current.set(key, target);
-                }}
-              />
-            </div>
-
-            {/* 다른 모델 · 제작 조건을 보는 동안 다 만들면 모델 칸 왼쪽 아래에 알린다(와이어프레임 v1.1).
-                  화면 읽기가 알림을 읽도록 알림 칸은 늘 그려 둔다 (docs/screens.md 5장 43번) */}
-            <div className="relative flex flex-col lg:min-h-0 lg:flex-1">
-              {selectedMade ? (
-                madeStage(selectedMade)
-              ) : (
-                <FileModelViewer
-                  file={selected?.file ?? null}
-                  analysis={selected && analyses[selected.file.fileId]}
-                  inaccessible={
-                    !!selected && inaccessible.has(selected.file.fileId)
-                  }
-                  analysisUnavailable={
-                    !!selected && unavailable.has(selected.file.fileId)
-                  }
-                  onRetryAnalysis={retryAnalyses}
-                  reanalyze={
-                    selected && {
-                      pending: reanalysis.pending.has(selected.file.fileId),
-                      error: reanalysis.errors[selected.file.fileId] ?? null,
-                      // AI가 읽는 동안 분석이 바뀌면 판이 바뀌어 결과가 버려진다 (docs/screens.md 5장 22번)
-                      disabled: locked,
-                      onReanalyze: () =>
-                        reanalysis.reanalyze(selected.file.fileId),
-                    }
-                  }
-                  enabled={sessionReady}
-                  scopeKey={viewerScope}
-                  // 휴대폰 첫 화면에 조건이 보이게 미리보기를 낮추고 단위를 뷰어에 겹쳐 쓴다
-                  compactPhone
-                  replace={
-                    selected && {
-                      onReplace: () => openReplace(selected.itemNo),
-                      disabled: locked || uploads.busy,
-                    }
-                  }
-                />
-              )}
-            </div>
-
-            {!selectedMade && (
-              <Measurements
-                unit={unit}
-                analysis={selected && analyses[selected.file.fileId]}
-                unavailable={
-                  !!selected && unavailable.has(selected.file.fileId)
+              }
+              footerClassName="min-h-14 content-center py-1.5"
+            >
+              <UploadNextStep
+                notice={null}
+                creating={addingHeld}
+                createError={null}
+                busy={uploads.busy}
+                doneCount={uploads.fileIds.length + items.length}
+                selectedCount={uploads.selectedCount}
+                problemCount={uploads.problemCount}
+                onNext={finishStaging}
+                onRetryCreate={finishStaging}
+                creatingText={
+                  uploads.busy
+                    ? '파일을 올리는 중이에요'
+                    : '견적에 넣는 중이에요'
                 }
               />
-            )}
-
-            {/* 선택한 파일의 단위는 왼쪽, 사양서 첨부는 오른쪽에 둔다.
-              화면 어디에 끌어다 놓아도 올라가지만 안내 문구는 두지 않는다(끌면 "놓으면 파일이 추가돼요"가 뜬다).
-              높이는 단위 칸(44px) + 위아래 6px로 오른쪽 입력창 위 선과 맞춘다(docs/ui-rules.md 2.16, S15P31D110-380) */}
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-border px-4 py-1.5 sm:gap-x-4">
-              {selected ? (
-                // 위 크기 · 부피 · 표면적을 보이는 단위를 바꾼다. 이미 넣은 파일 · 금액은 그대로다 (2026-11-13 QA 71번).
-                // 표시 환산은 다음에 올릴 파일의 원본 단위를 바꾸지 않는다 (4차 QA 6번)
-                <UnitField
-                  label="표시 단위"
-                  value={unit}
-                  onValueChange={setDisplayUnit}
-                  className="gap-3"
-                />
-              ) : (
-                <UnitField
-                  label="추가할 파일 단위"
-                  value={uploadUnit}
-                  onValueChange={setUploadUnit}
-                  disabled={locked}
-                  className="gap-3"
-                />
-              )}
-              {/* 붙인 사양서는 운영자가 확인한다(아래 바 '사양서 확인' 사유, 2026-11-14 2차 QA 37번) */}
-              <SpecAttachment state={spec} disabled={locked} />
-            </div>
-
-            {uploads.items.length > 0 && (
-              <div className="shrink-0 border-t border-border p-4">
-                <UploadList
-                  items={uploads.items}
-                  onRetry={uploads.retry}
-                  onRemove={(key) => uploads.remove([key])}
-                  disabled={locked}
+            </ModelDropZone>
+          ) : (
+            <section
+              aria-labelledby="preview-title"
+              className="flex min-w-0 flex-col overflow-hidden rounded-board border border-border bg-stage max-md:-mx-4 max-md:rounded-none max-md:border-x-0 lg:overflow-clip"
+            >
+              {/* 휴대폰은 '미리보기' 제목을 읽는 사람에게만 두고 모델 칩 줄이 화면 끝에서 끝까지 옆으로 밀린다 */}
+              {/* 머리 줄은 견적 시작 화면과 같다: 높이 56px · '미리보기' 옆에 칩 줄 · 오른쪽 끝 '추가' (S15P31D110-370) */}
+              <div className="flex min-h-14 shrink-0 items-center gap-3 border-b border-border px-4 py-0.5 max-md:min-h-0 max-md:p-0">
+                <h2
+                  id="preview-title"
+                  className="shrink-0 text-label font-semibold max-md:sr-only"
+                >
+                  미리보기
+                </h2>
+                <div className="flex min-w-0 flex-1">
+                  <FileTabs
+                    items={entries}
+                    selectedNo={selected?.itemNo}
+                    onSelect={pickItem}
+                    onRemove={openRemove}
+                    // 이름을 바꾸면 견적을 다시 읽어 탭 · 아래 바 이름을 맞춘다 (4차 QA 8번)
+                    onRenamed={() => void draft.reload()}
+                    removeDisabled={locked}
+                    reviewItemNos={review?.itemNos}
+                  />
+                </div>
+                {/* 읽지 못한 파일을 바꿀 때 쓰는 칸. 하나만 고른다 */}
+                <input
+                  ref={replaceInput}
+                  type="file"
+                  hidden
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = '';
+                    const target = replaceTarget.current;
+                    replaceTarget.current = null;
+                    if (!file || target === null) return;
+                    // 바꾸기는 개수가 늘지 않아 파일 상한(MAX_QUOTE_ITEMS)에서도 자리를 하나 더 내준다
+                    // 바꿀 파일도 파일 칸에서 단위를 확인한 뒤 올린다 (4차 QA 9번)
+                    for (const key of uploads.add([file], 1))
+                      replacing.current.set(key, target);
+                  }}
                 />
               </div>
-            )}
-          </section>
+
+              {/* 다른 모델 · 제작 조건을 보는 동안 다 만들면 모델 칸 왼쪽 아래에 알린다(와이어프레임 v1.1).
+                  화면 읽기가 알림을 읽도록 알림 칸은 늘 그려 둔다 (docs/screens.md 5장 43번) */}
+              <div className="relative flex flex-col lg:min-h-0 lg:flex-1">
+                {selectedMade ? (
+                  madeStage(selectedMade)
+                ) : (
+                  <FileModelViewer
+                    file={selected?.file ?? null}
+                    analysis={selected && analyses[selected.file.fileId]}
+                    inaccessible={
+                      !!selected && inaccessible.has(selected.file.fileId)
+                    }
+                    analysisUnavailable={
+                      !!selected && unavailable.has(selected.file.fileId)
+                    }
+                    onRetryAnalysis={retryAnalyses}
+                    reanalyze={
+                      selected && {
+                        pending: reanalysis.pending.has(selected.file.fileId),
+                        error: reanalysis.errors[selected.file.fileId] ?? null,
+                        // AI가 읽는 동안 분석이 바뀌면 판이 바뀌어 결과가 버려진다 (docs/screens.md 5장 22번)
+                        disabled: locked,
+                        onReanalyze: () =>
+                          reanalysis.reanalyze(selected.file.fileId),
+                      }
+                    }
+                    enabled={sessionReady}
+                    scopeKey={viewerScope}
+                    // 휴대폰 첫 화면에 조건이 보이게 미리보기를 낮추고 단위를 뷰어에 겹쳐 쓴다
+                    compactPhone
+                    replace={
+                      selected && {
+                        onReplace: () => openReplace(selected.itemNo),
+                        disabled: locked || uploads.busy,
+                      }
+                    }
+                  />
+                )}
+              </div>
+
+              {!selectedMade && (
+                <Measurements
+                  unit={unit}
+                  analysis={selected && analyses[selected.file.fileId]}
+                  unavailable={
+                    !!selected && unavailable.has(selected.file.fileId)
+                  }
+                />
+              )}
+
+              {/* 선택한 파일의 단위는 왼쪽, 사양서 첨부는 오른쪽에 둔다.
+              화면 어디에 끌어다 놓아도 올라가지만 안내 문구는 두지 않는다(끌면 "놓으면 파일이 추가돼요"가 뜬다).
+              높이는 단위 칸(44px) + 위아래 6px로 오른쪽 입력창 위 선과 맞춘다(docs/ui-rules.md 2.16, S15P31D110-380) */}
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-border px-4 py-1.5 sm:gap-x-4">
+                {selected ? (
+                  // 위 크기 · 부피 · 표면적을 보이는 단위를 바꾼다. 이미 넣은 파일 · 금액은 그대로다 (2026-11-13 QA 71번).
+                  // 표시 환산은 다음에 올릴 파일의 원본 단위를 바꾸지 않는다 (4차 QA 6번)
+                  <UnitField
+                    label="표시 단위"
+                    value={unit}
+                    onValueChange={setDisplayUnit}
+                    className="gap-3"
+                  />
+                ) : null}
+                {/* 붙인 사양서는 운영자가 확인한다(아래 바 '사양서 확인' 사유, 2026-11-14 2차 QA 37번) */}
+                <SpecAttachment state={spec} disabled={locked} />
+              </div>
+            </section>
+          )}
         </div>
 
         <AssistantPanel
@@ -832,10 +944,7 @@ function QuoteEditBody({
             variant="primary"
             onClick={gate.request}
             disabled={
-              !finalSummary.allReady ||
-              draft.saving ||
-              uploads.busy ||
-              spec.busy
+              !finalSummary.allReady || draft.saving || staging || spec.busy
             }
             loading={draft.finalizing || gate.checking}
             loadingText={gate.checking ? '확인하는 중' : '견적 받는 중'}

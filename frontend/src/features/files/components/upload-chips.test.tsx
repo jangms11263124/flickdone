@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import type { UploadItem } from '../utils/upload-items';
@@ -34,6 +40,28 @@ describe('UploadChips', () => {
     render(<Chips initial={[item('a', 'part.STL')]} />);
     expect(screen.getByTitle('part').textContent).toBe('part');
     expect(screen.getByRole('button', { name: 'part.STL 올림' })).toBeTruthy();
+  });
+  it('고르기만 한 칩은 연필로 이름을 화면에서 바꾸고 확장자는 그대로 둔다 (4차 QA 8번)', async () => {
+    const onRenamed = vi.fn();
+    render(
+      <UploadChips
+        items={[{ ...item('a', 'part.STL'), status: 'selected', fileId: null }]}
+        selectedKey={null}
+        onSelect={vi.fn()}
+        onRemove={vi.fn()}
+        onRenamed={onRenamed}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'part.STL 이름 바꾸기' }),
+    );
+    fireEvent.change(await screen.findByRole('textbox', { name: '새 이름' }), {
+      target: { value: 'bracket' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '바꾸기' }));
+    await waitFor(() =>
+      expect(onRenamed).toHaveBeenCalledWith('a', 'bracket.stl'),
+    );
   });
   it('칩을 빼면 포커스를 뒤 칩, 없으면 앞 칩으로 옮긴다 (S15P31D110-344)', () => {
     render(

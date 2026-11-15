@@ -9,7 +9,8 @@ import type { LengthUnit } from '../utils/model-file';
 import { UnitField } from './unit-field';
 
 type ModelDropZoneProps = {
-  unit: LengthUnit;
+  unit?: LengthUnit;
+  unitDisabled?: boolean;
   onUnitChange: (unit: LengthUnit) => void;
   onFiles: (files: File[]) => void;
   disabled?: boolean;
@@ -36,7 +37,7 @@ type ModelDropZoneProps = {
 
 /**
  * 02 모델 준비 왼쪽 미리보기 칸 (와이어프레임 v1.1 QuoteNewEmpty · QuoteNewDrag).
- * 가운데 '파일 선택', 아래 줄에 형식 · 용량 한 줄과 단위. 단위는 올리기 전에 고른다(업로드 뒤 못 바꿈, docs/screens.md 5장 36번).
+ * 가운데 '파일 선택', 아래 줄에 형식 · 용량과 선택한 파일의 원본 단위. 파일 선택 후 단위를 확인하고 다음 단계에서 업로드한다(4차 QA 9).
  * 벽 두께 · 크기 제한은 올리기 전에 알리지 않는다. 올린 뒤 제작 조건 화면의 제작 검사(DFM)가 그 파일의 결과로 알린다 (S15P31D110-344).
  * 파일은 화면 어디에 놓아도 올라가고, 끌고 있는 동안 이 칸 전체를 파란 점선으로 바꾼다.
  * 끌어다 놓기 안내는 가운데 문장 하나만 둔다(머리 줄에 안내 · 끄는 파일 수를 되풀이하지 않음, 터치 화면은 '고르거나', docs/screens.md 5장 40번).
@@ -46,6 +47,7 @@ type ModelDropZoneProps = {
  */
 export function ModelDropZone({
   unit,
+  unitDisabled = false,
   onUnitChange,
   onFiles,
   disabled = false,
@@ -179,9 +181,6 @@ export function ModelDropZone({
           >
             {compact ? '파일 더 올리기' : '파일 선택'}
           </Button>
-          <p className="text-caption text-muted-foreground">
-            업로드할 원본 단위 · {unit === 'INCH' ? 'inch' : 'mm'}
-          </p>
           {textToModel && !compact && onTextToModel && (
             <Button
               variant="secondary"
@@ -205,7 +204,9 @@ export function ModelDropZone({
               <span className="grid size-14 place-items-center rounded-full bg-primary text-primary-foreground">
                 <Upload className="size-6" aria-hidden="true" />
               </span>
-              <p className="text-title font-semibold">놓으면 바로 올라가요</p>
+              <p className="text-title font-semibold">
+                놓으면 미리 볼 수 있어요
+              </p>
               <p className="text-label text-muted-foreground">
                 STL · OBJ만 올라가요
               </p>
@@ -251,12 +252,14 @@ export function ModelDropZone({
         >
           STL · OBJ · 파일당 100MB까지 · 여러 파일 가능
         </p>
-        <UnitField
-          label="원본 파일 단위"
-          value={unit}
-          onValueChange={onUnitChange}
-          disabled={disabled}
-        />
+        {unit && (
+          <UnitField
+            label="이 파일의 원본 단위"
+            value={unit}
+            onValueChange={onUnitChange}
+            disabled={disabled || unitDisabled}
+          />
+        )}
       </div>
     </section>
   );

@@ -56,7 +56,13 @@ vi.mock('@/features/files/hooks/use-model-uploads', async () => {
       fail: vi.fn(),
       rename: vi.fn(),
       fileOf: () => undefined,
-      unitOf: () => undefined,
+      unitOf: (key: string) =>
+        uploads.items.find((item) => item.key === key)?.unit,
+      setUnit: vi.fn(),
+      uploadSelected: async () =>
+        uploads.items.flatMap((item) =>
+          item.fileId ? [{ key: item.key, fileId: item.fileId }] : [],
+        ),
     }),
   };
 });
@@ -480,7 +486,11 @@ describe('QuoteStart', () => {
     // '파일 추가'는 칩 줄이 아니라 미리보기 머리 줄 끝에 고정해 둔다 (S15P31D110-370)
     expect(within(chips).getAllByRole('listitem')).toHaveLength(2);
     expect(within(chips).getByText('40%')).toBeTruthy();
-    expect(screen.getByText('파일을 올리는 중이에요')).toBeTruthy();
+    expect(
+      within(screen.getByRole('region', { name: '미리보기' })).getByText(
+        '파일을 올리는 중이에요',
+      ),
+    ).toBeTruthy();
     expect(
       (
         screen.getByRole('button', {

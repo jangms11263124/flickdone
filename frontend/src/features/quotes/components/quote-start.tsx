@@ -22,10 +22,6 @@ import { UploadChips } from '@/features/files/components/upload-chips';
 import { UploadStage } from '@/features/files/components/upload-stage';
 import { loginHref } from '@/features/auth/utils/login-redirect';
 import { useModelUploads } from '@/features/files/hooks/use-model-uploads';
-import {
-  setUploadUnit,
-  useUploadUnit,
-} from '@/features/files/stores/upload-unit-store';
 import type { UploadItem } from '@/features/files/utils/upload-items';
 import { MAX_MODEL_TEXT } from '@/features/model-jobs/api/contract';
 import { fetchModelJob } from '@/features/model-jobs/api/model-jobs-api';
@@ -210,13 +206,13 @@ function QuoteStartBody({
   const [madeVersion, setMadeVersion] = useState<ModelVersion | null>(null);
   // 새로고침 뒤 확정한 모양(작업 결과)을 읽지 못했다. 칩은 그대로 두고 견적에도 넣는다
   const [madeFailed, setMadeFailed] = useState(false);
+  // 고른 파일은 파일마다 원본 단위를 확인한 뒤 '제작 조건 고르기'에서 올린다 (4차 QA 9번)
   const uploads = useModelUploads({
     maxFiles: MAX_QUOTE_ITEMS - (made ? 1 : 0),
   });
-  // 고른 단위는 제작 조건 화면에서 파일을 더 올릴 때도 쓴다 (docs/screens.md 5장 36번)
-  const unit = useUploadUnit();
   const [creating, startCreating] = useTransition();
   const [createError, setCreateError] = useState<string | null>(null);
+  const createInFlight = useRef(false);
   const [tab, setTab] = useState<AssistantTab>('chat');
   // 이어 할 견적을 펼친 동안은 넓은 화면 두 칸 높이를 펼친 목록만큼 더 줄인다(아래 '파일 선택' · 입력창이 첫 화면에 남게)
   const [recentOpen, setRecentOpen] = useState(false);
@@ -321,11 +317,18 @@ function QuoteStartBody({
   const genBlocked =
     genSendTarget({ made: genChip, genSelected: genView }) === 'blocked';
 
-  const create = (ids: string[]) =>
+  // 고른 파일을 이때 올리고(올리지 못하면 멈춰 그 칩에 알린다), 올린 파일과 확정한 모델로 견적을 만든다
+  const create = () => {
+    if (createInFlight.current) return;
+    createInFlight.current = true;
     startCreating(async () => {
       try {
+        const uploaded = await uploads.uploadSelected();
+        if (!uploaded) return;
+        const ready = uploaded.map((item) => item.fileId);
+        if (made) ready.push(made.fileId);
         const quote = await createQuote({
-          items: ids.map((fileId) => ({ fileId })),
+          items: ready.map((fileId) => ({ fileId })),
           // 보내지 않고 입력창에 남은 글도 함께 넘긴다. 다음 화면으로 넘어가면 사라지기 때문이다.
           // 모양 글은 말로 만들기가 쓰므로 넘기지 않는다(조건 글만)
           requestText: startRequestText([
@@ -342,10 +345,13 @@ function QuoteStartBody({
         router.push(quoteEditPath(quote.quoteNo));
       } catch (error) {
         setCreateError(createQuoteErrorMessage(error));
+      } finally {
+        createInFlight.current = false;
       }
     });
+  };
 
-  // '제작 조건 고르기': 파일을 다 올려도 바로 넘어가지 않는다. 더 올리거나 빼고, 미리보기로 확인한 뒤 누른다 (S15P31D110-344)
+  // '제작 조건 고르기': 파일을 다 골라도 바로 넘어가지 않는다. 더 고르거나 빼고, 미리보기 · 단위를 확인한 뒤 누른다 (S15P31D110-344, 4차 QA 9번)
   const next = () => {
     // 확정하지 않은 말로 만들기가 있으면 넘어가지 않는다 (2차 QA 묶음 ④ 7번)
     if (genChip) {
@@ -354,14 +360,15 @@ function QuoteStartBody({
     }
     // 올린 파일(fileIds)과 확정한 모델로만 만든다. 올리지 못한 파일은 견적에 넣지 않고 그대로 두어, 만들기가 실패해도 다시 시도할 수 있다
     setCreateError(null);
-    create(made ? [...fileIds, made.fileId] : fileIds);
+    create();
   };
 
-  const locked = creating;
-  const chipsLocked = creating || gen.accept.accepting;
+  // 파일을 올리는 동안에는 파일 · 글을 더 받지 않는다
+  const locked = creating || busy;
+  const chipsLocked = locked || gen.accept.accepting;
   const addFiles = (files: File[]) => {
     setCreateError(null);
-    uploads.add(files, unit);
+    uploads.add(files);
   };
   const removeChip = (key: string) => {
     setCreateError(null);
@@ -461,7 +468,7 @@ function QuoteStartBody({
   }
 
   let stage: ReactNode = null;
-  if (genView) stage = <GenStage flow={flow} unit={unit} />;
+  if (genView) stage = <GenStage flow={flow} />;
   else if (shownChip?.key === MADE_KEY)
     stage = madeVersion ? (
       <GenResultStage
@@ -469,7 +476,6 @@ function QuoteStartBody({
         selected={0}
         onSelect={() => undefined}
         renderViewer={renderJobViewer}
-        unit={unit}
       />
     ) : (
       <p
@@ -496,7 +502,11 @@ function QuoteStartBody({
 
       {/* 처음부터 있는 상태 영역이어야 화면 읽기 프로그램이 바뀐 문구를 읽는다 */}
       <p role="status" className="sr-only">
-        {creating ? '견적을 만드는 중이에요' : ''}
+        {busy
+          ? '파일을 올리는 중이에요'
+          : creating
+            ? '견적을 만드는 중이에요'
+            : ''}
       </p>
 
       {/* 다시 온 고객의 이어 할 견적은 제목 아래 접은 한 줄. AI 대화 탭은 새로 만들기만 둔다 (S15P31D110-344) */}
@@ -521,8 +531,14 @@ function QuoteStartBody({
         )}
       >
         <ModelDropZone
-          unit={unit}
-          onUnitChange={setUploadUnit}
+          // 고른 파일의 원본 단위. 확정한 모델 칩은 올린 파일이 아니라 단위 칸을 두지 않는다 (4차 QA 9번)
+          unit={
+            !genView && shownChip ? uploads.unitOf(shownChip.key) : undefined
+          }
+          unitDisabled={shownChip?.status !== 'selected'}
+          onUnitChange={(value) => {
+            if (shownChip) uploads.setUnit(shownChip.key, value);
+          }}
           onFiles={addFiles}
           disabled={locked}
           textToModel={!guest}
@@ -600,9 +616,13 @@ function QuoteStartBody({
             <UploadNextStep
               notice={flash.text}
               creating={creating}
+              creatingText={
+                busy ? '파일을 올리는 중이에요' : '견적을 만드는 중이에요'
+              }
               createError={createError}
               busy={busy}
               doneCount={fileIds.length + (made ? 1 : 0)}
+              selectedCount={uploads.selectedCount}
               problemCount={problemCount}
               onNext={next}
               onRetryCreate={next}

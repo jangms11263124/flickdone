@@ -74,6 +74,14 @@ vi.mock('@/features/files/hooks/use-model-uploads', async () => {
       removeProblems: vi.fn(),
       fail: vi.fn(),
       rename: vi.fn(),
+      setUnit: vi.fn(),
+      // 고르기만 한 파일은 '제작 조건 고르기' 때 올린다(fil_ + 키). 다 올린 파일은 그대로 (4차 QA 9번)
+      uploadSelected: async () =>
+        uploads.items.flatMap((item) => {
+          if (item.status === 'selected')
+            return [{ key: item.key, fileId: `fil_${item.key}` }];
+          return item.fileId ? [{ key: item.key, fileId: item.fileId }] : [];
+        }),
       fileOf: () => undefined,
       unitOf: () => undefined,
     }),
@@ -88,6 +96,15 @@ const DONE: UploadItem = {
   progress: 1,
   fileId: 'fil_1',
   message: null,
+};
+
+/** 고르기만 하고 아직 올리지 않은 파일 (4차 QA 9번: 단위를 확인한 뒤 '제작 조건 고르기'에서 올림) */
+const SELECTED: UploadItem = {
+  ...DONE,
+  unit: 'MM',
+  status: 'selected',
+  progress: 0,
+  fileId: null,
 };
 
 const RUNNING = modelJob({
@@ -177,10 +194,10 @@ describe('QuoteStart 말로 만들기 (4차 QA 4번: 견적은 제작 조건 고
     expect(router.push).not.toHaveBeenCalled();
   });
 
-  it("다 만든 모양을 확정하면 견적 없이 칩으로 들고 있다가, '제작 조건 고르기'로 올린 파일과 함께 견적을 만든다", async () => {
+  it("다 만든 모양을 확정하면 견적 없이 칩으로 들고 있다가, '제작 조건 고르기'로 고른 파일을 올려 함께 견적을 만든다", async () => {
     rememberJob();
     job = succeededJob();
-    uploads.items = [DONE];
+    uploads.items = [SELECTED];
     const server = renderScreen({
       'POST /api/v1/model-jobs/mjb_1/accept': () =>
         json(200, { fileId: 'fil_9' }),
