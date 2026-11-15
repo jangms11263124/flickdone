@@ -2,7 +2,7 @@ name: d110-cpu-workers
 services:
   analysis-worker:
     image: ${CPU_WORKER_IMAGE:?CPU_WORKER_IMAGE is required}
-    command: [python, -m, analysis_worker]
+    command: [python, -m, analysis_worker, --workers, '2']
     env_file: ./analysis.env
     restart: unless-stopped
     init: true

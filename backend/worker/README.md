@@ -30,7 +30,15 @@ backend/worker/.venv/Scripts/python.exe -m pip install -r backend/worker/require
 node --env-file=.env -e "const {spawnSync}=require('node:child_process'); const r=spawnSync('.venv/Scripts/python.exe',['-m','analysis_worker','--check-config'],{cwd:'backend/worker',env:process.env,stdio:'inherit'}); process.exit(r.status??1);"
 ```
 
-`--check-config`를 빼면 실제 Pull 루프를 시작한다. 배포에서는 서비스 관리자가 환경변수를 주입한 뒤 `backend/worker`에서 `python -m analysis_worker`를 실행한다. 설정 검사는 형식만 검사하며 서버 연결·권한을 보장하지 않는다. 기본값이나 시험용 측정 함수를 운영에 자동 적용하지 않는다.
+`--check-config`를 빼면 실제 Pull 루프를 시작한다. 배포에서는 서비스 관리자가 환경변수를 주입한 뒤 `backend/worker`에서 `python -m analysis_worker --workers 2`를 실행한다. 인수를 생략하면 한 작업씩 처리한다. 설정 검사는 형식만 검사하며 서버 연결·권한을 보장하지 않는다. 기본값이나 시험용 측정 함수를 운영에 자동 적용하지 않는다.
+
+### 형상 분석 병렬 처리 (4차 QA 16)
+
+- 같은 컨테이너의 두 수신 루프가 각각 별도 Pub/Sub·저장소 클라이언트를 사용한다. DB 점유와 heartbeat·늦은 결과 차단은 기존 경로를 따른다.
+- 10MiB 이하 파일은 최대 두 개를 분석하며 자식 프로세스 RSS를 각각 2GiB로 제한한다. 큰 파일과 2GiB 초과로 종료된 작업의 재실행은 다른 분석이 끝난 뒤 단독 5GiB 한도로 실행한다.
+- 단독 대기 작업을 먼저 받아 새 소형 작업이 계속 들어와도 단독 작업이 밀리지 않게 한다. 대기·재실행은 원래 점유와 분석 마감 시각을 공유한다. 마감이나 점유권을 잃으면 기존 실패·재시도 정책을 따른다.
+- `JOB_MEMORY_FALLBACK`은 새 DB 시도를 만든다는 뜻이 아니라 현재 시도 안에서 메모리 한도를 높여 단독 실행하는 전환이다. 컨테이너 전체 한도는 5GiB로 유지한다.
+- Grafana 서비스 로그의 ‘형상 분석 진행 상황’ 패널은 작업·단계·재사용·실패를 한글로 표시한다. 원본 이벤트와 필드는 상세 로그와 파싱 필드에서 조회할 수 있다.
 
 | 설정                                                                                           | 의미                                                           |
 | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |

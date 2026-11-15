@@ -1,15 +1,19 @@
 """Explicitly start a configured Pull worker; never starts with NestJS tests."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import ExitStack, closing
 import logging
 import signal
 import threading
 
 from .config import Settings
+from .capacity import AnalysisCapacity
 from .joblog import JobLog, error_fields
 from .local import LocalSubscription
 from .models import WorkerError
 from .pubsub import KakaoSubscription
+from .process import run_analyzer
 from .repository import JobRepository
 from .service import AnalysisWorker
 from .storage import ObjectStorage
@@ -43,6 +47,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check-config", action="store_true")
     parser.add_argument("--mode", choices=("pubsub", "local"), default="pubsub")
+    parser.add_argument("--workers", type=int, choices=(1, 2), default=1)
     parser.add_argument(
         "--once", action="store_true", help="Local mode: one polling cycle"
     )
@@ -64,34 +69,59 @@ def main():
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
-    repository = JobRepository(settings.database_url)
-    queue = (
-        LocalSubscription(repository, settings.analyzer_version)
-        if args.mode == "local"
-        else KakaoSubscription(settings)
-    )
-    storage = ObjectStorage(settings)
-    worker = AnalysisWorker(
-        repository,
-        queue,
-        storage,
-        settings.analyzer,
-        settings.analyzer_version,
-    )
-    log = JobLog(worker=worker.name)
+    log = JobLog(worker="analysis")
     log.info(
         "WORKER_STARTED",
         mode=args.mode,
         analyzer=settings.analyzer_version,
-        concurrency=1,
+        concurrency=args.workers,
     )
     code = 1
     try:
-        code = run_loop(worker, queue, stop, local=args.mode == "local", once=args.once)
+        with ExitStack() as resources:
+            execute = AnalysisCapacity() if args.workers == 2 else run_analyzer
+            workers = []
+            for _ in range(args.workers):
+                repository = JobRepository(settings.database_url)
+                queue = resources.enter_context(
+                    closing(
+                        LocalSubscription(repository, settings.analyzer_version)
+                        if args.mode == "local"
+                        else KakaoSubscription(settings)
+                    )
+                )
+                storage = resources.enter_context(closing(ObjectStorage(settings)))
+                worker = AnalysisWorker(
+                    repository,
+                    queue,
+                    storage,
+                    settings.analyzer,
+                    settings.analyzer_version,
+                    execute=execute,
+                )
+                workers.append((worker, queue))
+            with ThreadPoolExecutor(max_workers=args.workers) as pool:
+                futures = [
+                    pool.submit(
+                        run_loop,
+                        worker,
+                        queue,
+                        stop,
+                        local=args.mode == "local",
+                        once=args.once,
+                    )
+                    for worker, queue in workers
+                ]
+                code = 0
+                try:
+                    for future in as_completed(futures):
+                        if future.result() != 0:
+                            code = 1
+                            stop.set()
+                finally:
+                    stop.set()
         return code
     finally:
-        queue.close()
-        storage.close()
         log.info("WORKER_STOPPED", exit_code=code)
 
 

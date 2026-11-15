@@ -7,6 +7,37 @@ from analysis_worker.models import WorkerError
 
 
 class CliTests(unittest.TestCase):
+    def test_two_workers_use_separate_transports_and_shared_capacity(self):
+        settings = SimpleNamespace(
+            database_url="postgresql://test@127.0.0.1/test",
+            analyzer="trusted.module:analyze",
+            analyzer_version="test-v1",
+        )
+        queues = [Mock(), Mock()]
+        for queue in queues:
+            queue.pull.return_value = []
+        with (
+            patch(
+                "sys.argv", ["worker", "--mode", "local", "--once", "--workers", "2"]
+            ),
+            patch("analysis_worker.__main__.Settings.from_env", return_value=settings),
+            patch("analysis_worker.__main__.JobRepository"),
+            patch("analysis_worker.__main__.LocalSubscription", side_effect=queues),
+            patch("analysis_worker.__main__.ObjectStorage") as storage,
+            patch("analysis_worker.__main__.AnalysisWorker") as worker,
+            patch("analysis_worker.__main__.signal.signal"),
+        ):
+            self.assertEqual(main(), 0)
+        self.assertEqual(worker.call_count, 2)
+        self.assertIs(
+            worker.call_args_list[0].kwargs["execute"],
+            worker.call_args_list[1].kwargs["execute"],
+        )
+        for queue in queues:
+            queue.pull.assert_called_once()
+            queue.close.assert_called_once()
+        self.assertEqual(storage.return_value.close.call_count, 2)
+
     def test_local_once_uses_db_transport_and_closes_resources(self):
         settings = SimpleNamespace(
             database_url="postgresql://test@127.0.0.1/test",
