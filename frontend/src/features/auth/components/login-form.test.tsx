@@ -153,6 +153,35 @@ describe('LoginForm', () => {
     expect(screen.queryAllByText('준비 중')).toHaveLength(0);
   });
 
+  it('비밀번호 찾기는 비밀번호 칸 아래, 로그인 상태 유지와 같은 줄 오른쪽에 둔다 (4차 QA 12번)', () => {
+    render(<LoginForm />);
+    const remember = screen.getByRole('checkbox', { name: '로그인 상태 유지' });
+    const find = screen.getByRole('link', { name: '비밀번호 찾기' });
+
+    // 키보드 · 읽는 순서: 비밀번호 칸 → 로그인 상태 유지 → 비밀번호 찾기
+    expect(
+      passwordInput().compareDocumentPosition(remember) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      remember.compareDocumentPosition(find) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // 같은 줄: 둘이 한 칸(양 끝 맞춤) 안에 있다. 라벨 줄 위로 띄우지 않는다
+    const row = find.parentElement;
+    expect(row?.contains(remember)).toBe(true);
+    expect(row?.className).toContain('justify-between');
+    expect(find.className).not.toContain('absolute top-0');
+  });
+
+  it('처음이세요?와 회원가입 링크 사이를 띄운다 (4차 QA 13번)', () => {
+    render(<LoginForm />);
+    const signup = screen
+      .getAllByRole('link', { name: '회원가입' })
+      .find((link) => link.parentElement?.textContent?.includes('처음이세요?'));
+
+    expect(signup?.className).toContain('ml-2');
+  });
+
   it('로그인 유지는 꺼 둔 채로 시작하고, 그대로 로그인하면 rememberMe: false를 보낸다', async () => {
     const calls = fakeBackend({
       'POST /api/v1/auth/login': () => apiError(401, 'INVALID_CREDENTIALS'),

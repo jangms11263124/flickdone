@@ -347,8 +347,8 @@ export function SignupForm() {
         이미 계정이 있나요?{' '}
         <Link
           href={loginHref(next, reason)}
-          // 문장 안 링크라 줄 높이는 두고, 누르는 영역만 위아래로 넓힌다(44px)
-          className="relative font-semibold text-foreground underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5"
+          // 문장 안 링크라 줄 높이는 두고, 누르는 영역만 위아래로 넓힌다(44px). 로그인 화면과 같게 물음과 띄운다 (4차 QA 13번)
+          className="relative ml-2 font-semibold text-foreground underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5"
         >
           로그인
         </Link>

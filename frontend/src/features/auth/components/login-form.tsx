@@ -175,35 +175,35 @@ export function LoginForm() {
             onChange={change('email')}
           />
         </Field>
-        {/* 길이 규칙(8자 이상)은 가입에서만 안내한다 (docs/screens.md 5장 13번).
-            비밀번호 찾기는 막히는 그 자리(라벨 줄 오른쪽)에 둔다. 키보드로는 비밀번호 칸 다음에 닿도록 칸 뒤에 두고 위로 띄운다 */}
-        <div className="relative">
-          <Field label="비밀번호" error={errors.password}>
-            <PasswordInput
-              name="password"
-              autoComplete="current-password"
-              value={values.password}
-              onChange={change('password')}
+        {/* 길이 규칙(8자 이상)은 가입에서만 안내한다 (docs/screens.md 5장 13번) */}
+        <Field label="비밀번호" error={errors.password}>
+          <PasswordInput
+            name="password"
+            autoComplete="current-password"
+            value={values.password}
+            onChange={change('password')}
+          />
+        </Field>
+
+        {/* 비밀번호 칸 바로 아래 한 줄: 왼쪽 로그인 상태 유지, 오른쪽 비밀번호 찾기 (4차 QA 12번).
+            누르는 영역(44px)은 두고 비밀번호 칸과의 사이만 줄인다. 상자 위 여백이 칸 사이(20px)에 더해져 떠 보였다 (S15P31D110-380) */}
+        <div className="-mt-3 flex items-center justify-between gap-4">
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label">
+            <Checkbox
+              name="rememberMe"
+              checked={rememberMe}
+              onChange={(event) => setRememberMe(event.target.checked)}
             />
-          </Field>
+            로그인 상태 유지
+          </label>
           <Link
             href={PASSWORD_RESET_PATH}
-            // 라벨 줄(20px)에 글자를 맞춘다. 누르는 영역(44px)은 아래 입력 칸을 덮지 않게 위로 더 넓힌다(칸 사이 20px)
-            className="absolute top-0 right-0 text-label text-muted-foreground underline-offset-4 after:absolute after:-inset-x-2 after:-top-5 after:-bottom-1 hover:text-foreground hover:underline"
+            // 줄 높이는 두고, 누르는 영역만 위아래로 넓힌다(44px)
+            className="relative text-label text-muted-foreground underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3 hover:text-foreground hover:underline"
           >
             비밀번호 찾기
           </Link>
         </div>
-
-        {/* 누르는 영역(44px)은 두고 비밀번호 칸과의 사이만 줄인다. 상자 위 여백이 칸 사이(20px)에 더해져 떠 보였다 (S15P31D110-380) */}
-        <label className="-mt-3 flex min-h-11 cursor-pointer items-center gap-2 justify-self-start text-label">
-          <Checkbox
-            name="rememberMe"
-            checked={rememberMe}
-            onChange={(event) => setRememberMe(event.target.checked)}
-          />
-          로그인 상태 유지
-        </label>
 
         {formError && (
           <FormAlert
@@ -241,8 +241,8 @@ export function LoginForm() {
         처음이세요?{' '}
         <Link
           href={signupHref(next, reason)}
-          // 문장 안 링크라 줄 높이는 두고, 누르는 영역만 위아래로 넓힌다(44px)
-          className="relative font-semibold text-foreground underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5"
+          // 문장 안 링크라 줄 높이는 두고, 누르는 영역만 위아래로 넓힌다(44px). 물음과 붙어 보이지 않게 띄운다 (4차 QA 13번)
+          className="relative ml-2 font-semibold text-foreground underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5"
         >
           회원가입
         </Link>
