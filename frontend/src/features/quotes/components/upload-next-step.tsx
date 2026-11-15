@@ -9,6 +9,7 @@ export type UploadNextStepProps = {
   busy: boolean;
   /** 다 올린 파일 수 */
   doneCount: number;
+  selectedCount?: number;
   problemCount: number;
   onNext: () => void;
   onRetryCreate: () => void;
@@ -30,6 +31,7 @@ export function UploadNextStep({
   createError,
   busy,
   doneCount,
+  selectedCount = 0,
   problemCount,
   onNext,
   onRetryCreate,
@@ -47,16 +49,19 @@ export function UploadNextStep({
       />
     );
   }
+  const readyCount = doneCount + selectedCount;
   // 만드는 동안에도 버튼을 그대로 두고 처리 중으로만 바꾼다(버튼이 사라지면 키보드 포커스가 페이지 처음으로 돌아간다)
   const status = creating
     ? creatingText
     : busy
       ? '파일을 올리는 중이에요'
       : problemCount > 0
-        ? doneCount > 0
+        ? readyCount > 0
           ? `올리지 못한 ${problemCount}개는 빼고 만들어요`
           : '다시 올리거나 다른 파일을 골라주세요.'
-        : `파일 ${doneCount}개를 올렸어요`;
+        : selectedCount > 0
+          ? `파일 ${readyCount}개를 선택했어요`
+          : `파일 ${doneCount}개를 올렸어요`;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       {/* 만드는 중 문구는 위 상태 영역이 읽어 주므로 여기서는 두 번 읽지 않는다 */}
@@ -78,12 +83,14 @@ export function UploadNextStep({
         <Button
           variant="primary"
           size="xs"
-          disabled={busy || doneCount === 0}
+          disabled={busy || readyCount === 0}
           loading={creating}
           onClick={onNext}
         >
-          {problemCount > 0 && doneCount > 0
-            ? '올린 파일로 계속'
+          {problemCount > 0 && readyCount > 0
+            ? selectedCount > 0
+              ? '선택한 파일로 계속'
+              : '올린 파일로 계속'
             : '제작 조건 고르기'}
         </Button>
       </div>
