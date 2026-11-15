@@ -3,10 +3,31 @@ import {
   loaderParticles,
   loaderStageSeconds,
   loaderTetrahedron,
+  mobileLoaderParticles,
   particlePosition,
 } from './loader-particles';
 
 describe('별 입자 로딩', () => {
+  it('휴대폰에서도 원래 입자 중 일부로 세 도형의 모서리와 면을 함께 그린다', () => {
+    expect(mobileLoaderParticles).toHaveLength(240);
+    expect(new Set(mobileLoaderParticles).size).toBe(240);
+    const selected = new Set(mobileLoaderParticles);
+    const edgeIndices = loaderParticles.flatMap((particle, index) =>
+      selected.has(particle) && index % 3 === 0 ? [index] : [],
+    );
+    expect(
+      new Set(edgeIndices.map((index) => Math.floor(index / 3) % 6)).size,
+    ).toBe(6);
+    expect(
+      new Set(edgeIndices.map((index) => Math.floor(index / 3) % 12)).size,
+    ).toBe(12);
+    expect(
+      mobileLoaderParticles.every((particle) =>
+        loaderParticles.includes(particle),
+      ),
+    ).toBe(true);
+  });
+
   it('모든 도형 전환과 반복 경계에서 입자 위치가 연속된다', () => {
     for (const time of [1, 2, 3, 6].map(
       (stage) => stage * loaderStageSeconds,

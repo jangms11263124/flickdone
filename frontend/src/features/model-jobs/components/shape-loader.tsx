@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import {
   loaderParticles,
   loaderStageSeconds,
+  mobileLoaderParticles,
   particlePosition,
 } from '../utils/loader-particles';
 
@@ -18,9 +19,11 @@ export function ShapeLoader({ className }: Readonly<{ className?: string }>) {
     if (!canvas || !context) return;
 
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const compact = window.matchMedia('(max-width: 767px), (pointer: coarse)');
     let frame = 0;
     let elapsed = 0;
     let lastTime = 0;
+    let lastDraw = 0;
     let visible = true;
     let color = getComputedStyle(canvas).color;
 
@@ -28,7 +31,10 @@ export function ShapeLoader({ className }: Readonly<{ className?: string }>) {
       if (!canvas || !context) return;
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
-      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      const ratio = Math.min(
+        window.devicePixelRatio || 1,
+        compact.matches ? 1.5 : 2,
+      );
       const pixelsWide = Math.round(width * ratio);
       const pixelsHigh = Math.round(height * ratio);
       if (canvas.width !== pixelsWide || canvas.height !== pixelsHigh) {
@@ -45,27 +51,24 @@ export function ShapeLoader({ className }: Readonly<{ className?: string }>) {
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       const scale = Math.min(width / 5.6, height / 3.8);
-      const points = loaderParticles.map((particle) => {
+      const particles = compact.matches
+        ? mobileLoaderParticles
+        : loaderParticles;
+      for (const particle of particles) {
         const [x, y, z] = particlePosition(particle, time);
         const rx = x * cos + z * sin;
         const rz = z * cos - x * sin;
-        return {
-          particle,
-          x: rx,
-          y: y * 0.96 - rz * 0.28 + float,
-          z: rz * 0.96 + y * 0.28,
-        };
-      });
-      points.sort((a, b) => a.z - b.z);
-      for (const { particle, x, y, z } of points) {
-        const perspective = 4 / (4 - z);
+        const projectedY = y * 0.96 - rz * 0.28 + float;
+        const depth = rz * 0.96 + y * 0.28;
+        const perspective = 4 / (4 - depth);
+        // 모든 별의 색이 같아 알파 합성 순서가 결과를 바꾸지 않는다. 깊이 정렬은 필요 없다.
         context.globalAlpha =
-          (0.55 + ((z + 1.8) / 3.6) * 0.4) * particle.brightness;
-        context.shadowBlur = particle.glow ? 5 : 0;
+          (0.55 + ((depth + 1.8) / 3.6) * 0.4) * particle.brightness;
+        context.shadowBlur = !compact.matches && particle.glow ? 5 : 0;
         context.beginPath();
         context.arc(
-          width / 2 + x * scale * perspective,
-          height / 2 - y * scale * perspective,
+          width / 2 + rx * scale * perspective,
+          height / 2 - projectedY * scale * perspective,
           particle.size * perspective,
           0,
           Math.PI * 2,
@@ -77,15 +80,20 @@ export function ShapeLoader({ className }: Readonly<{ className?: string }>) {
     }
 
     function tick(now: number) {
-      if (lastTime) elapsed += Math.min((now - lastTime) / 1000, 0.05);
+      if (lastTime) elapsed += (now - lastTime) / 1000;
       lastTime = now;
-      draw();
+      const interval = 1000 / 30;
+      if (!compact.matches || now - lastDraw >= interval) {
+        draw();
+        lastDraw = now - ((now - lastDraw) % interval);
+      }
       frame = requestAnimationFrame(tick);
     }
 
     function restart() {
       cancelAnimationFrame(frame);
       lastTime = 0;
+      lastDraw = 0;
       draw();
       if (!motion.matches && !document.hidden && visible) {
         frame = requestAnimationFrame(tick);
@@ -108,6 +116,7 @@ export function ShapeLoader({ className }: Readonly<{ className?: string }>) {
       attributeFilter: ['class', 'data-theme', 'style'],
     });
     motion.addEventListener('change', restart);
+    compact.addEventListener('change', restart);
     document.addEventListener('visibilitychange', restart);
     restart();
     return () => {
@@ -116,6 +125,7 @@ export function ShapeLoader({ className }: Readonly<{ className?: string }>) {
       intersection.disconnect();
       theme.disconnect();
       motion.removeEventListener('change', restart);
+      compact.removeEventListener('change', restart);
       document.removeEventListener('visibilitychange', restart);
     };
   }, []);

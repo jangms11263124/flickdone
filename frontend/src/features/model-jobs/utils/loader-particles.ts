@@ -120,6 +120,12 @@ export const loaderParticles: readonly Particle[] = Array.from(
   },
 );
 
+// 세 개씩 묶어 하나를 고른다. 단순히 매 세 번째 별만 고르면 특정 모서리만 남는다.
+export const mobileLoaderParticles = Array.from(
+  { length: 240 },
+  (_, index) => loaderParticles[index * 3 + Math.floor(random(index, 12) * 3)],
+);
+
 function smooth(value: number) {
   const x = Math.max(0, Math.min(1, value));
   // 시작과 끝에서 속도 · 가속도가 모두 0인 ease-in-out.
