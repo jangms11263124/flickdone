@@ -385,8 +385,8 @@ export function GenConfirm({
   );
 }
 
-/** 고친 값으로 다시 쓴 요약. 와이어프레임처럼 대상 · 크기 · 키링을 굵게 쓴다 */
-function EditedSummary({ spec }: Readonly<{ spec: SpecParts }>) {
+/** 고친 값으로 다시 쓴 요약. 와이어프레임처럼 대상 · 크기 · 키링을 굵게 쓴다. 접수한 뒤 대화에 남기는 요약(GenChat)도 쓴다 */
+export function EditedSummary({ spec }: Readonly<{ spec: SpecParts }>) {
   // 조사 "로"는 마지막 값에 붙여 "(구멍 4mm) / 로"처럼 갈라지지 않게 한다. 받침으로 끝나는 '키링 구멍' 뒤는 '으로'
   const parts: { key: string; render: (tail: string) => ReactNode }[] = [];
   if (spec.subjectKo) {

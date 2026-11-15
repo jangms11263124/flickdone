@@ -166,6 +166,11 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236, 2차 QA 30 · 32 · 34번)
 
     // 진행 카드(진행 막대 · 그만 만들기)는 대화에
     expect(within(log()).getByText(TEXT)).toBeTruthy();
+    // 접수한 뒤에도 무엇을 만들기로 했는지(AI 확인 글)를 대화에 남긴다 (4차 QA 18번)
+    expect(within(log()).getByText('이렇게 만들게요')).toBeTruthy();
+    expect(
+      within(log()).getByText(/앉아 있는 아기 고양이 피규어를 새로 만들고/),
+    ).toBeTruthy();
     expect(
       within(log()).getByRole('heading', { name: '모양을 만들고 있어요' }),
     ).toBeTruthy();
@@ -195,6 +200,11 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236, 2차 QA 30 · 32 · 34번)
     });
     expect(proceed.closest('footer')).toBeNull();
     expect(genChip()?.getAttribute('aria-label')).toContain('확정 필요');
+    // 다 만든 뒤에도 글 · AI 확인 글 · 결과 카드 차례로 남는다 (4차 QA 18번)
+    expect(within(log()).getByText('이렇게 만들게요')).toBeTruthy();
+    expect(
+      within(log()).getByText(/앉아 있는 아기 고양이 피규어를 새로 만들고/),
+    ).toBeTruthy();
     // 처음 모양만 있으면 '누르고 있으면 처음 모양' 단추는 없다
     expect(screen.queryByRole('button', { name: /누르고 있으면/ })).toBeNull();
     expect(readGenRecord('Q-1')?.versions).toHaveLength(1);
