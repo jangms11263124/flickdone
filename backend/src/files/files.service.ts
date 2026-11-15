@@ -29,6 +29,7 @@ import { fileDeleted, fileNotFound, fileNotReady } from './file-errors';
 import {
   downloadUrlQuerySchema,
   fileFormatOf,
+  fileRenameRequestSchema,
   GUEST_FILE_LIMIT,
   MAX_FILE_BYTES,
   uploadUrlRequestSchema,
@@ -188,6 +189,38 @@ export class FilesService {
   async get(request: Request, fileId: string): Promise<FileResponse> {
     const actor = await this.actors.resolve(request);
     const row = await this.find(fileId, visibleTo(actor));
+    if (!row) throw fileNotFound();
+    return toResponse(row.file, row.job);
+  }
+
+  /**
+   * PATCH /files/{fileId}: 자기 모델 파일 이름 바꾸기 (QA 8번). 견적·주문 상태와 상관없이 바꾼다(견적·주문은 fileId로 이름을 읽음).
+   * 확장자는 업로드 때 정한 형식대로 서버가 붙인다(다운로드 Content-Disposition 이름).
+   * 판정 순서: 남의 파일·사양서 404 → 본문 400 → 삭제·정리 410 (docs/api.md 0장 처리 순서)
+   */
+  async rename(
+    request: Request,
+    fileId: string,
+    body: unknown,
+  ): Promise<FileResponse> {
+    const actor = await this.actors.customer(request);
+    await this.db.transaction(async (tx) => {
+      // 잠금 순서: 주체 → 파일 (ERD 1.5). 정리가 이름을 비우는 것과 겹치지 않게 파일 행을 잠근 뒤 삭제를 본다
+      await lockFileActor(tx, actor);
+      const [file] = await tx
+        .select()
+        .from(uploadedFiles)
+        .where(and(eq(uploadedFiles.publicId, fileId), ownedBy(actor)))
+        .for('update');
+      if (file?.kind !== 'MODEL') throw fileNotFound();
+      const { name } = parseBody(fileRenameRequestSchema, body);
+      if (file.deletedAt || file.purgedAt) throw fileDeleted();
+      await tx
+        .update(uploadedFiles)
+        .set({ originalName: `${name}.${file.format.toLowerCase()}` })
+        .where(eq(uploadedFiles.id, file.id));
+    });
+    const row = await this.find(fileId, ownedBy(actor));
     if (!row) throw fileNotFound();
     return toResponse(row.file, row.job);
   }
