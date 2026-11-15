@@ -63,6 +63,7 @@ describe('summarizeUploads', () => {
     ]);
 
     expect(summary).toEqual({
+      selectedCount: 0,
       busy: false,
       problemCount: 2,
       fileIds: ['fil_2', 'fil_1'],
@@ -71,6 +72,7 @@ describe('summarizeUploads', () => {
 
   it('빈 목록은 다음으로 넘어갈 파일이 없다', () => {
     expect(summarizeUploads([])).toEqual({
+      selectedCount: 0,
       busy: false,
       problemCount: 0,
       fileIds: [],

@@ -336,6 +336,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 | POST | `/files/upload-url` | 업로드 URL 받기 | G C |
 | POST | `/files/{fileId}/complete` | 업로드 완료 알리기 | G C |
 | GET | `/files/{fileId}` | 파일 상태 | G C O A |
+| PATCH | `/files/{fileId}` | 모델 파일 이름 바꾸기 | G C |
 | GET | `/files/{fileId}/analysis` | 분석 상태·결과 | G C O A |
 | GET | `/files/{fileId}/download-url` | 뷰어·확인용 다운로드 URL | G C O A |
 | POST | `/files/{fileId}/reanalyze` | 다시 분석 (고객) | G C |
@@ -399,6 +400,30 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 - `status`: `UPLOADING` · `UPLOADED` · `INVALID`. `sizeBytes`는 `complete` 전에는 `null`
 - `analysis`: 가장 최근 분석 작업의 상태(사양서·업로드 전은 `null`). 측정값은 `GET /files/{fileId}/analysis`
+
+### `PATCH /files/{fileId}` — 모델 파일 이름 바꾸기
+
+자기 `MODEL` 파일(올린 파일·말로 만들기로 등록한 결과)의 이름을 바꾼다(QA 8번). 견적(작성 중·견적서 받음)·주문 상태와 상관없이 바꿀 수 있고, 견적·주문 화면은 `fileId`로 이름을 다시 읽으므로 바로 새 이름이 보인다.
+
+| 요청 필드 | 타입 | 설명 |
+|---|---|---|
+| `name` | string | 확장자를 뺀 새 이름. 앞뒤 공백 제거 후 끝의 `.stl`·`.obj`(대소문자 무시)는 한 번 떼고 받는다. 남은 이름 1~100자(UTF-16 길이), `\ / : * ? " < > \|`·제어문자 불가 |
+
+서버가 업로드 때 정한 `format`의 확장자(`STL` → `.stl`, `OBJ` → `.obj`)를 붙여 저장한다. 보낸 확장자와 형식이 달라도 형식을 따른다(`OBJ` 파일에 `a.stl`이면 `a.obj`). 이 이름이 다운로드 `Content-Disposition` 이름이 된다.
+
+```json
+PATCH /files/fil_8Kd2xQ0aZp
+{ "name": "고양이 피규어" }
+
+200 OK
+{ "fileId": "fil_8Kd2xQ0aZp", "kind": "MODEL", "format": "STL", "fileName": "고양이 피규어.stl", … }
+```
+
+**응답**: `200` + 파일 상태(`GET /files/{fileId}`와 같은 형식, 바뀐 `fileName`)
+
+판정 순서: 남의 파일·사양서 `404` → 본문 `400` → 삭제 `410`. 소유는 주체 → 파일 행을 잠근 뒤 확인한다.
+
+**에러**: `400 VALIDATION_FAILED` (이름이 비었거나 확장자뿐, 100자 초과, 쓸 수 없는 글자, 모르는 필드) · `401 GUEST_SESSION_REQUIRED` · `403 FORBIDDEN` (운영자·관리자 계정) · `404 NOT_FOUND` (없거나 남의 파일, 사양서 `SPEC_DOC`) · `410 FILE_DELETED` (삭제·정리된 파일)
 
 ### `GET /files/{fileId}/analysis` — 분석 상태·결과
 
@@ -1091,6 +1116,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - `paymentDueDate`·`paymentOverdue` — 입금 기한(KST 날짜)과 기한 지남 여부(고객·직원 상세). 규칙은 [입금 기한](#입금-기한)
 - `remakeCharge: { totalKrw, vatKrw, paidKrw, pending, dueDate }` — 고객 귀책 재제작 청구. `dueDate`는 마지막 고객 귀책 되돌림의 새 예상 납기
 - `items[]` — 제작 지시: 재질, 수량, 레이어 두께, 후공정, 출력 방향, 희망 납기, `remakeCount`, `acknowledgedWarnRules` (단위 mm)
+- `items[].fileId`·`fileName` — 품목 파일(고객·직원 상세). 고객은 주문한 뒤에도 `PATCH /files/{fileId}`로 이름을 바꿀 수 있고, 상세 · 문서는 늘 지금 이름을 읽는다 (4차 QA 8번)
 - 구매한 견적의 `quoteNo`·`revisionNo`, 공급가·부가세·`chargeAmount`, 진행 시각·희망 납기 등은 OpenAPI의 응답 스키마를 따른다. 조회에서 가격을 다시 산정하지 않는다.
 - 고객 이름·이메일·전화번호는 직원 상세의 `customer`에만 제공한다. 고객 본인 응답에는 해당 키가 없으며 MES에는 개인정보·금액·작업자 식별자를 주지 않는다.
 - `shipping: { recipientName, phone, postalCode, address1, address2, note } | null` — 05-3 받는 분·배송지(고객·직원 상세). 주문 때 보내지 않았거나 탈퇴로 지워졌으면 `null`. `phone`은 숫자만 (S15P31D110-287)
@@ -1711,6 +1737,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 **측정값 정의**
 - `overhangRatio`: 하향 45° 초과 면적 / 전체 표면적 (바닥면 제외)
 - `wallThicknessP01Mm`: 벽 두께 분포의 하위 1% 값. 실제 최솟값이 아니다
+- P01이 null이고 v2 `wallLocalMinMm` 상태가 `FAILED`·`NUMERIC_RANGE_UNSUPPORTED`이면 공통 정밀도 한계로 저장·재사용한다. 크기·부피·표면적은 표시하며 DFM은 P01·국소 벽 미측정으로 `ANALYSIS_FAILED` 검토에 연결한다. 다른 필수 측정과 상태 형식 검증은 적용한다 (4차 QA 6).
 - 수리에 실패하면 `repairStatus: FAILED`, `volumeMm3: null` → 계산하지 않고 검토 (`MESH_ERROR = FAIL`)
 
 **DFM 측정 상태 v1 — BE 소비 계약 (DFM-05, 2026-10-26)**

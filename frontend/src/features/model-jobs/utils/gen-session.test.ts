@@ -4,7 +4,9 @@ import { ApiError } from '@/lib/api';
 import type { ModelJob } from '../api/model-jobs-api';
 import {
   genRecord,
+  markStartReload,
   readGenRecord,
+  readStartReload,
   restoreGen,
   writeGenRecord,
   type GenRecord,
@@ -135,5 +137,26 @@ describe('restoreGen', () => {
       throw notFound();
     });
     expect(missing.incomplete).toBeUndefined();
+  });
+});
+
+describe('markStartReload · readStartReload (4차 QA 4번 리뷰)', () => {
+  const T = 1_700_000_000_000;
+  it('떠난 뒤 15초 안에 다시 열면 새로고침으로 보고, 표시가 없거나 늦으면 아니다', () => {
+    expect(readStartReload(T + 1_000)).toBe(false);
+    markStartReload(T + 0);
+    expect(readStartReload(T + 16_000)).toBe(false);
+  });
+
+  it('표시는 한 번만 쓴다: 다시 그리는 사이(2초)만 같게 답하고, 그 뒤 앱 안에서 돌아오면 15초 안이어도 처음부터', () => {
+    markStartReload(T + 0);
+    expect(readStartReload(T + 1_000)).toBe(true);
+    // 개발 모드 StrictMode · FreshOnReturn 다시 그리기
+    expect(readStartReload(T + 1_500)).toBe(true);
+    // 다른 화면에 갔다가 돌아옴 (pagehide 없음)
+    expect(readStartReload(T + 5_000)).toBe(false);
+    // 다시 새로고침하면 새로 정한다
+    markStartReload(T + 6_000);
+    expect(readStartReload(T + 6_500)).toBe(true);
   });
 });

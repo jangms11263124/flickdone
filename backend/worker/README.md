@@ -30,7 +30,16 @@ backend/worker/.venv/Scripts/python.exe -m pip install -r backend/worker/require
 node --env-file=.env -e "const {spawnSync}=require('node:child_process'); const r=spawnSync('.venv/Scripts/python.exe',['-m','analysis_worker','--check-config'],{cwd:'backend/worker',env:process.env,stdio:'inherit'}); process.exit(r.status??1);"
 ```
 
-`--check-config`를 빼면 실제 Pull 루프를 시작한다. 배포에서는 서비스 관리자가 환경변수를 주입한 뒤 `backend/worker`에서 `python -m analysis_worker`를 실행한다. 설정 검사는 형식만 검사하며 서버 연결·권한을 보장하지 않는다. 기본값이나 시험용 측정 함수를 운영에 자동 적용하지 않는다.
+`--check-config`를 빼면 실제 Pull 루프를 시작한다. 배포에서는 서비스 관리자가 환경변수를 주입한 뒤 `backend/worker`에서 `python -m analysis_worker --workers 2`를 실행한다. 인수를 생략하면 한 작업씩 처리한다. 설정 검사는 형식만 검사하며 서버 연결·권한을 보장하지 않는다. 기본값이나 시험용 측정 함수를 운영에 자동 적용하지 않는다.
+
+### 형상 분석 병렬 처리 (4차 QA 16)
+
+- 같은 컨테이너의 두 수신 루프가 각각 별도 Pub/Sub·저장소 클라이언트를 사용한다. DB 점유와 heartbeat·늦은 결과 차단은 기존 경로를 따른다.
+- 10MiB 이하 파일의 첫 시도는 최대 두 개를 분석하며 자식 프로세스 RSS를 각각 2GiB로 제한한다. 큰 파일과 모든 재시도는 다른 분석이 끝난 뒤 단독 5GiB 한도로 실행한다. 재시도 전체를 단독으로 처리해 메모리 부족 이력이 다른 오류로 덮여도 2GiB로 돌아가지 않게 한다.
+- 실행 자리를 확보한 뒤 DB를 점유하고 15분의 시도 예산을 시작한다. 자리 대기 중에는 Pub/Sub ACK 기한만 연장하며 시도 횟수를 소비하지 않는다. 단독 대기 작업을 우선하고, 전체 작업 마감·최대 3회·1분 재시도 대기는 기존 정책을 따른다.
+- `JOB_MEMORY_FALLBACK`은 2GiB 메모리 부족으로 현재 시도를 종료하고 다음 DB 시도를 단독 실행한다는 뜻이다. 다음 시도는 전체 작업 마감 내에서 새 시도 예산을 받는다. 컨테이너 전체 한도는 5GiB로 유지한다.
+- RSS 감시 종료와 함께 cgroup v2 `memory.events`의 `oom_kill` 증가가 확인된 SIGKILL도 메모리 부족으로 처리한다. OOM 근거가 없는 SIGKILL은 일반 프로세스 실패다. 부모 워커 자체가 종료되면 기존 lease 만료 복구를 따른다.
+- Grafana 서비스 로그의 ‘형상 분석 진행 상황’ 패널은 작업·단계·재사용·실패를 한글로 표시한다. 원본 이벤트와 필드는 상세 로그와 파싱 필드에서 조회할 수 있다.
 
 | 설정                                                                                           | 의미                                                           |
 | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
@@ -106,6 +115,7 @@ def analyze(source_path, unit, settings, workdir, *, remaining_seconds):
 - 반환값은 API 12.1의 최종 측정 JSON에 `analyzerVersion`·`triangleCount`·`measurementStatus`를 포함한다. 함수와 요청 버전이 다르면 실행·저장을 중단한다.
 - 출력용 파일·미리보기는 `workdir` 안에 생성하고 `outputPath`·`previewPath`로 경로를 반환한다. 측정 모듈은 Object Storage 키·DB 연결을 직접 만들지 않는다. 워커가 `analyses/{analysisKey}/{attemptId}/`에 업로드하고 저장 키를 결정한다.
 - INCH 또는 수리 성공이면 mm 출력용 파일이 필수다. 원본이 10MiB를 초과하면 미리보기가 필수다. 생성 알고리즘·mm 정확도·미리보기 품질은 AI112에서 실제 파일로 검증한다.
+- 큰 모델에서 P01·국소 벽의 공통 정밀도 한도를 넘으면, v2 국소 벽 상태가 `FAILED`·`NUMERIC_RANGE_UNSUPPORTED`인 결과는 P01 null을 보존해 저장·재사용한다. 기본 수치는 표시하고 DFM은 벽 두께 미측정으로 운영 검토한다. 사유 없는 P01 누락과 다른 필수 측정 누락은 기존 검증을 따른다 (4차 QA 6).
 - 읽을 수 없는 파일이 확실한 경우에만 `analysis_worker.models.ParseFailure`를 발생시킨다. 104의 `MeasurementError`를 전부 이 오류로 바꾸지 않는다. `FILE_READ_ERROR`·일시 장애·미지원 측정은 고객 파일 결함으로 확정하지 않는다. 일반 예외는 오류 원문 없이 일시 실행 실패로 처리한다.
 - 기본 측정만 된 `BASIC_MEASURED`·`quoteReady=false`, 필수 값 null·누락은 성공 결과로 저장하지 않는다. 일시 실패로 재시도하고 총 3회 소진 시 `FAILED/WORKER_ERROR`가 된다. 완전한 결과 또는 명시적인 수리 실패 근거만 성공 저장한다(2026-10-27 BE 담당 결정).
 - 예외: 미세 피처 `minFeatureMm`과 v2 국소 벽 두께 `wallLocalMinMm`의 형식이 맞는 `NOT_RUN`·`FAILED`는 재시도해도 같은 결과라 재시도 없이 성공 저장한다. 판정은 BE가 미완료·검토로 보낸다. 형식 오류(`INVALID_MEASUREMENT_STATUS`)는 재시도한다 (결정 DFM-08).

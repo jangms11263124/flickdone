@@ -48,13 +48,22 @@ export function fileFormatOf(
 
 /**
  * 파일 이름에 섞인 제어문자(줄바꿈 등). 다운로드 헤더·로그를 깨므로 파일 이름에 받지 않는다.
- * 업로드와 말로 만들기 결과 이름(model-jobs `hasForbiddenFileNameChar`)이 같이 쓴다
+ * 업로드가 쓰고, 말로 만들기 결과 이름·파일 이름 바꾸기는 `hasForbiddenFileNameChar`로 함께 본다
  */
 export const hasControlChar = (value: string) =>
   [...value].some((c) => {
     const code = c.codePointAt(0) ?? 0;
     return code < 0x20 || code === 0x7f;
   });
+
+const RESERVED_FILE_NAME_CHARS = '\\/:*?"<>|';
+/** 파일 이름에 쓸 수 없는 글자: 경로 구분·Windows 예약 문자·제어문자(업로드와 같은 규칙) */
+export function hasForbiddenFileNameChar(value: string) {
+  return (
+    hasControlChar(value) ||
+    [...value].some((c) => RESERVED_FILE_NAME_CHARS.includes(c))
+  );
+}
 
 export const uploadUrlRequestSchema = z.strictObject({
   fileName: z
@@ -97,6 +106,35 @@ export const fileResponseSchema = z.strictObject({
     .nullable(),
 });
 export type FileResponse = z.infer<typeof fileResponseSchema>;
+
+/** 파일 이름 줄기(확장자 뺀 이름) 상한 (QA 8번 이름 바꾸기) */
+export const FILE_NAME_STEM_MAX = 100;
+const MODEL_EXTENSION_SUFFIX = /\.(stl|obj)$/i;
+
+/** `PATCH /files/{fileId}` 요청: 모델 파일 이름 바꾸기. 확장자는 서버가 파일 형식대로 붙인다 */
+export const fileRenameRequestSchema = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(FILE_NAME_STEM_MAX + '.stl'.length)
+    // 끝의 .stl·.obj를 한 번 떼고 줄기를 본다: ".stl"만 보내면 400, 줄기 100자 + .stl은 통과
+    .transform((value) => value.replace(MODEL_EXTENSION_SUFFIX, '').trim())
+    .pipe(
+      z
+        .string()
+        .min(1, '확장자 말고 이름이 있어야 합니다')
+        .max(FILE_NAME_STEM_MAX)
+        .refine(
+          (value) => !hasForbiddenFileNameChar(value),
+          '파일 이름에 쓸 수 없는 글자가 있습니다',
+        ),
+    )
+    .describe(
+      '새 이름(확장자를 뺀 줄기, 앞뒤 공백 제거 후 1~100자). 끝의 .stl·.obj는 있어도 없어도 되고, 서버가 파일 형식에 맞는 확장자를 붙인다. \\ / : * ? " < > | 와 제어문자는 쓸 수 없다',
+    ),
+});
+export type FileRenameCommand = z.infer<typeof fileRenameRequestSchema>;
 
 export const downloadUrlQuerySchema = z.object({
   // PREVIEW: 미리보기 메시가 있으면 그것, 없으면 원본 (docs/api.md 3장)

@@ -83,5 +83,8 @@ class LocalSubscription:
         # DB claim + job status are the acknowledgement. No synthetic cloud ACK.
         return None
 
+    def renew(self, _message):
+        return None
+
     def close(self):
         return None

@@ -291,12 +291,28 @@ def _require_complete(value):
     if (
         any(
             value[k] is None or value[k] <= 0
-            for k in ("volumeMm3", "surfaceAreaMm2", "wallThicknessP01Mm")
+            for k in ("volumeMm3", "surfaceAreaMm2")
         )
         or value["overhangRatio"] is None
         or not _feature_complete(value)
+        or not _p01_complete(value)
     ):
         raise WorkerError("INCOMPLETE_MEASUREMENTS")
+
+
+def _p01_complete(value):
+    p01 = value["wallThicknessP01Mm"]
+    if p01 is not None:
+        return p01 > 0
+    # P01·국소 벽의 공통 정밀도 한계는 재시도로 바뀌지 않는다. 사유를 저장해 DFM 검토로 보낸다.
+    status = value["measurementStatus"]
+    local = status.get("wallLocalMinMm")
+    return (
+        status["schemaVersion"] == 2
+        and isinstance(local, dict)
+        and local.get("state") == "FAILED"
+        and local.get("reasonCode") == "NUMERIC_RANGE_UNSUPPORTED"
+    )
 
 
 def _orientation_dimensions(bbox, code):

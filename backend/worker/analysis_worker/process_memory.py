@@ -4,6 +4,17 @@ import os
 from pathlib import Path
 
 
+def oom_kill_count():
+    try:
+        for line in Path("/sys/fs/cgroup/memory.events").read_text().splitlines():
+            key, value = line.split()
+            if key == "oom_kill":
+                return int(value)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def resident_bytes(pid):
     if os.name == "nt":
         return _windows_resident_bytes(pid)

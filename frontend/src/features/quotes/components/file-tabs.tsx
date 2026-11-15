@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
+import { RenameFileButton } from '@/features/files/components/rename-file';
 import { modelDisplayName } from '@/features/files/utils/model-file';
 import { cn } from '@/lib/utils';
 import { revealChip, useChipStrip } from '@/shared/hooks/use-chip-strip';
@@ -27,6 +28,8 @@ type FileTabsProps = {
   onSelect: (itemNo: number) => void;
   /** 고른 탭의 ✕를 누름. 없으면 ✕를 두지 않는다 */
   onRemove?: (item: DraftQuoteItem) => void;
+  /** 고른 탭의 파일 이름을 서버에서 바꾼 뒤 부른다. 있으면 고른 탭의 ✕ 앞에 연필을 둔다 (4차 QA 8번) */
+  onRenamed?: (item: DraftQuoteItem, name: string) => void;
   /** ✕를 누를 수 없을 때 (견적 받는 중 · 삭제하는 중) */
   removeDisabled?: boolean;
   /** 이대로 받으면 운영자 확인으로 가는 품목 (가격 미리보기 reviewItemNos) */
@@ -49,6 +52,7 @@ export function FileTabs({
   selectedNo,
   onSelect,
   onRemove,
+  onRenamed,
   removeDisabled = false,
   reviewItemNos,
 }: Readonly<FileTabsProps>) {
@@ -80,8 +84,9 @@ export function FileTabs({
             ? ({ text: '검토 대상', tone: 'warning' } as const)
             : READINESS_LABEL[readiness];
           const removable = selected && onRemove !== undefined;
+          const renamable = selected && onRenamed !== undefined;
           let tabPadding = 'pr-3.5';
-          if (removable) tabPadding = 'pr-1';
+          if (removable || renamable) tabPadding = 'pr-1';
           else if (label) tabPadding = 'pr-2';
           return (
             <li
@@ -109,6 +114,15 @@ export function FileTabs({
                   </Badge>
                 )}
               </button>
+              {renamable && (
+                <RenameFileButton
+                  name={item.file.name}
+                  fileId={item.file.fileId}
+                  disabled={removeDisabled}
+                  onRenamed={(name) => onRenamed(item, name)}
+                  className={cn('size-7', !removable && 'mr-0.5')}
+                />
+              )}
               {removable && (
                 <Button
                   variant="quiet"

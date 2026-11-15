@@ -28,11 +28,11 @@ WorkerError = importlib.import_module("analysis_worker.models").WorkerError
 
 
 class IntegratedWorkerTests(unittest.TestCase):
-    def invoke(self, unit, check, seconds=300):
+    def invoke(self, unit, check, seconds=300, *, extents=(1, 1, 1)):
         with tempfile.TemporaryDirectory() as folder:
             directory = Path(folder)
             source = directory / "source.stl"
-            trimesh.creation.box().export(source)
+            trimesh.creation.box(extents=extents).export(source)
             settings = {"repair": True, "wallPercentile": 1, "overhangAngleDeg": 45}
             request = SimpleNamespace(
                 unit=unit, settings=settings, analyzer_version=ANALYZER_VERSION
@@ -133,6 +133,22 @@ class IntegratedWorkerTests(unittest.TestCase):
             self.assertIs(validate_measurements(result), result)
 
         self.invoke("INCH", check)
+
+    def test_large_inch_keeps_basic_measurements_when_wall_range_is_unsupported(self):
+        def check(result, directory):
+            self.assertIs(validate_measurements(result), result)
+            self.assertAlmostEqual(result["bboxMm"]["x"], 762)
+            self.assertAlmostEqual(result["volumeMm3"], 30 * 20 * 10 * 25.4**3)
+            self.assertGreater(result["surfaceAreaMm2"], 0)
+            self.assertIsNone(result["wallThicknessP01Mm"])
+            self.assertIsNone(result["wallLocalMinMm"])
+            self.assertEqual(
+                result["measurementStatus"]["wallLocalMinMm"]["reasonCode"],
+                "NUMERIC_RANGE_UNSUPPORTED",
+            )
+            self.assertTrue((directory / result["outputPath"]).is_file())
+
+        self.invoke("INCH", check, extents=(30, 20, 10))
 
     def test_backend_and_worker_example_versions_match_real_module(self):
         source = (ROOT / "backend/src/files/analysis-request.ts").read_text(
