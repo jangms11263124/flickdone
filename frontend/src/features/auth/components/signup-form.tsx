@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { formatPhoneInput, PHONE_MAX } from '@/shared/utils/phone';
+import { TERMS_OF_SERVICE } from '../utils/terms-of-service';
 import { requestSignup, type AuthSession } from '../api/auth-api';
 import { useSignedInRedirect } from '../hooks/use-signed-in-redirect';
 import { startSession, useSessionStore } from '../stores/session-store';
@@ -80,7 +81,6 @@ export function SignupForm() {
   const notice = loginNotice(next, reason, 'signup');
   const signedIn = useSignedInRedirect(next);
   const agreementErrorId = useId();
-  const termsDraftId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   // 같은 틱에 두 번 제출돼도 요청은 하나만 (버튼이 잠기기 전)
   const submitting = useRef(false);
@@ -279,33 +279,25 @@ export function SignupForm() {
                   checked={values[name]}
                   onChange={(event) => agree({ [name]: event.target.checked })}
                   aria-invalid={errors.agreements ? true : undefined}
-                  // 이용약관은 전문이 아직 없다는 것도 화면 읽기 프로그램에 함께 읽힌다
                   aria-describedby={
-                    [
-                      name === 'agreeTerms' && termsDraftId,
-                      errors.agreements && agreementErrorId,
-                    ]
-                      .filter(Boolean)
-                      .join(' ') || undefined
+                    errors.agreements ? agreementErrorId : undefined
                   }
                 />
                 {label}
               </label>
             );
+            // 두 약관 모두 체크박스 줄 오른쪽 '보기'로 아래에 펼친다. 이용약관은 길어 상자 안에서 스크롤한다 (4차 QA 15번)
             return name === 'agreePrivacy' ? (
               <PrivacyConsent key={name}>{checkbox}</PrivacyConsent>
             ) : (
-              <div key={name} className="flex min-h-11 items-center gap-2">
+              <PrivacyConsent
+                key={name}
+                items={TERMS_OF_SERVICE}
+                label="서비스 이용약관 전문 보기"
+                scrollable
+              >
                 {checkbox}
-                {/* 이용약관 전문은 아직 없다 (docs/screens.md 4장, docs/ui-rules.md 9.3). 누를 수 있어 보이지 않게 배지 없이 흐린 글자로 두고,
-                    옆 '보기'와 같은 크기로 맞춘다 */}
-                <span
-                  id={termsDraftId}
-                  className="ml-auto text-label text-muted-foreground"
-                >
-                  전문 준비 중
-                </span>
-              </div>
+              </PrivacyConsent>
             );
           })}
           {errors.agreements && (
