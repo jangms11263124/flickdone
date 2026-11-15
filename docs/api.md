@@ -1711,6 +1711,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 **측정값 정의**
 - `overhangRatio`: 하향 45° 초과 면적 / 전체 표면적 (바닥면 제외)
 - `wallThicknessP01Mm`: 벽 두께 분포의 하위 1% 값. 실제 최솟값이 아니다
+- P01이 null이고 v2 `wallLocalMinMm` 상태가 `FAILED`·`NUMERIC_RANGE_UNSUPPORTED`이면 공통 정밀도 한계로 저장·재사용한다. 크기·부피·표면적은 표시하며 DFM은 P01·국소 벽 미측정으로 `ANALYSIS_FAILED` 검토에 연결한다. 다른 필수 측정과 상태 형식 검증은 적용한다 (4차 QA 6).
 - 수리에 실패하면 `repairStatus: FAILED`, `volumeMm3: null` → 계산하지 않고 검토 (`MESH_ERROR = FAIL`)
 
 **DFM 측정 상태 v1 — BE 소비 계약 (DFM-05, 2026-10-26)**

@@ -106,6 +106,28 @@ describe('MIN_WALL v2: min(P01, 인정 국소값)', () => {
     });
   });
 
+  it('정밀도 한계로 P01·국소 벽이 미측정이면 운영 검토로 보낸다 (4차 QA 6)', () => {
+    const status = wallStatus('FAILED');
+    if (status.schemaVersion !== 2) throw new Error('v2 fixture required');
+    status.wallLocalMinMm.reasonCode = 'NUMERIC_RANGE_UNSUPPORTED';
+    const result = run(status, null, { wallThicknessP01Mm: null });
+    expect(result).toMatchObject({
+      complete: false,
+      autoQuoteAllowed: false,
+      canCalculate: false,
+      reviewReasons: ['ANALYSIS_FAILED'],
+      measurementIssues: [
+        {
+          field: 'wallLocalMinMm',
+          code: 'MEASUREMENT_FAILED',
+          reasonCode: 'NUMERIC_RANGE_UNSUPPORTED',
+        },
+      ],
+    });
+    expect(result.incompleteMeasurements).toContain('wallThicknessP01Mm');
+    expect(minWall(result)).toBeUndefined();
+  });
+
   it('P01이 없으면 국소값만으로 완료하지 않고 FAIL만 남긴다', () => {
     const missing = { wallThicknessP01Mm: null };
     expect(minWall(run(wallStatus('PROBED'), 1, missing))).toBeUndefined();

@@ -151,6 +151,11 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual(self.database.row(self.request.job_id)["status"], "SUCCEEDED")
 
     def test_v2_wall_local_is_stored_and_reusable(self):
+        numeric_range = measurement_v2("FAILED")
+        numeric_range["wallThicknessP01Mm"] = None
+        numeric_range["measurementStatus"]["wallLocalMinMm"]["reasonCode"] = (
+            "NUMERIC_RANGE_UNSUPPORTED"
+        )
         excluded = measurement_v2()
         excluded["measurementStatus"]["wallLocalMinMm"]["excludedObservation"] = {
             "minimumMm": 0.2,
@@ -161,6 +166,7 @@ class RepositoryTests(unittest.TestCase):
             ("probed-key", measurement_v2()),
             ("not-run-key", measurement_v2("NOT_RUN")),
             ("excluded-key", excluded),
+            ("numeric-range-key", numeric_range),
         ):
             with self.subTest(key=key):
                 claim = self.repository.claim(
@@ -173,6 +179,10 @@ class RepositoryTests(unittest.TestCase):
                 )
                 self.assertEqual(row["measurement_status"], value["measurementStatus"])
                 validate_measurements(row_measurements(row))
+                self.assertEqual(
+                    row_measurements(row)["wallThicknessP01Mm"],
+                    value["wallThicknessP01Mm"],
+                )
                 self.assertEqual(
                     self.database.row(claim.request.job_id)["status"], "SUCCEEDED"
                 )
