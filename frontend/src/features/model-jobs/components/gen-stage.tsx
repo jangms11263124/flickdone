@@ -33,6 +33,8 @@ export function renderJobViewer(props: ModelViewerProps): ReactNode {
       holding={props.holding}
       corner={props.corner}
       onLoadError={(key) => props.onLoadError?.(key)}
+      // 처음부터 바닥 눈금을 깐다. 없으면 확정 뒤 파일 분석이 끝날 때 눈금이 갑자기 생긴다 (4차 QA 3번)
+      dimensionsMm={props.sizeMm}
       showDimensions={false}
       // 넓은 화면은 고정 높이(384px) 대신 자리 높이를 채운다 (4차 QA 1번)
       fillDesktop

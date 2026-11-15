@@ -12,7 +12,9 @@ import { setAccessToken } from '@/lib/api';
 import { countCalls, fakeBackend, json } from '@/lib/api/test-backend';
 import type { ModelVersion } from '../utils/model-versions';
 import { succeededJob } from '../utils/test-model-job';
+import type { ReactElement } from 'react';
 import { GenResultStage } from './gen-result-stage';
+import { renderJobViewer } from './gen-stage';
 import type { ModelViewerProps } from './model-viewer-slot';
 
 const PREVIEW_1 = 'GET /api/v1/model-jobs/mjb_1/preview-url';
@@ -99,13 +101,26 @@ describe('GenResultStage', () => {
       }),
     );
     expect(last()?.gridMm).toBe(10);
-    // 지금 뷰어에는 바닥 격자가 없어 격자 안내를 두지 않는다
+    // 바닥 눈금은 작업 결과의 실제 크기로 처음부터 깐다 (4차 QA 3번)
+    expect(last()?.sizeMm).toEqual(first.job.result.mesh.bboxMm);
     expect(screen.queryByText(/바닥 격자/)).toBeNull();
     expect(last()?.holdModel).toBeNull();
     expect(screen.queryByRole('button', { name: /처음 모양/ })).toBeNull();
     expect(screen.getByText('26.1 × 22.4 × 40.0')).toBeTruthy();
     expect(screen.getByText('36%')).toBeTruthy();
     expect(screen.queryByRole('group', { name: '모양 고르기' })).toBeNull();
+  });
+
+  it('말로 만든 결과 뷰어는 받은 실제 크기를 3D 뷰어 치수로 넘겨 바닥 눈금을 깐다 (4차 QA 3번)', () => {
+    const sizeMm = { x: 26.1, y: 22.4, z: 40 };
+    const viewer = renderJobViewer({
+      model: { key: 'mjb_1', url: null, format: 'glb', label: '처음 모양' },
+      gridMm: 10,
+      sizeMm,
+    }) as ReactElement<{ dimensionsMm?: unknown; showDimensions?: boolean }>;
+    expect(viewer.props.dimensionsMm).toEqual(sizeMm);
+    // 치수 글자는 아래 치수 줄이 보여 뷰어에는 그리지 않는다
+    expect(viewer.props.showDimensions).toBe(false);
   });
 
   it('AI가 그린 색으로 바꾸는 칸은 두지 않는다 (색은 재질에서 고름)', async () => {

@@ -89,6 +89,7 @@ export function GenResultStage({
           className="lg:min-h-48 lg:flex-1"
           model={model}
           gridMm={GRID_MM}
+          sizeMm={version.job.result.mesh.bboxMm}
           onLoadError={(key) =>
             key === holdModel?.key ? firstPreview.reload() : preview.reload()
           }

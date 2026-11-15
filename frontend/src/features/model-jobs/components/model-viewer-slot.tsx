@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
-import type { ViewerModel } from '@/features/model-viewer/types';
+import type {
+  ModelDimensionsMm,
+  ViewerModel,
+} from '@/features/model-viewer/types';
 
 /**
  * 뷰어에 띄울 모델 하나 (3D 뷰어의 ViewerModel). 말로 만들기 결과는 glb(preview.glb), 올린 파일(02 · S15P31D110-235의 원본)은 stl · obj.
@@ -19,6 +22,11 @@ export type { ViewerModel };
 export type ModelViewerProps = {
   model: ViewerModel;
   gridMm: number;
+  /**
+   * 고른 모양의 실제 크기(mm, 작업 결과 result.mesh.bboxMm). 뷰어가 이 크기로 바닥 눈금을 깐다.
+   * 확정 뒤 그 파일 분석이 끝나 올린 파일 뷰어로 바뀌어도 같은 크기라 눈금이 이어진다 (4차 QA 3번)
+   */
+  sizeMm?: ModelDimensionsMm | null;
   onLoadError?: (key: string) => void;
   holdModel?: ViewerModel | null;
   holding?: boolean;
