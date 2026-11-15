@@ -65,7 +65,7 @@ QA #31: "AI에게 재질을 추천해 달라고 해도 질문을 그대로 되�
 
 ## 5. 시험·분석 범위
 
-- `jest src/ai` 통과, `tsc --noEmit`·변경 파일 ESLint·Prettier 통과.
+- `jest src/ai` 통과, `tsc --noEmit`·변경 파일 ESLint 통과. Prettier는 처음 `intake.spec.ts` 한 줄을 놓쳐 리뷰 뒤 backend Prettier 3.9.10으로 정렬하고 변경 파일 전체를 다시 검사했다.
 - SonarQube: 이번 작업 환경에 Sonar MCP가 연결되지 않아 분석하지 못했다. 바뀐 코드는 프롬프트 파일 경로·버전 상수·시험 한 개다.
 - 후속 답변(2회차) 흐름과 화면은 이 도구 범위 밖이다. ②·③ 배포 뒤 Dev에서 QA #31 문장으로 다시 확인한다.
 
