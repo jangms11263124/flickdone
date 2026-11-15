@@ -33,6 +33,10 @@ class CliTests(unittest.TestCase):
             worker.call_args_list[0].kwargs["execute"],
             worker.call_args_list[1].kwargs["execute"],
         )
+        self.assertIs(
+            worker.call_args_list[0].kwargs["capacity"],
+            worker.call_args_list[1].kwargs["capacity"],
+        )
         for queue in queues:
             queue.pull.assert_called_once()
             queue.close.assert_called_once()

@@ -8,7 +8,7 @@ import sys
 import sysconfig
 
 from .models import ParseFailure, WorkerError, compact_json
-from .process_memory import resident_bytes
+from .process_memory import oom_kill_count, resident_bytes
 
 MAX_RESULT_BYTES = 1024 * 1024
 MESH_ANALYZER = "analysis_worker.mesh_analyzer:analyze"
@@ -91,6 +91,7 @@ def run_analyzer(
             str(request_path),
             str(result_path),
         ]
+    oom_before = oom_kill_count()
     with subprocess.Popen(
         command,
         stdin=subprocess.DEVNULL,
@@ -131,6 +132,10 @@ def run_analyzer(
             if process.poll() is None:
                 process.kill()
             process.wait(timeout=5)
+    if process.returncode == -9 and oom_before is not None:
+        oom_after = oom_kill_count()
+        if oom_after is not None and oom_after > oom_before:
+            raise WorkerError("ANALYZER_MEMORY_LIMIT")
     if (
         process.returncode != 0
         or not result_path.is_file()

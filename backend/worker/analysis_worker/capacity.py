@@ -1,8 +1,7 @@
-"""Two small analyses share memory; large jobs and memory retries run alone."""
+"""Admit before claiming; retries run alone with a fresh attempt budget."""
 
 from contextlib import contextmanager
 import threading
-import time
 
 from .joblog import JobLog
 from .models import WorkerError
@@ -13,34 +12,48 @@ PARALLEL_RSS_BYTES = 2 * 1024**3
 
 
 class AnalysisCapacity:
-    def __init__(self, execute=run_analyzer):
+    def __init__(self, execute=run_analyzer, *, analyzer=MESH_ANALYZER, stop=None):
         self.execute = execute
+        self.analyzer = analyzer
+        self.stop = stop if stop is not None else threading.Event()
         self.condition = threading.Condition()
         self.active = 0
         self.exclusive = False
         self.waiting_exclusive = 0
 
+    def needs_exclusive(self, size, previous_attempts):
+        return (
+            self.analyzer != MESH_ANALYZER
+            or size > SMALL_FILE_BYTES
+            or previous_attempts > 0
+        )
+
     @contextmanager
-    def slot(self, exclusive, lease, deadline):
+    def slot(self, exclusive, renew):
         with self.condition:
             if exclusive:
                 self.waiting_exclusive += 1
-            try:
-                while (
-                    self.exclusive
-                    or self.active >= 2
-                    or (self.active > 0 if exclusive else self.waiting_exclusive > 0)
-                ):
-                    lease.check()
-                    if deadline is not None and time.monotonic() >= deadline:
-                        raise WorkerError("ANALYSIS_TIME_EXHAUSTED")
+        try:
+            while True:
+                if self.stop.is_set():
+                    raise WorkerError("WORKER_STOPPING")
+                # Renew queue visibility outside the condition lock, before DB ownership.
+                renew()
+                with self.condition:
+                    busy = (
+                        self.exclusive
+                        or self.active >= 2
+                        or (
+                            self.active > 0 if exclusive else self.waiting_exclusive > 0
+                        )
+                    )
+                    if not busy:
+                        self.active += 1
+                        self.exclusive = exclusive
+                        break
                     self.condition.wait(timeout=0.2)
-                lease.check()
-                if deadline is not None and time.monotonic() >= deadline:
-                    raise WorkerError("ANALYSIS_TIME_EXHAUSTED")
-                self.active += 1
-                self.exclusive = exclusive
-            finally:
+        finally:
+            with self.condition:
                 if exclusive:
                     self.waiting_exclusive -= 1
                 self.condition.notify_all()
@@ -52,29 +65,32 @@ class AnalysisCapacity:
                 self.exclusive = False
                 self.condition.notify_all()
 
-    def __call__(self, analyzer, source, claim, directory, lease, deadline):
-        exclusive = analyzer != MESH_ANALYZER or claim.size_bytes > SMALL_FILE_BYTES
-        try:
-            with self.slot(exclusive, lease, deadline):
-                return self.execute(
-                    analyzer,
-                    source,
-                    claim,
-                    directory,
-                    lease,
-                    deadline,
-                    memory_limit_bytes=MESH_MAX_RSS_BYTES
-                    if exclusive
-                    else PARALLEL_RSS_BYTES,
+    @contextmanager
+    def admit(self, request, repository, renew):
+        while True:
+            row = repository.admission(request)
+            exclusive = row is None or self.needs_exclusive(
+                row["size_bytes"], row["attempts"]
+            )
+            with self.slot(exclusive, renew):
+                current = repository.admission(request)
+                current_exclusive = current is None or self.needs_exclusive(
+                    current["size_bytes"], current["attempts"]
                 )
-        except WorkerError as exc:
-            if exclusive or exc.code != "ANALYZER_MEMORY_LIMIT":
-                raise
-        JobLog(worker="analysis", job=claim.request.job_id, attempt=claim.attempt).info(
-            "JOB_MEMORY_FALLBACK",
-            memory_mib=5120,
-        )
-        with self.slot(True, lease, deadline):
+                if current_exclusive != exclusive:
+                    continue
+                claim = repository.claim(request, first_attempt_only=not exclusive)
+                if claim is None and not exclusive:
+                    current = repository.admission(request)
+                    # Another delivery can consume the first attempt between read and claim.
+                    if current is not None and current["attempts"] > 0:
+                        continue
+                yield claim
+                return
+
+    def __call__(self, analyzer, source, claim, directory, lease, deadline):
+        exclusive = self.needs_exclusive(claim.size_bytes, (claim.attempt or 1) - 1)
+        try:
             return self.execute(
                 analyzer,
                 source,
@@ -82,5 +98,16 @@ class AnalysisCapacity:
                 directory,
                 lease,
                 deadline,
-                memory_limit_bytes=MESH_MAX_RSS_BYTES,
+                memory_limit_bytes=MESH_MAX_RSS_BYTES
+                if exclusive
+                else PARALLEL_RSS_BYTES,
             )
+        except WorkerError as exc:
+            if not exclusive and exc.code == "ANALYZER_MEMORY_LIMIT":
+                JobLog(
+                    worker="analysis", job=claim.request.job_id, attempt=claim.attempt
+                ).info(
+                    "JOB_MEMORY_FALLBACK",
+                    memory_mib=5120,
+                )
+            raise

@@ -11,7 +11,7 @@ import unittest
 from analysis_worker.lease import Lease
 from analysis_worker.models import WorkerError
 from analysis_worker.process import MESH_ANALYZER, run_analyzer
-from analysis_worker.process_memory import resident_bytes
+from analysis_worker.process_memory import oom_kill_count, resident_bytes
 from tests.fixtures import claim, measurement
 
 
@@ -90,6 +90,47 @@ class ProcessResourceTests(unittest.TestCase):
 
     def test_real_current_process_memory_counter(self):
         self.assertGreater(resident_bytes(os.getpid()), 0)
+
+    def test_only_sigkill_with_cgroup_oom_evidence_is_memory_failure(self):
+        for code, counts, expected in (
+            (-9, [2, 3], "ANALYZER_MEMORY_LIMIT"),
+            (-9, [2, 2], "ANALYZER_PROCESS_FAILED"),
+            (-9, [None], "ANALYZER_PROCESS_FAILED"),
+            (-9, [2, None], "ANALYZER_PROCESS_FAILED"),
+            (-15, [2], "ANALYZER_PROCESS_FAILED"),
+        ):
+            with self.subTest(code=code, counts=counts):
+                process = Mock(returncode=code)
+                process.poll.return_value = code
+                process.__enter__ = Mock(return_value=process)
+                process.__exit__ = Mock(return_value=False)
+                with (
+                    patch(
+                        "analysis_worker.process.subprocess.Popen", return_value=process
+                    ),
+                    patch("analysis_worker.process.oom_kill_count", side_effect=counts),
+                    self.assertRaises(WorkerError) as error,
+                ):
+                    self.invoke(lambda _: 0)
+                self.assertEqual(error.exception.code, expected)
+
+    def test_cgroup_oom_counter_handles_unavailable_or_malformed_data(self):
+        for value, expected in (
+            ("low 0\nhigh 0\noom 2\noom_kill 1\n", 1),
+            ("oom_kill invalid\n", None),
+            ("oom 2\n", None),
+        ):
+            with (
+                self.subTest(value=value),
+                patch(
+                    "analysis_worker.process_memory.Path.read_text", return_value=value
+                ),
+            ):
+                self.assertEqual(oom_kill_count(), expected)
+        with patch(
+            "analysis_worker.process_memory.Path.read_text", side_effect=OSError
+        ):
+            self.assertIsNone(oom_kill_count())
 
 
 if __name__ == "__main__":

@@ -79,7 +79,11 @@ def main():
     code = 1
     try:
         with ExitStack() as resources:
-            execute = AnalysisCapacity() if args.workers == 2 else run_analyzer
+            capacity = (
+                AnalysisCapacity(analyzer=settings.analyzer, stop=stop)
+                if args.workers == 2
+                else None
+            )
             workers = []
             for _ in range(args.workers):
                 repository = JobRepository(settings.database_url)
@@ -97,7 +101,8 @@ def main():
                     storage,
                     settings.analyzer,
                     settings.analyzer_version,
-                    execute=execute,
+                    execute=capacity if capacity is not None else run_analyzer,
+                    capacity=capacity,
                 )
                 workers.append((worker, queue))
             with ThreadPoolExecutor(max_workers=args.workers) as pool:
