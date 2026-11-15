@@ -267,12 +267,15 @@ describe('QuoteEdit 말로 만들기 (S15P31D110-236, 2차 QA 30 · 32 · 34번)
     ).findByRole('button', { name: /이 모양으로 진행/ });
     expect(prepHeading()).toBeTruthy();
 
-    // 파일 칩을 고르면 대화를 막는다(올린 파일을 말로 고치지 않고, 새로 만들기는 1개까지)
+    // 파일 칩을 고르면 대화 칸 전체를 덮어 막는다(올린 파일을 말로 고치지 않고, 새로 만들기는 1개까지, 4차 QA 2번)
     fireEvent.click(
       within(chips()).getByRole('button', { name: 'bracket.stl 올림' }),
     );
     expect(composer().disabled).toBe(true);
-    expect(screen.getByText('최대 1개만 만들 수 있어요')).toBeTruthy();
+    expect(
+      screen.getByText('다른 파일을 보는 동안은 대화할 수 없어요'),
+    ).toBeTruthy();
+    expect(screen.queryByText('최대 1개만 만들 수 있어요')).toBeNull();
 
     // 확정하지 않은 말로 만들기가 있으면 넘어가지 않고 잠깐 안내한다
     fireEvent.click(screen.getByRole('button', { name: '제작 조건 고르기' }));

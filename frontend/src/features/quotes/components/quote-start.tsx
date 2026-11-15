@@ -36,6 +36,7 @@ import {
 import {
   GEN_CONFIRM_TEXT,
   genPending,
+  genSendTarget,
 } from '@/features/model-jobs/utils/gen-limit';
 import { genChipName, genStatus } from '@/features/model-jobs/utils/gen-status';
 import { isConditionText } from '@/features/model-jobs/utils/job-messages';
@@ -43,6 +44,7 @@ import { sentTexts } from '@/features/model-jobs/utils/sent-texts';
 import { MAX_QUOTE_ITEMS, createQuote } from '../api/quotes-api';
 import { useRecentQuotes } from '../hooks/use-recent-quotes';
 import { createQuoteErrorMessage } from '../utils/create-quote-error-message';
+import { GenSwitchOverlay } from './gen-switch-overlay';
 import { MAX_INTERPRET_TEXT } from '../utils/interpret';
 import { quoteEditPath } from '../utils/quote-route';
 import { startRequestText } from '../utils/start-request';
@@ -138,6 +140,11 @@ export function QuoteStart() {
     uploads.items.find((item) => item.key === pickedKey) ??
     uploads.items.at(-1) ??
     null;
+  // 말로 만드는 칩이 있는데 올린 파일 칩을 보는 동안은 대화를 막는다. 올린 파일을 말로 고치는 기능은 없고
+  // 말로 만들기는 1개까지라, 글을 보내면 보던 파일과 상관없이 그 칩으로 넘어가 헷갈린다(제작 조건 화면과 같다, 4차 QA 2번)
+  const genBlocked =
+    member &&
+    genSendTarget({ made: genChip, genSelected: genView }) === 'blocked';
   const genName = genChipName(flow.state, flow.versions);
   const genState = genChip
     ? genStatus(flow.state, flow.tracked.job, flow.versions, genName)
@@ -231,6 +238,7 @@ export function QuoteStart() {
   };
   // 회원 글은 파일이 있어도 말로 만들기로 읽고 그 칩을 고른다(2차 QA 30번). 회원 고객이 아니면 조건 글로 들고 있다
   const send = (text: string) => {
+    if (genBlocked) return;
     setDraft('');
     setTab('chat');
     if (member) {
@@ -385,8 +393,9 @@ export function QuoteStart() {
           onTabChange={setTab}
           composerRef={composerRef}
           // 비회원은 파일을 올리기 전에 AI 대화 칸 전체를 어둡게 덮고 로그인으로 보낸다 (S15P31D110-370)
+          // 말로 만드는 칩이 있는데 올린 파일 칩을 보는 동안도 대화 칸 전체를 덮고, 그 칩으로 돌아가는 버튼을 둔다 (4차 QA 2번)
           overlay={
-            guestLocked && (
+            guestLocked ? (
               <>
                 <p className="text-body font-semibold">
                   대화로 만들려면 로그인해주세요
@@ -398,6 +407,13 @@ export function QuoteStart() {
                   로그인
                 </Link>
               </>
+            ) : (
+              genBlocked && (
+                <GenSwitchOverlay
+                  name={genName}
+                  onView={() => setPickedKey(GEN_KEY)}
+                />
+              )
             )
           }
           chat={
@@ -445,7 +461,7 @@ export function QuoteStart() {
               onValueChange={setDraft}
               onSend={send}
               inputRef={composerRef}
-              disabled={locked || guestLocked}
+              disabled={locked || guestLocked || genBlocked}
               sending={flow.state.step === 'interpreting'}
               // 회원 고객 글은 말로 만들기(500자까지)로 간다
               maxLength={member ? MAX_MODEL_TEXT : MAX_INTERPRET_TEXT}

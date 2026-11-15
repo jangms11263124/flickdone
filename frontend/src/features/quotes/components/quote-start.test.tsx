@@ -484,6 +484,54 @@ describe('QuoteStart', () => {
     );
   });
 
+  it('말로 만드는 칩이 있으면 올린 파일 칩을 보는 동안 대화 칸 전체를 덮고, 그 칩을 다시 고르면 연다 (4차 QA 2번)', async () => {
+    customer();
+    const server = sseBackend({
+      [INTERPRET]: () => json(200, interpretation()),
+    });
+    uploads.items = [DONE];
+    render(<QuoteStart />);
+    sendText('아기 고양이 키링 만들어 줘');
+    await screen.findByRole('heading', { name: '이렇게 만들게요' });
+    const chips = screen.getByRole('list', { name: '올린 파일' });
+    expect(composer().disabled).toBe(false);
+
+    // 올린 파일 칩을 고르면 대화 칸을 덮어 막는다. 입력창도 막혀 서버에 보내지 않는다
+    const covered = () =>
+      screen.queryByText('다른 파일을 보는 동안은 대화할 수 없어요');
+    fireEvent.click(
+      within(chips).getByRole('button', { name: 'bracket_v3.stl 올림' }),
+    );
+    expect(covered()).toBeTruthy();
+    expect(composer().disabled).toBe(true);
+    const sent = server.calls.length;
+
+    // 덮개의 버튼으로 말로 만드는 칩으로 돌아가 대화를 잇는다
+    fireEvent.click(
+      screen.getByRole('button', { name: '아기 고양이 피규어 보기' }),
+    );
+    expect(covered()).toBeNull();
+    expect(composer().disabled).toBe(false);
+    expect(
+      within(chips)
+        .getByRole('button', { name: '아기 고양이 피규어 확인 필요' })
+        .getAttribute('aria-current'),
+    ).toBe('true');
+
+    // 칩 줄에서 골라도 같다
+    fireEvent.click(
+      within(chips).getByRole('button', { name: 'bracket_v3.stl 올림' }),
+    );
+    expect(covered()).toBeTruthy();
+    fireEvent.click(
+      within(chips).getByRole('button', {
+        name: '아기 고양이 피규어 확인 필요',
+      }),
+    );
+    expect(covered()).toBeNull();
+    expect(server.calls).toHaveLength(sent);
+  });
+
   it('말로 만드는 칩은 빼면 처음으로 돌아가 다시 파일 미리보기를 본다', async () => {
     customer();
     sseBackend({

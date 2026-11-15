@@ -114,6 +114,7 @@ import { UploadNextStep } from './upload-next-step';
 import { QuoteLoadError } from './quote-load-error';
 import { QuoteSteps } from './quote-steps';
 import { RemoveItemConfirm } from './remove-item-confirm';
+import { GenSwitchOverlay } from './gen-switch-overlay';
 import { RetryAlert } from './retry-alert';
 import { SpecAttachment } from './spec-attachment';
 
@@ -719,7 +720,8 @@ function QuoteEditBody({
   else if (flow.versions.length > 0) genPlaceholder = GEN_PLACEHOLDER.edit;
   let genHint: string | undefined;
   if (!member) genHint = '대화로 만들려면 로그인해주세요';
-  else if (genBlocked) genHint = GEN_LIMIT_TEXT;
+  // 확정하지 않은 모델이 있어 막을 때는 대화 칸을 덮는 안내(GenSwitchOverlay)가 대신 알린다 (4차 QA 2번)
+  else if (genBlocked && !genChip) genHint = GEN_LIMIT_TEXT;
   // 파일 빼기: 고른 탭이 빠지면 오른쪽 이웃(없으면 왼쪽)을 고른다
   const openRemove = (item: DraftQuoteItem) => {
     setRemoveError(null);
@@ -1089,17 +1091,22 @@ function QuoteEditBody({
                   로그인
                 </Link>
               </>
+            ) : genConfirmed && !genChip ? (
+              <div className="grid gap-1.5">
+                <p className="text-body font-semibold">
+                  대화로 만든 모델은 견적에 1개만 넣을 수 있어요
+                </p>
+                <p className="text-label text-muted-foreground">
+                  다른 모양을 만들려면 넣은 모델을 빼주세요
+                </p>
+              </div>
             ) : (
-              genConfirmed &&
-              !genChip && (
-                <div className="grid gap-1.5">
-                  <p className="text-body font-semibold">
-                    대화로 만든 모델은 견적에 1개만 넣을 수 있어요
-                  </p>
-                  <p className="text-label text-muted-foreground">
-                    다른 모양을 만들려면 넣은 모델을 빼주세요
-                  </p>
-                </div>
+              // 확정하지 않은 말로 만드는 모델이 있는데 다른 파일 칩을 보는 동안은 대화 칸 전체를 덮는다 (4차 QA 2번)
+              genBlocked && (
+                <GenSwitchOverlay
+                  name={genName}
+                  onView={() => setHeldPick(GEN_KEY)}
+                />
               )
             ))
           }
