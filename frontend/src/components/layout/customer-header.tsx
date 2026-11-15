@@ -195,6 +195,7 @@ function CustomerHeaderContent() {
           {loginLink}
           {member && (
             <AccountButton
+              name={member.name}
               buttonRef={menuButtonRef}
               open={menuOpen}
               menuId={menuId}
@@ -259,23 +260,32 @@ function HomeLink() {
   );
 }
 
-/** 로그인한 계정의 메뉴 버튼. 머리글에는 이메일 대신 '내 계정'을 보인다(이메일은 메뉴 안 맨 위) */
+/**
+ * 로그인한 계정의 메뉴 버튼. 머리글에는 이메일 대신 사용자 이름을 보인다(이메일은 메뉴 안 맨 위, 4차 QA 20번).
+ * 이름이 없는 계정(가입 때 이름이 필수가 되기 전 계정 · 직원 등)은 '내 계정'으로 둔다.
+ * 긴 이름은 한 줄로 자르고, 화면 읽기 프로그램에는 '… 님 계정'으로 무엇을 펼치는지 함께 읽힌다
+ */
 function AccountButton({
+  name,
   buttonRef,
   open,
   menuId,
   onToggle,
 }: Readonly<{
+  name: string | null;
   buttonRef: RefObject<HTMLButtonElement | null>;
   open: boolean;
   menuId: string;
   onToggle: () => void;
 }>) {
+  const shownName = name?.trim();
   return (
     <button
       ref={buttonRef}
       type="button"
       data-account-toggle
+      // 보이는 이름으로 시작해 무엇을 펼치는지 덧붙인다(이름이 없으면 보이는 '내 계정' 그대로)
+      aria-label={shownName ? `${shownName} 님 계정` : undefined}
       aria-expanded={open}
       aria-controls={menuId}
       onClick={onToggle}
@@ -290,7 +300,11 @@ function AccountButton({
       >
         <UserRound className="size-4" />
       </span>
-      내 계정
+      {shownName ? (
+        <span className="max-w-40 truncate">{shownName}</span>
+      ) : (
+        '내 계정'
+      )}
       <ChevronDown
         aria-hidden="true"
         className={cn(
