@@ -49,7 +49,6 @@ import {
 } from '@/features/model-jobs/utils/gen-session';
 import {
   GEN_CONFIRM_TEXT,
-  GEN_LIMIT_TEXT,
   genPending,
   genSendTarget,
   readMadeModel,
@@ -68,6 +67,7 @@ import { sentTexts } from '@/features/model-jobs/utils/sent-texts';
 import { MAX_QUOTE_ITEMS, createQuote } from '../api/quotes-api';
 import { useRecentQuotes } from '../hooks/use-recent-quotes';
 import { createQuoteErrorMessage } from '../utils/create-quote-error-message';
+import { GenSwitchOverlay } from './gen-switch-overlay';
 import { MAX_INTERPRET_TEXT } from '../utils/interpret';
 import { quoteEditPath } from '../utils/quote-route';
 import { startRequestText } from '../utils/start-request';
@@ -465,6 +465,12 @@ function QuoteStartBody({
         </p>
       </div>
     );
+  } else if (genBlocked) {
+    // 확정하지 않은 말로 만드는 모델이 있는데 다른 칩을 보는 동안은 대화 칸 전체를 덮고, 그 칩으로 돌아가는 버튼을 둔다.
+    // 입력창만 잠그고 작은 안내를 두면 막힌 것이 잘 보이지 않았다 (4차 QA 2번)
+    overlay = (
+      <GenSwitchOverlay name={genName} onView={() => setPickedKey(GEN_KEY)} />
+    );
   }
 
   let stage: ReactNode = null;
@@ -685,7 +691,6 @@ function QuoteStartBody({
               onValueChange={setDraft}
               onSend={send}
               inputRef={composerRef}
-              hint={genBlocked ? GEN_LIMIT_TEXT : undefined}
               disabled={
                 locked ||
                 guestLocked ||

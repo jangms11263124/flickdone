@@ -591,8 +591,10 @@ function QuoteEditBody({
 
       {/* 넓은 화면은 오른쪽 칸 안에서 조건을 내려 보며, 왼쪽은 파일·치수·첨부 줄을 두고 뷰어가 남은 높이를 채운다.
           휴대폰은 위에서부터 모델 칩 → 미리보기 → 치수 → 단위 → 탭으로 쌓고, 두 칸 모두 틀 없이 화면 끝까지 채운다
-          (와이어프레임 v1.1 QuoteNewMobile, docs/ui-rules.md 7.3, docs/screens.md 5장 58번) */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28.75rem)]">
+          (와이어프레임 v1.1 QuoteNewMobile, docs/ui-rules.md 7.3, docs/screens.md 5장 58번)
+          넓은 화면의 높이는 두 칸을 감싼 이 틀에 둔다. 오른쪽 칸에만 두면 확정한 모델 미리보기처럼 왼쪽 내용이 길 때
+          왼쪽만 늘어나 두 칸 높이가 어긋난다. 크기는 파일을 올리는 첫 화면(QuoteStart, 이어 할 견적 줄이 접힌 때)과 같게 둔다 (4차 QA 1번) */}
+      <div className="grid gap-6 lg:h-[clamp(32rem,calc(100dvh-17rem),48rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,28.75rem)]">
         <div ref={previewRef} className="contents">
           {staging ? (
             <ModelDropZone
@@ -671,7 +673,7 @@ function QuoteEditBody({
           ) : (
             <section
               aria-labelledby="preview-title"
-              className="flex min-w-0 flex-col overflow-hidden rounded-board border border-border bg-stage max-md:-mx-4 max-md:rounded-none max-md:border-x-0 lg:overflow-clip"
+              className="flex min-w-0 flex-col overflow-hidden rounded-board border border-border bg-stage max-md:-mx-4 max-md:rounded-none max-md:border-x-0 lg:min-h-0 lg:overflow-clip"
             >
               {/* 휴대폰은 '미리보기' 제목을 읽는 사람에게만 두고 모델 칩 줄이 화면 끝에서 끝까지 옆으로 밀린다 */}
               {/* 머리 줄은 견적 시작 화면과 같다: 높이 56px · '미리보기' 옆에 칩 줄 · 오른쪽 끝 '추가' (S15P31D110-370) */}
@@ -788,7 +790,8 @@ function QuoteEditBody({
           // 제작 조건은 조건 목록 한 칸이다. AI 대화 · 입력창은 두지 않는다 (2026-11-14 2차 QA 38번, 4차 QA 4번)
           singleTab="conditions"
           // 휴대폰은 틀 없이 화면 끝까지 채우고 내용 높이대로 둔다 (docs/ui-rules.md 7.3)
-          className="max-md:-mx-4 max-md:min-h-0 max-md:rounded-none max-md:border-0 max-md:bg-background lg:h-[clamp(28rem,calc(100dvh-17.125rem),52rem)]"
+          // 넓은 화면의 높이는 두 칸을 감싼 틀이 정하고, 이 칸은 그 높이로 늘어난다 (4차 QA 1번)
+          className="max-md:-mx-4 max-md:min-h-0 max-md:rounded-none max-md:border-0 max-md:bg-background"
           tab={tab}
           onTabChange={setTab}
           chat={null}

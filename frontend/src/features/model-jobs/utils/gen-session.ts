@@ -99,27 +99,40 @@ export function writeGenRecord(scope: string, record: GenRecord | null) {
 }
 
 const reloadKey = `flickdone:model-jobs:${NEW_QUOTE_SCOPE}:reload`;
+const reloadUsedKey = `${reloadKey}:used`;
 
 /** 새로고침으로 본다: 첫 화면을 떠난 뒤 이 시간 안에 다시 열었다 */
 const RELOAD_WINDOW_MS = 15_000;
+/** 한 번 쓴 새로고침 표시를 같은 결과로 다시 읽는 시간. 개발 모드가 화면을 한 번 더 그리는 사이(StrictMode · FreshOnReturn) */
+const REMOUNT_WINDOW_MS = 2_000;
 
 /**
  * 첫 화면을 떠나는 시각(새로고침 · 탭 닫기 · 다른 사이트로 감). 바로 다시 열면(새로고침) 적어 둔 말로 만들기를 되살리고,
- * 앱 안에서 다른 화면에 갔다가 돌아오면(표시 없음) 처음부터 시작한다 (FreshOnReturn과 같은 결과, 4차 QA 4번).
- * 읽어도 지우지 않는다: 개발 모드는 화면을 한 번 더 그려(StrictMode · FreshOnReturn) 두 번째에도 같게 정해야 한다
+ * 앱 안에서 다른 화면에 갔다가 돌아오면(표시 없음 · 이미 씀) 처음부터 시작한다 (FreshOnReturn과 같은 결과, 4차 QA 4번).
+ * 떠날 때마다 쓴 기록을 지워 다음에 다시 열 때 새로 정한다
  */
 export function markStartReload(now: number = Date.now()) {
   try {
     globalThis.sessionStorage.setItem(reloadKey, String(now));
+    globalThis.sessionStorage.removeItem(reloadUsedKey);
   } catch {
     // 적지 못하면 새로고침 뒤 처음부터 시작한다
   }
 }
 
+/**
+ * 새로고침으로 다시 열었는지. 표시는 한 번만 쓴다: 처음 읽은 뒤 잠깐(개발 모드 다시 그리기)만 같게 답하고,
+ * 그 뒤 앱 안에서 다른 화면에 갔다 돌아오면 15초 안이어도 처음부터 시작한다 (4차 QA 4번 리뷰)
+ */
 export function readStartReload(now: number = Date.now()): boolean {
   try {
-    const at = Number(globalThis.sessionStorage.getItem(reloadKey));
-    return at > 0 && now - at >= 0 && now - at < RELOAD_WINDOW_MS;
+    const storage = globalThis.sessionStorage;
+    const at = Number(storage.getItem(reloadKey));
+    if (!(at > 0 && now - at >= 0 && now - at < RELOAD_WINDOW_MS)) return false;
+    const used = Number(storage.getItem(reloadUsedKey));
+    if (used > 0) return now - used >= 0 && now - used < REMOUNT_WINDOW_MS;
+    storage.setItem(reloadUsedKey, String(now));
+    return true;
   } catch {
     return false;
   }

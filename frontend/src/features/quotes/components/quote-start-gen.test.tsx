@@ -372,7 +372,7 @@ describe('QuoteStart 말로 만들기 (4차 QA 4번: 견적은 제작 조건 고
     expect(readMadeModel('new')).toBeNull();
   });
 
-  it('확정을 기다리는 말로 만들기가 있는데 파일 칩을 고르면 대화를 막는다 (1개 제한)', async () => {
+  it('확정을 기다리는 말로 만들기가 있는데 파일 칩을 고르면 대화 칸을 덮고, 그 칩으로 돌아가면 연다 (1개 제한, 4차 QA 2번)', async () => {
     rememberJob();
     job = succeededJob();
     uploads.items = [DONE];
@@ -383,9 +383,17 @@ describe('QuoteStart 말로 만들기 (4차 QA 4번: 견적은 제작 조건 고
       within(chips()).getByRole('button', { name: 'bracket.stl 올림' }),
     );
     expect(composer().disabled).toBe(true);
-    expect(screen.getByText('최대 1개만 만들 수 있어요')).toBeTruthy();
-    fireEvent.click(genChip()!);
+    // 입력창만 잠그지 않고 대화 칸 전체를 덮어 막힌 것을 알린다 (4차 QA 2번)
+    expect(
+      screen.getByText('다른 파일을 보는 동안은 대화할 수 없어요'),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', { name: '아기 고양이 피규어 보기' }),
+    );
     expect(composer().disabled).toBe(false);
+    expect(
+      screen.queryByText('다른 파일을 보는 동안은 대화할 수 없어요'),
+    ).toBeNull();
   });
 
   it('확정 전 말로 만드는 칩 이름을 바꾸면 그 이름으로 보이고, 확정할 때 그 이름으로 등록한다 (4차 QA 8번)', async () => {
