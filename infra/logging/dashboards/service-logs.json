@@ -5,7 +5,7 @@
   "description": "Grafana.com Logs / App (13639), revision 2, by Sadlil를 기반으로 환경·서버·서비스 필터를 적용했습니다. QA 미연결 시 No data는 정상이며 로그 부재만으로 장애를 판단하지 않습니다.",
   "editable": false,
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "timezone": "Asia/Seoul",
   "tags": [
     "flickdone",
@@ -232,10 +232,54 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 18,
+        "h": 12,
         "w": 24,
         "x": 0,
         "y": 7
+      },
+      "id": 7,
+      "options": {
+        "showLabels": false,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "syntaxHighlighting": false,
+        "showCommonLabels": false
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{environment=\"$environment\", server=~\"${server:regex}\", service=\"analysis-worker\"} |~ ${level:doublequote} |= ${search:doublequote} | regexp \"(?P<event>[A-Z_]+) worker=\" | logfmt | job != \"\" | line_format `{{if eq .event \"JOB_RECEIVED\"}}작업 수신{{else if eq .event \"JOB_CLAIMED\"}}작업 시작{{else if eq .event \"JOB_COMPLETED\"}}{{if eq .outcome \"REUSED\"}}기존 결과 재사용 완료{{else}}새 분석 완료{{end}}{{else if eq .event \"STAGE_STARTED\"}}단계 시작{{else if eq .event \"STAGE_FINISHED\"}}단계 완료{{else if eq .event \"STAGE_FAILED\"}}단계 실패{{else if eq .event \"JOB_MEMORY_FALLBACK\"}}메모리 부족 · 단독 분석 재시도{{else if eq .event \"JOB_RETRY\"}}재시도 대기{{else if eq .event \"JOB_FAILED\"}}분석 실패{{else if eq .event \"JOB_SKIPPED\"}}중복·처리 불가 작업 건너뜀{{else if eq .event \"JOB_FENCED\"}}점유 종료{{else if eq .event \"JOB_ABORTED\"}}작업 중단{{else}}{{.event}}{{end}}{{if .stage}} · {{if eq .stage \"download\"}}원본 다운로드{{else if eq .stage \"analyze\"}}형상 분석{{else if eq .stage \"reuse\"}}기존 결과 재사용{{else if eq .stage \"upload\"}}결과 저장{{else}}{{.stage}}{{end}}{{end}}{{if .seconds}} · {{.seconds}}초{{end}}{{if .code}} · 오류 {{.code}}{{end}} · 작업 {{.job}}{{if .attempt}} · {{.attempt}}회차{{end}}`",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "maxLines": 500
+        }
+      ],
+      "title": "형상 분석 진행 상황",
+      "transparent": true,
+      "type": "logs",
+      "description": "작업과 단계를 한글로 표시합니다. REUSED는 새 분석 없이 기존 결과를 재사용한 경우입니다. 작업 번호로 검색해 전체 흐름을 확인할 수 있습니다."
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 18,
+        "w": 24,
+        "x": 0,
+        "y": 19
       },
       "id": 2,
       "options": {
