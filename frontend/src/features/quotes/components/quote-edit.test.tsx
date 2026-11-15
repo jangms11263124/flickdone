@@ -446,7 +446,7 @@ describe('QuoteEdit 저장 실패 · 단위', () => {
     expect(screen.queryByRole('tab')).toBeNull();
   });
 
-  it('표시 단위를 바꾸면 크기 · 부피 · 표면적만 바꿔 보이고 파일은 다시 올리지 않는다. 새로 올릴 단위도 같이 바뀐다 (QA 71번, 3차 QA 6번)', async () => {
+  it('표시 단위 환산은 원본 파일과 다음 업로드 단위를 바꾸지 않는다 (4차 QA 6)', async () => {
     setUploadUnit('MM');
     const calls = renderScreen(singleQuote());
     const group = await screen.findByRole('radiogroup', { name: '표시 단위' });
@@ -455,7 +455,7 @@ describe('QuoteEdit 저장 실패 · 단위', () => {
     fireEvent.click(within(group).getByRole('radio', { name: 'inch' }));
     expect(screen.getByText('크기 (inch)')).toBeTruthy();
     expect(screen.getByText(/in³$/)).toBeTruthy();
-    // 원본을 다시 올리거나 품목 파일을 바꾸지 않는다. 이 화면에 새로 끌어다 놓는 파일은 보이는 단위(inch)로 올라간다
+    // 표시 환산은 업로드에 저장한 원본 단위에 영향을 주지 않는다.
     expect(
       calls.some(
         (c) =>
@@ -463,9 +463,38 @@ describe('QuoteEdit 저장 실패 · 단위', () => {
           c.path.endsWith('/file'),
       ),
     ).toBe(false);
-    expect(useUploadUnitStore.getState().unit).toBe('INCH');
+    expect(useUploadUnitStore.getState().unit).toBe('MM');
+    expect(localStorage.getItem('flickdone-upload-unit')).toBe('MM');
     setUploadUnit('MM');
   });
+
+  it.each(['MM', 'INCH'] as const)(
+    '표시 단위를 바꾼 뒤 추가하는 STL은 원본 %s 단위로 업로드한다',
+    async (originalUnit) => {
+      setUploadUnit(originalUnit);
+      uploadModel.mockImplementation(() => new Promise(() => {}));
+      const objectUrl = vi
+        .spyOn(URL, 'createObjectURL')
+        .mockReturnValue('blob:unit-test');
+      try {
+        renderScreen(singleQuote());
+        const group = await screen.findByRole('radiogroup', { name: '표시 단위' });
+        const displayLabel = originalUnit === 'MM' ? 'inch' : 'mm';
+        fireEvent.click(within(group).getByRole('radio', { name: displayLabel }));
+        const file = new File(['solid model'], 'unit-test.stl');
+        fireEvent.drop(window, {
+          dataTransfer: { types: ['Files'], files: [file] },
+        });
+        await waitFor(() => expect(uploadModel).toHaveBeenCalled());
+        expect(uploadModel.mock.calls[0][0]).toBe(file);
+        expect(uploadModel.mock.calls[0][1]).toBe(originalUnit);
+        expect(useUploadUnitStore.getState().unit).toBe(originalUnit);
+      } finally {
+        uploadModel.mockReset();
+        objectUrl.mockRestore();
+      }
+    },
+  );
 });
 
 describe('QuoteEdit 수량 기본값', () => {

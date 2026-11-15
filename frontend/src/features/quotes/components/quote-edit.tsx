@@ -233,9 +233,10 @@ function QuoteEditBody({
   const [selectedNo, setSelectedNo] = useState<number>();
   // 휴대폰 재질 줄에서 받은 금액. 품목을 바꿔 조건 칸이 다시 그려져도 같은 조건은 다시 부르지 않는다 (docs/screens.md 5장 60번)
   const [materialPrices] = useState<MaterialPriceCache>(() => new Map());
-  // 첫 화면에서 고른 단위를 이어 쓴다 (docs/screens.md 5장 36번). 크기 · 부피 · 표면적을 보이는 단위이자
-  // 새로 올리는 파일의 단위다. 화면의 단위 칸은 하나라서 보이는 단위와 올라가는 단위가 어긋나지 않는다 (3차 QA 5 · 6번)
-  const unit = useUploadUnit();
+  const uploadUnit = useUploadUnit();
+  // 표시 환산으로 다음 파일의 원본 단위까지 바뀌지 않게 한다 (4차 QA 6).
+  const [displayUnit, setDisplayUnit] = useState<LengthUnit>();
+  const unit = displayUnit ?? uploadUnit;
   // 아래 바 금액 자세히 (좁은 화면에서는 아래 바를 펼친다)
   const [detailOpen, setDetailOpen] = useState(false);
   // 고객이 고른 탭. 고르기 전에는 말로 만들기 · 모델 준비면 AI 대화, 아니면 제작 조건
@@ -477,7 +478,7 @@ function QuoteEditBody({
     return analysis !== undefined && isAnalyzing(analysis);
   });
   useQuoteEvents(quoteNo, sessionReady && analysisRunning, refreshAnalyses);
-  const addFiles = (files: File[]) => uploads.add(files, unit);
+  const addFiles = (files: File[]) => uploads.add(files, uploadUnit);
   // 모델 준비: 파일이 없거나(마지막 파일을 뺐거나 파일 없이 만든 견적), 확정하지 않은 말로 만들기가 있거나, 머물기로 했다(preparing).
   // 견적 시작 화면과 같은 파일 칸을 두고 오른쪽 AI 대화로는 첫 화면처럼 모델을 만든다. 파일을 올려도 대화는 그대로다.
   // '제작 조건 고르기'를 누르면 올린 파일을 넣고 제작 조건으로 간다 (2026-11-13 QA 72번, 2차 QA 30 · 34번).
@@ -829,7 +830,7 @@ function QuoteEditBody({
           {prep ? (
             // 견적 시작 화면과 같은 파일 칸: 이미 넣은 파일 뒤에 새로 올린 파일을 칩 · 3D 미리보기로 보이고, '제작 조건 고르기'를 눌러야 넣는다
             <ModelDropZone
-              unit={unit}
+              unit={uploadUnit}
               onUnitChange={setUploadUnit}
               onFiles={addFiles}
               disabled={locked || addingHeld}
@@ -962,7 +963,7 @@ function QuoteEditBody({
                     replaceTarget.current = null;
                     if (!file || target === null) return;
                     // 바꾸기는 개수가 늘지 않아 파일 상한(MAX_QUOTE_ITEMS)에서도 자리를 하나 더 내준다
-                    for (const key of uploads.add([file], unit, 1))
+                    for (const key of uploads.add([file], uploadUnit, 1))
                       replacing.current.set(key, target);
                   }}
                 />
@@ -1026,17 +1027,16 @@ function QuoteEditBody({
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-border px-4 py-1.5 sm:gap-x-4">
                 {selected && !genView ? (
                   // 위 크기 · 부피 · 표면적을 보이는 단위를 바꾼다. 이미 넣은 파일 · 금액은 그대로다 (2026-11-13 QA 71번).
-                  // 보이는 단위와 다른 단위로 올라가지 않게, 이 화면에 끌어다 놓는 파일도 이 단위로 올린다 (3차 QA 6번)
                   <UnitField
                     label="표시 단위"
                     value={unit}
-                    onValueChange={setUploadUnit}
+                    onValueChange={setDisplayUnit}
                     className="gap-3"
                   />
                 ) : (
                   <UnitField
                     label="추가할 파일 단위"
-                    value={unit}
+                    value={uploadUnit}
                     onValueChange={setUploadUnit}
                     disabled={locked}
                     className="gap-3"

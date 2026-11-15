@@ -65,8 +65,8 @@ describe('ModelDropZone', () => {
     ).toBeNull();
 
     // 그룹 이름은 한 번만 읽힌다(보이는 '단위' 글자는 읽지 않고 그룹 이름으로만)
-    const unit = screen.getByRole('radiogroup', { name: '단위' });
-    expect(within(unit).getByText('단위').getAttribute('aria-hidden')).toBe(
+    const unit = screen.getByRole('radiogroup', { name: '원본 파일 단위' });
+    expect(within(unit).getByText('원본 파일 단위').getAttribute('aria-hidden')).toBe(
       'true',
     );
     expect(unit.querySelector('legend')).toBeNull();

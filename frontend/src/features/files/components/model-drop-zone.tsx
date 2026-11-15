@@ -180,7 +180,7 @@ export function ModelDropZone({
             {compact ? '파일 더 올리기' : '파일 선택'}
           </Button>
           <p className="text-caption text-muted-foreground">
-            현재 파일 단위 · {unit === 'INCH' ? 'inch' : 'mm'}
+            업로드할 원본 단위 · {unit === 'INCH' ? 'inch' : 'mm'}
           </p>
           {textToModel && !compact && onTextToModel && (
             <Button
@@ -252,6 +252,7 @@ export function ModelDropZone({
           STL · OBJ · 파일당 100MB까지 · 여러 파일 가능
         </p>
         <UnitField
+          label="원본 파일 단위"
           value={unit}
           onValueChange={onUnitChange}
           disabled={disabled}
