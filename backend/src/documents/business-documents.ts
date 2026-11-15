@@ -254,7 +254,7 @@ export function quoteDocument(
       ...(summary.minimumOrderMet
         ? []
         : [
-            `최소 주문 금액까지 ${won(summary.shortfallKrw)}원이 부족하여 주문이 제한됩니다.`,
+            `최소 주문 금액(부가세 포함)까지 ${won(summary.shortfallKrw)}원이 부족하여 주문이 제한됩니다.`,
           ]),
       ...(quote.status === 'EXPIRED'
         ? [

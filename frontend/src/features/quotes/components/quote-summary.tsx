@@ -127,7 +127,7 @@ function DeliveryNote({ quote }: { quote: QuoteSheet }) {
         // 바로 아래 '조건 바꾸기'로 수량을 늘리면 된다. 같은 일을 하는 버튼을 또 두지 않는다 (2차 QA 추가 1)
         <p className="rounded-card bg-warning-bg p-3 text-caption text-warning">
           최소 주문 금액 {formatMoney(minimumOrderAmount(summary))}(부가세
-          전)까지 <strong>{formatMoney(summary.shortfallKrw)}</strong>이
+          포함)까지 <strong>{formatMoney(summary.shortfallKrw)}</strong>이
           모자라요. <br />
           조건 바꾸기로 수량을 늘리면 주문할 수 있어요.
         </p>

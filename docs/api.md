@@ -878,7 +878,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
   - **운영:** 판정은 해석 응답 안에서 기다리므로 대기열 대기와 호출을 합쳐 10초(`AI_MVP_MODEL_TIMEOUT_MS`가 더 짧으면 그 값) 안에 끝내고, 넘기면 위처럼 모두 남긴다. 누적 호출 한도 `AI_MVP_MAX_MODEL_CALLS`(기본 80)는 판정기가 견적 해석과 **따로** 센다(`AI_MODEL_CALL_LIMIT_MODE=unlimited`면 해제). 키워드가 걸린 회차마다 호출이 1회 늘어난다.
   - 걸린 것만 다시 보므로, 키워드 없이 돌려 말한 위험("음식 담을 그릇")은 잡지 못한다.
 - `DUE_DATE_TOO_SHORT`는 품목 중 가장 긴 예상 납기와 비교한다
-- 견적서 합계가 최소 주문 금액(그 리비전 정책의 `PRICING.minimum_order_krw`, 기본 2만 원) 미만이어도 확정은 된다. 응답에 `minimumOrderMet: false`, `shortfallKrw`. 구매는 `409 MINIMUM_ORDER_NOT_MET`
+- 견적서 부가세 포함 합계(`totalWithVat`)가 최소 주문 금액(그 리비전 정책의 `PRICING.minimum_order_krw`, 부가세 포함 2만 2천 원. 4차 QA 7번 · S15P31D110-393) 미만이어도 확정은 된다. 응답에 `minimumOrderMet: false`, `shortfallKrw`. 구매는 `409 MINIMUM_ORDER_NOT_MET`
 - 키워드 검사·검토 사유 코드 목록: [ERD 설계서](./erd.md) 4장 견적
 - AI 호출을 확정에서 떼어 낸다: AI DFM 설명은 부르지 않고 기본 문구로 저장한 뒤, 커밋 뒤에 비동기로 채운다(ERD 4.12). 임베딩도 분석 직후 비동기로 만들어 두고, 없으면 잠금 밖에서 5초 안에 한 번 시도한다 → 확정이 AI 지연·장애에 묶이지 않는다
 
@@ -1071,7 +1071,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 **처리 순서**
 1. 인증(`401`) → 고객 아님(`403`) → `quoteNo` 형식(`400`) → 내 견적인지(`404`) → 멱등성 키(같은 키·본문이면 처음 주문 반환) → 요청 형식(`quoteNo`·`revisionNo` 형식, `acknowledgeDfmWarnings`는 boolean, `shipping`·`consents` 형식과 개인정보 동의)
 2. 사용자 행 공유 잠금·계정 재확인 → 견적 행 잠금 → `QUOTED`·만료 전·최신 리비전·품목 파일 정상·INCH면 mm 출력 파일 있음
-3. 공급가가 그 리비전 정책의 최소 주문 금액(`PRICING.minimum_order_krw`, 기본 2만 원) 미만이면 거부(견적 화면의 `minimumOrderMet`과 같은 값). 동의가 필요한 경고(`ackRequired`) 품목이 있는데 동의가 없으면 거부, 있으면 품목마다 그 WARN 규칙 코드를 `acknowledgedWarnRules`로, 주문에 확인 시각을 저장(동의 제외 안내는 넣지 않음, DFM-11)
+3. 부가세 포함 합계가 그 리비전 정책의 최소 주문 금액(`PRICING.minimum_order_krw`, 부가세 포함 2만 2천 원) 미만이면 거부(견적 화면의 `minimumOrderMet`과 같은 값). 동의가 필요한 경고(`ackRequired`) 품목이 있는데 동의가 없으면 거부, 있으면 품목마다 그 WARN 규칙 코드를 `acknowledgedWarnRules`로, 주문에 확인 시각을 저장(동의 제외 안내는 넣지 않음, DFM-11)
 4. 지금 기준 예상 납기가 희망 납기보다 늦으면 `reviewFlags`에 `DUE_DATE_AT_RISK` (300만 원은 견적 단계에서 이미 검토)
 5. 주문(받는 분·배송지·동의 포함)·품목(리비전 품목에서 제작 지시 값 복사)·첫 이벤트(`RECEIVED`)·접수 알림(`PENDING`) 저장, 견적 `ACCEPTED`, 멱등성 응답 기록 → 커밋. `orders.quote_id` unique라 중복 주문은 DB에서도 막힘
 
@@ -1592,7 +1592,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `409 PAYMENT_REQUIRED` | `UNPAID` 주문을 `QUEUED`로, 또는 고객 귀책 재제작 추가 청구 미납 주문을 `PRINTING`으로 | 재제작 미납이면 `reason: REMAKE_CHARGE` |
 | `409 PAYMENT_ALREADY_CONFIRMED` | 이미 결제 확인된 주문, 또는 `REMAKE` 입금인데 미납 추가 청구가 없음 | |
 | `409 REFUND_NOT_PENDING` | 환불 대기(`REFUND_REQUESTED`)가 아닌 주문에 환불 완료 기록 | |
-| `409 MINIMUM_ORDER_NOT_MET` | 견적서 합계(공급가)가 그 리비전 정책의 최소 주문 금액(기본 2만 원) 미만인데 구매 | `total`, `shortfallKrw` |
+| `409 MINIMUM_ORDER_NOT_MET` | 견적서 부가세 포함 합계가 그 리비전 정책의 최소 주문 금액(부가세 포함 2만 2천 원) 미만인데 구매 | `total`(공급가), `totalWithVat`, `shortfallKrw`(부가세 포함) |
 | `409 QUOTE_NOT_PURCHASABLE` | 내 견적이지만 `QUOTED`가 아니거나 이미 구매됨 | |
 | `409 REVIEW_ALREADY_RESOLVED` | 다른 운영자가 먼저 처리한 검토 건 | |
 | `409 PROHIBITED_KEYWORD_REJECT_ONLY` | 사유에 `PROHIBITED_KEYWORD`가 있는 검토 건을 승인·조정 (반려만 가능) | |
@@ -1955,7 +1955,7 @@ evaluateDfm(policy, input, options?): { verdict, checks, reviewReasons, canCalcu
 | 9 | MES 스텁 시연: ① 운영자 결제 확인·주문 `QUEUED` ② 스텁 `GET /orders?status=QUEUED` ③ `PRINTING` → `COMPLETED` ④ 같은 키로 `COMPLETED` 재전송 ⑤ 운영자 `COMPLETED → QUEUED` 되돌림(품목 01, 사유 필수, `fault: COMPANY`) ⑥ 스텁이 새 키로 `occurredAt`이 되돌림 이전인 `COMPLETED` 전송 ⑦ `PRINTING` → `COMPLETED` ⑧ `SHIPPED` | ② `200`(되돌아온 주문 포함), ③·⑦·⑧ `201`, ④ 처음 응답(`Idempotent-Replayed: true`), ⑥ `200`·`applied: false`·`LATE`, 주문·품목 01 `remakeCount` 1 |
 | 10 | `PAID` 주문을 고객이 `REVIEWING`에서 취소 → 운영자 `refund-complete` | 취소 트랜잭션에서 `paymentStatus: REFUND_REQUESTED`, 환불 대기 목록에 표시. 완료 뒤 `REFUNDED` + `payments`에 `REFUND` 행 + 환불 완료 알림. 금액이 다르면 `400` |
 | 11 | 품목 3개 견적서에서 한 품목만 수량 100개 (`QUANTITY_LIMIT`) | 견적 전체 `IN_REVIEW`, `review.reviewItemNos = [그 품목]`, 검토 건 `reasons`에 `itemNo` 포함. 운영자 승인 후 `QUOTED`, 유효기간 새로 시작 |
-| 12 | 견적서 합계 7,200원(샘플 Q01)으로 `POST /orders` | `409 MINIMUM_ORDER_NOT_MET`, `details.shortfallKrw = 12800`, 견적 `QUOTED` 유지 |
+| 12 | 견적서 합계 7,200원(부가세 포함 7,920원, 샘플 Q01)으로 `POST /orders` | `409 MINIMUM_ORDER_NOT_MET`, `details.shortfallKrw = 14080`, 견적 `QUOTED` 유지 |
 | 13 | 운영자 되돌림(`fault: CUSTOMER`, `remakeChargeKrw: 30000`) → MES `PRINTING` → 운영자 `purpose: REMAKE` 33,000원 입금 확인 → MES 다시 `PRINTING` | 되돌림 `201` + 재견적 안내 알림(새 예상 납기 포함). 첫 `PRINTING` `409 PAYMENT_REQUIRED`(`REMAKE_CHARGE`). 입금 확인 뒤 `PRINTING` `201`, `remakeCharge.pending = false` |
 | 14 | DFM WARN 품목(샘플 P09, `BUILD_VOLUME` 회전 권고)이 있는 견적서를 `acknowledgeDfmWarnings` 없이 `POST /orders` → 새 키로 `true`를 보내 다시 구매 | 첫 요청 `422 DFM_WARN_NOT_ACKNOWLEDGED`(`details.items`에 그 품목과 `BUILD_VOLUME`), 견적 `QUOTED` 유지. 두 번째 `201`, 그 품목 `acknowledgedWarnRules = [BUILD_VOLUME]`, 나머지 품목은 빈 배열 |
 | 15 | 품목 2개 주문(품목 합계 12,593·254,092)에서 `fault: CUSTOMER`, `itemNos: [두 번째 품목]`, `remakeChargeKrw` 생략으로 되돌림 / `fault: COMPANY`에 `remakeChargeKrw` 보냄 | 첫째 `201`, 청구액 254,092(부가세 25,409), `remakeCharge.dueDate` = 되돌림 일자 기준 그 품목 납기. 둘째 `400 VALIDATION_FAILED` |

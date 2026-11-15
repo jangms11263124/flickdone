@@ -165,7 +165,7 @@ describe('EstimateTotal', () => {
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
   });
 
-  it('금액 자세히는 파일별 금액 → 부가세 전 금액 → 최소 주문 금액 → 부가세 → 합계를 보인다', () => {
+  it('금액 자세히는 파일별 금액 → 부가세 전 금액 → 부가세 → 합계 → 최소 주문 금액(부가세 포함)을 보인다', () => {
     renderTotal(total({ minimumOrderMet: false, shortfallKrw: 4300 }), {
       open: true,
     });
@@ -182,8 +182,8 @@ describe('EstimateTotal', () => {
     expect(spoken?.textContent).toBe(
       '파일별 금액 · 부가세 전bracket.stl202,675원housing.obj263,025원' +
         '부가세 전 금액465,700원' +
-        '최소 주문 금액 (부가세 전)470,000원' +
-        '부가세 (10%)46,570원합계512,270원',
+        '부가세 (10%)46,570원합계512,270원' +
+        '최소 주문 금액 (부가세 포함)516,570원',
     );
   });
 

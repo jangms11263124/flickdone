@@ -213,7 +213,7 @@ describe('194 견적서·주문서 PDF 내용', () => {
     expect(doc.meta).toContainEqual(['상태', '주문 기한 지남']);
     expect(doc.notes).toEqual([
       expect.stringContaining('공급가'),
-      '최소 주문 금액까지 12,800원이 부족하여 주문이 제한됩니다.',
+      '최소 주문 금액(부가세 포함)까지 12,800원이 부족하여 주문이 제한됩니다.',
       '본 견적서는 주문 기한이 지났습니다. 주문하시려면 견적을 다시 받으시기 바랍니다.',
     ]);
     expect(doc.rows[0]![1]).toContain('STD_GREY · 레이어 0.1mm');

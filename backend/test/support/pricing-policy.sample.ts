@@ -112,7 +112,7 @@ export const samplePricingPolicy = policySnapshotSchema.parse({
   settings: {
     PRICING: {
       margin_rate: 0.35,
-      minimum_order_krw: 20000,
+      minimum_order_krw: 22000, // 부가세 포함 합계 기준 (4차 QA 7번 · S15P31D110-393)
       rounding_unit_krw: 100,
       quantity_discounts: [
         { min_qty: 1, rate: 1 },

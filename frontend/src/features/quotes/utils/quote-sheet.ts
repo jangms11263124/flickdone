@@ -223,9 +223,14 @@ export function itemConditions(
   );
 }
 
-/** 최소 주문 금액 (공급가 기준). 응답에는 부족 금액만 있어 공급가에 더한다 */
-export function minimumOrderAmount(summary: QuoteSheet['summary']) {
-  return summary.total + summary.shortfallKrw;
+/**
+ * 최소 주문 금액 (부가세 포함 합계 기준, 4차 QA 7번 · S15P31D110-393).
+ * 응답에는 부족 금액만 있어 부가세 포함 합계에 더한다
+ */
+export function minimumOrderAmount(
+  summary: Pick<QuoteSheet['summary'], 'totalWithVat' | 'shortfallKrw'>,
+) {
+  return summary.totalWithVat + summary.shortfallKrw;
 }
 
 /** 만료됐는지. 서버는 기한이 지난 QUOTED를 EXPIRED로 주지만, 화면을 연 채 기한이 지난 경우는 expired로 받는다 */

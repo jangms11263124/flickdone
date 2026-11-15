@@ -6,6 +6,7 @@ import { ApiError } from '../common/api-error';
 import { dfmVerdict } from '../db/schema';
 import { expectedDueDate } from '../orders/order-creation.service';
 import type { PolicySnapshot } from '../policy/policy.schema';
+import { minimumOrder } from './minimum-order';
 
 /**
  * 견적 금액 계산 엔진 (docs/pricing-formula.md 2장). DB를 읽지 않는 순수 함수.
@@ -334,14 +335,14 @@ export function summarizeQuote(
   const leadTimeBusinessDays = Math.max(
     ...lines.map((l) => l.leadTimeBusinessDays),
   );
+  const totalWithVat = total + vat;
   return {
     itemsTotal,
     total,
-    minimumOrderMet: total >= PRICING.minimum_order_krw,
-    shortfallKrw: Math.max(0, PRICING.minimum_order_krw - total),
+    ...minimumOrder(PRICING.minimum_order_krw, totalWithVat),
     vatRate: PRICING.vat_rate,
     vat,
-    totalWithVat: total + vat,
+    totalWithVat,
     leadTimeBusinessDays,
     expectedDueDate: expectedDueDate(
       quoteDate,

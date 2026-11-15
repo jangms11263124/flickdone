@@ -111,7 +111,7 @@ function PricingSection({ policy, canEdit, onEdit }: SectionProps) {
       <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Spec term="마진율">{percentText(pricing.margin_rate)}%</Spec>
         <Spec term="부가세율">{percentText(pricing.vat_rate)}%</Spec>
-        <Spec term="최소 주문 금액">
+        <Spec term="최소 주문 금액 (부가세 포함)">
           <Money amount={pricing.minimum_order_krw} />
         </Spec>
         <Spec term="금액 반올림 단위">

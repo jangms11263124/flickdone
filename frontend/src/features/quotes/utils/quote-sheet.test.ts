@@ -345,10 +345,14 @@ describe('itemConditions', () => {
 });
 
 describe('주문하기', () => {
-  it('최소 주문 금액은 공급가 + 부족 금액', () => {
+  it('최소 주문 금액은 부가세 포함 합계 + 부족 금액 (4차 QA 7번)', () => {
     expect(
-      minimumOrderAmount({ ...summary, total: 12600, shortfallKrw: 7400 }),
-    ).toBe(20000);
+      minimumOrderAmount({
+        ...summary,
+        totalWithVat: 13860,
+        shortfallKrw: 8140,
+      }),
+    ).toBe(22000);
   });
 
   it('주문할 수 있는 견적서면 null', () => {

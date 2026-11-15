@@ -586,19 +586,26 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
     );
   });
 
-  it.each([19999, 20000, 20001])(
-    '공급가 %i원의 최소 주문 경계를 확인한다',
-    async (total) => {
+  it.each([21999, 22000, 22001])(
+    '부가세 포함 합계 %i원의 최소 주문 경계를 확인한다 (4차 QA 7번)',
+    async (totalWithVat) => {
       const f = await fixture();
+      const total = totalWithVat - 2000;
       await context.db
         .update(s.quoteRevisions)
-        .set({ totalKrw: total })
+        .set({ totalKrw: total, vatKrw: 2000 })
         .where(eq(s.quoteRevisions.id, f.revision.id));
       const response = await send(f);
-      if (total < 20000) {
+      if (totalWithVat < 22000) {
         expectError(response, 409, 'MINIMUM_ORDER_NOT_MET');
         expect(response.body as unknown).toMatchObject({
-          error: { details: { total, shortfallKrw: 20000 - total } },
+          error: {
+            details: {
+              total,
+              totalWithVat,
+              shortfallKrw: 22000 - totalWithVat,
+            },
+          },
         });
       } else expect(response.status).toBe(201);
     },
@@ -628,21 +635,26 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
         .where(eq(s.pricingPolicies.id, f.revision.pricingPolicyId));
       await context.db
         .update(s.quoteRevisions)
-        .set({ totalKrw: total })
+        .set({ totalKrw: total, vatKrw: total / 10 })
         .where(eq(s.quoteRevisions.id, f.revision.id));
       const response = await send(f);
       expect(response.status).toBe(status);
+      const totalWithVat = total + total / 10;
       if (status === 409)
         expect(response.body as unknown).toMatchObject({
           error: {
             code: 'MINIMUM_ORDER_NOT_MET',
-            details: { total, shortfallKrw: minimum - total },
+            details: {
+              total,
+              totalWithVat,
+              shortfallKrw: minimum - totalWithVat,
+            },
           },
         });
     },
   );
 
-  it('시나리오 12: 합계 7,200원(샘플 Q01) 견적은 409, 부족액 12,800원, 견적은 QUOTED 그대로', async () => {
+  it('시나리오 12: 합계 7,920원(샘플 Q01, 부가세 포함) 견적은 409, 부족액 14,080원, 견적은 QUOTED 그대로', async () => {
     const f = await fixture();
     await context.db
       .update(s.quoteRevisions)
@@ -652,7 +664,9 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
     const response = await send(f);
     expectError(response, 409, 'MINIMUM_ORDER_NOT_MET');
     expect(response.body as unknown).toMatchObject({
-      error: { details: { total: 7200, shortfallKrw: 12800 } },
+      error: {
+        details: { total: 7200, totalWithVat: 7920, shortfallKrw: 14080 },
+      },
     });
     expect(await state(f)).toEqual(before);
     expect(before?.quote_status).toBe('QUOTED');
