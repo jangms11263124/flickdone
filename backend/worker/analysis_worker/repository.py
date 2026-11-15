@@ -38,7 +38,25 @@ class JobRepository:
             options="-c statement_timeout=5000 -c lock_timeout=2000",
         )
 
-    def claim(self, request: AnalysisRequest) -> Claim | None:
+    def admission(self, request: AnalysisRequest):
+        with self.connect() as conn:
+            return conn.execute(
+                """SELECT f.size_bytes, j.attempts FROM analysis_jobs j
+                JOIN uploaded_files f ON f.id = j.file_id
+                WHERE j.id = %s AND f.id = %s AND f.storage_key = %s
+                  AND f.unit = %s AND j.analyzer_version = %s""",
+                (
+                    request.job_id,
+                    request.file_id,
+                    request.storage_key,
+                    request.unit,
+                    request.analyzer_version,
+                ),
+            ).fetchone()
+
+    def claim(
+        self, request: AnalysisRequest, *, first_attempt_only=False
+    ) -> Claim | None:
         attempt_id = uuid7()
         started = time.monotonic()
         with self.connect() as conn:
@@ -54,6 +72,7 @@ class JobRepository:
                   AND f.deleted_at IS NULL AND f.status IN ('UPLOADED', 'INVALID')
                   AND f.storage_key = %s AND f.unit = %s AND j.analyzer_version = %s
                   AND j.attempts < j.max_attempts AND clock_timestamp() < j.job_deadline_at
+                  AND (NOT %s OR j.attempts = 0)
                   AND ((j.status = 'QUEUED' AND (j.next_attempt_at IS NULL OR j.next_attempt_at <= clock_timestamp())
                         AND (j.attempts > 0 OR clock_timestamp() < j.queue_deadline_at))
                        OR (j.status = 'RUNNING' AND j.lease_until < clock_timestamp()))
@@ -69,6 +88,7 @@ class JobRepository:
                     request.storage_key,
                     request.unit,
                     request.analyzer_version,
+                    first_attempt_only,
                     Jsonb(request.payload()),
                 ),
             ).fetchone()

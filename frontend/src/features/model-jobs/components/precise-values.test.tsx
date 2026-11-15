@@ -54,6 +54,32 @@ describe('PreciseValues', () => {
     ).toBeTruthy();
   });
 
+  it('키링 구멍 줄은 칸 없이 자리를 서버가 정한다고만 쓰고, 그대로 다시 보낸다 (S15P31D110-371)', () => {
+    const { onConfirm } = renderCard({
+      operations: [ops[0]!, { op: 'KEYRING_HOLE' }],
+      failure: {
+        code: 'OPERATION_FAILED',
+        message: '',
+        retryable: false,
+        details: { operationIndex: 1 },
+      },
+    });
+
+    const row = screen.getByRole('group', { name: '키링 구멍' });
+    expect(row.textContent).toContain('모양에 맞춘 자리');
+    expect(row.textContent).toContain('키링 구멍을 낼 자리를 찾지 못했어요');
+    expect(screen.getAllByRole('spinbutton')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /이대로 고치기/ }));
+    expect(onConfirm).toHaveBeenCalledWith({
+      plan: {
+        generative: null,
+        operations: [ops[0], { op: 'KEYRING_HOLE' }],
+      },
+      interpretationId: 'int_hole',
+    });
+  });
+
   it('고친 값으로 접수 본문을 만든다 (면 · 끝까지는 그대로)', () => {
     const { onConfirm } = renderCard();
 

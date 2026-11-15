@@ -2,7 +2,12 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ModelVersion } from '../utils/model-versions';
-import { jobResult, succeededJob } from '../utils/test-model-job';
+import {
+  interpretation,
+  jobResult,
+  keyringHoleJob,
+  succeededJob,
+} from '../utils/test-model-job';
 import { GenResultCard } from './gen-result-card';
 
 afterEach(cleanup);
@@ -67,6 +72,63 @@ describe('GenResultCard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '이 모양으로 진행' }));
     expect(onProceed).toHaveBeenCalledWith('mjb_1');
+  });
+
+  it('키링 구멍: 만든 내용은 "키링 구멍", 자리는 서버 안내 줄로 알린다 (S15P31D110-371)', () => {
+    const job = succeededJob(
+      { plan: keyringHoleJob().plan },
+      jobResult({
+        warnings: [
+          {
+            code: 'KEYRING_HOLE',
+            message:
+              '윗부분에 키링 아이핀을 붙일 수 있는 구멍(지름 1.2mm)을 뚫었어요.',
+          },
+        ],
+      }),
+    );
+    renderCard({ versions: [{ job, base: null }] });
+
+    expect(
+      screen.getByText('아기 고양이 피규어 · 가장 긴 변 40mm · 키링 구멍'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        '윗부분에 키링 아이핀을 붙일 수 있는 구멍(지름 1.2mm)을 뚫었어요.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('해석이 있으면 카드마다 그 모양을 만든 AI 확인 문장을 남기고, 값을 고쳐 만들었으면 고친 값으로 쓴다 (4차 QA 18번)', () => {
+    const asked: ModelVersion = { ...first, interpretation: interpretation() };
+    const edited: ModelVersion = {
+      ...edit,
+      interpretation: interpretation({
+        interpretationId: 'int_2',
+        kind: 'SHAPE_EDIT',
+        summaryKo: '꼬리를 위로 말아 올려요.',
+      }),
+    };
+    renderCard({ versions: [asked, edited], index: 0, selected: 1 });
+    expect(
+      screen.getByText(/앉아 있는 아기 고양이 피규어를 새로 만들고/),
+    ).toBeTruthy();
+    // 요약 줄은 AI 문장으로 바뀌어 같은 내용을 두 번 쓰지 않는다
+    expect(screen.queryByText(/· 가장 긴 변 40mm ·/)).toBeNull();
+    cleanup();
+
+    renderCard({ versions: [asked, edited], index: 1, selected: 1 });
+    expect(screen.getByText('꼬리를 위로 말아 올려요.')).toBeTruthy();
+    cleanup();
+
+    // 크기를 60mm로 고쳐 만들었으면 AI 문장(40mm) 대신 고친 값으로 쓴다
+    const resized: ModelVersion = {
+      ...asked,
+      job: succeededJob({ output: { maxDimensionMm: 60, minWallMm: 0.6 } }),
+    };
+    renderCard({ versions: [resized] });
+    expect(screen.queryByText(/가장 긴 변을 40mm로/)).toBeNull();
+    expect(screen.getByText('60mm')).toBeTruthy();
   });
 
   it('앞 카드는 제목 · 시간 · 만든 내용만, 확인 줄과 버튼은 마지막 카드에', () => {

@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import type { LengthUnit } from '@/features/files/utils/model-file';
 import { ModelViewer } from '@/features/model-viewer/components/model-viewer';
 import type { TextToModel } from '../hooks/use-text-to-model';
 import { jobPhase } from '../utils/job-progress';
@@ -32,21 +33,32 @@ export function renderJobViewer(props: ModelViewerProps): ReactNode {
       holding={props.holding}
       corner={props.corner}
       onLoadError={(key) => props.onLoadError?.(key)}
+      // 처음부터 바닥 눈금을 깐다. 없으면 확정 뒤 파일 분석이 끝날 때 눈금이 갑자기 생긴다 (4차 QA 3번)
+      dimensionsMm={props.sizeMm}
       showDimensions={false}
+      // 넓은 화면은 고정 높이(384px) 대신 자리 높이를 채운다 (4차 QA 1번)
+      fillDesktop
     />
   );
 }
 
 /**
  * 02 모델 준비 미리보기 칸의 말로 만들기 (와이어프레임 GenConfirm · GenProgress · GenResult 왼쪽, S15P31D110-236).
- * - 차례 기다리기 · 만드는 중: ○ → △ → □ 로딩과 한 줄 (2차 QA 32번). 진행 막대 · '그만 만들기'는 AI 대화의 진행 카드(GenJobPanel)에 있다.
+ * - 차례 기다리기 · 만드는 중: 별 입자가 모였다 흩어지는 3D 도형 로딩과 한 줄 (4차 QA -413). 진행 막대 · '그만 만들기'는 AI 대화의 진행 카드(GenJobPanel)에 있다.
  *   그동안 다른 파일을 올리거나 다른 칩을 골라 봐도 된다
  * - 실패: 한 줄. 까닭과 '다시 만들기'는 AI 대화에 있다
  * - 다 만들었으면 고른 모양 하나를 크게(GenResultStage)
  * - 확인 카드를 보는 동안: "확인하면 여기서 모양을 만들어요"
  * - 아직 글이 없으면 무엇을 할지 한 줄
  */
-export function GenStage({ flow }: Readonly<{ flow: TextToModel }>) {
+export function GenStage({
+  flow,
+  unit,
+}: Readonly<{
+  flow: TextToModel;
+  /** 다 만든 모양 아래 치수를 보이는 단위 (3차 QA 5번) */
+  unit?: LengthUnit;
+}>) {
   const { state, tracked, versions, selected } = flow;
   const phase =
     state.step === 'job' && tracked.job ? jobPhase(tracked.job) : null;
@@ -85,6 +97,7 @@ export function GenStage({ flow }: Readonly<{ flow: TextToModel }>) {
         selected={selected}
         onSelect={flow.select}
         renderViewer={renderJobViewer}
+        unit={unit}
       />
     );
   } else if (state.step === 'confirm') {

@@ -14,7 +14,7 @@ export const NL3D_GENERATE = {
     mode: 'GENERATE',
     promptEn: 'A baby dragon figurine for printing.',
   },
-  operations: [{ op: 'KEYRING_LOOP' }],
+  operations: [{ op: 'KEYRING_HOLE' }],
 };
 export const NL3D_HOLE = {
   generative: null,
@@ -24,7 +24,7 @@ export function nl3dAnswer(patch: Record<string, unknown> = {}) {
   return {
     kind: 'GENERATE',
     subjectKo: '아기 용',
-    summaryKo: '아기 용에 키링 고리를 답니다.',
+    summaryKo: '아기 용 키링을 만들어요.',
     plan: structuredClone(NL3D_GENERATE),
     questionsKo: [],
     warnings: [],

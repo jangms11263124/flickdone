@@ -11,7 +11,9 @@ const MM_PER_INCH = 25.4;
  * unit이 INCH면 보이는 값만 inch · in³ · in²로 바꾼다. 파일 · 금액은 그대로다 (2026-11-13 QA 71번)
  */
 export function describeMeasurements(
-  analysis: FileAnalysis | undefined,
+  analysis:
+    | Partial<Pick<FileAnalysis, 'bboxMm' | 'volumeMm3' | 'surfaceAreaMm2'>>
+    | undefined,
   unit: LengthUnit = 'MM',
 ) {
   const box = analysis?.bboxMm;

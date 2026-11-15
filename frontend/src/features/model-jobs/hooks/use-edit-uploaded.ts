@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { hasKeyring } from '../utils/model-versions';
+import { keyringKind } from '../utils/model-versions';
 import { appendsToText, useTextToModel } from './use-text-to-model';
 
 /**
@@ -42,8 +42,8 @@ export function useEditUploaded({ sourceFileId }: { sourceFileId: string }) {
         flow.select(count - 1);
       }
     },
-    /** 고른 수정에 키링 고리가 있는지 (예시 칩 '고리 크기' · '키링 고리 달기'). 원본은 모른다 */
-    keyring: !original && hasKeyring(flow.versions, flow.selected),
+    /** 고른 수정의 키링 종류 (예시 칩 uploadedExamples). 원본은 모른다(null) */
+    keyring: original ? null : keyringKind(flow.versions, flow.selected),
     edit,
     /**
      * 입력창에 쓴 글을 보낸다(02 입력창, S15P31D110-236): 확인 · 되물음 단계면 처음 글에 덧붙이고,

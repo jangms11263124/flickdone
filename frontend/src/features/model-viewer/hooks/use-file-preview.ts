@@ -12,20 +12,17 @@ import type { ModelLoadFailure, ViewerModel } from '../types';
 
 export type PreviewProblem =
   | 'waiting'
-  | 'preview-not-ready'
   | 'deleted'
   | 'inaccessible'
   | 'invalid'
   | 'unsupported'
   | 'unavailable';
-const MAX_ORIGINAL_PREVIEW_BYTES = 10 * 1024 * 1024;
 /** 만료 이만큼 전부터는 받은 주소를 낡은 것으로 보고 새로 받습니다. */
 const RENEW_BEFORE_MS = 30_000;
 /** 창으로 돌아왔을 때 다시 받아 볼 만한 문제. 준비 중(waiting)은 따로 3초마다 확인하고, 나머지는 다시 받아도 같습니다. */
 const RETRY_ON_FOCUS: ReadonlySet<PreviewProblem> = new Set([
   'unavailable',
   'inaccessible',
-  'preview-not-ready',
 ]);
 
 type Loaded = {
@@ -117,21 +114,6 @@ export function useFilePreview(
           !['PREVIEW', 'ORIGINAL'].includes(download.source)
         )
           throw new PreviewError('unavailable');
-        // PREVIEW 요청도 서버 메시가 없으면 원본을 돌려줍니다. 큰 원본은 브라우저에서 열지 않습니다.
-        if (
-          download.source === 'ORIGINAL' &&
-          file.sizeBytes !== null &&
-          file.sizeBytes > MAX_ORIGINAL_PREVIEW_BYTES
-        ) {
-          setLoaded({
-            key,
-            base,
-            file,
-            download: null,
-            problem: 'preview-not-ready',
-          });
-          return;
-        }
         setLoaded({ key, base, file, download, problem: null });
         // 한 번 받은 URL은 영구 주소가 아닙니다. 만료 전 재발급하며 실패하면 수동 재시도를 제공합니다.
         // 같은 파일이면 뷰어는 이미 그린 모델과 시점을 그대로 둡니다(model.key가 바뀌지 않음).

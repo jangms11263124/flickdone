@@ -68,7 +68,7 @@ describe('useEditUploaded', () => {
 
     await waitFor(() => expect(result.current.versions).toHaveLength(1));
     expect(result.current.selected).toBe(1);
-    expect(result.current.keyring).toBe(false);
+    expect(result.current.keyring).toBeNull();
   });
 
   it('원본을 고르면 원본을 고치고, 수정을 고르면 그 수정을 원본으로 고친다. 새 수정이 생기면 그 수정을 보인다', async () => {

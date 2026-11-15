@@ -38,7 +38,7 @@ export type PreciseInput = {
   label: string;
 };
 
-/** 연산마다 고칠 수 있는 칸 */
+/** 연산마다 고칠 수 있는 칸. 키링 구멍은 자리 · 크기를 서버가 정해 칸이 없다 */
 export function preciseInputs(op: ModelJobOperation): PreciseInput[] {
   switch (op.op) {
     case 'RESIZE': {
@@ -57,6 +57,8 @@ export function preciseInputs(op: ModelJobOperation): PreciseInput[] {
         { key: 'holeDiameterMm', prefix: '구멍', label: '고리 구멍 지름' },
         { key: 'bandThicknessMm', prefix: '두께', label: '고리 두께' },
       ];
+    case 'KEYRING_HOLE':
+      return [];
   }
 }
 
@@ -75,6 +77,8 @@ function currentValue(
       return key === 'bandThicknessMm'
         ? (op.bandThicknessMm ?? DEFAULT_BAND_MM)
         : undefined;
+    case 'KEYRING_HOLE':
+      return undefined;
   }
 }
 
@@ -139,6 +143,8 @@ export function applyPreciseDraft(
           holeDiameterMm: value('holeDiameterMm', op.holeDiameterMm),
           bandThicknessMm: value('bandThicknessMm', op.bandThicknessMm),
         };
+      case 'KEYRING_HOLE':
+        return op;
     }
   });
 }
@@ -156,6 +162,9 @@ export function preciseBody(
 }
 
 const FIELD_PATH = /^plan\.operations\.(\d+)(?:\.(\w+))?$/;
+
+/** 키링 구멍을 낼 자리를 찾지 못한 실패 (OPERATION_FAILED, S15P31D110-371) */
+export const KEYRING_HOLE_FAILED = '키링 구멍을 낼 자리를 찾지 못했어요';
 
 /**
  * 실패가 가리킨 곳 (계약 7.2 details): PLAN_INVALID의 fields(경로 · 이유)와 OPERATION_FAILED의 operationIndex.
@@ -184,7 +193,10 @@ export function failedPlaces(
   }
   const index = failure?.details.operationIndex;
   if (index !== undefined && operations[index] === undefined) {
-    if (ops[index]) operations[index] = '이 값으로 넣지 못했어요';
+    const op = ops[index];
+    // 키링 구멍은 고객이 정한 값이 없어 자리를 찾지 못한 것이다 (S15P31D110-371)
+    if (op?.op === 'KEYRING_HOLE') operations[index] = KEYRING_HOLE_FAILED;
+    else if (op) operations[index] = '이 값으로 넣지 못했어요';
     else general.push('이 값으로 넣지 못했어요');
   }
   return { fields, operations, general: [...new Set(general)] };

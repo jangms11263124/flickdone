@@ -20,6 +20,7 @@ import {
   isGenerate,
   type DraftErrors,
   type GenDraft,
+  type KeyringKind,
   type SpecParts,
 } from '../utils/plan-draft';
 import { ChoiceChips } from '@/components/chat/choice-chips';
@@ -37,6 +38,18 @@ type FieldKey = keyof DraftErrors;
 const isPreset = (size: string) =>
   (SIZE_PRESETS_MM as readonly number[]).includes(Number(size));
 
+/** 보낼 것이 없을 때(키링만 다는 편집에서 키링을 끔) 할 일 */
+function emptyNote(keyring: KeyringKind | undefined): string {
+  switch (keyring) {
+    case 'HOLE':
+      return '키링 구멍을 뚫거나 바꿀 점을 입력창에 적어주세요.';
+    case 'LOOP':
+      return '고리를 달거나 바꿀 점을 입력창에 적어주세요.';
+    default:
+      return '바꿀 점을 입력창에 적어주세요.';
+  }
+}
+
 /** 크기 선택지 중 '직접 입력' */
 const CUSTOM_SIZE = 'custom';
 
@@ -45,13 +58,15 @@ const sizePreset = (size: string) =>
   isPreset(size) ? String(Number(size)) : null;
 
 /**
- * 만들기 전 확인 (와이어프레임 GenConfirm "이렇게 만들게요"). AI가 읽은 내용과 크기(가장 긴 변) · 키링 고리를 고쳐
- * '이대로 만들기'로 접수한다. 크기는 해석값, 없으면 40mm(213 C5). 키링 고리 줄은 해석에 고리가 있을 때만 보인다.
+ * 만들기 전 확인 (와이어프레임 GenConfirm "이렇게 만들게요"). AI가 읽은 내용과 크기(가장 긴 변) · 키링을 고쳐
+ * '이대로 만들기'로 접수한다. 크기는 해석값, 없으면 40mm(213 C5). 키링 줄은 해석에 키링이 있을 때만 보인다.
+ * 키링 구멍(KEYRING_HOLE)은 자리 · 크기를 서버가 모양을 보고 정해 '뚫기'로 켜고 끄기만 하고,
+ * 예전 해석의 키링 고리(KEYRING_LOOP)는 '달기'와 구멍 지름 · 두께 칸을 둔다 (S15P31D110-371).
  * 크기는 30 · 40 · 60 · 직접 입력 중 하나를 고르고, 직접 입력일 때만 칸을 보인다(같은 값을 칩과 칸에 두 번 보이지 않게).
  * 값을 고치면 해석 문장(summaryKo)의 숫자가 맞지 않으므로 "아기 고양이 피규어 · 가장 긴 변 60mm"처럼 값만 굵게 다시 쓴다.
  * 올린 파일을 고칠 때는 무엇을 고치는지 원본 파일 이름을 보인다(BE 화면 흐름 문서 ③).
  * 그만두거나 치수 때문에 실패한 뒤 돌아오면(startDraft) 그때 고른 값으로 연다.
- * 고리만 다는 정밀 편집에서 '달기'를 끄면 바꿀 것이 없어 '이대로 만들기'를 끄고 할 일을 보인다.
+ * 키링만 다는 정밀 편집에서 '달기' · '뚫기'를 끄면 바꿀 것이 없어 '이대로 만들기'를 끄고 할 일을 보인다.
  * 정밀 편집에서 그만두거나 실패해 돌아온 확인 단계(useTextToModel.preciseValues)에는 이 카드 대신 PreciseValues를 둔다.
  * 글을 고치거나 더 바꿀 점은 아래 입력창에 쓴다(useTextToModel.appendText) — 카드에 '글 고치기'를 두지 않는다.
  * AI 대화 카드 틀은 02 공통 부품이 오면 그것으로 바꾼다 (S15P31D110-236)
@@ -112,6 +127,7 @@ export function GenConfirm({
     setTouched((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
   const locked = disabled || submitting;
   const keyring = draft.keyring;
+  const keyringHole = keyring?.kind === 'HOLE';
   const notes = interpretation.warnings.filter((w) => w.code !== APPROXIMATE);
   // 보낼 연산이 없으면 서버가 400을 돌려주므로 보내지 않는다
   const empty = isEmptyEdit(interpretation, draft);
@@ -181,9 +197,20 @@ export function GenConfirm({
       disabled={locked}
     />
   );
-  const setKeyring = (patch: Partial<NonNullable<GenDraft['keyring']>>) =>
+  const toggleKeyring = () =>
     setDraft((prev) =>
-      prev.keyring ? { ...prev, keyring: { ...prev.keyring, ...patch } } : prev,
+      prev.keyring
+        ? {
+            ...prev,
+            keyring: { ...prev.keyring, enabled: !prev.keyring.enabled },
+          }
+        : prev,
+    );
+  const setLoop = (patch: { hole?: string; band?: string }) =>
+    setDraft((prev) =>
+      prev.keyring?.kind === 'LOOP'
+        ? { ...prev, keyring: { ...prev.keyring, ...patch } }
+        : prev,
     );
 
   return (
@@ -253,34 +280,35 @@ export function GenConfirm({
 
       {keyring && (
         <ValueRow
-          label="키링 고리"
+          label={keyringHole ? '키링 구멍' : '키링 고리'}
           errors={[...errorLine('hole'), ...errorLine('band')]}
         >
           <button
             type="button"
             aria-pressed={keyring.enabled}
-            onClick={() => setKeyring({ enabled: !keyring.enabled })}
+            onClick={toggleKeyring}
             disabled={locked}
             className={chipClassName}
           >
-            달기
+            {keyringHole ? '뚫기' : '달기'}
           </button>
-          {/* 구멍 · 두께는 '달기' 바로 옆에 붙인다. 좁으면 둘이 함께 다음 줄로 내려간다 */}
-          {keyring.enabled && (
+          {/* 구멍 · 두께는 '달기' 바로 옆에 붙인다. 좁으면 둘이 함께 다음 줄로 내려간다.
+              키링 구멍은 자리 · 크기를 서버가 정해 칸이 없다 */}
+          {keyring.kind === 'LOOP' && keyring.enabled && (
             <div className="flex flex-wrap gap-x-3 gap-y-1.5">
               {numberInput('hole', {
                 value: keyring.hole,
                 label: '고리 구멍 지름',
                 prefix: '구멍',
                 range: HOLE_RANGE,
-                onChange: (hole) => setKeyring({ hole }),
+                onChange: (hole) => setLoop({ hole }),
               })}
               {numberInput('band', {
                 value: keyring.band,
                 label: '고리 두께',
                 prefix: '두께',
                 range: BAND_RANGE,
-                onChange: (band) => setKeyring({ band }),
+                onChange: (band) => setLoop({ band }),
               })}
             </div>
           )}
@@ -294,10 +322,18 @@ export function GenConfirm({
             AI가 만든 모양은 세부 치수가 정확하지 않을 수 있어요.
           </span>{' '}
           <span className="text-balance">
-            {keyring?.enabled
+            {keyring?.kind === 'LOOP' && keyring.enabled
               ? '전체 크기와 고리 구멍은 정확히 맞춰요.'
               : '전체 크기는 정확히 맞춰요.'}
           </span>
+          {keyringHole && keyring.enabled && (
+            <>
+              {' '}
+              <span className="text-balance">
+                키링 구멍 자리는 모양을 보고 정해요.
+              </span>
+            </>
+          )}
         </p>
       )}
       {/* 형태 편집도 생성형 단계를 거쳐 세부 치수를 약속하지 않는다 (계약 5.1 DIMENSIONS_APPROXIMATE).
@@ -329,9 +365,7 @@ export function GenConfirm({
       )}
       {empty && (
         <p id={emptyId} className="text-label text-muted-foreground">
-          {keyring
-            ? '고리를 달거나 바꿀 점을 입력창에 적어주세요.'
-            : '바꿀 점을 입력창에 적어주세요.'}
+          {emptyNote(keyring?.kind)}
         </p>
       )}
       {/* 앞으로 나아가는 버튼은 카드 오른쪽 끝에 둔다. 걸리는 시간은 모델 자리(예상 시간)에서 알린다 */}
@@ -351,9 +385,9 @@ export function GenConfirm({
   );
 }
 
-/** 고친 값으로 다시 쓴 요약. 와이어프레임처럼 대상 · 크기 · 키링 고리를 굵게 쓴다 */
-function EditedSummary({ spec }: Readonly<{ spec: SpecParts }>) {
-  // 조사 "로"는 마지막 값에 붙여 "(구멍 4mm) / 로"처럼 갈라지지 않게 한다
+/** 고친 값으로 다시 쓴 요약. 와이어프레임처럼 대상 · 크기 · 키링을 굵게 쓴다. 접수한 뒤 대화에 남기는 요약(GenChat)도 쓴다 */
+export function EditedSummary({ spec }: Readonly<{ spec: SpecParts }>) {
+  // 조사 "로"는 마지막 값에 붙여 "(구멍 4mm) / 로"처럼 갈라지지 않게 한다. 받침으로 끝나는 '키링 구멍' 뒤는 '으로'
   const parts: { key: string; render: (tail: string) => ReactNode }[] = [];
   if (spec.subjectKo) {
     const subject = spec.subjectKo;
@@ -392,6 +426,17 @@ function EditedSummary({ spec }: Readonly<{ spec: SpecParts }>) {
           <span className="whitespace-nowrap">
             (구멍 {hole}mm){tail}
           </span>
+        </>
+      ),
+    });
+  }
+  if (spec.keyringHole) {
+    parts.push({
+      key: 'keyring-hole',
+      render: (tail) => (
+        <>
+          <strong>키링 구멍</strong>
+          {tail && '으로'}
         </>
       ),
     });

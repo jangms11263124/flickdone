@@ -44,6 +44,12 @@ const UNAPPLIED_MESSAGES = {
 /** 생성·형태 편집의 크기 안내. 늘 이 문장으로 보인다 */
 const APPROXIMATE_MESSAGE = '생성 모델의 세부 치수는 정확하지 않을 수 있어요.';
 /**
+ * 키링 구멍만 뚫는 편집의 요약. Qwen은 "윗면에 키링 구멍을 뚫어 주세요"처럼 부탁하는 말투나
+ * 고객이 말한 면을 그대로 적었지만, 자리와 종류는 CPU 단계가 고른다 (S15P31D110-371, 11/13 실측)
+ */
+export const KEYRING_HOLE_SUMMARY =
+  '키링을 달 수 있는 구멍을 뚫어요. 자리와 크기는 모양을 보고 정해요.';
+/**
  * 범위 밖(OUT_OF_SCOPE) 이유는 Qwen 문장을 쓰되("사각뿔은 꼬리가 없어서 …"), 시스템 오류처럼 말하면 이 문장으로 바꾼다.
  * 11/11 실측: 머그컵에 "꼬리를 위로 올려 줘"를 보내면 매번 "오류가 발생했어요. 다시 요청해 주세요."라고 썼다.
  * 해석은 정상으로 끝났으므로 고객에게 오류라고 알리지 않는다
@@ -215,6 +221,11 @@ export function validateInterpretation(
     );
   }
   if (
+    answer.kind === 'PRECISE_EDIT' &&
+    answer.plan.operations.every((op) => op.op === 'KEYRING_HOLE')
+  )
+    answer.summaryKo = KEYRING_HOLE_SUMMARY;
+  if (
     answer.plan.generative &&
     !answer.warnings.some((w) => w.code === 'DIMENSIONS_APPROXIMATE')
   )
@@ -271,12 +282,8 @@ export function interpretationJsonSchema() {
           through: nullable(bool),
           offsetMm: nullable(object({ u: num, v: num })),
         }),
-        object({
-          op: { const: 'KEYRING_LOOP' },
-          face,
-          holeDiameterMm: nullable(num),
-          bandThicknessMm: nullable(num),
-        }),
+        // 키링은 CPU 단계가 자리와 종류(아이핀 · 관통)를 고른다 (S15P31D110-371). KEYRING_LOOP는 예전 작업용으로 계획에만 남는다
+        object({ op: { const: 'KEYRING_HOLE' } }),
       ],
     },
   };

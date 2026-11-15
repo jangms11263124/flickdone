@@ -195,7 +195,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    patch: operations['FilesController_rename'];
     trace?: never;
   };
   '/api/v1/files/{fileId}/analysis': {
@@ -2402,7 +2402,7 @@ export interface operations {
           };
         };
       };
-      /** @description FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드) */
+      /** @description FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드·이름 바꾸기) */
       403: {
         headers: {
           [name: string]: unknown;
@@ -2573,7 +2573,7 @@ export interface operations {
           };
         };
       };
-      /** @description FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드) */
+      /** @description FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드·이름 바꾸기) */
       403: {
         headers: {
           [name: string]: unknown;
@@ -2744,7 +2744,7 @@ export interface operations {
           };
         };
       };
-      /** @description FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드) */
+      /** @description FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드·이름 바꾸기) */
       403: {
         headers: {
           [name: string]: unknown;
@@ -2763,6 +2763,151 @@ export interface operations {
       };
       /** @description NOT_FOUND (없거나 남의 파일) */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  FilesController_rename: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description 비회원 세션 쿠키로 요청할 때 필수 (XMLHttpRequest) */
+        'X-Requested-With'?: string;
+      };
+      path: {
+        fileId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 새 이름(확장자를 뺀 줄기, 앞뒤 공백 제거 후 1~100자). 끝의 .stl·.obj는 있어도 없어도 되고, 서버가 파일 형식에 맞는 확장자를 붙인다. \ / : * ? " < > | 와 제어문자는 쓸 수 없다 */
+          name: string;
+        };
+      };
+    };
+    responses: {
+      /** @description 모델 파일 이름 바꾸기(고객). 확장자는 파일 형식대로 서버가 붙인다. 견적·주문 상태와 상관없이 바꿀 수 있다 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            fileId: string;
+            /** @enum {string} */
+            kind: 'MODEL' | 'SPEC_DOC';
+            /** @enum {string} */
+            format: 'STL' | 'OBJ' | 'PDF' | 'PNG' | 'JPG';
+            fileName: string | null;
+            sizeBytes: number | null;
+            /** @enum {string} */
+            unit: 'MM' | 'INCH';
+            /** @enum {string} */
+            status: 'UPLOADING' | 'UPLOADED' | 'INVALID';
+            /** @enum {string|null} */
+            rejectReason: 'FILE_TOO_LARGE' | 'UNSUPPORTED_FILE_FORMAT' | null;
+            /** Format: date-time */
+            deletedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            analysis: {
+              /** @enum {string} */
+              status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+              /** @enum {string|null} */
+              failureReason:
+                | 'PARSE_ERROR'
+                | 'WORKER_ERROR'
+                | 'QUEUE_TIMEOUT'
+                | null;
+            } | null;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED (이름 비었음·100자 초과·쓸 수 없는 글자) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description GUEST_SESSION_REQUIRED (로그인·비회원 세션 없음) / UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드·이름 바꾸기) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND (없거나 남의 파일, 사양서) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_DELETED (삭제·정리된 파일) */
+      410: {
         headers: {
           [name: string]: unknown;
         };
@@ -2857,7 +3002,7 @@ export interface operations {
           };
         };
       };
-      /** @description FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드) */
+      /** @description FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드·이름 바꾸기) */
       403: {
         headers: {
           [name: string]: unknown;
@@ -2961,7 +3106,7 @@ export interface operations {
           };
         };
       };
-      /** @description FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드) */
+      /** @description FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드·이름 바꾸기) */
       403: {
         headers: {
           [name: string]: unknown;
@@ -3125,7 +3270,7 @@ export interface operations {
           };
         };
       };
-      /** @description FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드) */
+      /** @description FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드·이름 바꾸기) */
       403: {
         headers: {
           [name: string]: unknown;
@@ -7358,6 +7503,7 @@ export interface operations {
                     | 'ENCLOSED_CAVITY'
                   )[];
                   externalRef: string | null;
+                  fileId: string;
                   fileName: string | null;
                   unitPrice: number;
                   quantityDiscountRate: number;
@@ -11681,6 +11827,10 @@ export interface operations {
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
                   }
+                | {
+                    /** @enum {string} */
+                    op: 'KEYRING_HOLE';
+                  }
               )[];
             } | null;
             questionsKo: string[];
@@ -11906,6 +12056,10 @@ export interface operations {
                   holeDiameterMm?: number;
                   bandThicknessMm?: number;
                 }
+              | {
+                  /** @enum {string} */
+                  op: 'KEYRING_HOLE';
+                }
             )[];
           };
           sourceFileId?: string | null;
@@ -11991,6 +12145,10 @@ export interface operations {
                       | 'RIGHT';
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
+                  }
+                | {
+                    /** @enum {string} */
+                    op: 'KEYRING_HOLE';
                   }
               )[];
             };
@@ -12284,6 +12442,10 @@ export interface operations {
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
                   }
+                | {
+                    /** @enum {string} */
+                    op: 'KEYRING_HOLE';
+                  }
               )[];
             };
             output: {
@@ -12499,6 +12661,10 @@ export interface operations {
                       | 'RIGHT';
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
+                  }
+                | {
+                    /** @enum {string} */
+                    op: 'KEYRING_HOLE';
                   }
               )[];
             };
@@ -12780,6 +12946,10 @@ export interface operations {
                       | 'RIGHT';
                     holeDiameterMm?: number;
                     bandThicknessMm?: number;
+                  }
+                | {
+                    /** @enum {string} */
+                    op: 'KEYRING_HOLE';
                   }
               )[];
             };

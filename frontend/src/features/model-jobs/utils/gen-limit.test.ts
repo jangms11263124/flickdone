@@ -5,9 +5,9 @@ import {
   genPending,
   genSendTarget,
   readMadeFile,
-  readPrepHold,
+  readMadeModel,
   writeMadeFile,
-  writePrepHold,
+  writeMadeModel,
 } from './gen-limit';
 
 afterEach(() => {
@@ -68,13 +68,19 @@ describe('genPending', () => {
   });
 });
 
-describe('readPrepHold · writePrepHold', () => {
-  it('확정 뒤 모델 준비에 머무는 표시를 견적마다 적고 지운다', () => {
-    expect(readPrepHold('Q-1')).toBe(false);
-    writePrepHold('Q-1', true);
-    expect(readPrepHold('Q-1')).toBe(true);
-    expect(readPrepHold('Q-2')).toBe(false);
-    writePrepHold('Q-1', false);
-    expect(readPrepHold('Q-1')).toBe(false);
+describe('readMadeModel · writeMadeModel', () => {
+  it('확정한 말로 만든 모델을 자리(첫 화면 · 견적 번호)마다 적고 지운다', () => {
+    const made = { fileId: 'fil_9', jobId: 'mjb_1', name: '고양이' };
+    expect(readMadeModel('new')).toBeNull();
+    writeMadeModel('new', made);
+    expect(readMadeModel('new')).toEqual(made);
+    expect(readMadeModel('Q-1')).toBeNull();
+    writeMadeModel('new', null);
+    expect(readMadeModel('new')).toBeNull();
+  });
+
+  it('모르는 형식이면 없는 것으로 본다', () => {
+    sessionStorage.setItem('flickdone:model-jobs:new:model', '{"fileId":1}');
+    expect(readMadeModel('new')).toBeNull();
   });
 });

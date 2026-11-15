@@ -205,6 +205,7 @@ export const memberOrderDetailSchema = z.strictObject({
   items: z.array(
     z.strictObject({
       ...productionItem,
+      fileId: z.string(),
       fileName: z.string().nullable(),
       unitPrice: money,
       quantityDiscountRate: z.number().nonnegative(),

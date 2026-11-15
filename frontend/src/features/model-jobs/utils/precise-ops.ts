@@ -4,7 +4,7 @@ import { DEFAULT_BAND_MM, DEFAULT_HOLE_MM } from './plan-draft';
 import { oneDecimal } from './result-checks';
 
 /**
- * 정밀 연산(크기 맞추기 · 구멍 · 키링 고리, 계약 5장)을 고객 말로 옮긴다.
+ * 정밀 연산(크기 맞추기 · 구멍 · 키링 고리 · 키링 구멍, 계약 5장)을 고객 말로 옮긴다.
  * 올린 파일 고치기 결과 카드(와이어프레임 EditUploaded "윗면 가운데에 구멍을 뚫었어요 · 윗면 · 가운데 · 지름 5.0mm · 끝까지 · ±0.1mm")와
  * 수치 고치기 카드가 쓴다
  */
@@ -79,6 +79,12 @@ function holeDepth(op: HoleOp): string[] {
   return op.depthMm === undefined ? [] : [`깊이 ${mm(op.depthMm)}`];
 }
 
+/**
+ * 키링 구멍(KEYRING_HOLE)은 자리 · 크기를 서버가 모양을 보고 정해 고객이 정한 값이 없다.
+ * 어디에 뚫었는지는 결과의 KEYRING_HOLE 안내 줄(result-checks)이 알린다 (S15P31D110-371)
+ */
+export const KEYRING_HOLE_PLACE = '모양에 맞춘 자리';
+
 /** 결과 카드 배지 (오차 ±0.1mm는 카드가 따로 붙인다) */
 export function opBadges(op: ModelJobOperation): string[] {
   switch (op.op) {
@@ -100,10 +106,12 @@ export function opBadges(op: ModelJobOperation): string[] {
         `고리 구멍 ${mm(op.holeDiameterMm ?? DEFAULT_HOLE_MM)}`,
         `두께 ${mm(op.bandThicknessMm ?? DEFAULT_BAND_MM)}`,
       ];
+    case 'KEYRING_HOLE':
+      return [KEYRING_HOLE_PLACE];
   }
 }
 
-/** 수치 고치기 카드의 줄 이름: "구멍 · 윗면 가운데" · "크기 · 높이" · "키링 고리 · 윗면" */
+/** 수치 고치기 카드의 줄 이름: "구멍 · 윗면 가운데" · "크기 · 높이" · "키링 고리 · 윗면" · "키링 구멍" */
 export function opLabel(op: ModelJobOperation): string {
   switch (op.op) {
     case 'HOLE': {
@@ -115,6 +123,8 @@ export function opLabel(op: ModelJobOperation): string {
       return `크기 · ${AXIS_NAME[op.axis]}`;
     case 'KEYRING_LOOP':
       return `키링 고리 · ${FACE_NAME[faceOf(op)]}`;
+    case 'KEYRING_HOLE':
+      return '키링 구멍';
   }
 }
 
@@ -130,6 +140,8 @@ function singleTitle(op: ModelJobOperation): string {
       return `${withObject(AXIS_NAME[op.axis])} ${DECIMAL.format(op.targetMm)}mm로 맞췄어요`;
     case 'KEYRING_LOOP':
       return `${FACE_NAME[faceOf(op)]}에 키링 고리를 달았어요`;
+    case 'KEYRING_HOLE':
+      return '키링 구멍을 뚫었어요';
   }
 }
 
@@ -147,6 +159,8 @@ function phrase(
       return ['크기를 맞추고', '크기를 맞췄어요'];
     case 'KEYRING_LOOP':
       return ['키링 고리를 달고', '키링 고리를 달았어요'];
+    case 'KEYRING_HOLE':
+      return ['키링 구멍을 뚫고', '키링 구멍을 뚫었어요'];
   }
 }
 

@@ -10,6 +10,7 @@ import { sentTexts } from '../utils/sent-texts';
 import { jobPhase } from '../utils/job-progress';
 import { versionName } from '../utils/model-versions';
 import { jobSpecLine } from '../utils/plan-draft';
+import { ConfirmedSummary } from './confirmed-summary';
 import { GenConfirm } from './gen-confirm';
 import { GenReply } from './gen-reply';
 import { GenResultCard } from './gen-result-card';
@@ -150,11 +151,15 @@ export function GenChat({
       {state.step === 'job' && !finished && (
         // 대화(role="log")가 1초마다 바뀌는 경과 시간을 읽지 않게 끈다. 단계가 바뀌면 카드 안 상태 영역이 한 줄로 알린다
         <div className="grid gap-2" aria-live="off" data-gen-job-panel="">
-          {job && (
-            <p className="text-label text-muted-foreground">
-              {jobSpecLine(job, interpretation?.subjectKo)}
-            </p>
-          )}
+          {/* 무엇을 만들기로 했는지: 확인 카드의 AI 문장을 남긴다(값을 고쳤으면 고친 값으로). 해석이 없으면(되찾은 작업) 요약 한 줄 (4차 QA 18번) */}
+          {job &&
+            (interpretation ? (
+              <ConfirmedSummary job={job} interpretation={interpretation} />
+            ) : (
+              <p className="text-label text-muted-foreground">
+                {jobSpecLine(job)}
+              </p>
+            ))}
           <ModelJobPanel
             job={job}
             loadError={tracked.error}

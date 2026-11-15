@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown } from 'lucide-react';
 import { QuoteStatusBadge } from '@/components/status/status-badge';
+import { RenameFileButton } from '@/features/files/components/rename-file';
 import { dfmCheckDisplay } from '@/components/status/status-display';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
@@ -21,6 +22,7 @@ import {
   customerMeasureText,
   dfmRuleName,
   itemConditions,
+  itemTitle,
   QUOTE_REJECTED_TITLE,
   revisionLabel,
 } from '../utils/quote-sheet';
@@ -61,9 +63,12 @@ const NOTICE = {
 export function QuoteReview({
   quote,
   names,
+  onRenamed,
 }: {
   quote: Quote;
   names: CatalogNames | null;
+  /** 파일 이름을 바꾼 뒤 견적서를 다시 읽는다 (4차 QA 8번) */
+  onRenamed?: () => void;
 }) {
   const rejected = quote.status === 'REJECTED';
   const notice = NOTICE[rejected ? 'REJECTED' : 'IN_REVIEW'];
@@ -136,7 +141,12 @@ export function QuoteReview({
       {/* 반려면 할 일(다시 받기)이 사유 바로 다음이다. 휴대폰에서 진행 상황 · 품목 아래로 밀리지 않게 안내 바로 아래에 둔다 */}
       {rejected && <RejectedActions quote={quote} />}
       <ReviewTimeline quote={quote} />
-      <ReviewItems quote={quote} names={names} rejected={rejected} />
+      <ReviewItems
+        quote={quote}
+        names={names}
+        rejected={rejected}
+        onRenamed={onRenamed}
+      />
       {!rejected && <ReviewActions />}
     </div>
   );
@@ -223,10 +233,12 @@ function ReviewItems({
   quote,
   names,
   rejected,
+  onRenamed,
 }: {
   quote: Quote;
   names: CatalogNames | null;
   rejected: boolean;
+  onRenamed?: () => void;
 }) {
   // 반려된 견적은 검토 대상을 다시 보여 주지 않는다 (review는 IN_REVIEW일 때만 온다)
   const targets = rejected ? new Set<number>() : reviewTargetNos(quote);
@@ -257,6 +269,7 @@ function ReviewItems({
             item={item}
             names={names}
             target={targets.has(item.itemNo)}
+            onRenamed={onRenamed}
           />
         ))}
       </ul>
@@ -275,10 +288,12 @@ function ReviewItemRow({
   item,
   names,
   target,
+  onRenamed,
 }: {
   item: QuoteSheetItem;
   names: CatalogNames | null;
   target: boolean;
+  onRenamed?: () => void;
 }) {
   // 신호로 설명이 AI 문구로 바뀌어도 줄은 그대로 남아(key=itemNo) 펼친 상태를 지킨다
   const [open, setOpen] = useState(false);
@@ -299,8 +314,18 @@ function ReviewItemRow({
       <div className="grid gap-1 md:flex md:items-center md:gap-3">
         <div className="grid min-w-0 flex-1 gap-1">
           {/* 버튼이 이어 읽을 품목 이름. 감싼 칸도 줄 수 있어야 긴 이름이 가운데를 줄인다 (docs/ui-rules.md 4.2) */}
-          <div id={titleId} className="min-w-0">
-            <ItemTitle item={item} className="text-label font-semibold" />
+          <div className="flex min-w-0 items-center gap-1">
+            <div id={titleId} className="min-w-0">
+              <ItemTitle item={item} className="text-label font-semibold" />
+            </div>
+            {onRenamed && (
+              <RenameFileButton
+                name={item.file.name ?? itemTitle(item)}
+                fileId={item.file.fileId}
+                onRenamed={onRenamed}
+                className="shrink-0"
+              />
+            )}
           </div>
           {conditions.length > 0 && (
             <p className="text-caption text-muted-foreground">

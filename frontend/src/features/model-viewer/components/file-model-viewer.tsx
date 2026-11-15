@@ -49,7 +49,6 @@ type Props = {
 };
 const PROBLEMS: Record<PreviewProblem, string> = {
   waiting: '파일이 준비되면 미리보기를 보여드릴게요.',
-  'preview-not-ready': '이 파일은 미리보기가 준비된 뒤 볼 수 있어요.',
   deleted: '삭제된 파일이에요. 다른 파일을 올려주세요.',
   inaccessible: '이 파일을 볼 수 없어요. 접근 권한을 확인해주세요.',
   invalid: '파일을 읽지 못했어요. 다른 파일을 올려주세요.',
@@ -198,8 +197,7 @@ function FilePreviewSession({
     file.name,
     previewRevision(analysis),
   );
-  const waiting =
-    preview.problem === 'waiting' || preview.problem === 'preview-not-ready';
+  const waiting = preview.problem === 'waiting';
   let unit: 'mm' | 'inch' | undefined;
   if (preview.file) unit = preview.file.unit === 'INCH' ? 'inch' : 'mm';
   return (
@@ -207,8 +205,7 @@ function FilePreviewSession({
       {preview.problem ? (
         <PreviewMessage error={!waiting}>
           <Sentences text={PROBLEMS[preview.problem]} />
-          {(preview.problem === 'unavailable' ||
-            preview.problem === 'preview-not-ready') && (
+          {preview.problem === 'unavailable' && (
             <Button
               variant="secondary"
               className="justify-self-center"

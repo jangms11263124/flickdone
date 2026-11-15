@@ -108,7 +108,7 @@ function stepLabel(key: StepKey, job: StepSource): string {
   }
 }
 
-/** "크기 맞추고 고리 달기"처럼 계획에 든 연산만 쓴다. 새로 만들면 늘 가장 긴 변을 맞춘다 */
+/** "크기 맞추고 키링 구멍 뚫기"처럼 계획에 든 연산만 쓴다. 새로 만들면 늘 가장 긴 변을 맞춘다 */
 function operationsLabel(job: StepSource): string {
   const ops = job.plan.operations ?? [];
   const resize =
@@ -116,6 +116,7 @@ function operationsLabel(job: StepSource): string {
   const rest = [
     ops.some((op) => op.op === 'HOLE') && '구멍 뚫기',
     ops.some((op) => op.op === 'KEYRING_LOOP') && '고리 달기',
+    ops.some((op) => op.op === 'KEYRING_HOLE') && '키링 구멍 뚫기',
   ].filter((label): label is string => !!label);
   if (rest.length === 0) return '크기 맞추기';
   return resize ? `크기 맞추고 ${rest.join(' · ')}` : rest.join(' · ');

@@ -1,5 +1,9 @@
 import type { ReactNode } from 'react';
-import type { ViewerModel } from '@/features/model-viewer/types';
+import { cn } from '@/lib/utils';
+import type {
+  ModelDimensionsMm,
+  ViewerModel,
+} from '@/features/model-viewer/types';
 
 /**
  * 뷰어에 띄울 모델 하나 (3D 뷰어의 ViewerModel). 말로 만들기 결과는 glb(preview.glb), 올린 파일(02 · S15P31D110-235의 원본)은 stl · obj.
@@ -18,6 +22,11 @@ export type { ViewerModel };
 export type ModelViewerProps = {
   model: ViewerModel;
   gridMm: number;
+  /**
+   * 고른 모양의 실제 크기(mm, 작업 결과 result.mesh.bboxMm). 뷰어가 이 크기로 바닥 눈금을 깐다.
+   * 확정 뒤 그 파일 분석이 끝나 올린 파일 뷰어로 바뀌어도 같은 크기라 눈금이 이어진다 (4차 QA 3번)
+   */
+  sizeMm?: ModelDimensionsMm | null;
   onLoadError?: (key: string) => void;
   holdModel?: ViewerModel | null;
   holding?: boolean;
@@ -40,10 +49,13 @@ export function ModelViewerPlaceholder() {
 /** 뷰어 자리. renderViewer를 넘기면 그 뷰어를, 없으면 자리 표시를 그린다 */
 export function ModelViewerSlot({
   renderViewer,
+  className,
   ...props
 }: Readonly<
   ModelViewerProps & {
     renderViewer?: (props: ModelViewerProps) => ReactNode;
+    /** 넓은 화면에서 칸 높이를 채울 때 등 자리 크기를 덧붙인다 */
+    className?: string;
   }
 >) {
   return (
@@ -51,7 +63,7 @@ export function ModelViewerSlot({
       data-slot="model-viewer"
       aria-label={`${props.model.label} 3D 미리보기`}
       role="group"
-      className="flex min-h-64 items-stretch md:min-h-80"
+      className={cn('flex min-h-64 items-stretch md:min-h-80', className)}
     >
       {renderViewer ? renderViewer(props) : <ModelViewerPlaceholder />}
     </div>

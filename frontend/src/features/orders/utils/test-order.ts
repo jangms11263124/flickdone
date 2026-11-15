@@ -17,6 +17,7 @@ export function orderItem(patch: Partial<OrderItem> = {}): OrderItem {
     remakeCount: 0,
     acknowledgedWarnRules: [],
     externalRef: null,
+    fileId: 'fil_1',
     fileName: 'bracket_v3.stl',
     unitPrice: 100_000,
     quantityDiscountRate: 1,

@@ -142,12 +142,15 @@
   /*
    * 08은 스크롤바 자리를 늘 비워 두어 탭 전환 · 상태 칸 · 달력 · 대화상자를 열어도 화면 폭이 그대로다.
    * 열 때만 자리를 풀면 목록이 짧아 스크롤바가 없을 때 화면이 오른쪽으로 15px 넓어졌다(QA 103).
-   * 자리를 비워 둔 동안은 Radix 스크롤 잠금(react-remove-scroll-bar)의 오른쪽 여백 보정을 끈다(두 번 밀리지 않게)
+   * 자리를 비워 둔 동안은 Radix 스크롤 잠금(react-remove-scroll-bar)의 오른쪽 여백 보정을 끈다(두 번 밀리지 않게).
+   * 05 견적서도 같다. 품목마다 단가 내역 · 검사 길이가 달라 품목을 바꿀 때 스크롤바가 생겼다 없어지며 7px 흔들렸다(3차 QA 8번)
    */
-  html:has([data-history-page]) {
+  html:has([data-history-page]),
+  html:has([data-quote-sheet-page]) {
     scrollbar-gutter: stable;
   }
-  html:has([data-history-page]) body[data-scroll-locked] {
+  html:has([data-history-page]) body[data-scroll-locked],
+  html:has([data-quote-sheet-page]) body[data-scroll-locked] {
     margin-right: 0 !important;
   }
   @media print {
@@ -206,40 +209,4 @@
 :root[data-input='pointer']
   :is(button, a, [role='button'], [role='tab'], summary):focus-visible::after {
   outline-color: transparent;
-}
-
-/*
- * 말로 만드는 동안 미리보기의 ○ → △ → □ 로딩 (2차 QA 32번, ShapeLoader).
- * 세 모양을 겹쳐 두고 차례로 나타냈다 사라지게 한다. 움직임 줄이기면 위 base 층이 애니메이션을 꺼 원 하나만 남는다
- */
-@keyframes shape-loader-cycle {
-  0% {
-    opacity: 0;
-    transform: scale(0.85);
-  }
-  6%,
-  27% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  33%,
-  100% {
-    opacity: 0;
-    transform: scale(0.85);
-  }
-}
-.shape-loader > * {
-  opacity: 0;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: shape-loader-cycle 2.4s ease-in-out infinite both;
-}
-.shape-loader > :nth-child(1) {
-  opacity: 1;
-}
-.shape-loader > :nth-child(2) {
-  animation-delay: 0.8s;
-}
-.shape-loader > :nth-child(3) {
-  animation-delay: 1.6s;
 }
