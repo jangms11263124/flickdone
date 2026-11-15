@@ -4,6 +4,7 @@ import { ArrowRight, Redo2, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { jobSpecLine } from '../utils/plan-draft';
+import { ConfirmedSummary } from './confirmed-summary';
 import {
   makingSeconds,
   versionDirection,
@@ -15,7 +16,8 @@ import { ResultCard, ResultChecks } from './result-card';
 
 /**
  * 말로 만들기 결과 카드 (와이어프레임 GenResult 오른쪽). AI 대화에서 모양마다 하나씩 쌓인다.
- * - 처음 모양 카드에는 만든 내용 한 줄("아기 고양이 피규어 · 가장 긴 변 40mm · 키링 고리(구멍 4mm)")을 둔다
+ * - 카드마다 무엇을 만들었는지 한 줄을 둔다: 그 모양을 만든 확인 카드의 AI 문장(값을 고쳤으면 고친 값, 4차 QA 18번).
+ *   해석이 없으면(되찾은 작업) 처음 모양 카드에만 요약("아기 고양이 피규어 · 가장 긴 변 40mm · 키링 고리(구멍 4mm)")을 둔다
  * - 마지막 카드만 확인 줄과 버튼을 둔다. 앞 카드는 제목 · 걸린 시간만 남긴다
  * - 버튼은 모델 칸에서 고른 모양을 따른다: 마지막 모양이면 '이 모양으로 진행', 다른 모양을 골랐으면
  *   '처음 모양으로 진행'처럼 그 이름을 쓰고, 확인 줄도 그 모양의 것을 보인다. '처음 모양으로'는 처음 모양을 고른다
@@ -60,13 +62,17 @@ export function GenResultCard({
       title={versionTitle(index)}
       seconds={makingSeconds(version.job)}
     >
-      {index === 0 && (
-        <p className="text-label text-muted-foreground">
-          {jobSpecLine(
-            version.job,
-            subjectKo ?? version.interpretation?.subjectKo,
-          )}
-        </p>
+      {version.interpretation ? (
+        <ConfirmedSummary
+          job={version.job}
+          interpretation={version.interpretation}
+        />
+      ) : (
+        index === 0 && (
+          <p className="text-label text-muted-foreground">
+            {jobSpecLine(version.job, subjectKo)}
+          </p>
+        )
       )}
       {latest && (
         <>

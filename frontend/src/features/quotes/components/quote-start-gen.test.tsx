@@ -187,6 +187,10 @@ describe('QuoteStart 말로 만들기 (4차 QA 4번: 견적은 제작 조건 고
       screen.getByRole('heading', { level: 1, name: '무엇을 만들까요?' }),
     ).toBeTruthy();
     expect(within(log()).getByText(TEXT)).toBeTruthy();
+    // 확인 카드는 접수하면 진행 카드로 바뀌지만, 무엇을 만들기로 했는지(AI 문장)는 그 위에 남는다 (4차 QA 18번)
+    expect(
+      within(log()).getByText(/앉아 있는 아기 고양이 피규어를 새로 만들고/),
+    ).toBeTruthy();
     expect(
       within(log()).getByRole('button', { name: '그만 만들기' }),
     ).toBeTruthy();
