@@ -111,7 +111,7 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
     },
   );
 
-  it('분석 중에는 10MiB 초과 원본을 받지 않고 서버 미리보기 STL이 생기면 연다', async () => {
+  it('분석 중에도 10MiB 초과 원본을 열고 서버 미리보기가 생기면 전환한다', async () => {
     let source: 'ORIGINAL' | 'PREVIEW' = 'ORIGINAL';
     const calls = fakeBackend({
       ...routes(),
@@ -125,22 +125,16 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
         analysis={{ ...previewAnalysis, status: 'RUNNING', bboxMm: null }}
       />,
     );
-    // 분석 중이면 실패처럼 보이는 '다시 불러오기' 없이 준비 중으로 (3차 QA 2번 후속)
-    await screen.findByText('미리보기를 준비하고 있어요.');
-    expect(screen.queryByRole('button', { name: '다시 불러오기' })).toBeNull();
-    expect(countCalls(calls, 'GET /preview')).toBe(0);
-    expect(parseModel).not.toHaveBeenCalled();
-    expect(screen.getByText('원본 파일 단위: inch')).toBeTruthy();
+    await screen.findByTestId('scene');
+    expect(countCalls(calls, 'GET /preview')).toBe(1);
+    expect(parseModel).toHaveBeenCalledWith(expect.any(ArrayBuffer), 'obj');
 
     source = 'PREVIEW';
     view.rerender(<FileModelViewer {...props} />);
     await screen.findByTestId('scene');
     expect(countCalls(calls, URL_REQUEST)).toBe(2);
-    expect(countCalls(calls, 'GET /preview')).toBe(1);
-    expect(parseModel).toHaveBeenCalledExactlyOnceWith(
-      expect.any(ArrayBuffer),
-      'stl',
-    );
+    expect(countCalls(calls, 'GET /preview')).toBe(2);
+    expect(parseModel).toHaveBeenLastCalledWith(expect.any(ArrayBuffer), 'stl');
   });
 
   it('파일 자체가 준비 중이면 기존 대기 문구를 표시한다', async () => {

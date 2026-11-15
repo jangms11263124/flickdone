@@ -49,15 +49,12 @@ type Props = {
 };
 const PROBLEMS: Record<PreviewProblem, string> = {
   waiting: '파일이 준비되면 미리보기를 보여드릴게요.',
-  'preview-not-ready': '이 파일은 미리보기가 준비된 뒤 볼 수 있어요.',
   deleted: '삭제된 파일이에요. 다른 파일을 올려주세요.',
   inaccessible: '이 파일을 볼 수 없어요. 접근 권한을 확인해주세요.',
   invalid: '파일을 읽지 못했어요. 다른 파일을 올려주세요.',
   unsupported: 'STL · OBJ 파일만 미리 볼 수 있어요.',
   unavailable: '미리보기를 불러오지 못했어요.',
 };
-/** 큰 원본을 서버가 분석하는 동안 (끝나면 미리보기가 저절로 열린다) */
-const PREPARING = '미리보기를 준비하고 있어요.';
 /** 읽지 못한 파일의 까닭 (분석 실패 PARSE_ERROR: 파일이 깨졌거나 형식이 맞지 않음) */
 const PARSE_ERROR_REASON = '파일이 손상됐거나 STL · OBJ 형식이 아니에요.';
 
@@ -200,22 +197,15 @@ function FilePreviewSession({
     file.name,
     previewRevision(analysis),
   );
-  const waiting =
-    preview.problem === 'waiting' || preview.problem === 'preview-not-ready';
-  // 큰 원본(10MB 초과)은 서버 분석이 미리보기를 만들 때까지 열지 않는다. 분석 중이면 끝나는 대로 저절로 열리니
-  // 실패처럼 보이는 안내 · '다시 불러오기' 대신 준비 중으로 보인다 (3차 QA 2번 후속)
-  const preparing =
-    preview.problem === 'preview-not-ready' &&
-    previewRevision(analysis) === 'pending';
+  const waiting = preview.problem === 'waiting';
   let unit: 'mm' | 'inch' | undefined;
   if (preview.file) unit = preview.file.unit === 'INCH' ? 'inch' : 'mm';
   return (
     <>
       {preview.problem ? (
         <PreviewMessage error={!waiting}>
-          <Sentences text={preparing ? PREPARING : PROBLEMS[preview.problem]} />
-          {(preview.problem === 'unavailable' ||
-            (preview.problem === 'preview-not-ready' && !preparing)) && (
+          <Sentences text={PROBLEMS[preview.problem]} />
+          {preview.problem === 'unavailable' && (
             <Button
               variant="secondary"
               className="justify-self-center"
