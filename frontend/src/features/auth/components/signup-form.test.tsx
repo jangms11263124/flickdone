@@ -191,6 +191,29 @@ describe('SignupForm', () => {
   });
 });
 
+describe('SignupForm 비밀번호 확인 (4차 QA 14번)', () => {
+  it('확인 칸이 위 비밀번호와 다르면 제출 전에 바로 다르다고 알리고, 같아지면 같다고 바꾼다', () => {
+    renderSignup();
+    fireEvent.change(input('비밀번호'), { target: { value: 'password1' } });
+
+    // 입력하는 중(앞부분이 같음)에는 아직 알리지 않는다
+    fireEvent.change(input('비밀번호 확인'), { target: { value: 'pass' } });
+    expect(screen.queryByText('비밀번호가 달라요')).toBeNull();
+
+    fireEvent.change(input('비밀번호 확인'), {
+      target: { value: 'password2' },
+    });
+    expect(screen.getByText('비밀번호가 달라요')).toBeTruthy();
+    expect(screen.queryByText('비밀번호가 같아요')).toBeNull();
+
+    fireEvent.change(input('비밀번호 확인'), {
+      target: { value: 'password1' },
+    });
+    expect(screen.queryByText('비밀번호가 달라요')).toBeNull();
+    expect(screen.getByText('비밀번호가 같아요')).toBeTruthy();
+  });
+});
+
 describe('SignupForm 안내', () => {
   it('주문하던 견적에서 왔으면 가입하면 그 견적으로 주문할 수 있다고 알리고, 로그인 링크에 돌아갈 곳을 잇는다', () => {
     nav.search = 'next=%2Fquotes%2FQ-1%2Fedit&reason=review';

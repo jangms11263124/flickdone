@@ -11,6 +11,7 @@ import {
   agreedToAll,
   firstErrorField,
   passwordLongEnough,
+  passwordsDiffer,
   passwordsMatch,
   toSignupBody,
   validateLogin,
@@ -146,6 +147,29 @@ describe('passwordsMatch', () => {
     expect(passwordsMatch({ password: 'abc', passwordConfirm: 'abc' })).toBe(
       true,
     );
+  });
+});
+
+describe('passwordsDiffer (4차 QA 14번)', () => {
+  const differ = (password: string, passwordConfirm: string) =>
+    passwordsDiffer({ password, passwordConfirm });
+
+  it('비었거나 같으면 알리지 않는다', () => {
+    expect(differ('', '')).toBe(false);
+    expect(differ('password1', '')).toBe(false);
+    expect(differ('password1', 'password1')).toBe(false);
+  });
+
+  it('위 비밀번호의 앞부분을 입력하는 중이면 아직 알리지 않는다', () => {
+    expect(differ('password1', 'pass')).toBe(false);
+  });
+
+  it('중간에 갈라지거나, 길이를 다 채웠는데 다르면 바로 알린다', () => {
+    expect(differ('password1', 'pasw')).toBe(true);
+    expect(differ('password1', 'password2')).toBe(true);
+    expect(differ('password1', 'password12')).toBe(true);
+    // 위 칸을 나중에 바꿔 확인 칸이 더 길어져도 알린다
+    expect(differ('pass', 'password1')).toBe(true);
   });
 });
 
