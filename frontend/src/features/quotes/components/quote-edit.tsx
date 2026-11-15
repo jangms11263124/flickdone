@@ -824,9 +824,9 @@ function QuoteEditBody({
           휴대폰은 위에서부터 모델 칩 → 미리보기 → 치수 → 단위 → 탭으로 쌓고, 두 칸 모두 틀 없이 화면 끝까지 채운다
           (와이어프레임 v1.1 QuoteNewMobile, docs/ui-rules.md 7.3, docs/screens.md 5장 58번)
           넓은 화면의 높이는 두 칸을 감싼 이 틀에 둔다. 오른쪽 칸에만 두면 말로 만든 모델처럼 왼쪽 내용이 길 때
-          왼쪽만 늘어나 두 칸 높이가 어긋난다. 낮은 화면에서도 3D 뷰어가 작아지지 않게 최소 36rem(576px)으로 두고
-          모자란 만큼은 페이지가 내려간다 (4차 QA 1번) */}
-      <div className="grid gap-6 lg:h-[clamp(36rem,calc(100dvh-17.125rem),52rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,28.75rem)]">
+          왼쪽만 늘어나 두 칸 높이가 어긋난다. 크기는 파일을 올리는 첫 화면(QuoteStart, 이어 할 견적 줄이 접힌 때)과
+          같게 두어 말로 만든 모델과 올린 파일의 칸 크기가 같다 (4차 QA 1번) */}
+      <div className="grid gap-6 lg:h-[clamp(32rem,calc(100dvh-17rem),48rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,28.75rem)]">
         {/* 모델 준비(파일이 없거나 '파일 추가'를 누름)면 첫 화면과 같은 파일 올리기 칸을 둔다 (docs/screens.md 5장 56번, 2026-11-13 QA 72번) */}
         <div ref={previewRef} className="contents">
           {prep ? (
