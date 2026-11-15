@@ -21,7 +21,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { isApiError } from '@/lib/api';
-import { formatKstDate } from '@/lib/format';
+import { formatKstDate, formatMoney } from '@/lib/format';
 import { discardQuote } from '../api/quotes-api';
 import type { QuoteListItem } from '../utils/quote-list';
 import { quoteSheetPath } from '../utils/quote-route';
@@ -31,9 +31,9 @@ export const DISCARD_FAILED_MESSAGE =
   '삭제하지 못했어요. 잠시 후 다시 시도해주세요.';
 
 /**
- * 작성 중 견적의 휴지통 버튼 (08 견적 탭 · 02 최근 견적 이어 하기, docs/ui-rules.md 2.12).
+ * 버릴 수 있는 견적(작성 중 · 주문 가능 · 만료 · 견적 불가)의 휴지통 버튼 (08 견적 탭 · 02 최근 견적 이어 하기, docs/ui-rules.md 2.17).
  * 아이콘만 두고 평소엔 흐린 글자색, 가리키면 옅은 바탕이 생긴다. 누르면 확인 창을 연다(빨강은 그 창의 확인 버튼에만).
- * 08 줄 · 카드는 다른 버튼과 같은 높이(icon 44px), 02 카드 줄은 글자 링크 옆이라 작게(icon-sm, 누르는 영역은 44px)
+ * 08 줄 · 카드는 다른 버튼과 같은 높이(icon 44px), 02 카드는 금액 · 글 옆이라 작게(icon-sm, 누르는 영역은 44px)
  */
 export function DiscardQuoteButton({
   quoteNo,
@@ -63,12 +63,12 @@ export function DiscardQuoteButton({
 }
 
 /**
- * 작성 중 견적을 버릴 때 한 번 묻는다 (DELETE /quotes/{quoteNo}, docs/ui-rules.md 2.12).
+ * 견적을 버릴 때 한 번 묻는다 (DELETE /quotes/{quoteNo}, 작성 중 · 주문 가능 · 만료 · 견적 불가, docs/ui-rules.md 2.12 · 2.17).
  * 확인 창(size confirm)이라 버튼은 테두리 없는 글자 버튼이고, 버린 견적은 되돌릴 수 없어 '삭제하기'만 빨간 글자다(docs/ui-rules.md 2.11).
- * 묻는 말 아래 설명 문장은 두지 않고 어느 견적인지만 보인다(S15P31D110-380). 열면 앞의 '취소'에 포커스가 간다. 버리는 동안에는 닫지 않는다.
+ * 묻는 말 아래 설명 문장은 두지 않고 어느 견적인지(파일 수 · 금액이 있으면 금액 · 만든 날)만 보인다(S15P31D110-380). 열면 앞의 '취소'에 포커스가 간다. 버리는 동안에는 닫지 않는다.
  * - 버렸거나 이미 없는 견적(404): onDiscarded가 목록을 다시 불러온 뒤 창을 닫는다
- * - 견적 받기를 마친 견적(409 QUOTE_NOT_EDITABLE): 다시 눌러도 같아 목록을 맞춘 뒤 창 안 빨간 상자로 알리고 '버리기'를 잠근다
- * - 그 밖의 실패: 창 안 빨간 문구 한 줄, '버리기'로 다시 누른다
+ * - 그사이 검토 중이 됐거나 주문한 견적(409 QUOTE_NOT_EDITABLE): 다시 눌러도 같아 목록을 맞춘 뒤 창 안 빨간 상자로 알리고 '삭제하기'를 잠근다
+ * - 그 밖의 실패: 창 안 빨간 문구 한 줄, '삭제하기'로 다시 누른다
  */
 export function DiscardQuoteDialog({
   quote,
@@ -108,7 +108,7 @@ export function DiscardQuoteDialog({
     }
   }
 
-  // 잠긴 '버리기'에서 잃은 포커스는 닫기로 보낸다. 그사이 고객이 옮긴 포커스는 빼앗지 않는다
+  // 잠긴 '삭제하기'에서 잃은 포커스는 닫기로 보낸다. 그사이 고객이 옮긴 포커스는 빼앗지 않는다
   useEffect(() => {
     if (!blocked) return;
     const active = document.activeElement;
@@ -163,7 +163,14 @@ export function DiscardQuoteDialog({
               <p className="flex flex-wrap items-center gap-x-2 rounded-card bg-secondary px-3 py-2 text-label text-foreground tabular-nums">
                 <span className="font-mono font-bold">{shown.quoteNo}</span>
                 <span className="text-muted-foreground">
-                  파일 {shown.itemsCount}개 · {formatKstDate(shown.createdAt)}
+                  {[
+                    shown.itemsCount > 0 && `파일 ${shown.itemsCount}개`,
+                    shown.totalWithVat !== null &&
+                      formatMoney(shown.totalWithVat, shown.currency),
+                    formatKstDate(shown.createdAt),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </span>
               </p>
             </DialogDescription>
@@ -198,8 +205,9 @@ export function DiscardQuoteDialog({
 }
 
 /**
- * 견적 받기를 마쳐 버릴 수 없음(409). 다시 눌러도 같은 결과라 알리기만 하는 빨간 상자에 두고
- * 볼 곳을 글자 링크로 잇는다 (탈퇴 확인 창의 막힌 이유와 같은 모양, docs/ui-rules.md 2.12)
+ * 그사이 검토 중이 됐거나 주문해 버릴 수 없음(409). 다시 눌러도 같은 결과라 알리기만 하는 빨간 상자에 두고
+ * 볼 곳을 글자 링크로 잇는다. 어느 쪽인지 몰라도 견적서(05 · 06)가 검토 안내나 '이미 주문한 견적이에요'로 지금 상태를 보인다
+ * (탈퇴 확인 창의 막힌 이유와 같은 모양, docs/ui-rules.md 2.12)
  */
 function BlockedNotice({ quoteNo }: Readonly<{ quoteNo: string }>) {
   return (
@@ -208,7 +216,7 @@ function BlockedNotice({ quoteNo }: Readonly<{ quoteNo: string }>) {
       className="grid gap-1 rounded-field bg-danger-bg p-3 text-label text-danger"
     >
       <p className="font-semibold">견적 상태가 바뀌었어요</p>
-      <p>견적 받기를 마친 견적은 삭제할 수 없어요.</p>
+      <p>검토 중이거나 주문한 견적은 삭제할 수 없어요.</p>
       <Link
         href={quoteSheetPath(quoteNo)}
         className="inline-flex min-h-11 items-center justify-self-start font-semibold underline underline-offset-4"

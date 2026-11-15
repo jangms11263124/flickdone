@@ -308,7 +308,7 @@ export interface paths {
     };
     /**
      * 견적서 PDF (P1). 가격이 확정된 QUOTED·ACCEPTED·EXPIRED만
-     * @description 품목별 단가·수량 할인·후공정비·품목 합계와 공급가·부가세·합계. 직원이 받아도 원가·마진은 넣지 않는다
+     * @description 품목별 단가·수량 할인·후공정비·품목 합계와 공급가·부가세·합계. 직원이 받아도 원가·마진은 넣지 않는다. 비회원은 받지 못한다(401 LOGIN_REQUIRED)
      */
     get: operations['QuotesController_pdf'];
     put?: never;
@@ -1471,8 +1471,8 @@ export interface operations {
           /** Format: email */
           email: string;
           password: string;
-          name?: string;
-          phone?: string;
+          name: string;
+          phone: string;
           agreements: {
             /**
              * @description 서비스 이용약관 동의
@@ -2105,8 +2105,8 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
-          name?: string | null;
-          phone?: string | null;
+          name?: string;
+          phone?: string;
         };
       };
     };
@@ -3536,8 +3536,25 @@ export interface operations {
               fileId: string;
               /** @description 파일 이름. 없으면 공개 id */
               name: string;
-              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              /** @description 늘 true. 2차 QA 39(11/14)부터 사양서는 읽었든 못 읽었든 운영자 확인 사유가 아니다. 예전 화면 호환으로 남긴 필드 */
               interpreted: boolean;
+              parsed?: {
+                /**
+                 * @description PARSED 넣을 값을 읽음 · EMPTY 글은 있으나 넣을 값 없음 · UNREADABLE 글을 얻지 못함(이미지·스캔 PDF 등)
+                 * @enum {string}
+                 */
+                status: 'PARSED' | 'EMPTY' | 'UNREADABLE';
+                /** @description 사양서에서 읽은 칸(조건에 넣은 값은 items·requestedDueDate) */
+                fields: (
+                  | 'materialCode'
+                  | 'layerHeightMm'
+                  | 'quantity'
+                  | 'finishCodes'
+                  | 'requestedDueDate'
+                )[];
+                /** @description 읽은 값을 지금 품목에 다 맞춰 넣었음. false면 고객이 나머지를 제작 조건에서 고른다(운영자 확인과는 무관) */
+                complete: boolean;
+              } | null;
             } | null;
             interpretation: {
               round: number;
@@ -3606,8 +3623,25 @@ export interface operations {
                   fileId: string;
                   /** @description 파일 이름. 없으면 공개 id */
                   name: string;
-                  /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+                  /** @description 늘 true. 2차 QA 39(11/14)부터 사양서는 읽었든 못 읽었든 운영자 확인 사유가 아니다. 예전 화면 호환으로 남긴 필드 */
                   interpreted: boolean;
+                  parsed?: {
+                    /**
+                     * @description PARSED 넣을 값을 읽음 · EMPTY 글은 있으나 넣을 값 없음 · UNREADABLE 글을 얻지 못함(이미지·스캔 PDF 등)
+                     * @enum {string}
+                     */
+                    status: 'PARSED' | 'EMPTY' | 'UNREADABLE';
+                    /** @description 사양서에서 읽은 칸(조건에 넣은 값은 items·requestedDueDate) */
+                    fields: (
+                      | 'materialCode'
+                      | 'layerHeightMm'
+                      | 'quantity'
+                      | 'finishCodes'
+                      | 'requestedDueDate'
+                    )[];
+                    /** @description 읽은 값을 지금 품목에 다 맞춰 넣었음. false면 고객이 나머지를 제작 조건에서 고른다(운영자 확인과는 무관) */
+                    complete: boolean;
+                  } | null;
                 } | null;
                 interpretation: {
                   round: number;
@@ -3917,8 +3951,25 @@ export interface operations {
               fileId: string;
               /** @description 파일 이름. 없으면 공개 id */
               name: string;
-              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              /** @description 늘 true. 2차 QA 39(11/14)부터 사양서는 읽었든 못 읽었든 운영자 확인 사유가 아니다. 예전 화면 호환으로 남긴 필드 */
               interpreted: boolean;
+              parsed?: {
+                /**
+                 * @description PARSED 넣을 값을 읽음 · EMPTY 글은 있으나 넣을 값 없음 · UNREADABLE 글을 얻지 못함(이미지·스캔 PDF 등)
+                 * @enum {string}
+                 */
+                status: 'PARSED' | 'EMPTY' | 'UNREADABLE';
+                /** @description 사양서에서 읽은 칸(조건에 넣은 값은 items·requestedDueDate) */
+                fields: (
+                  | 'materialCode'
+                  | 'layerHeightMm'
+                  | 'quantity'
+                  | 'finishCodes'
+                  | 'requestedDueDate'
+                )[];
+                /** @description 읽은 값을 지금 품목에 다 맞춰 넣었음. false면 고객이 나머지를 제작 조건에서 고른다(운영자 확인과는 무관) */
+                complete: boolean;
+              } | null;
             } | null;
             interpretation: {
               round: number;
@@ -3957,7 +4008,7 @@ export interface operations {
           'application/pdf': string;
         };
       };
-      /** @description GUEST_SESSION_REQUIRED · UNAUTHORIZED */
+      /** @description LOGIN_REQUIRED · GUEST_SESSION_REQUIRED · UNAUTHORIZED */
       401: {
         headers: {
           [name: string]: unknown;
@@ -4205,6 +4256,8 @@ export interface operations {
                   ackRequired: boolean;
                 }[];
               };
+              /** @description 이 품목만 견적 받을 때 합계(부가세 포함, 견적 합계와 같이 100원 반올림 뒤 부가세). 가격 없으면 null */
+              itemTotalWithVat: number | null;
             }[];
             summary: {
               itemsTotal: number;
@@ -5395,8 +5448,25 @@ export interface operations {
               fileId: string;
               /** @description 파일 이름. 없으면 공개 id */
               name: string;
-              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              /** @description 늘 true. 2차 QA 39(11/14)부터 사양서는 읽었든 못 읽었든 운영자 확인 사유가 아니다. 예전 화면 호환으로 남긴 필드 */
               interpreted: boolean;
+              parsed?: {
+                /**
+                 * @description PARSED 넣을 값을 읽음 · EMPTY 글은 있으나 넣을 값 없음 · UNREADABLE 글을 얻지 못함(이미지·스캔 PDF 등)
+                 * @enum {string}
+                 */
+                status: 'PARSED' | 'EMPTY' | 'UNREADABLE';
+                /** @description 사양서에서 읽은 칸(조건에 넣은 값은 items·requestedDueDate) */
+                fields: (
+                  | 'materialCode'
+                  | 'layerHeightMm'
+                  | 'quantity'
+                  | 'finishCodes'
+                  | 'requestedDueDate'
+                )[];
+                /** @description 읽은 값을 지금 품목에 다 맞춰 넣었음. false면 고객이 나머지를 제작 조건에서 고른다(운영자 확인과는 무관) */
+                complete: boolean;
+              } | null;
             } | null;
             interpretation: {
               round: number;
@@ -5429,7 +5499,10 @@ export interface operations {
   };
   QuoteIntakeController_removeItem: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description 마지막 품목을 빼도 견적을 지우지 않고 빈 DRAFT로 둔다 (확정 전 말로 만든 모델이 있는 모델 준비, 2026-11-14) */
+        keepQuote?: boolean;
+      };
       header?: {
         /** @description 비회원 세션 사용 시 XMLHttpRequest 필수 */
         'X-Requested-With'?: string;
@@ -5479,8 +5552,25 @@ export interface operations {
               fileId: string;
               /** @description 파일 이름. 없으면 공개 id */
               name: string;
-              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              /** @description 늘 true. 2차 QA 39(11/14)부터 사양서는 읽었든 못 읽었든 운영자 확인 사유가 아니다. 예전 화면 호환으로 남긴 필드 */
               interpreted: boolean;
+              parsed?: {
+                /**
+                 * @description PARSED 넣을 값을 읽음 · EMPTY 글은 있으나 넣을 값 없음 · UNREADABLE 글을 얻지 못함(이미지·스캔 PDF 등)
+                 * @enum {string}
+                 */
+                status: 'PARSED' | 'EMPTY' | 'UNREADABLE';
+                /** @description 사양서에서 읽은 칸(조건에 넣은 값은 items·requestedDueDate) */
+                fields: (
+                  | 'materialCode'
+                  | 'layerHeightMm'
+                  | 'quantity'
+                  | 'finishCodes'
+                  | 'requestedDueDate'
+                )[];
+                /** @description 읽은 값을 지금 품목에 다 맞춰 넣었음. false면 고객이 나머지를 제작 조건에서 고른다(운영자 확인과는 무관) */
+                complete: boolean;
+              } | null;
             } | null;
             interpretation: {
               round: number;
@@ -5574,8 +5664,25 @@ export interface operations {
               fileId: string;
               /** @description 파일 이름. 없으면 공개 id */
               name: string;
-              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              /** @description 늘 true. 2차 QA 39(11/14)부터 사양서는 읽었든 못 읽었든 운영자 확인 사유가 아니다. 예전 화면 호환으로 남긴 필드 */
               interpreted: boolean;
+              parsed?: {
+                /**
+                 * @description PARSED 넣을 값을 읽음 · EMPTY 글은 있으나 넣을 값 없음 · UNREADABLE 글을 얻지 못함(이미지·스캔 PDF 등)
+                 * @enum {string}
+                 */
+                status: 'PARSED' | 'EMPTY' | 'UNREADABLE';
+                /** @description 사양서에서 읽은 칸(조건에 넣은 값은 items·requestedDueDate) */
+                fields: (
+                  | 'materialCode'
+                  | 'layerHeightMm'
+                  | 'quantity'
+                  | 'finishCodes'
+                  | 'requestedDueDate'
+                )[];
+                /** @description 읽은 값을 지금 품목에 다 맞춰 넣었음. false면 고객이 나머지를 제작 조건에서 고른다(운영자 확인과는 무관) */
+                complete: boolean;
+              } | null;
             } | null;
             interpretation: {
               round: number;
@@ -5748,8 +5855,25 @@ export interface operations {
               fileId: string;
               /** @description 파일 이름. 없으면 공개 id */
               name: string;
-              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              /** @description 늘 true. 2차 QA 39(11/14)부터 사양서는 읽었든 못 읽었든 운영자 확인 사유가 아니다. 예전 화면 호환으로 남긴 필드 */
               interpreted: boolean;
+              parsed?: {
+                /**
+                 * @description PARSED 넣을 값을 읽음 · EMPTY 글은 있으나 넣을 값 없음 · UNREADABLE 글을 얻지 못함(이미지·스캔 PDF 등)
+                 * @enum {string}
+                 */
+                status: 'PARSED' | 'EMPTY' | 'UNREADABLE';
+                /** @description 사양서에서 읽은 칸(조건에 넣은 값은 items·requestedDueDate) */
+                fields: (
+                  | 'materialCode'
+                  | 'layerHeightMm'
+                  | 'quantity'
+                  | 'finishCodes'
+                  | 'requestedDueDate'
+                )[];
+                /** @description 읽은 값을 지금 품목에 다 맞춰 넣었음. false면 고객이 나머지를 제작 조건에서 고른다(운영자 확인과는 무관) */
+                complete: boolean;
+              } | null;
             } | null;
             interpretation: {
               round: number;
@@ -6146,8 +6270,8 @@ export interface operations {
             postalCode: string;
             /** @description 기본 주소 */
             address1: string;
-            /** @description 상세 주소. 빈 칸("")은 없음 */
-            address2?: string;
+            /** @description 상세 주소. 필수(2차 QA 16) */
+            address2: string;
             /** @description 배송 요청. 빈 칸("")은 없음 */
             note?: string;
           };
@@ -13909,8 +14033,25 @@ export interface operations {
               fileId: string;
               /** @description 파일 이름. 없으면 공개 id */
               name: string;
-              /** @description 이 사양서로 성공한 해석이 있음. false면 견적 받기가 운영자 검토(KEYWORD)로 간다 */
+              /** @description 늘 true. 2차 QA 39(11/14)부터 사양서는 읽었든 못 읽었든 운영자 확인 사유가 아니다. 예전 화면 호환으로 남긴 필드 */
               interpreted: boolean;
+              parsed?: {
+                /**
+                 * @description PARSED 넣을 값을 읽음 · EMPTY 글은 있으나 넣을 값 없음 · UNREADABLE 글을 얻지 못함(이미지·스캔 PDF 등)
+                 * @enum {string}
+                 */
+                status: 'PARSED' | 'EMPTY' | 'UNREADABLE';
+                /** @description 사양서에서 읽은 칸(조건에 넣은 값은 items·requestedDueDate) */
+                fields: (
+                  | 'materialCode'
+                  | 'layerHeightMm'
+                  | 'quantity'
+                  | 'finishCodes'
+                  | 'requestedDueDate'
+                )[];
+                /** @description 읽은 값을 지금 품목에 다 맞춰 넣었음. false면 고객이 나머지를 제작 조건에서 고른다(운영자 확인과는 무관) */
+                complete: boolean;
+              } | null;
             } | null;
             interpretation: {
               round: number;

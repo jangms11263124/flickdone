@@ -139,9 +139,19 @@
   html[data-theme='dark'] {
     color-scheme: dark;
   }
-  /* 08 탭 전환만 폭을 고정하고, 대화상자에서는 Radix의 스크롤바 보정을 쓴다. */
-  html:has([data-history-page]):not(:has(body[data-scroll-locked])) {
+  /*
+   * 08은 스크롤바 자리를 늘 비워 두어 탭 전환 · 상태 칸 · 달력 · 대화상자를 열어도 화면 폭이 그대로다.
+   * 열 때만 자리를 풀면 목록이 짧아 스크롤바가 없을 때 화면이 오른쪽으로 15px 넓어졌다(QA 103).
+   * 자리를 비워 둔 동안은 Radix 스크롤 잠금(react-remove-scroll-bar)의 오른쪽 여백 보정을 끈다(두 번 밀리지 않게).
+   * 05 견적서도 같다. 품목마다 단가 내역 · 검사 길이가 달라 품목을 바꿀 때 스크롤바가 생겼다 없어지며 7px 흔들렸다(3차 QA 8번)
+   */
+  html:has([data-history-page]),
+  html:has([data-quote-sheet-page]) {
     scrollbar-gutter: stable;
+  }
+  html:has([data-history-page]) body[data-scroll-locked],
+  html:has([data-quote-sheet-page]) body[data-scroll-locked] {
+    margin-right: 0 !important;
   }
   @media print {
     html[data-theme] {
@@ -186,4 +196,53 @@
       scroll-behavior: auto !important;
     }
   }
+}
+
+/*
+ * 마우스 · 터치로 누른 뒤 스크립트가 옮긴 포커스(확인 창 '취소', 처리 중 뒤 '삭제하기', 409 뒤 '닫기', 08 버린 뒤 다음 견적번호 등)에는
+ * 버튼 · 링크의 선을 숨긴다. 키를 누르면 data-input이 keyboard로 바뀌어 선이 다시 보인다(InputModalitySync, docs/ui-rules.md 10.1).
+ * 층(@layer) 밖에 두어 선 색을 유틸리티(focus-visible:outline-ring 등)로 정한 곳도 덮고, 줄 전체를 덮는 링크처럼 ::after에 그린 선도 덮는다.
+ * 투명 선이라 고대비(강제 색) 모드에서는 그대로 보인다. 입력 칸은 누른 곳에 쓰므로 그대로 둔다
+ */
+:root[data-input='pointer']
+  :is(button, a, [role='button'], [role='tab'], summary):focus-visible,
+:root[data-input='pointer']
+  :is(button, a, [role='button'], [role='tab'], summary):focus-visible::after {
+  outline-color: transparent;
+}
+
+/*
+ * 말로 만드는 동안 미리보기의 ○ → △ → □ 로딩 (2차 QA 32번, ShapeLoader).
+ * 세 모양을 겹쳐 두고 차례로 나타냈다 사라지게 한다. 움직임 줄이기면 위 base 층이 애니메이션을 꺼 원 하나만 남는다
+ */
+@keyframes shape-loader-cycle {
+  0% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  6%,
+  27% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  33%,
+  100% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+.shape-loader > * {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: shape-loader-cycle 2.4s ease-in-out infinite both;
+}
+.shape-loader > :nth-child(1) {
+  opacity: 1;
+}
+.shape-loader > :nth-child(2) {
+  animation-delay: 0.8s;
+}
+.shape-loader > :nth-child(3) {
+  animation-delay: 1.6s;
 }

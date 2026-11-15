@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError, NETWORK_ERROR } from '@/lib/api';
-import { checkSpecFile, specErrorMessage, specEvidence } from './spec-file';
+import {
+  checkSpecFile,
+  specErrorMessage,
+  specEvidence,
+  specParsedMessage,
+} from './spec-file';
 import { interpretResult } from './test-interpret';
 
 const apiError = (status: number, code: string) =>
@@ -81,5 +86,41 @@ describe('specEvidence', () => {
       ['due', { page: 3, quote: '납기 11/13' }],
     ]);
     expect(specEvidence(null).size).toBe(0);
+  });
+});
+
+describe('specParsedMessage (2차 QA 39)', () => {
+  const spec = { fileId: 'fil_1', name: 'spec.pdf', interpreted: true };
+
+  it('다 맞춰 넣었으면 읽은 칸을 화면 순서대로 알린다', () => {
+    expect(
+      specParsedMessage({
+        ...spec,
+        parsed: {
+          status: 'PARSED',
+          fields: ['materialCode', 'quantity'],
+          complete: true,
+        },
+      }),
+    ).toBe('사양서에서 읽어 제작 조건에 넣었어요: 재질 · 수량');
+  });
+
+  it('다 못 맞췄거나 못 읽었으면 나머지를 직접 고르라고 알린다(운영자 확인은 말하지 않는다)', () => {
+    expect(
+      specParsedMessage({
+        ...spec,
+        parsed: { status: 'PARSED', fields: ['quantity'], complete: false },
+      }),
+    ).toBe(
+      '사양서에서 읽어 제작 조건에 넣었어요: 수량. 나머지는 제작 조건에서 골라주세요.',
+    );
+    expect(
+      specParsedMessage({
+        ...spec,
+        parsed: { status: 'UNREADABLE', fields: [], complete: false },
+      }),
+    ).toBe('사양서를 읽지 못했어요. 제작 조건을 직접 골라주세요.');
+    expect(specParsedMessage(spec)).toBe('');
+    expect(specParsedMessage(null)).toBe('');
   });
 });

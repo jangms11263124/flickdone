@@ -49,7 +49,7 @@ describe('FinalizeStatus', () => {
     expect(status.className).toContain('sr-only');
   });
 
-  it('이대로 받으면 운영자 확인으로 가면 그 안내와 서버 문구만 보인다', () => {
+  it('이대로 받으면 운영자 확인으로 가면 제목과 사유 태그만 보인다 (서버 설명은 두지 않는다, QA 88번)', () => {
     render(
       <FinalizeStatus
         summary={{ allReady: true, hasNote: false, text: '준비된 파일 2 / 2' }}
@@ -58,21 +58,22 @@ describe('FinalizeStatus', () => {
     );
     const status = screen.getByRole('status');
     expect(status.textContent).toBe(
-      `이대로 받으면 운영자 확인이 필요해요제작 조건 확인${NOTICE}`,
+      '이대로 받으면 운영자 확인이 필요해요제작 조건 확인',
     );
   });
 
-  it('붙인 사양서를 AI에게 보내지 않았으면 운영자 확인 안내에 할 일을 덧붙인다', () => {
+  it('붙인 사양서를 운영자가 확인하면 사양서 사유만 보이고 할 일 문구는 두지 않는다 (2차 QA 37번)', () => {
     render(
       <FinalizeStatus
         summary={{ allReady: true, hasNote: false, text: '준비된 파일 2 / 2' }}
         review={{ notice: NOTICE, itemNos: new Set([2]) }}
-        specNote="AI 대화로 사양서를 먼저 보내주세요."
+        specReview
       />,
     );
     expect(screen.getByRole('status').textContent).toBe(
-      `이대로 받으면 운영자 확인이 필요해요사양서 확인제작 조건 확인${NOTICE}AI 대화로 사양서를 먼저 보내주세요.`,
+      '이대로 받으면 운영자 확인이 필요해요사양서 확인제작 조건 확인',
     );
+    expect(screen.queryByText(/AI 대화로 사양서/)).toBeNull();
   });
 
   it('견적 받기를 눌렀는데 판정을 못 받았으면 한 번 더 누르면 받는다고 알린다', () => {
@@ -100,23 +101,6 @@ describe('FinalizeStatus', () => {
       />,
     );
     expect(screen.getByRole('status').className).not.toContain('sr-only');
-  });
-
-  it('좁은 화면에서 아래 바를 접으면 운영자 확인 제목만 보이고 설명은 읽는 사람에게만 남긴다', () => {
-    render(
-      <FinalizeStatus
-        summary={{ allReady: true, hasNote: false, text: '준비된 파일 2 / 2' }}
-        review={{ notice: NOTICE, itemNos: new Set([2]) }}
-        compact
-      />,
-    );
-    expect(screen.getByRole('status').textContent).toBe(
-      `이대로 받으면 운영자 확인이 필요해요제작 조건 확인${NOTICE}`,
-    );
-    const title = screen.getByText('이대로 받으면 운영자 확인이 필요해요');
-    expect(title.nextElementSibling?.nextElementSibling?.className).toContain(
-      'max-lg:sr-only',
-    );
   });
 
   it('서버 문구가 없으면 제목만 보인다', () => {
@@ -164,7 +148,7 @@ it('여러 확인 사유를 각각의 태그로 보인다', () => {
       summary={{ allReady: true, hasNote: false, text: '' }}
       review={{ notice: null, itemNos: new Set([1]) }}
       dueDateReview
-      specNote="사양서를 확인해요"
+      specReview
     />,
   );
   expect(

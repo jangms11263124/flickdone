@@ -67,10 +67,13 @@ function quoteBackend({
   gets = [],
   patches = [],
   rejectItemPatch = false,
+  parseSpec = false,
 }: {
   gets?: (Gate | undefined)[];
   patches?: (Gate | undefined)[];
   rejectItemPatch?: boolean;
+  /** 사양서를 붙이면 서버가 읽어 2번 품목 · 희망 수령일을 덮어쓴다 (2차 QA 39) */
+  parseSpec?: boolean;
 } = {}) {
   const server = initialQuote();
   const calls = fakeBackend({
@@ -94,6 +97,24 @@ function quoteBackend({
         server.specFile = body.specFileId
           ? { fileId: body.specFileId, name: 'spec.pdf', interpreted: false }
           : null;
+        if (body.specFileId && parseSpec) {
+          server.specFile = {
+            fileId: body.specFileId,
+            name: 'spec.pdf',
+            interpreted: true,
+            parsed: {
+              status: 'PARSED',
+              fields: ['materialCode', 'quantity', 'requestedDueDate'],
+              complete: true,
+            },
+          };
+          server.items[1].options = {
+            ...server.items[1].options,
+            materialCode: 'CLEAR',
+            quantity: 12,
+          };
+          server.requestedDueDate = '2026-12-01';
+        }
       } else {
         server.requestedDueDate = body.requestedDueDate ?? null;
       }
@@ -131,6 +152,42 @@ beforeEach(() => setAccessToken('token'));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe('useDraftQuote 빈 견적 버리기 (3차 QA 1번)', () => {
+  const empty = () => ({ ...initialQuote(), items: [] });
+
+  it('견적을 버리고 새 견적 시작 화면으로 간다. 이미 없는 견적(404)도 시작 화면으로 간다', async () => {
+    for (const deleted of [
+      () => new Response(null, { status: 204 }),
+      () => apiError(404, 'NOT_FOUND'),
+    ]) {
+      router.replace.mockClear();
+      const calls = fakeBackend({
+        'GET /api/v1/quotes/Q-1': () => json(200, empty()),
+        'DELETE /api/v1/quotes/Q-1': deleted,
+      });
+      const hook = await renderLoaded();
+      await act(() => hook.result.current.discardEmpty());
+      expect(countCalls(calls, 'DELETE /api/v1/quotes/Q-1')).toBe(1);
+      expect(router.replace).toHaveBeenCalledWith('/quote/new');
+      cleanup();
+    }
+  });
+
+  it('받은 견적(409)이면 이 화면에 남고 다시 읽는다', async () => {
+    router.replace.mockClear();
+    const calls = fakeBackend({
+      'GET /api/v1/quotes/Q-1': () => json(200, empty()),
+      'DELETE /api/v1/quotes/Q-1': () => apiError(409, 'QUOTE_NOT_EDITABLE'),
+    });
+    const hook = await renderLoaded();
+    await act(() => hook.result.current.discardEmpty());
+    expect(router.replace).not.toHaveBeenCalledWith('/quote/new');
+    await waitFor(() =>
+      expect(countCalls(calls, 'GET /api/v1/quotes/Q-1')).toBe(2),
+    );
+  });
 });
 
 describe('useDraftQuote', () => {
@@ -189,6 +246,31 @@ describe('useDraftQuote', () => {
 
     expect(result.current.quote?.items).toHaveLength(3);
     expect(result.current.quote?.requestedDueDate).toBe('2026-11-20');
+  });
+
+  it('사양서를 붙이면 서버가 읽어 넣은 조건 · 희망 수령일로 화면을 맞추고, 붙이는 사이 고친 품목은 지킨다 (2차 QA 39)', async () => {
+    const attachSpec = gate();
+    quoteBackend({ patches: [attachSpec], parseSpec: true });
+    const { result } = await renderLoaded();
+
+    let attached: Promise<void> | undefined;
+    act(() => {
+      attached = result.current.setSpecFile('fil_spec');
+      void result.current.updateItem(1, { quantity: 9 });
+    });
+    await act(async () => {
+      attachSpec.open();
+      await attached;
+    });
+    expect(result.current.quote?.items[1]?.options).toMatchObject({
+      materialCode: 'CLEAR',
+      quantity: 12,
+    });
+    expect(result.current.quote?.requestedDueDate).toBe('2026-12-01');
+    expect(result.current.quote?.specFile?.parsed?.status).toBe('PARSED');
+    // 붙이는 사이 고친 1번 품목은 붙이기 응답(고치기 전 값)으로 되돌리지 않는다
+    await waitFor(() => expect(result.current.saving).toBe(false));
+    expect(firstOptions(result.current.quote)?.quantity).toBe(9);
   });
 
   it('사양서는 붙이기 응답의 specFile로 맞추고, 붙이는 사이 읽은 예전 견적이 늦게 와도 지킨다', async () => {

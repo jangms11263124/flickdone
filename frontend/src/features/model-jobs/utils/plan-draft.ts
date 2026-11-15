@@ -7,7 +7,7 @@ import type {
 
 /** 기본 크기(가장 긴 변): 해석에 크기가 없을 때 (213 C5, 2026-11-03 민석 결정) */
 export const DEFAULT_MAX_DIMENSION_MM = 40;
-export const SIZE_PRESETS_MM = [30, 40, 60] as const;
+export const SIZE_PRESETS_MM = [50, 70, 100] as const;
 
 export type Range = { min: number; max: number };
 /** 새로 만들 때 가장 긴 변 (docs/api.md 14장 output.maxDimensionMm) */

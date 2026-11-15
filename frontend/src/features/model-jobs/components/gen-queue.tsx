@@ -1,12 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import type { ModelJob } from '../api/model-jobs-api';
-import {
-  jobSteps,
-  queueWaitMinutes,
-  typicalDuration,
-} from '../utils/job-progress';
-import { GenSteps } from './gen-steps';
+import { queueWaitMinutes, typicalDuration } from '../utils/job-progress';
 import { JobCard, JobCardActions } from './job-card';
 
 /**
@@ -42,7 +37,6 @@ export function GenQueue({
           </p>
         </div>
       )}
-      <GenSteps steps={jobSteps(job)} />
       <p className="text-caption text-muted-foreground">
         <Sentences text="창을 닫거나 다른 모델 조건을 골라도 순서는 그대로예요. 다 만들면 모델 칩에 표시하고 알려드려요." />
       </p>

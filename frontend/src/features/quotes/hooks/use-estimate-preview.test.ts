@@ -123,6 +123,7 @@ function withItems(analyzing: number[] = []): QuoteEstimate {
           },
       leadTimeBusinessDays: pending ? null : 3,
       dfm: { verdict: pending ? null : ('PASS' as const), checks: [] },
+      itemTotalWithVat: pending ? null : 5500,
     };
   });
   const result = priced(5000 * (2 - analyzing.length));

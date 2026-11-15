@@ -35,9 +35,6 @@ ssh_options=(-F /dev/null -i "$DEPLOY_SSH_KEY" -o BatchMode=yes
 if [[ $action == apply ]]; then
   ssh "${ssh_options[@]}" "deploy@$DEPLOY_HOST" \
     "bash '$remote_dir/deploy-release.sh' '$environment.compose.env' '$image_tag' '$release_pipeline' '$approval_hash'"
-  marker="$HOME/d110-images/.deployed-$environment"
-  printf '%s/%s\n' "$CI_COMMIT_SHA" "$release_pipeline" > "$marker.partial"
-  mv -- "$marker.partial" "$marker"
   rm -f -- "$image_dir/.awaiting-rollout"
   exit 0
 fi

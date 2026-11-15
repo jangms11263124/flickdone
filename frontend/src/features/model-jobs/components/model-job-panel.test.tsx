@@ -42,11 +42,6 @@ function renderPanel(
   return handlers;
 }
 
-const stepStates = () =>
-  screen
-    .getAllByRole('listitem')
-    .map((item) => item.getAttribute('data-state'));
-
 describe('ModelJobPanel', () => {
   it('차례 기다리기: 앞 건수 · 예상 시간 · 6단계 · 순서 안내 · 그만 만들기', () => {
     const { onCancel } = renderPanel(modelJob({ queueAhead: 2 }));
@@ -58,7 +53,7 @@ describe('ModelJobPanel', () => {
     expect(
       screen.getByText(/내 차례까지 약 4~6분 · 예상 시간 2~3분/),
     ).toBeTruthy();
-    expect(stepStates()).toEqual(Array(6).fill('pending'));
+    expect(screen.queryByRole('list')).toBeNull();
     expect(
       screen.getByText(
         /창을 닫거나 다른 모델 조건을 골라도 순서는 그대로예요\./,
@@ -217,21 +212,14 @@ describe('ModelJobPanel', () => {
     expect(
       screen.getByRole('heading', { name: '모양을 만들고 있어요' }),
     ).toBeTruthy();
-    expect(stepStates()).toEqual([
-      'done',
-      'done',
-      'current',
-      'pending',
-      'pending',
-      'pending',
-    ]);
+    expect(screen.queryByRole('list')).toBeNull();
     expect(screen.getByText('1분 12초 지남')).toBeTruthy();
     expect(screen.getByText('예상 시간 2~3분')).toBeTruthy();
     expect(
       screen.getByRole('img', { name: 'AI가 먼저 그린 그림' }),
     ).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe(
-      '3D 모양 세우기 중이에요.',
+      '모양을 만들고 있어요.',
     );
 
     act(() => vi.advanceTimersByTime(3000));

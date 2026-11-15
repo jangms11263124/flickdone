@@ -176,7 +176,7 @@ describe('jobAnnouncement', () => {
     );
     expect(
       jobAnnouncement(modelJob({ status: 'GPU_RUNNING', stage: 'BAKING' })),
-    ).toBe('3D 모양 세우기 중이에요.');
+    ).toBe('모양을 만들고 있어요.');
     expect(jobAnnouncement(modelJob({ status: 'SUCCEEDED' }))).toBe(
       '다 만들었어요.',
     );

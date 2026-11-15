@@ -111,7 +111,8 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
 
     api.change(approved(3));
 
-    expect(await screen.findByText(/3번째 견적/)).toBeTruthy();
+    const heading = await screen.findByRole('heading', { name: /견적서 Q-1/ });
+    expect(heading.closest('header')?.textContent).toBe('견적서 Q-1주문 가능');
     expect(screen.getByRole('link', { name: '주문하기' })).toBeTruthy();
     expect(announced()).toContain('운영자 확인이 끝났어요');
   });
@@ -411,13 +412,12 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
     await waitFor(() => expect(api.open('quotes')).toBe(1));
     const head = () =>
       screen.getByRole('heading', { level: 1 }).closest('header')?.textContent;
-    // 주문 가능일 때만 제목줄에 마감('…까지')을 쓴다
-    expect(head()).toContain('까지');
+    expect(head()).toBe('견적서 Q-1주문 가능');
 
     api.change(quoteSheetFixture({ status: 'EXPIRED' }));
 
     expect(await screen.findByText(EXPIRED_NOTICE)).toBeTruthy();
-    expect(head()).not.toContain('까지');
+    expect(head()).toBe('견적서 Q-1만료');
     expect(screen.queryByRole('link', { name: '주문하기' })).toBeNull();
     expect(screen.getByRole('link', { name: '새 견적 받기' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '조건 바꾸기' })).toBeNull();
@@ -470,14 +470,11 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
     expect(countCalls(api.calls, EVENTS)).toBe(0);
   });
 
-  it('주문한 견적은 제목줄에 마감(…까지)을 쓰지 않는다', async () => {
+  it('주문한 견적은 제목줄에 견적번호와 상태(주문 완료)만 쓴다', async () => {
     server(quoteSheetFixture({ status: 'ACCEPTED', revisionNo: 2 }));
     render(<QuoteSheet />);
     const heading = await screen.findByRole('heading', { level: 1 });
-    const head = heading.closest('header')?.textContent;
-    expect(head).toContain('주문 완료');
-    expect(head).toContain('2번째 견적');
-    expect(head).not.toContain('까지');
+    expect(heading.closest('header')?.textContent).toBe('견적서 Q-1주문 완료');
   });
 
   it('신호 연결이 404면 다시 열지 않고, 보던 화면은 그대로 둔다', async () => {
@@ -515,6 +512,38 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
       screen.getByRole('heading', { name: '운영자가 확인하고 있어요' }),
     ).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('금액 카드가 옆에 놓이는 넓은 화면은 아래 바 없이 카드 안에 버튼 · 알림을 두고, 알림을 닫으면 카드 안으로 포커스를 옮긴다', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const api = server(inReview());
+    render(<QuoteSheet />);
+    await screen.findByRole('heading', { name: '운영자가 확인하고 있어요' });
+    await waitFor(() => expect(api.open('quotes')).toBe(1));
+
+    api.change(approved());
+
+    const card = await screen.findByRole('complementary', {
+      name: '견적 금액',
+    });
+    expect(document.querySelector('footer')).toBeNull();
+    expect(
+      within(card).getByRole('link', { name: '주문하기' }).getAttribute('href'),
+    ).toBe('/quotes/Q-1/order');
+    const notice = within(card).getByRole('region', {
+      name: '운영자 확인이 끝났어요',
+    });
+    fireEvent.click(within(notice).getByRole('button', { name: '알림 닫기' }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(card).getByRole('button', { name: '조건 바꾸기' }),
+      ),
+    );
   });
 
   it('화면을 떠나면 연결을 닫는다', async () => {

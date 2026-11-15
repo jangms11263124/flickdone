@@ -190,8 +190,8 @@ sequenceDiagram
 |---|---|---|---|
 | `email` | string | O | 255자 이하. 탈퇴 계정용 `@withdrawn.invalid` 주소는 `400` |
 | `password` | string | O | 8~128자 |
-| `name` | string | | 100자 이하 |
-| `phone` | string | | 30자 이하 |
+| `name` | string | O | 1~100자(앞뒤 공백 제거). 2026-11-14 2차 QA 24부터 필수 |
+| `phone` | string | O | 주문 받는 분 연락처(7장 `shipping.phone`)와 같은 형식: 휴대폰(010·011·016~019)·02·지역번호(0[3-6][1-5])·070, 하이픈 허용. 적은 그대로 저장. 2차 QA 24부터 필수 |
 | `agreements` | object | O | 필수 약관 동의 `{ termsOfService: true, privacyPolicy: true }`. 둘 다 `true`가 아니면 `400 VALIDATION_FAILED`(`details.fields[].path`가 `agreements` 또는 `agreements.privacyPolicy`처럼 어느 칸인지 가리킨다) |
 
 - 호출 제한: IP당 1시간 10회
@@ -264,7 +264,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 `PATCH`(P1)는 이름·연락처만 수정한다.
 
 - `GET /me` 응답: `{ publicId, email, role, name, phone }`
-- `PATCH /me` 요청 `{ name?, phone? }`: 보낸 항목만 바꾸고 `null`이면 비운다. 이름 1~100자, 연락처 1~30자(앞뒤 공백 제거). 빈 본문이나 다른 필드(이메일·역할 등)는 `400 VALIDATION_FAILED`. 응답 `200`은 `GET /me`와 같은 형식
+- `PATCH /me` 요청 `{ name?, phone? }`: 보낸 항목만 바꾼다. 이름 · 연락처는 필수라 비울 수 없다(`null`·빈 칸은 `400`, 2026-11-14 2차 QA 24). 이름 1~100자, 연락처는 가입과 같은 형식(앞뒤 공백 제거). 빈 본문이나 다른 필드(이메일·역할 등)는 `400 VALIDATION_FAILED`. 응답 `200`은 `GET /me`와 같은 형식
 - `PATCH /me`는 계정 상태를 조건으로 건 한 문장으로 바꾼다 → 탈퇴·비활성화·강등이 먼저 끝나면 `401 UNAUTHORIZED`
 - Authorization 헤더가 없으면 `401 LOGIN_REQUIRED`, 토큰이 만료·무효이거나 `tokenVersion`이 다르면 `401 UNAUTHORIZED`
 
@@ -538,7 +538,9 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 **응답 `201`**: 접수용 형식 — `quoteNo`·`status`·`requestText`·`customerNote`·`requestedDueDate`·`needsReview`·`baseVersion`·`items[{ itemNo, file: { fileId, name }, options: { materialCode, quantity, finishCodes, layerHeightMm }, draftOptions }]`·`specFile`·`interpretation`(마지막 AI 해석 회차 상태, [`interpret`](#post-quotesquotenointerpret--사양서답변-ai-해석) 참고. 해석 전이면 `null`). `GET /quotes/{quoteNo}`의 확정 전 형식, `PATCH /quotes/{quoteNo}`·품목 옵션 수정 응답과 같다. `baseVersion`은 견적 수정 시각 + 품목 목록의 sha256 해시로, AI 해석이 어느 판을 기준으로 했는지 비교하는 데 쓴다(`interpret`의 `stale`). `draftOptions`는 [다시 견적](#post-ordersordernoreorder--다시-견적-p1)으로 만든 품목의 원래 주문 옵션(같은 모양, 참고용)이고 그 밖에는 `null`이다. `baseVersion`에는 넣지 않는다.
 
-`specFile` (S15P31D110-276): 붙은 사양서 `{ fileId, name, interpreted }`. 붙은 사양서가 없거나 삭제됐으면 `null`, 이름이 없으면 공개 id. `interpreted`는 **지금 붙은 사양서로 성공한 해석**(그 사양서를 넘긴 `interpret` 회차의 결과가 형식에 맞음)이 있는지다. 견적 받기의 판정(사양서가 붙었는데 성공한 해석이 없으면 키워드 검토)과 같은 함수로 판정하므로, `false`인 채로 견적을 받으면 운영자 검토로 간다. 사양서를 바꾸면 새 사양서 기준으로 다시 `false`가 된다. 사양서를 읽지 못해(`specUnreviewed`) 글만 해석한 회차와, 해석하는 사이 조건이 바뀌어 결과를 버린 회차(`stale`)는 사양서 해석으로 치지 않는다 (S15P31D110-281).
+`specFile` (S15P31D110-276): 붙은 사양서 `{ fileId, name, interpreted, parsed }`. 붙은 사양서가 없거나 삭제됐으면 `null`, 이름이 없으면 공개 id. `interpreted`는 2차 QA 39(11/14 결정)부터 **늘 `true`**다: 사양서는 읽었든 못 읽었든 운영자 확인 사유가 아니다. 예전 화면 호환으로 필드만 남겼다.
+
+`specFile.parsed` (2차 QA 39): 마지막 전용 파싱 `{ status, fields, complete }`(선택 필드). 파싱 기록이 없으면 `null`. `status`는 `PARSED`(넣을 값을 하나 이상 읽음) · `EMPTY`(글은 있으나 넣을 값 없음) · `UNREADABLE`(글을 얻지 못함: PNG·JPG·스캔 PDF·8쪽 초과 등), `fields`는 읽은 칸(`materialCode`·`layerHeightMm`·`quantity`·`finishCodes`·`requestedDueDate`, 화면 순서), `complete`는 읽은 값을 지금 품목에 다 맞춰 넣었는지(못 맞춘 칸이 없고, 파일 이름이 있는 행마다 같은 이름의 품목이 하나, 이름 없는 행은 하나 이하). `complete`는 고객 알림 말에만 쓴다. 조건에 넣은 값은 `items[].options`·`requestedDueDate`에 이미 들어 있다.
 
 **에러**: `400 VALIDATION_FAILED` (품목 파일이 사양서, `specFileId`가 조건에 맞지 않음. 품목이면 `details.itemIndex`) · `400 MATERIAL_FINISH_INCOMPATIBLE` (`details.itemNo`) · `409 FILE_NOT_READY`·`422 FILE_INVALID`·`410 FILE_DELETED` (`details.itemIndex`) · `429 RATE_LIMITED` (`details.reason: DRAFT_LIMIT`·`GUEST_DRAFT_LIMIT`·`DAILY_QUOTE_LIMIT`) · `503 AI_POLICY_NOT_CONFIGURED` (재질·검토 설정·기본 장비 없음)
 
@@ -628,7 +630,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 `DRAFT`일 때만(아니면 `409 QUOTE_NOT_EDITABLE`). `specFileId`는 `POST /quotes`와 같은 검증. 바꾸거나 뺀 이전 사양서는 삭제 처리한다.
 
 - `customerNote`·`requestedDueDate`: `null`이면 비운다
-- `specFileId` (S15P31D110-119, F1-04): 다른 사양서 ID면 교체, `null`이면 뺀다. 같은 ID면 그대로. 바꾸거나 뺀 이전 사양서는 같은 트랜잭션에서 `deleted_at`을 기록해 다시 붙일 수 없다(`410 FILE_DELETED`). 다른 견적에 붙은 사양서는 `400 VALIDATION_FAILED`(같은 주인이어도), 3D 파일이면 `400`, 남의 파일이면 `404`
+- `specFileId` (S15P31D110-119, F1-04): 다른 사양서 ID면 교체, `null`이면 뺀다. 새로 붙이면 같은 요청 안에서 아래 '사양서 전용 파싱'을 거쳐 조건을 덮어쓴 응답을 돌려준다. 같은 ID면 그대로. 바꾸거나 뺀 이전 사양서는 같은 트랜잭션에서 `deleted_at`을 기록해 다시 붙일 수 없다(`410 FILE_DELETED`). 다른 견적에 붙은 사양서는 `400 VALIDATION_FAILED`(같은 주인이어도), 3D 파일이면 `400`, 남의 파일이면 `404`
 - 응답은 접수용 형식(`POST /quotes`와 같음)
 
 **에러**: `400 VALIDATION_FAILED` · `404 NOT_FOUND` · `409 QUOTE_NOT_EDITABLE` · `409 FILE_NOT_READY` · `410 FILE_DELETED` · `422 FILE_INVALID`
@@ -674,7 +676,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 `removedAt`을 기록한다. 번호는 다시 쓰지 않는다. `DRAFT`에서만.
 
-구현: S15P31D110-203. 성공은 `200`, 응답은 `PATCH /quotes/{quoteNo}/items/{itemNo}`와 같은 접수용 견적 전체다. 제거한 품목은 응답·후속 계산에서 제외하고 원본 파일·분석 결과·AI 회차는 유지한다. 마지막 품목도 제거할 수 있어 빈 `DRAFT`가 될 수 있으며, 품목 0개의 확정은 기존대로 `400 VALIDATION_FAILED`다.
+구현: S15P31D110-203. 성공은 `200`, 응답은 `PATCH /quotes/{quoteNo}/items/{itemNo}`와 같은 접수용 견적 전체다. 제거한 품목은 응답·후속 계산에서 제외하고 원본 파일·분석 결과·AI 회차는 유지한다. 마지막 품목을 제거하면 같은 트랜잭션에서 견적도 삭제 처리한다. 응답은 품목이 빈 접수용 견적이며, 이후 목록에서 제외되고 직접 조회는 `404`다. 견적 전용 사양서를 함께 삭제 처리하고 진행 중 조건 해석을 종료한다. 고객 화면은 새 견적 시작 화면(`/quote/new`)으로 이동한다(2026-11-14 2차 QA 6번, 11-13 QA 72번 결정을 되돌림). 쿼리 `keepQuote=true`면 마지막 품목을 빼도 견적을 지우지 않고 빈 `DRAFT`로 남긴다(품목 0개 확정은 `400 VALIDATION_FAILED`). 확정 전 말로 만든 모델이 화면에만 있는 모델 준비에서 쓴다. `true`·`false` 밖의 값은 `400`.
 
 없는 견적·다른 소유자의 견적·없는/이미 제거한 품목은 `404 NOT_FOUND`, `DRAFT`가 아니면 `409 QUOTE_NOT_EDITABLE`. 정수가 아닌 품목 번호는 `400`. 견적·품목 변경은 한 트랜잭션이며 견적 확정과 같은 견적 행 잠금으로 직렬화한다. 같은 품목 삭제 재요청은 추가 변경 없이 `404`다.
 
@@ -684,6 +686,20 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 - 소유는 연결할 때 한 번 확인한다. 남의·없는·버린 견적은 `404`, 운영자·관리자는 `403`. 이때는 스트림을 열지 않고 JSON 오류로 답한다
 - 30초마다 주석 줄(`: ping`)로 연결을 유지한다(프록시 읽기 제한 대비). 서버가 꺼지면 스트림이 끝나므로 프론트는 다시 연결한다
+
+### 사양서 전용 파싱 (2차 QA 39)
+
+사양서를 붙이면 LLM 없이 규칙으로 제작 조건을 읽어 바로 넣는다. `POST /quotes`의 `specFileId`와 `PATCH /quotes/{quoteNo}`로 새로 붙일 때 한 번 읽는다.
+
+- **읽는 형식**: 글자 층이 있는 PDF만(Poppler `pdftotext -layout`, 최대 8쪽·20MiB). PNG·JPG·스캔 PDF(쪽마다 글자 10자 미만)는 `UNREADABLE`이다(OCR은 다음 단계). 글자 PDF 한 건은 수십 ms다.
+- **읽는 칸**: 재질 · 고정밀 출력(예 = `layerHeightMm: 0.05`, 아니요 = `null`) · 수량 · 후처리 · 희망 수령일. 크기는 읽지 않는다(2차 QA 41). '재질: 투명'처럼 라벨과 값이 있는 줄과, '파일명 재질 수량 고정밀 후처리' 같은 머리글 아래 표 행을 읽는다. 재질 · 후처리 이름은 정책 이름 · 코드와 `ai/assets/aliases.json` 별칭으로 맞추고, 둘 이상과 맞거나 모르면 넣지 않는다.
+- **품목 나누기**: 파일 이름별. 사양서의 파일 이름을 품목 파일 이름과 맞춘다(대소문자 · 확장자 · 점 · 밑줄 · 하이픈 · 공백 무시). 사양서에 파일 이름이 없고 값이 한 벌이면 모든 품목에 넣는다. 같은 키의 품목이 둘이면 넣지 않는다.
+- **덮어쓰기**: 읽은 칸은 지금 값을 덮어쓰고(재질이 바뀌면 새 재질에서 안 되는 후처리 · 고정밀은 뺀다), 읽지 못한 칸은 둔다. 품목마다 정책으로 다시 검사해 맞지 않는 품목은 건너뛴다. 희망 수령일은 사양서를 붙일 때만, 내일 이후 날짜만 넣는다(여럿이면 가장 이른 날).
+- **품목 단위로 한 번**: 사양서가 붙은 뒤 품목을 넣거나(`POST /quotes/{quoteNo}/items`) 품목 파일을 바꾸면(`PUT …/items/{itemNo}/file`), 저장한 파싱 결과에서 그 파일 이름의 값을 그 품목에만 넣는다. 고객이 조건을 바꾼 뒤에는 다시 덮지 않는다.
+- **기록**: `ai_call_logs`(`SPEC_READ`, `input_file_id`, `prompt_version: spec-parse-v1`, `model: rules`)에 결과 JSON을 `result`로, 연락처 등을 가린 사양서 글을 `input_text`로 남긴다. 운영자 검토 화면의 AI 기록에 '사양서 판독'으로 보인다.
+- **검토 없음**(11/14 결정): 붙인 사양서는 읽었든 못 읽었든(`EMPTY`·`UNREADABLE` 포함) 운영자 확인 사유가 아니다. 사양서 글의 키워드도 검사하지 않는다(사양서 내용은 조건을 채우는 데만 쓴다). 재질 · 수량이 비면 견적 받기가 막히고, 후처리 · 고정밀 · 희망 수령일은 비어도 된다. 사양서의 비고 · 특이사항 처리는 팀 회의에서 정한다.
+- **추측하지 않기**: 값이 그 칸의 모양으로 시작할 때만 읽는다(수량 '5개'·'12'·'2 EA'·'3pcs', 날짜 '2026-11-30'·'11/27'). 수량 단위는 개·ea·pcs만 읽고 '3세트'·'2 set'·'1대'는 넣지 않는다. 콜론 없는 '라벨 값' 줄은 값이 짧을 때만 읽는다. '±0.1mm' 같은 공차는 고정밀로 보지 않고, '불투명'을 '투명'으로 읽지 않으며, 'Tough 2000'의 수를 수량으로 읽지 않는다.
+- 파싱이나 반영이 실패해도 사양서 붙이기는 그대로 성공한다(조건은 고객이 고른다).
 
 ### `POST /quotes/{quoteNo}/interpret` — 사양서·답변 AI 해석
 
@@ -701,7 +717,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 - 쪽 구분이 맞지 않으면 한 번 다시 전사한다. 그래도 안 되거나, 8쪽·20MiB를 넘거나, 읽을 수 없는 PDF·모델 꺼짐이면 사양서 없이 글만 해석하고 `specUnreviewed: true`로 검토한다
 - 첫 해석은 전사 시간만큼 느려진다(전사 제한 `AI_SPEC_TIMEOUT_MS`, 기본 120초). 화면은 진행 표시를 유지한다
 - 근거가 고객 글·답변에 없고 사양서에만 있으면 `evidence`에 쪽 번호 `page`를 붙인다
-- **문서 치수**: 한 쪽에 `X 50mm Y 30mm Z 20mm`처럼 축마다 mm 값이 하나씩 가까이 있으면 문서 치수로 본다. 품목이 하나면 그 품목, 여럿이면 그 쪽에 파일 이름이 적힌 품목의 바운딩박스와 축 순서와 상관없이 비교한다(축마다 max(0.5mm, `REVIEW.dimension_tolerance`(기본 10%) × 파일 치수) 허용). 다르면 `conflicts`에 `{ itemNo, field: "dimensions", message, options: [], choices: [] }`를 넣고 회차와 상관없이 검토 표시한다. 인치 숫자를 mm로 적은 것처럼 25.4배로 맞으면 그 내용을 메시지로 알린다. 문서 치수는 문서의 주장일 뿐이며 측정값·견적을 바꾸지 않는다. 분석 전이라 바운딩박스가 없으면 비교하지 않는다
+- **문서 치수는 읽지 않는다**(2차 QA 41): 사양서에 적힌 크기를 따로 뽑거나 올린 파일 크기와 비교하지 않고, 그 차이로 검토 표시하지도 않는다. 크기는 올린 파일의 측정값만 쓴다
 - 레이어 두께는 "고정밀" 요청이고 그 재질이 0.05를 지원할 때만 0.05를 제안한다
 
 **회차와 검토 표시**: 2회 후에도 미확정이면 `needs_review` 표시. 스키마 검증·AI 호출이 재시도까지 실패한 회차가 2회여도 `needs_review` 표시(실패한 회차도 회차로 센다). 실패한 회차는 `200` + `manualInputRequired: true` (고객이 직접 입력).
@@ -777,7 +793,8 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
   "items": [
     { "itemNo": 1, "file": { "fileId": "fil_7Hq4vR", "name": "SHP-046_housing.stl" }, "analysis": { "status": "SUCCEEDED" }, "calcStatus": "COMPUTED", "pricingSource": "ENGINE",
       "options": { "materialCode": "HIGH_TEMP", "layerHeightMm": 0.1, "quantity": 25, "finishCodes": ["BASIC", "SUPPORT_REMOVAL", "SANDING"], "orientation": "ORIGINAL" },
-      "price": { "unitPrice": 154026, "quantityDiscountRate": 0.95, "lineFixedCost": 2000, "lineTotal": 3660118 }, "leadTimeBusinessDays": 6, "dfm": { "verdict": "PASS", "checks": [] } }
+      "price": { "unitPrice": 154026, "quantityDiscountRate": 0.95, "lineFixedCost": 2000, "lineTotal": 3660118 }, "leadTimeBusinessDays": 6, "dfm": { "verdict": "PASS", "checks": [] },
+      "itemTotalWithVat": 4026110 }
   ],
   "summary": { "itemsTotal": 3660118, "total": 3660100, "vat": 366010, "totalWithVat": 4026110, "minimumOrderMet": true, "shortfallKrw": 0, "leadTimeBusinessDays": 6, "expectedDueDate": "2026-10-28", "partial": false },
   "reviewRequired": true, "reviewItemNos": [],
@@ -785,6 +802,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 }
 ```
 
+- `items[].itemTotalWithVat`: 그 품목만 견적 받을 때 합계(부가세 포함). `summary`와 같은 규칙(100원 반올림 뒤 부가세)으로 그 품목 `lineTotal` 하나만 더한 값이고, 가격이 없으면 `null`. `summary.totalWithVat`는 안 보낸 품목까지 더한 견적 전체라, 02 재질 금액처럼 모델 하나의 금액을 보일 때 이 값을 쓴다(2026-11-13 QA 87번). 이 필드는 미리보기 응답에만 있다
 - 고객에게는 내부 사유 코드 대신 안내 문구만 준다. 품목 사유(수량 상한·DFM FAIL 등)가 있으면 `reviewItemNos`에 그 품목 번호
 - `reviewNotice`는 견적 상태에 따라 다르다. 위 예시는 `DRAFT`(견적 받기 전)이고, `QUOTED`(조건 바꾸기 미리보기)는 "이대로 조건을 바꾸면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요."다. `POST /revisions`의 `409 REVIEW_CONFIRMATION_REQUIRED` `details.reviewNotice`도 구현할 때 `QUOTED` 문구를 쓴다
 - 이 응답을 보고 변경하려면 `POST /revisions`에 `acceptReview: true`를 함께 보낸다
@@ -819,7 +837,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `requestedMaterialText`·`requestedFinishText`가 있는 품목 (마스터에 없는 요청) | 그 품목은 계산 없이 검토 요청 → `IN_REVIEW`, 사유 `UNKNOWN_MATERIAL_OR_FINISH` + 품목 번호 |
 | 그 외 옵션 누락 | `400 VALIDATION_FAILED` + `details.itemNo` |
 | 견적서 합계(`total`, 공급가) ≥ 300만 원 | 견적은 계산하되 → `IN_REVIEW`, 사유 `HIGH_AMOUNT` (견적 단위) |
-| 키워드 검사에 걸림: 요청 글·되물음 답변·**현재 사양서에 대한** 해석 결과. 사양서가 붙었는데 현재 사양서에 대한 성공한 해석 결과가 없는 경우 포함 | 견적은 계산하되 검토 요청 → `IN_REVIEW`, 사유 `KEYWORD`. 금지 키워드면 `PROHIBITED_KEYWORD` → 운영자가 반려 |
+| 키워드 검사에 걸림: 요청 글·되물음 답변·**현재 사양서에 대한** 해석 결과. 붙인 사양서를 읽지 못한 것은 사유가 아니다(2차 QA 39, 11/14) | 견적은 계산하되 검토 요청 → `IN_REVIEW`, 사유 `KEYWORD`. 금지 키워드면 `PROHIBITED_KEYWORD` → 운영자가 반려 |
 | 비회원이고 결과가 검토 대상(`IN_REVIEW`) | 검토를 만들지 않고 `401 LOGIN_REQUIRED` (`details.reason: REVIEW_REQUIRED`). 로그인·가져오기 후 다시 요청 |
 | 회원이고 결과가 검토 대상인데 `acceptReview: true`가 없음 | 저장하지 않고 `409 REVIEW_CONFIRMATION_REQUIRED` (`details.reviewNotice`·`reviewItemNos`) |
 
@@ -880,9 +898,9 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - `GET /quotes/{quoteNo}/revisions`: 리비전 목록 (구현: S15P31D110-202). `{ items: [{ revisionNo, current, createdByType, changeReason, itemsCount, totalWithVat, createdAt }] }`, 오래된 차수부터, 페이지 없음. 확정 전(`DRAFT`)은 빈 목록. `totalWithVat`은 가격 없는 품목이 있으면 `null`. `changeReason`은 운영자 조정 사유(고객 이메일에도 나가는 값)
 - `GET /quotes/{quoteNo}/revisions/{revisionNo}`: 리비전 상세(품목별). `quoteNo`·`revisionNo`·`current`·`createdByType`·`changeReason`·`createdAt`·`requestedDueDate`(평가에 쓴 값)·`currency`와 견적 상세 확정 형식의 `items`·`summary`. 운영자·관리자 응답에는 품목별 원가·마진(견적 상세와 같음)과 RAG 근거(`ragMatches`: 유사 이력·유사도·시간·재료 계수, 계수 제외 표시 — 불량·유사도 0 이하, 검토 건 상세와 같은 모양)를 넣는다. 없는 차수 `404`, 숫자가 아니면 `400`
 - 두 조회 모두 권한은 상세 조회와 같다(비회원 포함 본인, 운영자·관리자는 모든 견적, 남의 견적 `404`)
-- `GET /quotes/{quoteNo}/pdf` (P1): 견적서 PDF(7장 주문서 PDF의 "PDF 공통"). 가격이 확정된 `QUOTED`·`ACCEPTED`·`EXPIRED`(기한이 지난 `QUOTED` 포함)만. 권한은 상세 조회와 같다(비회원 포함, 남의 견적 `404`). 파일 이름 `quote-{quoteNo}-r{revisionNo}.pdf`. 표 위에 상태·출력일·유효기한·희망 납기·예상 납기
+- `GET /quotes/{quoteNo}/pdf` (P1): 견적서 PDF(7장 주문서 PDF의 "PDF 공통"). 가격이 확정된 `QUOTED`·`ACCEPTED`·`EXPIRED`(기한이 지난 `QUOTED` 포함)만. 권한은 상세 조회와 같되 비회원은 받지 못한다(받는 분 이름이 없어 `401 LOGIN_REQUIRED`, 화면은 로그인으로 보낸다. 2026-11-14 2차 QA 15). 남의 견적 `404`. 파일 이름 `quote-{quoteNo}-r{revisionNo}.pdf`. 표 위에 상태(기한이 지났으면 '주문 기한 지남')·출력일·주문 기한·희망 납기·예상 납기
 
-**에러**: `401 GUEST_SESSION_REQUIRED`·`UNAUTHORIZED` · `404 NOT_FOUND` · `409 QUOTE_PDF_UNAVAILABLE` (`DRAFT`·`IN_REVIEW`·`REJECTED` 또는 가격 없는 품목, `details.status`)
+**에러**: `401 LOGIN_REQUIRED` (비회원 세션) · `401 GUEST_SESSION_REQUIRED`·`UNAUTHORIZED` · `404 NOT_FOUND` · `409 QUOTE_PDF_UNAVAILABLE` (`DRAFT`·`IN_REVIEW`·`REJECTED` 또는 가격 없는 품목, `details.status`)
 
 ### 공통 규칙
 
@@ -1002,11 +1020,11 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | `quoteNo` | string | O | 견적 번호 |
 | `revisionNo` | int | O | 화면에 보이던 리비전. 최신이 아니면 거부 |
 | `acknowledgeDfmWarnings` | boolean | 경고 있을 때 | 동의가 필요한 DFM 경고(`ackRequired`) 품목이 있으면 `true` |
-| `shipping` | object | - | 05-3 받는 분·배송지 `{ recipientName, phone, postalCode, address1, address2?, note? }`. **지금은 선택**이고 05-3 화면이 붙으면 필수로 바꾼다 (S15P31D110-287) |
+| `shipping` | object | - | 05-3 받는 분·배송지 `{ recipientName, phone, postalCode, address1, address2, note? }`. **지금은 선택**이고 05-3 화면이 붙으면 필수로 바꾼다 (S15P31D110-287) |
 | `consents` | object | `shipping` 있을 때 | `{ shippingPrivacy?, statusNotifications? }`. `shipping`을 보내면 `shippingPrivacy: true` 필수. `statusNotifications` 생략 시 `true` |
 
 **받는 분·배송지·동의** (05-3, S15P31D110-287)
-- `recipientName`: 1~50자(앞뒤 공백 제거). `phone`: 휴대폰(010·011·016~019)·02·지역번호(0[3-6][1-5])·070으로 시작하는 번호, 하이픈 허용, 숫자만 저장. `postalCode`: 숫자 5자리. `address1`: 1~200자. `address2`(상세 주소)·`note`(배송 요청): 0~200자, 빈 칸(`""`·공백)은 없음으로 저장
+- `recipientName`: 1~50자(앞뒤 공백 제거). `phone`: 휴대폰(010·011·016~019)·02·지역번호(0[3-6][1-5])·070으로 시작하는 번호, 하이픈 허용, 숫자만 저장. `postalCode`: 숫자 5자리. `address1`·`address2`(상세 주소): 1~200자(상세 주소는 2026-11-14 2차 QA 16부터 필수). `note`(배송 요청): 0~200자, 빈 칸(`""`·공백)은 없음으로 저장
 - `shipping`을 보냈는데 `consents.shippingPrivacy`가 `true`가 아니면 `400 VALIDATION_FAILED`(`details.fields[path: consents.shippingPrivacy]`)이고 주문을 만들지 않는다. 동의하면 주문에 동의 시각을 남긴다
 - `statusNotifications: false`면 진행 알림(출력 시작·제작 완료·출고) 메일을 보내지 않는다. 주문 접수·결제 확인·환불·재제작 청구·취소·반려 메일은 거래 안내라 이 값과 상관없이 보낸다 (8장 알림)
 - 탈퇴하면 받는 분·배송지를 지우고 동의 시각은 남긴다 ([ERD 5.11](./erd.md#511-탈퇴))
@@ -1230,7 +1248,7 @@ node -r ts-node/register tools/mes-stub.ts run <주문번호>                 # 
 
 고객 본인·운영자·관리자. 모든 상태(취소·반려 포함). 파일 이름 `order-{orderNo}.pdf`. 표 위에 상태·결제 상태·주문일·출력일·견적번호(리비전)·희망 납기·제작 기간, 재제작 추가 청구가 있으면 그 금액(부가세 포함)과 입금 여부. 재제작 추가 청구는 아래 합계(청구 금액)에 넣지 않는다.
 
-**PDF 공통**(견적서·주문서): `200 application/pdf`, `Content-Disposition: attachment`, `Cache-Control: no-store`. A4, 나눔고딕. 요청할 때마다 만들고 저장하지 않는다. 표 위 첫 줄에 공급자(`.env`의 `SUPPLIER_NAME`·`SUPPLIER_BUSINESS_NUMBER`·`SUPPLIER_ADDRESS`. 기업에서 실제 값을 받기 전까지 더미값이고 비우면 그 줄을 뺀다)와 받는 분(견적·주문 소유 회원의 이름. 비회원 견적이나 이름이 없으면 `-`. 회사명은 쓰지 않는다), 오른쪽 위에 직인(`SUPPLIER_SEAL_IMAGE` PNG·JPEG 파일 경로. 비우거나 파일이 없거나 이미지가 아니면 직인만 생략). 품목마다 파일 이름·재질 이름·레이어 두께·후공정 이름·수량·단가·수량 할인·후공정비·품목 합계, 아래에 품목 합계 / 공급가(100원 단위 반올림) / 부가세 / 합계. 직원이 받아도 고객 문서와 같다(원가·마진·RAG 계수 없음, 고객정보는 받는 분 이름만, [ERD](./erd.md) 마진 노출). 품목이 많으면 여러 쪽에 나뉘고 쪽마다 표 제목을 다시 그린다. 한 품목이 한 쪽보다 길면(긴 파일 이름·후공정이 많음) 번호·금액은 첫 쪽에 두고 품목·조건 칸을 줄 단위로 다음 쪽에 이어 그린다(번호는 다시 씀). 수량 할인은 `1 − quantityDiscountRate`(화면과 같음)
+**PDF 공통**(견적서·주문서): `200 application/pdf`, `Content-Disposition: attachment`, `Cache-Control: no-store`. A4, 나눔고딕. 요청할 때마다 만들고 저장하지 않는다. 표 위 첫 줄에 공급자(`.env`의 `SUPPLIER_NAME`·`SUPPLIER_BUSINESS_NUMBER`·`SUPPLIER_ADDRESS`. 기업에서 실제 값을 받기 전까지 더미값이고 비우면 그 줄을 뺀다)와 받는 분(견적·주문 소유 회원의 이름. 이름이 없으면 `-`. 회사명은 쓰지 않는다), 오른쪽 위에 직인(`SUPPLIER_SEAL_IMAGE` PNG·JPEG 파일 경로. 비우거나 파일이 없거나 이미지가 아니면 직인만 생략). 품목마다 파일 이름·재질 이름·레이어 두께·후공정 이름·수량·단가·수량 할인·후공정비·품목 합계, 아래에 품목 합계 / 공급가(100원 단위로 반올림한 값이지만 표에는 '공급가'로만 쓴다, 2차 QA 13) / 부가세 / 합계. 직원이 받아도 고객 문서와 같다(원가·마진·RAG 계수 없음, 고객정보는 받는 분 이름만, [ERD](./erd.md) 마진 노출). 품목이 많으면 여러 쪽에 나뉘고 쪽마다 표 제목을 다시 그린다. 한 품목이 한 쪽보다 길면(긴 파일 이름·후공정이 많음) 번호·금액은 첫 쪽에 두고 품목·조건 칸을 줄 단위로 다음 쪽에 이어 그린다(번호는 다시 씀). 수량 할인은 `1 − quantityDiscountRate`(화면과 같음)
 
 **에러**: `401 LOGIN_REQUIRED`·`UNAUTHORIZED` (외부 시스템 토큰도 `401`) · `403 FORBIDDEN` · `404 NOT_FOUND` (남의 주문)
 
@@ -1556,7 +1574,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `409 IDEMPOTENCY_KEY_REUSED` | 같은 키인데 메서드·경로·본문 중 하나가 다름 | |
 | `409 IDEMPOTENCY_KEY_IN_PROGRESS` | 같은 키의 요청이 아직 처리 중 | |
 | `409 POLICY_VERSION_CONFLICT` | 정책 수정 중 다른 관리자가 먼저 저장함 | |
-| `410 QUOTE_EXPIRED` | 유효기간 지난 견적의 미리보기·옵션 변경·구매 | |
+| `410 QUOTE_EXPIRED` | 주문 기한이 지난 견적의 미리보기·옵션 변경·구매 | |
 | `410 FILE_DELETED` | 원본 파일이 정리돼 없음. 파일 오류 중 가장 먼저 판단 | |
 | `413 FILE_TOO_LARGE` | 100MB 초과 | |
 | `422 DFM_WARN_NOT_ACKNOWLEDGED` | 동의가 필요한 DFM WARN(`ackRequired`)이 있는 견적서를 `acknowledgeDfmWarnings: true` 없이 구매 | `items: [{ itemNo, ruleCodes }]` |
@@ -1820,9 +1838,7 @@ interface AiService {
       evidence: Record<string, { page?: number; quote: string }>; // 필드별 근거
     }[];
     common: { requestedDueDate?: string; evidence: Record<string, { page?: number; quote: string }> }; // 견적 공통 (납기, today 기준으로 YYYY-MM-DD)
-    // 문서 치수: 사양서에 적힌 치수(F1-04, 안내용. 반환 필드는 없고 conflicts로만 알린다). 바운딩박스가 있으면 세 치수를 크기순으로 정렬해 비교하고,
-    // 축마다 max(0.5mm, REVIEW.dimension_tolerance(기본 ±10%) × 파일 치수)를 넘는 축이 하나라도 있으면 conflicts에 "치수·단위 확인" 안내(약 25.4배 차이면 인치 의심).
-    // 바운딩박스가 아직 없으면 건너뛰고 분석 뒤 다음 해석 때 비교. 다르면 회차와 상관없이 needs_review(견적 받기 때 AI_UNRESOLVED), 단위가 틀렸으면 올바른 단위로 다시 올려 새 견적(단위 변경 API 없음)
+    // 사양서의 치수는 읽거나 파일 크기와 비교하지 않는다(2차 QA 41). 크기는 올린 파일 측정값만 쓴다
     // evidence: 사양서 추출 근거 = 페이지 번호 + 원문 인용. 글 해석이면 page 없이 인용만
     missing: { itemNo: number; field: 'quantity' | 'materialCode' }[]; // 현재 옵션과 제안을 합쳐도 비는 필수 필드
     conflicts: { itemNo?: number; field: string; message: string; options: string[]; choices: { label: string; fields: { materialCode?: string | null; quantity?: number | null; finishCodes?: string[]; layerHeightMm?: number | null } }[] }[]; // itemNo 없음 = 견적 공통. choices는 고르면 그 fields를 품목 옵션 수정으로 보냄

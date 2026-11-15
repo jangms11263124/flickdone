@@ -1,4 +1,5 @@
 import { INVALID_EMAIL_MESSAGE } from '@/shared/utils/email';
+import { PHONE_FORMAT_MESSAGE } from '@/shared/utils/phone';
 import { describe, expect, it } from 'vitest';
 import {
   AGREEMENTS_MESSAGE,
@@ -23,6 +24,8 @@ const VALID_SIGNUP: AgreedSignupValues = {
   email: ' Kim@Example.com ',
   password: 'a'.repeat(8),
   passwordConfirm: 'a'.repeat(8),
+  name: ' 김오리 ',
+  phone: '010-1234-5678',
   agreeTerms: true,
   agreePrivacy: true,
 };
@@ -82,6 +85,26 @@ describe('validateSignup', () => {
     ).toBe('위 비밀번호와 똑같이 입력해주세요.');
   });
 
+  it('이름 · 연락처는 필수이고, 연락처는 05-3 받는 분 연락처와 같은 형식이어야 한다 (2차 QA 24)', () => {
+    expect(validateSignup({ ...VALID_SIGNUP, name: '  ' }).name).toBe(
+      '이름을 입력해주세요.',
+    );
+    expect(
+      validateSignup({ ...VALID_SIGNUP, name: 'a'.repeat(101) }).name,
+    ).toBe('이름은 100자까지 쓸 수 있어요.');
+    expect(validateSignup({ ...VALID_SIGNUP, phone: '' }).phone).toBe(
+      '연락처를 입력해주세요.',
+    );
+    for (const phone of ['010', '01-123-4567', '+82 10 1234 5678']) {
+      expect(validateSignup({ ...VALID_SIGNUP, phone }).phone).toBe(
+        PHONE_FORMAT_MESSAGE,
+      );
+    }
+    for (const phone of ['01012345678', '02-123-4567', '070-1234-5678']) {
+      expect(validateSignup({ ...VALID_SIGNUP, phone }).phone).toBeUndefined();
+    }
+  });
+
   it('필수 약관 둘 다 동의해야 한다', () => {
     expect(
       validateSignup({ ...VALID_SIGNUP, agreePrivacy: false }).agreements,
@@ -94,7 +117,14 @@ describe('validateSignup', () => {
   it('빈 폼은 모든 필수 칸이 오류이고, 첫 오류는 이메일', () => {
     const errors = validateSignup(EMPTY_SIGNUP);
     expect(Object.keys(errors).sort()).toEqual(
-      ['agreements', 'email', 'password', 'passwordConfirm'].sort(),
+      [
+        'agreements',
+        'email',
+        'name',
+        'password',
+        'passwordConfirm',
+        'phone',
+      ].sort(),
     );
     expect(firstErrorField(SIGNUP_FIELDS, errors)).toBe('email');
   });
@@ -137,18 +167,22 @@ describe('agreedToAll', () => {
 });
 
 describe('toSignupBody', () => {
-  it('이메일 앞뒤 공백을 빼고, 필수 약관 동의를 함께 보낸다 (S15P31D110-206)', () => {
+  it('이메일 · 이름 · 연락처 앞뒤 공백을 빼고, 필수 약관 동의를 함께 보낸다 (S15P31D110-206, 2차 QA 24)', () => {
     expect(toSignupBody(VALID_SIGNUP)).toEqual({
       email: 'Kim@Example.com',
       password: 'a'.repeat(8),
+      name: '김오리',
+      phone: '010-1234-5678',
       agreements: { termsOfService: true, privacyPolicy: true },
     });
   });
 
-  it('비밀번호는 앞뒤 공백도 그대로 보낸다. 이름 · 회사명 · 연락처는 보내지 않는다 (정의서 F3-01)', () => {
+  it('비밀번호는 앞뒤 공백도 그대로 보낸다. 회사명은 보내지 않는다 (정의서 F3-01)', () => {
     expect(toSignupBody({ ...VALID_SIGNUP, password: ' pass word ' })).toEqual({
       email: 'Kim@Example.com',
       password: ' pass word ',
+      name: '김오리',
+      phone: '010-1234-5678',
       agreements: { termsOfService: true, privacyPolicy: true },
     });
   });

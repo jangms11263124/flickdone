@@ -128,7 +128,7 @@ export type EditMode = keyof typeof EDITABLE;
 export function assertEditable(quote: QuoteRow, now: Date, mode: EditMode) {
   // 견적 받기는 DRAFT만 받으므로 만료(QUOTED·EXPIRED)보다 상태를 먼저 본다
   if (mode !== 'finalize' && isQuoteExpired(quote, now))
-    throw new ApiError(410, 'QUOTE_EXPIRED', '견적 유효기간이 지났습니다');
+    throw new ApiError(410, 'QUOTE_EXPIRED', '견적의 주문 기한이 지났습니다');
   if (!(EDITABLE[mode] as readonly string[]).includes(quote.status))
     throw new ApiError(409, 'QUOTE_NOT_EDITABLE', '변경할 수 없는 견적입니다');
 }

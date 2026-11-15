@@ -8,11 +8,6 @@ import {
   succeededJob,
 } from '../utils/test-model-job';
 import { EditResultCard } from './edit-result-card';
-import { ExampleChips } from '@/components/chat/example-chips';
-import {
-  MODEL_EXAMPLES_LABEL,
-  uploadedExamples,
-} from '../utils/model-examples';
 
 afterEach(cleanup);
 
@@ -257,36 +252,5 @@ describe('EditResultCard', () => {
       screen.getByRole('heading', { name: '수정 1을 만들었어요' }),
     ).toBeTruthy();
     expect(badges()).toEqual([]);
-  });
-});
-
-describe('uploadedExamples', () => {
-  it('크기 바꾸기 · 키링 구멍 뚫기 · 모양 바꾸기 · 시험, 키링(예전 고리 · 구멍)이 있으면 키링 칩 없음', () => {
-    const onPick = vi.fn();
-    render(
-      <ExampleChips
-        label={MODEL_EXAMPLES_LABEL}
-        examples={uploadedExamples(null)}
-        onPick={onPick}
-      />,
-    );
-
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
-      '크기 바꾸기',
-      '키링 구멍 뚫기',
-      '모양 바꾸기 · 시험',
-    ]);
-    fireEvent.click(screen.getByRole('button', { name: '키링 구멍 뚫기' }));
-    expect(onPick).toHaveBeenCalledWith('키링 달 수 있게 해줘');
-    fireEvent.click(screen.getByRole('button', { name: /모양 바꾸기/ }));
-    expect(onPick).toHaveBeenCalledWith('모서리를 둥글게 다듬어줘');
-    expect(uploadedExamples('LOOP').map((e) => e.label)).toEqual([
-      '크기 바꾸기',
-      '모양 바꾸기',
-    ]);
-    expect(uploadedExamples('HOLE').map((e) => e.label)).toEqual([
-      '크기 바꾸기',
-      '모양 바꾸기',
-    ]);
   });
 });

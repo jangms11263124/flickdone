@@ -27,8 +27,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-function start(enabled = true) {
-  const controller = createThemeController(enabled);
+function start() {
+  const controller = createThemeController();
   cleanups.push(controller.subscribe(vi.fn()));
   return controller;
 }
@@ -58,7 +58,7 @@ describe('전역 테마', () => {
       resolvedTheme: 'light',
     });
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
-    expect(createThemeController(true).getSnapshot().preference).toBe('light');
+    expect(createThemeController().getSnapshot().preference).toBe('light');
   });
 
   it('랜딩에 들어가도 선택을 덮어쓰지 않고 복귀 시 복원한다', () => {
@@ -135,17 +135,8 @@ describe('전역 테마', () => {
     expect(document.documentElement.dataset.theme).toBe('light');
   });
 
-  it('공개 스위치가 꺼져 있으면 저장값과 OS에 관계없이 다크를 유지한다', () => {
-    localStorage.setItem(THEME_STORAGE_KEY, 'light');
-    const controller = start(false);
-    controller.setPreference('system');
-    systemChange(false);
-    expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
-  });
-
   it('마지막 구독이 해제되면 OS·저장소 이벤트를 해제한다', () => {
-    const controller = createThemeController(true);
+    const controller = createThemeController();
     const listener = vi.fn();
     const unsubscribe = controller.subscribe(listener);
     unsubscribe();
@@ -167,54 +158,40 @@ describe('전역 테마', () => {
 describe('첫 페인트 스크립트', () => {
   it.each([
     {
-      enabled: true,
       path: '/orders',
       saved: 'light',
       osDark: true,
       expected: 'light',
     },
     {
-      enabled: true,
       path: '/login',
       saved: null,
       osDark: false,
       expected: 'light',
     },
     {
-      enabled: true,
       path: '/orders',
       saved: 'system',
       osDark: true,
       expected: 'dark',
     },
     {
-      enabled: true,
       path: '/',
       saved: 'light',
       osDark: false,
       expected: 'dark',
     },
-    {
-      enabled: false,
-      path: '/orders',
-      saved: 'light',
-      osDark: false,
-      expected: 'dark',
-    },
   ])(
-    '초기 정책과 런타임 정책이 일치한다: $path / $saved / $enabled',
-    async ({ enabled, path, saved, osDark, expected }) => {
+    '초기 정책과 런타임 정책이 일치한다: $path / $saved',
+    async ({ path, saved, osDark, expected }) => {
       vi.resetModules();
-      vi.stubEnv('NEXT_PUBLIC_THEME_ENABLED', String(enabled));
       window.history.replaceState(null, '', path);
       if (saved) localStorage.setItem(THEME_STORAGE_KEY, saved);
       dark = osDark;
       const { THEME_BOOTSTRAP_SCRIPT } = await import('./theme-config');
       Function(THEME_BOOTSTRAP_SCRIPT)();
       expect(document.documentElement.dataset.theme).toBe(expected);
-      expect(createThemeController(enabled).getSnapshot().resolvedTheme).toBe(
-        expected,
-      );
+      expect(createThemeController().getSnapshot().resolvedTheme).toBe(expected);
     },
   );
 });

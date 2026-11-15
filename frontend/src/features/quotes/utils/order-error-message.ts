@@ -35,10 +35,10 @@ export function orderErrorMessage(
         typeof shortfallKrw === 'number'
           ? `최소 주문 금액까지 ${formatMoney(shortfallKrw)}이 모자라요.`
           : '최소 주문 금액이 안 돼요.';
+      // 견적서(옆 '견적서로 돌아가기')의 조건 바꾸기로 수량을 늘리면 된다 (2차 QA 추가 1)
       return {
-        message: `${short} 품목이나 수량을 늘려 새 견적을 받아주세요.`,
+        message: `${short} 견적서로 돌아가 조건 바꾸기로 수량을 늘려주세요.`,
         canRetry: false,
-        link: NEW_QUOTE,
       };
     }
     case 'QUOTE_REVISION_CHANGED':

@@ -50,7 +50,7 @@ function meshCheck(a: Analysis, missing: Set<string>) {
     return checkResult(
       'MESH_ERROR',
       'FAIL',
-      '메시를 자동으로 수리하지 못했어요. 파일 보완과 운영자 확인이 필요해요.',
+      '원본 파일의 오류를 자동으로 고치지 못했어요. 파일 보완과 운영자 확인이 필요해요.',
     );
   for (const name of [
     'isWatertight',
@@ -63,7 +63,7 @@ function meshCheck(a: Analysis, missing: Set<string>) {
     return checkResult(
       'MESH_ERROR',
       'WARN',
-      '원본 메시의 오류를 자동 수리했어요. 수리된 형상과 출력 파일을 확인해 주세요.',
+      '원본 파일의 오류를 자동으로 고쳤어요. 고친 형상과 출력 파일을 확인해 주세요.',
     );
   }
   if (a.measuredTarget !== 'ORIGINAL') missing.add('measuredTarget');
@@ -78,7 +78,7 @@ function meshCheck(a: Analysis, missing: Set<string>) {
   return checkResult(
     'MESH_ERROR',
     'PASS',
-    '원본 메시의 밀폐성·매니폴드·자기교차 검사를 통과했어요.',
+    '원본 파일의 형상 검사(열린 구멍·잘못 이어진 면·서로 교차하는 면)를 통과했어요.',
   );
 }
 
@@ -86,7 +86,7 @@ function buildCheck(selection: Selection) {
   const descriptions = {
     PASS: '원본 방향으로 장비 크기 안에 들어가요.',
     WARN: '원본 방향은 장비 크기를 넘어요. 권장 방향으로 회전해 출력하는 방법을 확인해 주세요.',
-    FAIL: '축 정렬 6방향 후보가 모두 장비 크기를 넘어요. 분할 출력 등 가능한 방법을 운영자가 검토해야 해요.',
+    FAIL: '반듯하게 눕히거나 세워 검사한 6가지 방향 모두 장비 크기를 넘어요. 분할 출력 등 가능한 방법을 운영자가 검토해야 해요.',
   };
   return checkResult(
     'BUILD_VOLUME',

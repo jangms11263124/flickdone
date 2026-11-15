@@ -28,7 +28,6 @@ function renderTabs(reviewItemNos?: ReadonlySet<number>) {
       items={[entry(1, 'ready'), entry(2, 'review')]}
       selectedNo={1}
       onSelect={() => {}}
-      onAdd={() => {}}
       reviewItemNos={reviewItemNos}
     />,
   );
@@ -38,6 +37,7 @@ describe('FileTabs', () => {
   it('준비된 파일은 표시 없이, 아닌 파일만 상태를 보인다', () => {
     renderTabs();
     expect(screen.getByRole('button', { name: '1.stl' })).toBeTruthy();
+    expect(screen.getByTitle('1').textContent).toBe('1');
     expect(
       screen.getByRole('button', { name: /^2\.stl\s*운영자 확인$/ }),
     ).toBeTruthy();
@@ -59,7 +59,6 @@ describe('FileTabs', () => {
         items={[entry(1, 'ready'), entry(2, 'needsMaterial')]}
         selectedNo={2}
         onSelect={onSelect}
-        onAdd={() => {}}
         onRemove={onRemove}
       />,
     );
@@ -82,7 +81,6 @@ describe('FileTabs', () => {
         items={[entry(1, 'ready')]}
         selectedNo={1}
         onSelect={() => {}}
-        onAdd={() => {}}
         onRemove={() => {}}
         removeDisabled
       />,
@@ -96,7 +94,6 @@ describe('FileTabs', () => {
         items={[entry(1, 'ready')]}
         selectedNo={1}
         onSelect={() => {}}
-        onAdd={() => {}}
       />,
     );
     expect(screen.queryByRole('button', { name: '1.stl 삭제' })).toBeNull();

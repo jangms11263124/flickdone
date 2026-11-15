@@ -3,7 +3,7 @@ import { DfmCheckBadge } from '@/components/status/status-badge';
 import { Money, Quantity } from '@/components/ui/amount';
 import { BreakableName } from '@/components/ui/breakable-name';
 import { Sentences } from '@/components/ui/sentences';
-import type { CatalogNames, QuoteSheetItem } from '../api/quote-sheet-api';
+import type { QuoteSheetItem } from '../api/quote-sheet-api';
 import {
   customerMeasureText,
   DFM_FAIL_UNLISTED,
@@ -12,41 +12,36 @@ import {
   lineBreakdown,
 } from '../utils/quote-sheet';
 import { AMOUNT_ROW } from './amount-rows';
-import { ItemOptionSummary } from './item-option-summary';
 
 type QuoteItemDetailProps = {
   item: QuoteSheetItem;
-  names: CatalogNames | null;
   /** 좁은 화면에서 품목을 고르면 이 제목으로 포커스를 옮긴다 */
   headingRef?: Ref<HTMLHeadingElement>;
 };
 
-/** 가운데: 고른 품목의 조건 · 단가 내역 · 제작 가능 여부 검사 */
-export function QuoteItemDetail({
-  item,
-  names,
-  headingRef,
-}: QuoteItemDetailProps) {
+/**
+ * 가운데: 고른 품목의 단가 내역 · 제작 가능 여부 검사.
+ * 품목 이름 · 조건은 왼쪽 품목 카드와 같아 되풀이하지 않는다(2026-11-13 치형). 제목은 목록과 상세가 위아래로 쌓이는 좁은 화면에만 보여
+ * 골라서 내려온 상세가 어느 품목인지 알리고, 넓은 화면은 화면 읽기 프로그램에만 둔다(고르면 포커스를 옮기는 자리)
+ */
+export function QuoteItemDetail({ item, headingRef }: QuoteItemDetailProps) {
   return (
     <section
       aria-labelledby="quote-item-title"
       className="grid min-w-0 content-start gap-6"
     >
-      <div className="grid gap-1">
-        <h2
-          id="quote-item-title"
-          ref={headingRef}
-          tabIndex={-1}
-          className="scroll-mt-4 text-title font-semibold [overflow-wrap:anywhere]"
-        >
-          {/* 품목 번호는 목록과 맞춰 보는 값이라 이름 앞에 옅게. 이름은 본문 글꼴로 줄여 제목(h1)과 겨루지 않게 한다 */}
-          <span className="font-mono font-normal text-muted-foreground tabular-nums">
-            {itemNoLabel(item.itemNo)}
-          </span>{' '}
-          <BreakableName name={item.file.name ?? '이름 없는 파일'} />
-        </h2>
-        <ItemOptionSummary options={item.options} names={names} />
-      </div>
+      <h2
+        id="quote-item-title"
+        ref={headingRef}
+        tabIndex={-1}
+        className="scroll-mt-4 text-title font-semibold [overflow-wrap:anywhere] lg:sr-only"
+      >
+        {/* 품목 번호는 목록과 맞춰 보는 값이라 이름 앞에 옅게. 이름은 본문 글꼴로 줄여 제목(h1)과 겨루지 않게 한다 */}
+        <span className="font-mono font-normal text-muted-foreground tabular-nums">
+          {itemNoLabel(item.itemNo)}
+        </span>{' '}
+        <BreakableName name={item.file.name ?? '이름 없는 파일'} />
+      </h2>
       <PriceBreakdown item={item} />
       <DfmChecks item={item} />
     </section>

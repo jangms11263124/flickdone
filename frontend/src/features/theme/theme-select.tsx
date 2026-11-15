@@ -6,15 +6,10 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from '@/components/ui/native-select';
-import { THEME_ENABLED, type ThemePreference } from './theme-config';
+import type { ThemePreference } from './theme-config';
 import { useTheme } from './use-theme';
 
 export function ThemeSelect({ className }: Readonly<{ className?: string }>) {
-  if (!THEME_ENABLED) return null;
-  return <EnabledThemeSelect className={className} />;
-}
-
-function EnabledThemeSelect({ className }: Readonly<{ className?: string }>) {
   const id = useId();
   const { preference, setPreference } = useTheme();
   return (

@@ -178,6 +178,14 @@ describe('resultMeasurements', () => {
     ]);
   });
 
+  it('inch로 보면 크기 · 부피를 inch · in³로 바꾼다 (3차 QA 5번)', () => {
+    expect(resultMeasurements(jobResult(), 'INCH')).toEqual([
+      { term: '크기 (inch)', value: '1.03 × 0.88 × 1.57' },
+      { term: '부피', value: expect.stringMatching(/^\d+\.\d{2} in³$/) },
+      { term: '받침 필요 면', value: '36%' },
+    ]);
+  });
+
   it('받침 비율을 재지 못했으면 그 칸을 뺀다', () => {
     const result = jobResult({
       dfmPreview: { verdict: 'PASS', unmeasured: ['OVERHANG'], checks: [] },

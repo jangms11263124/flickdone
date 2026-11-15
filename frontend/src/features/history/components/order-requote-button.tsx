@@ -106,6 +106,7 @@ export function OrderRequoteButton({
             <span>금액은 지금 기준으로 다시 계산해요.</span>
           </DialogDescription>
         </DialogHeader>
+        {/* 희망 수령일은 새 견적의 제작 조건(02)에서 고른다 (2차 QA 21, 1차 QA 106 되돌림) */}
         {error && (
           <DialogBody>
             <p
@@ -123,7 +124,7 @@ export function OrderRequoteButton({
             </Button>
           </DialogClose>
           {unusable ? (
-            // 누른 새 견적 만들기가 사라져 포커스를 이 버튼으로 옮긴다(Enter로 바로 주문 상세)
+            // 누른 받기가 사라져 포커스를 이 버튼으로 옮긴다(Enter로 바로 주문 상세)
             <Link
               ref={focusOnMount}
               href={orderDetailPath(orderNo)}
@@ -135,10 +136,11 @@ export function OrderRequoteButton({
             <Button
               variant="quiet-primary"
               loading={pending}
-              loadingText="견적 만드는 중"
+              loadingText="받는 중"
               onClick={() => void submit()}
             >
-              새 견적 만들기
+              {/* 창을 연 버튼('다시 견적 받기')과 같은 말을 되풀이하지 않는다 (2차 QA 22) */}
+              받기
             </Button>
           )}
         </DialogFooter>

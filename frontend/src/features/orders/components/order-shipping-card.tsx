@@ -27,28 +27,17 @@ export function OrderShippingCard({
       <h2 id={titleId} className="text-title font-semibold">
         받는 곳
       </h2>
+      {/* 이름 · 연락처 · 주소 · 배송 요청을 한 줄씩 둔다(QA 후속, 2026-11-13). 빈 값은 그 줄을 뺀다 */}
       <div className="grid gap-1 text-body [overflow-wrap:anywhere]">
-        {/* 빈 값은 구분자 · 이름표와 함께 뺀다('김오리 · ' · '연락처'만 읽히지 않게) */}
-        {(name || phone) && (
+        {name && <p>{name}</p>}
+        {phone && (
           <p>
-            {name}
-            {name && phone && (
-              <span aria-hidden="true" className="text-muted-foreground">
-                {' · '}
-              </span>
-            )}
-            {phone && (
-              <>
-                <span className="sr-only">
-                  {name ? ', 연락처 ' : '연락처 '}
-                </span>
-                <span className="tabular-nums">{phoneText(phone)}</span>
-              </>
-            )}
+            <span className="sr-only">연락처 </span>
+            <span className="tabular-nums">{phoneText(phone)}</span>
           </p>
         )}
         {(postalCode || address) && (
-          <p className="text-muted-foreground">
+          <p>
             {postalCode && (
               <>
                 <span className="tabular-nums">({postalCode})</span>{' '}
@@ -57,12 +46,12 @@ export function OrderShippingCard({
             {address}
           </p>
         )}
+        {shipping.note && (
+          <p className="text-muted-foreground">
+            배송 요청 <span className="text-foreground">{shipping.note}</span>
+          </p>
+        )}
       </div>
-      {shipping.note && (
-        <p className="border-t border-border pt-3 text-label text-muted-foreground [overflow-wrap:anywhere]">
-          배송 요청 <span className="text-foreground">{shipping.note}</span>
-        </p>
-      )}
     </section>
   );
 }

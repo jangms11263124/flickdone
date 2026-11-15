@@ -6,13 +6,14 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 import { useHeaderNavSection } from '@/components/layout/nav-section-store';
-import { QuoteStatusBadge } from '@/components/status/status-badge';
+import { quoteStatusDisplay } from '@/components/status/status-display';
+import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { refocusWithin } from '@/lib/focus';
-import { formatKstDeadline } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
 import { useInView } from '@/shared/hooks/use-in-view';
+import { useMediaQuery } from '@/shared/hooks/use-media-query';
 import { useKeepReadingPosition } from '@/shared/hooks/use-keep-reading-position';
 import type { CatalogNames, QuoteSheet as Quote } from '../api/quote-sheet-api';
 import { useQuoteEvents } from '../hooks/use-quote-events';
@@ -55,6 +56,8 @@ import {
 
 // 품목 목록과 상세가 나란히 놓이는 너비(Tailwind lg). 그보다 좁으면 상세가 목록 아래에 있다
 const SIDE_BY_SIDE = '(min-width: 64rem)';
+// 금액 카드가 품목 오른쪽 칸에 놓이는 너비(Tailwind xl). 이때는 아래 바 없이 주문 버튼을 카드 안에 둔다
+const CARD_BESIDE = '(min-width: 80rem)';
 
 /**
  * 05 견적서 · DFM 결과 (F2-02, F2-03, F2-07). 같은 주소에서 상태에 따라 나눈다
@@ -118,8 +121,9 @@ function QuoteSheetLoader({ quoteNo }: { quoteNo: string }) {
   const navSection = outOfFlow ? 'history' : 'quote';
   // 불러오지 못해도 상태를 모르니 헤더는 직전 강조 그대로
   useHeaderNavSection(loading || state.status === 'error' ? null : navSection);
-  // 05 견적서는 03 견적 확인. DRAFT는 제작 조건(02)으로 옮기는 중이라 뺀다
-  const showSteps = !loading && state.status !== 'draft' && !outOfFlow;
+  // 05 견적서는 03 견적 확인. DRAFT는 제작 조건(02)으로 옮기는 중이라 뺀다.
+  // 견적서를 그리면 제목과 같은 줄에 두므로(QuoteHeading) 여기서는 불러오지 못했을 때만 둔다
+  const showSteps = state.status === 'error' && !outOfFlow;
   return (
     <>
       {/* 맨 위 기준점. 단계 표시는 06에서 빠져 그 자리에 둘 수 없다 */}
@@ -218,41 +222,53 @@ function QuoteSheetBody({
 function QuoteHeading({
   quote,
   expired = false,
+  steps,
 }: {
   quote: Quote;
   /** 화면을 연 채 유효기간이 지나면 배지도 만료로 바꾼다 */
   expired?: boolean;
+  /** 위 단계 표시(03 견적 확인)를 둔다. 이미 주문한 견적은 흐름 밖이라 뺀다 */
+  steps: boolean;
 }) {
-  // 마감은 '주문 가능' 배지와 이어 읽힐 때만 쓴다. 만료 · 주문 완료 견적에는 무엇의 기한인지 알 수 없는 날짜만 남는다 (S15P31D110-379)
-  const deadline =
-    quote.status === 'QUOTED' && !expired ? quote.expiresAt : null;
-  return (
-    <header className="grid gap-1">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className="text-page">
-          견적서{' '}
-          <span className="font-mono whitespace-nowrap tabular-nums">
-            {quote.quoteNo}
-          </span>
-        </h1>
-        <QuoteStatusBadge
-          status={expired ? 'EXPIRED' : quote.status}
-          icon={null}
-        />
-      </div>
-      <p className="text-body text-muted-foreground">
-        {/* 첫 견적의 '1차 견적'은 알려 주는 것이 없어 조건을 바꿔 다시 받은 견적(2차부터)에만 쓴다 */}
-        {quote.revisionNo > 1 && revisionLabel(quote.revisionNo)}
-        {deadline && (
-          <>
-            {/* 바로 위 '주문 가능' 배지와 이어 읽혀 마감 날짜만 쓴다 (S15P31D110-379) */}
-            {quote.revisionNo > 1 && ' · '}
-            <span className="tabular-nums">{formatKstDeadline(deadline)}</span>
-            까지
-          </>
-        )}
-      </p>
+  const status = expired ? 'EXPIRED' : quote.status;
+  // 아래 줄('N번째 견적 · 마감')은 뺐다(2026-11-13 치형). 제목을 키우고 상태만 옆에 둔다
+  const heading = (
+    <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {/* 휴대폰은 견적번호가 한 줄에 들어가게 32px 그대로. 넓은 화면은 40px(44px text-display는 컸다, 2026-11-13 치형) */}
+      <h1 className="text-page md:text-[2.5rem]">
+        견적서{' '}
+        <span className="font-mono whitespace-nowrap tabular-nums">
+          {quote.quoteNo}
+        </span>
+      </h1>
+      <SheetStatusPill status={status} />
     </header>
+  );
+  if (!steps) return heading;
+  // 단계 표시는 읽는 순서대로 제목 앞에 두고, 넓은 화면(xl)은 제목 오른쪽 같은 높이에 둔다(2026-11-13 치형).
+  // 그보다 좁으면 제목 · 단계가 한 줄에 다 들어가지 않아 지금처럼 위아래로 쌓는다
+  return (
+    <div className="grid gap-6 md:gap-8 xl:flex xl:flex-row-reverse xl:items-center xl:justify-between xl:gap-8">
+      <QuoteSteps current="review" />
+      {heading}
+    </div>
+  );
+}
+
+/**
+ * 제목 옆 상태. 고객 화면 상태는 글자만 쓰지만(docs/screens.md 5장 27번), 큰 제목 옆에서는 '주문 가능'이 묻혀 여기만
+ * 운영 화면과 같은 색 바탕 알약으로 둔다(주문 가능 파랑 · 주문 완료 초록 · 만료 회색, 2026-11-13 치형). 이름은 고객 이름 그대로
+ */
+function SheetStatusPill({ status }: { status: Quote['status'] }) {
+  return (
+    <Badge
+      tone={quoteStatusDisplay(status, 'operator').tone}
+      icon={null}
+      data-status={status}
+      className="rounded-full px-3 py-1 text-label"
+    >
+      {quoteStatusDisplay(status).label}
+    </Badge>
   );
 }
 
@@ -283,6 +299,22 @@ function QuoteSheetContent({
   const [noticeClosed, setNoticeClosed] = useState(false);
   const [cardTotalRef, cardTotalSeen] =
     useInView<HTMLDivElement>(ABOVE_BOTTOM_BAR);
+  // 넓은 화면은 금액 카드가 늘 오른쪽에 보여 아래 바가 같은 합계 · 버튼을 되풀이할 뿐이다. 카드 안에 버튼을 둔다(2026-11-13 치형).
+  // 좁은 화면은 금액 카드가 품목 아래(휴대폰은 두세 화면 아래)라 아래 바를 그대로 둔다 (docs/ui-rules.md 2.5).
+  // 버튼 · 대화상자를 두 벌 두지 않게 CSS 대신 화면 폭으로 한 곳에만 그린다
+  const actionsInCard = useMediaQuery(CARD_BESIDE);
+  // 이미 주문한 견적은 이어 갈 단계가 없어 견적 흐름 밖이다(단계 표시를 뺀다, docs/screens.md 5장 10번)
+  const inFlow = quote.status !== 'ACCEPTED';
+  const orderProps = {
+    quote,
+    expired,
+    selectedNo: selected?.itemNo,
+    reload,
+    onRevised,
+    onExpired: () => setServerExpiredNo(quote.revisionNo),
+    notice: approvedLive && !noticeClosed && !expired,
+    onCloseNotice: () => setNoticeClosed(true),
+  };
 
   // 좁은 화면은 상세가 목록 아래라 골라도 바뀐 게 안 보인다. 바뀐 상세 제목으로 포커스와 스크롤을 옮긴다
   function selectItem(itemNo: number) {
@@ -306,8 +338,18 @@ function QuoteSheetContent({
   }
 
   return (
-    <div className="grid gap-6 pt-6 md:pt-8">
-      <QuoteHeading quote={quote} expired={expired} />
+    // 아래 바가 없는 넓은 화면은 본문이 화면 끝에 붙지 않게 06 검토 중과 같은 아래 여백을 둔다
+    <div
+      // 스크롤바 자리를 늘 비워 둔다 (styles/globals.css, 3차 QA 8번)
+      data-quote-sheet-page
+      className={cn(
+        'grid gap-6',
+        // 단계 표시가 맨 위에 붙어 시작한다(감싼 py-3). 없으면(이미 주문) 전처럼 제목 위에 여백
+        !inFlow && 'pt-6 md:pt-8',
+        actionsInCard && 'pb-12',
+      )}
+    >
+      <QuoteHeading quote={quote} expired={expired} steps={inFlow} />
       <QuoteChanges
         key={`${quote.quoteNo}:${quote.revisionNo}`}
         quote={quote}
@@ -318,7 +360,10 @@ function QuoteSheetContent({
           <Sentences text={EXPIRED_NOTICE} />
         </p>
       )}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)_20rem]">
+      {/* 왼쪽 품목 칸만 상자 밖에 제목('품목 N개', 제목 한 줄 + 12px)이 있어 그 아래 카드가 옆 상자보다 내려간다.
+          옆에 놓인 단가 내역(넓은 화면 둘째 칸) · 견적 금액(세 칸일 때 셋째 칸)을 그만큼 내려 위 선을 맞춘다 (3차 QA 7번).
+          두 칸일 때 견적 금액은 아래 줄이라 내리지 않는다 */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 [--items-heading:calc(var(--text-title)*var(--text-title--line-height)+--spacing(3))] lg:grid-cols-[14rem_minmax(0,1fr)] lg:[&>:nth-child(2)]:mt-(--items-heading) xl:grid-cols-[15rem_minmax(0,1fr)_20rem] xl:[&>:nth-child(3)]:mt-(--items-heading)">
         <QuoteItemList
           items={quote.items}
           names={names}
@@ -326,11 +371,7 @@ function QuoteSheetContent({
           onSelect={selectItem}
         />
         {selected ? (
-          <QuoteItemDetail
-            item={selected}
-            names={names}
-            headingRef={detailHeadingRef}
-          />
+          <QuoteItemDetail item={selected} headingRef={detailHeadingRef} />
         ) : (
           <p className="text-body text-muted-foreground">품목이 없어요.</p>
         )}
@@ -340,70 +381,162 @@ function QuoteSheetContent({
           onSelectItem={showWarnedItem}
           totalRef={cardTotalRef}
           actions={
-            canDownloadQuotePdf(quote) && (
-              <QuotePdfDownload quote={quote} onReload={reload} />
-            )
+            <>
+              {actionsInCard && <CardOrderActions {...orderProps} />}
+              {canDownloadQuotePdf(quote) && (
+                <QuotePdfDownload quote={quote} onReload={reload} />
+              )}
+            </>
           }
         />
       </div>
-      <QuoteSheetActions
-        quote={quote}
-        expired={expired}
-        selectedNo={selected?.itemNo}
-        reload={reload}
-        onRevised={onRevised}
-        onExpired={() => setServerExpiredNo(quote.revisionNo)}
-        notice={approvedLive && !noticeClosed && !expired}
-        onCloseNotice={() => setNoticeClosed(true)}
-        cardTotalSeen={cardTotalSeen}
-      />
+      {!actionsInCard && (
+        <QuoteSheetActions {...orderProps} cardTotalSeen={cardTotalSeen} />
+      )}
     </div>
   );
 }
 
-/**
- * 아래에 붙는 주문 영역 (02 제작 조건과 같은 sticky footer).
- * 조건 바꾸기(05-2)는 유효기간 안의 QUOTED 견적에만 보인다(API 5장 estimate · revisions). 05에서 고른 품목 탭으로 연다.
- * 견적서 PDF는 흐름 밖 행동이라 여기 두지 않고 견적 금액 카드 아래에 둔다(docs/screens.md 5장 78번). 주문하기는 05-3으로 간다
- */
-function QuoteSheetActions({
-  quote,
-  expired,
-  selectedNo,
-  reload,
-  onRevised,
-  onExpired,
-  notice,
-  onCloseNotice,
-  cardTotalSeen,
-}: {
+type OrderActionsProps = {
   quote: Quote;
   expired: boolean;
   selectedNo: number | undefined;
   reload: () => void;
   onRevised: (quote: Quote) => void;
   onExpired: () => void;
-  /** 운영자 확인이 끝났다는 알림 카드를 아래 바 바로 위에 띄운다 */
+  /** 운영자 확인이 끝났다는 알림 카드를 버튼 가까이 띄운다 */
   notice: boolean;
   onCloseNotice: () => void;
-  /** 금액 카드 합계가 화면에 보이는지. 넓은 화면은 그동안 아래 바 합계를 숨긴다 */
-  cardTotalSeen: boolean;
-}) {
-  const footerRef = useRef<HTMLElement>(null);
+};
+
+/**
+ * 조건 바꾸기 · 주문하기 버튼과 그 아래 · 옆에 둘 것(아래 바 · 금액 카드가 함께 쓴다).
+ * 조건 바꾸기(05-2)는 유효기간 안의 QUOTED 견적에만 보인다(API 5장 estimate · revisions). 05에서 고른 품목 탭으로 연다. 주문하기는 05-3으로 간다
+ */
+function useOrderActions({ quote, expired }: OrderActionsProps) {
   // 보던 견적이 변경 신호로 만료되어도 조건 바꾸기는 남겨 둔다. 열려 있던 대화상자가 닫히지 않고 만료 안내로 바뀐다 (docs/ui-rules.md 2.14)
   const [wasQuoted, setWasQuoted] = useState(quote.status === 'QUOTED');
   if (quote.status === 'QUOTED' && !wasQuoted) setWasQuoted(true);
   const changeable =
     quote.status === 'QUOTED' || (wasQuoted && quote.status === 'EXPIRED');
   const blocked = orderBlockedReason(quote, expired);
-  const orderPath = quoteOrderPath(quote.quoteNo);
-  // 만료 안내는 위 배너에 있으니 여기서 되풀이하지 않는다. 주문을 막는 이유가 있을 때만 합계 아래에 적는다.
+  // 만료 안내는 위 배너에 있으니 여기서 되풀이하지 않는다. 주문을 막는 이유가 있을 때만 적는다.
   // 경고 확인 · 비회원 로그인은 주문 확정(05-3)에서 이어지니 미리 말하지 않는다
   const note = expired ? null : blocked;
+  return { changeable, blocked, note };
+}
+
+function OrderButtons({
+  quote,
+  expired,
+  selectedNo,
+  reload,
+  onRevised,
+  onExpired,
+  changeable,
+  blocked,
+  className,
+}: OrderActionsProps & {
+  changeable: boolean;
+  blocked: string | null;
+  className?: string;
+}) {
   return (
+    <div className={cn('flex flex-wrap gap-2', className)}>
+      {changeable && (
+        <ConditionChangeDialog
+          quote={quote}
+          initialItemNo={selectedNo}
+          expired={expired}
+          onReload={reload}
+          onRevised={onRevised}
+          onExpired={onExpired}
+        />
+      )}
+      {expired ? (
+        <Link
+          href="/quote/new"
+          className={buttonVariants({ variant: 'primary' })}
+        >
+          새 견적 받기
+        </Link>
+      ) : blocked ? (
+        <Button variant="primary" disabled aria-describedby="quote-order-note">
+          주문하기
+        </Button>
+      ) : (
+        <Link
+          href={quoteOrderPath(quote.quoteNo)}
+          className={buttonVariants({ variant: 'primary' })}
+        >
+          주문하기
+          <ArrowRight aria-hidden="true" />
+        </Link>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 넓은 화면: 금액 카드 안, 금액 · 납기 · 경고 아래에 둔다. 합계는 바로 위 카드에 있어 되풀이하지 않는다.
+ * 견적서 PDF(흐름 밖 보조 행동)는 그 아래 카드 맨 끝에 그대로 둔다 (docs/screens.md 5장 78번)
+ */
+function CardOrderActions(props: OrderActionsProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { changeable, blocked, note } = useOrderActions(props);
+  // 최소 주문 금액 · 금액 미정은 카드가 바로 위에서 알려 버튼 설명으로만 남긴다(같은 글을 두 번 보이지 않게)
+  const cardSaysIt =
+    props.quote.summary.partial || !props.quote.summary.minimumOrderMet;
+  return (
+    <div ref={ref} className="grid gap-3 border-t border-border pt-4">
+      {props.notice && (
+        <ReviewDoneNotice
+          inline
+          onDismiss={() => {
+            props.onCloseNotice();
+            // 닫기 단추가 사라지므로 바로 아래 첫 누를 곳으로 포커스를 옮긴다 (docs/ui-rules.md 10.2)
+            if (ref.current) refocusWithin(ref.current);
+          }}
+        />
+      )}
+      {note && (
+        <p
+          id="quote-order-note"
+          className={cn('text-caption text-warning', cardSaysIt && 'sr-only')}
+        >
+          <Sentences text={note} />
+        </p>
+      )}
+      <OrderButtons
+        {...props}
+        changeable={changeable}
+        blocked={blocked}
+        className="[&>*]:flex-1"
+      />
+    </div>
+  );
+}
+
+/**
+ * 좁은 화면: 아래에 붙는 주문 영역 (02 제작 조건과 같은 sticky footer). 휴대폰은 금액 카드가 두세 화면 아래라 합계를 함께 둔다.
+ * 견적서 PDF는 흐름 밖 행동이라 여기 두지 않고 견적 금액 카드 아래에 둔다(docs/screens.md 5장 78번)
+ */
+function QuoteSheetActions({
+  cardTotalSeen,
+  ...props
+}: OrderActionsProps & {
+  /** 금액 카드 합계가 화면에 보이는지. lg 이상은 그동안 아래 바 합계를 숨긴다 */
+  cardTotalSeen: boolean;
+}) {
+  const { quote, expired, notice, onCloseNotice } = props;
+  const footerRef = useRef<HTMLElement>(null);
+  const { changeable, blocked, note } = useOrderActions(props);
+  return (
+    // 내용은 본문 폭에 맞추고, 바탕 · 위 선만 화면 끝까지 칠한다(02 아래 바와 같은 border-image, 가로 스크롤을 만들지 않는다).
+    // 본문 여백만큼(-mx)만 늘이면 넓은 화면에서 본문 폭 밖이 끊겨 보였다 (docs/ui-rules.md 2.5)
     <footer
       ref={footerRef}
-      className="sticky bottom-0 z-10 -mx-4 grid gap-3 border-t border-border bg-background px-4 py-3 md:-mx-8 md:px-8 lg:flex lg:items-center lg:gap-4"
+      className="sticky bottom-0 z-10 grid gap-3 py-3 [border-image:linear-gradient(var(--color-border)_0_1px,var(--color-background)_0)_fill_0//0_100vmax] lg:flex lg:items-center lg:gap-4"
     >
       {notice && (
         <ReviewDoneNotice
@@ -425,42 +558,12 @@ function QuoteSheetActions({
           )}
         </div>
       )}
-      <div className="flex flex-wrap gap-2 max-md:[&>*]:flex-1 lg:ml-auto">
-        {changeable && (
-          <ConditionChangeDialog
-            quote={quote}
-            initialItemNo={selectedNo}
-            expired={expired}
-            onReload={reload}
-            onRevised={onRevised}
-            onExpired={onExpired}
-          />
-        )}
-        {expired ? (
-          <Link
-            href="/quote/new"
-            className={buttonVariants({ variant: 'primary' })}
-          >
-            새 견적 받기
-          </Link>
-        ) : blocked ? (
-          <Button
-            variant="primary"
-            disabled
-            aria-describedby="quote-order-note"
-          >
-            주문하기
-          </Button>
-        ) : (
-          <Link
-            href={orderPath}
-            className={buttonVariants({ variant: 'primary' })}
-          >
-            주문하기
-            <ArrowRight aria-hidden="true" />
-          </Link>
-        )}
-      </div>
+      <OrderButtons
+        {...props}
+        changeable={changeable}
+        blocked={blocked}
+        className="max-md:[&>*]:flex-1 lg:ml-auto"
+      />
     </footer>
   );
 }

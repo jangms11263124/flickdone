@@ -370,7 +370,7 @@ describe('주문하기', () => {
     [
       '최소 주문 금액 미달',
       { summary: { ...summary, minimumOrderMet: false, shortfallKrw: 7400 } },
-      '최소 주문 금액까지 7,400원이 모자라요. 품목이나 수량을 늘려 새 견적을 받아주세요.',
+      '최소 주문 금액까지 7,400원이 모자라요. 조건 바꾸기로 수량을 늘리면 주문할 수 있어요.',
     ],
   ])('%s이면 이유를 보인다', (_, overrides, reason) => {
     expect(orderBlockedReason(quote(overrides))).toBe(reason);

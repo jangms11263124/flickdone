@@ -37,18 +37,16 @@ function requoteError(error: unknown, items: OrderItem[]): ReactNode {
   });
 }
 
+/**
+ * 품목 카드 맨 아래 '다시 견적 받기'. 결제 전에도 다른 상태와 같은 카드 폭 테두리 버튼이다
+ * (결제 전만 글자 버튼이라 품목 이름 줄과 어긋나 보였다, QA 100. 입금 안내는 입금 계좌 카드가 맡는다)
+ */
 export function OrderRequoteAction({
   orderNo,
   items,
-  quiet = false,
 }: Readonly<{
   orderNo: string;
   items: OrderItem[];
-  /**
-   * 결제 전 주문: 입금이 할 일이라 꽉 찬 버튼 대신 글자 버튼으로 낮춘다
-   * ('다시 견적을 받아야 결제되나'로 읽히지 않게, S15P31D110-348)
-   */
-  quiet?: boolean;
 }>) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -106,11 +104,7 @@ export function OrderRequoteAction({
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button
-          variant={quiet ? 'quiet' : 'secondary'}
-          // 글자 버튼은 누를 자리(48px)는 두고 글자를 위 품목 이름과 같은 선에 맞춘다(버튼 안쪽 여백만큼 당김)
-          className={quiet ? 'justify-self-start -ms-4.5 md:-ms-5.5' : 'w-full'}
-        >
+        <Button variant="secondary" className="w-full">
           다시 견적 받기
         </Button>
       </DialogTrigger>
@@ -170,10 +164,11 @@ export function OrderRequoteAction({
           <Button
             disabled={itemNos.length === 0}
             loading={pending}
-            loadingText="견적 만드는 중"
+            loadingText="받는 중"
             onClick={() => void submit()}
           >
-            새 견적 만들기
+            {/* 창을 연 버튼('다시 견적 받기')과 같은 말을 되풀이하지 않는다. 희망 수령일은 새 견적의 제작 조건에서 고른다 (2차 QA 21 · 22) */}
+            받기
           </Button>
         </DialogFooter>
       </DialogContent>

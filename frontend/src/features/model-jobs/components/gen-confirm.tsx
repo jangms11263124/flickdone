@@ -238,7 +238,7 @@ export function GenConfirm({
 
       {generate && (
         <ValueRow label="크기 · 가장 긴 변" errors={errorLine('size')}>
-          {/* 02 공통 선택지 칩: 30 · 40 · 60 · 직접 입력 중 하나를 고르는 라디오 묶음 */}
+          {/* 02 공통 선택지 칩: 크기 프리셋 · 직접 입력 라디오 묶음 */}
           <ChoiceChips
             legend="크기 · 가장 긴 변"
             options={[

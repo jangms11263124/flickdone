@@ -14,7 +14,7 @@ const filled: ShippingValues = {
   phone: '010-1234-5678',
   postalCode: '06220',
   address1: '서울 강남구 테헤란로 212 (역삼동)',
-  address2: '',
+  address2: '101동 1001호',
   note: '',
 };
 
@@ -36,8 +36,14 @@ describe('initialShipping', () => {
 });
 
 describe('validateShipping', () => {
-  it('다 채우면 오류 없음 (상세 주소 · 배송 요청은 비워도 된다)', () => {
+  it('다 채우면 오류 없음 (배송 요청은 비워도 된다)', () => {
     expect(validateShipping(filled)).toEqual({});
+  });
+
+  it('상세 주소는 필수다 (2차 QA 16)', () => {
+    expect(validateShipping({ ...filled, address2: '  ' })).toEqual({
+      address2: '상세 주소를 입력해주세요.',
+    });
   });
 
   it('빈 칸은 칸마다, 우편번호 · 주소는 주소 찾기를 안내한다', () => {
@@ -137,16 +143,19 @@ describe('validateShipping', () => {
         address2: 'b'.repeat(200),
       }),
     ).toEqual({ note: '200자까지 입력할 수 있어요.' });
+    expect(
+      validateShipping({ ...filled, address2: 'b'.repeat(201) }).address2,
+    ).toBe('200자까지 입력할 수 있어요.');
   });
 });
 
 describe('shippingBody', () => {
-  it('앞뒤 공백을 빼고 빈 상세 주소 · 배송 요청은 보내지 않는다', () => {
+  it('앞뒤 공백을 빼고 상세 주소는 늘 보내며, 빈 배송 요청은 보내지 않는다', () => {
     expect(
       shippingBody({
         ...filled,
         recipientName: ' 김오리 ',
-        address2: '  ',
+        address2: ' 101동 1001호 ',
         note: ' 문 앞 ',
       }),
     ).toEqual({
@@ -154,8 +163,10 @@ describe('shippingBody', () => {
       phone: '010-1234-5678',
       postalCode: '06220',
       address1: '서울 강남구 테헤란로 212 (역삼동)',
+      address2: '101동 1001호',
       note: '문 앞',
     });
+    expect(shippingBody({ ...filled, note: '  ' })).not.toHaveProperty('note');
   });
 });
 

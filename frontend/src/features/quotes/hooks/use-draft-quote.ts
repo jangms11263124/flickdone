@@ -6,13 +6,13 @@ import { loginHref } from '@/features/auth/utils/login-redirect';
 import { createIdempotencyKey, isApiError } from '@/lib/api';
 import {
   addQuoteItem,
+  discardQuote,
   fetchQuote,
   finalizeQuote,
   isDraftQuote,
   patchQuote,
   patchQuoteItem,
   removeQuoteItem,
-  replaceQuoteItemFile,
   type DraftQuote,
   type ItemOptionsPatch,
   type QuoteDetail,
@@ -70,7 +70,7 @@ function enqueue<T>(
  * - 저장이 실패하면 서버 값으로 되돌린다. 처음 불러오기 실패만 화면 전체 오류이고, 그 뒤 다시 읽기 실패는 안내만 한다
  * - 견적 판(baseVersion)은 저장 응답의 값으로 맞춘다. AI 해석 뒤 견적이 바뀌었는지 볼 때 쓴다(되살린 되물음 숨기기).
  *   다른 곳의 저장 응답이 엇갈려 오면 가장 새 판이 아닐 수 있지만, 저장한 뒤의 판인 것은 같다.
- *   서버의 지금 판 그대로가 필요하면 저장이 끝난 뒤 다시 읽는다 (AI가 채운 판 기록, use-conditions-chat)
+ *   서버의 지금 판 그대로가 필요하면 저장이 끝난 뒤 다시 읽는다
  * 견적 받기(finalize)는 저장된 옵션으로 계산하므로 저장 중에는 누를 수 없게 saving을 준다 (docs/quote-api-guide.md)
  */
 export function useDraftQuote(quoteNo: string) {
@@ -256,7 +256,8 @@ export function useDraftQuote(quoteNo: string) {
 
   /**
    * 사양서를 붙이거나(파일 ID) 뺀다(null). 바꾸거나 뺀 이전 사양서는 서버가 지운다 (docs/api.md 5장 PATCH `specFileId`).
-   * 붙은 사양서(이름 · AI가 읽었는지)는 응답의 specFile로 맞춘다.
+   * 서버는 붙인 사양서를 전용 파싱으로 읽어 품목 조건 · 희망 수령일을 덮어쓴다(2차 QA 39). 그래서 응답 전체로 화면을 맞추되,
+   * 붙이는 동안 고객이 바꾼 곳(그 뒤에 보낸 저장 · 저장 중)은 화면 값을 지킨다(다시 읽기와 같은 규칙).
    * 실패는 사양서 칸이 문구로 알리게 그대로 던진다(조건 저장 실패 안내와 섞지 않는다). 견적을 더 고칠 수 없으면 견적서로 간다
    */
   const setSpecFile = useCallback(
@@ -264,20 +265,13 @@ export function useDraftQuote(quoteNo: string) {
       const request = save('spec', () => patchQuote(quoteNo, { specFileId }));
       try {
         const next = await request.done;
-        setQuote(
-          (prev) =>
-            prev && {
-              ...prev,
-              specFile: next.specFile,
-              baseVersion: next.baseVersion,
-            },
-        );
+        applyLoaded(next, request.seq, busyTargets(pending.current));
       } catch (error) {
         if (isApiError(error, 'QUOTE_NOT_EDITABLE')) router.replace(quotePage);
         throw error;
       }
     },
-    [quoteNo, quotePage, router, save],
+    [applyLoaded, quoteNo, quotePage, router, save],
   );
 
   /**
@@ -305,17 +299,22 @@ export function useDraftQuote(quoteNo: string) {
    * 품목을 뺀다. 그 품목에 저장 중인 값이 있으면 그 저장이 끝난 뒤 보낸다.
    * 응답(빼고 난 견적 전체)으로 화면을 맞추되, 그사이 바꿨거나 저장 중인 다른 품목 · 희망일은 화면 값을 지킨다.
    * 없거나 이미 뺀 품목(404) · 견적을 받은 요청(409)은 안내를 띄우고 다시 읽는다(받은 견적이면 견적서로 간다).
-   * 그 밖의 실패는 문구만 돌려주어 확인 창에서 다시 누를 수 있게 한다
+   * 그 밖의 실패는 문구만 돌려주어 확인 창에서 다시 누를 수 있게 한다.
+   * 마지막 품목을 빼면 서버가 견적을 지워 새 견적 시작 화면으로 간다. keepQuote면 빈 견적으로 이 화면에 남는다
    */
   const removeItem = useCallback(
-    async (itemNo: number): Promise<RemoveItemResult> => {
+    async (
+      itemNo: number,
+      { keepQuote = false }: { keepQuote?: boolean } = {},
+    ): Promise<RemoveItemResult> => {
       const request = save(`item:${itemNo}`, () =>
-        removeQuoteItem(quoteNo, itemNo),
+        removeQuoteItem(quoteNo, itemNo, { keepQuote }),
       );
       try {
         const next = await request.done;
         removed.current.add(itemNo);
         applyLoaded(next, request.seq, busyTargets(pending.current));
+        if (next.items.length === 0 && !keepQuote) router.replace('/quote/new');
         return { status: 'removed' };
       } catch (error) {
         const message = removeItemErrorMessage(error);
@@ -341,24 +340,25 @@ export function useDraftQuote(quoteNo: string) {
         return { status: 'failed', message };
       }
     },
-    [applyLoaded, quoteNo, reload, save],
+    [applyLoaded, quoteNo, reload, router, save],
   );
 
-  const replaceFile = useCallback(
-    async (itemNo: number, fileId: string) => {
-      const request = save(`item:${itemNo}`, () =>
-        replaceQuoteItemFile(quoteNo, itemNo, { fileId }),
-      );
-      try {
-        const next = await request.done;
-        applyLoaded(next, request.seq, busyTargets(pending.current));
-      } catch (error) {
-        handleSaveError(error);
-        throw error;
+  /**
+   * 품목이 없는 견적을 버리고 새 견적 시작 화면으로 간다. 대화로 만들던 모양 · 올리던 파일까지 고객이 다 빼
+   * 견적에 남은 것이 없을 때 부른다(마지막 품목을 빼면 서버가 지우는 것과 같은 결과, 3차 QA 1번).
+   * 이미 없는 견적(404)도 시작 화면으로 간다. 받은 견적(409) · 그 밖의 실패는 이 화면에 남고 다시 읽는다
+   */
+  const discardEmpty = useCallback(async () => {
+    try {
+      await discardQuote(quoteNo);
+    } catch (error) {
+      if (!isApiError(error, 'NOT_FOUND')) {
+        void reload();
+        return;
       }
-    },
-    [applyLoaded, handleSaveError, quoteNo, save],
-  );
+    }
+    router.replace('/quote/new');
+  }, [quoteNo, reload, router]);
 
   /** 올린 파일을 품목으로 넣고 목록을 다시 읽는다 (POST 응답은 품목 번호뿐) */
   const addFile = useCallback(
@@ -437,8 +437,8 @@ export function useDraftQuote(quoteNo: string) {
     markSpecInterpreted,
     setNeedsReview,
     addFile,
-    replaceFile,
     removeItem,
+    discardEmpty,
     finalize,
   };
 }

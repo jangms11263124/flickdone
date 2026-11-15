@@ -836,7 +836,7 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
       ['품목 금액부가세 전', '12,593원'],
     ]);
     expect(rowsOf('complementary', '견적 금액').slice(-2)).toEqual([
-      ['예상 납기', '11월 6일 (금) · 6영업일'],
+      ['예상 납기', '11월 6일 (금)'],
       ['희망 납기', '11월 20일 (금)'],
     ]);
   });
@@ -944,7 +944,7 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
     expect(screen.queryByText(/1차 견적/)).toBeNull();
     expect(
       screen.getByRole('heading', { level: 1 }).closest('header')?.textContent,
-    ).toMatch(/\d{2}:\d{2}까지$/);
+    ).toBe('견적서 Q-1주문 가능'); // 제목줄은 견적번호와 상태만 (차수 · 마감은 2026-11-13에 뺐다)
   });
 
   it('금액이 빠진 품목이 있으면 견적서 PDF 버튼을 두지 않는다(서버 409)', async () => {

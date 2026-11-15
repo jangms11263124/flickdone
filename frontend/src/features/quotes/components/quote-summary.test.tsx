@@ -24,17 +24,15 @@ describe('견적 금액 카드 (S15P31D110-333)', () => {
     const details = card().querySelector('details')!;
     expect(details.open).toBe(false);
     expect(details.querySelector('summary')?.textContent).toBe('금액 구성');
-    // 주문 확정 · 주문 상세와 같은 순서 · 이름. 반올림은 바로 위 줄과 이어 말한다
+    // 견적서는 07 주문 상세처럼 품목 금액 합계 줄 없이 부가세 전 금액 · 부가세만 (품목 금액은 왼쪽 단가 내역에 있다)
     expect(details.querySelector('dl')?.textContent).toBe(
-      '품목 금액 합계 (2품목)25,186원' +
-        '부가세 전 금액품목 금액 합계를 100원 단위로 반올림25,200원' +
-        '부가세 (10%)2,520원',
+      '부가세 전 금액25,200원부가세 (10%)2,520원',
     );
     // 합계는 카드에 한 번만
     expect(card().textContent?.match(/27,720원/g)).toHaveLength(1);
   });
 
-  it("금액 미정 품목이 있으면 '부분 합계'와 정해진 품목 수를 쓴다", () => {
+  it("금액 미정 품목이 있으면 '부분 합계'로 쓰고 합계에 넣지 않았다고 알린다", () => {
     const unpriced = { ...sheetItem(2), price: null };
     render(
       <QuoteSummary
@@ -49,8 +47,8 @@ describe('견적 금액 카드 (S15P31D110-333)', () => {
     expect(card().querySelector('dl')?.textContent).toBe(
       '부분 합계부가세 포함27,720원',
     );
-    expect(card().querySelector('details')?.textContent).toContain(
-      '품목 금액 합계 (2품목 중 1품목)25,186원',
+    expect(card().textContent).toContain(
+      '금액이 정해지지 않은 품목은 합계에 넣지 않았어요.',
     );
   });
 

@@ -9,9 +9,7 @@ import {
   quoteStatusDisplay,
 } from '@/components/status/status-display';
 import { Money } from '@/components/ui/amount';
-import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { ItemBoundary } from '@/components/ui/item-boundary';
-import { buttonVariants } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/pagination';
 import {
   fetchQuotes,
@@ -24,12 +22,11 @@ import {
   type DiscardTarget,
 } from '@/features/quotes/components/discard-quote-dialog';
 import {
+  isDiscardableQuote,
   missingTotalLabel,
   quoteListPath,
-  revisionShortLabel,
   quoteValidity,
   shownQuoteStatus,
-  type QuoteListAction,
   type QuoteListItem,
 } from '@/features/quotes/utils/quote-list';
 import { QuoteValidity } from '@/features/quotes/components/quote-validity';
@@ -72,6 +69,7 @@ import {
   STATUS_TEXT,
   STRETCHED,
 } from './history-table';
+import { ItemsSummaryText } from './items-summary';
 
 const STATUS_OPTIONS = QUOTE_STATUSES.map((status) => ({
   value: status,
@@ -82,7 +80,7 @@ const STATUS_OPTIONS = QUOTE_STATUSES.map((status) => ({
  * 08 견적 탭 (F3-06 · F2-08, GET /quotes). 상태 조건 · 페이지는 주소(?status=&page=)에 둔다.
  * 줄(휴대폰은 카드) 어디를 눌러도 견적으로 가고(DRAFT는 02 제작 조건, 주문한 견적은 07 주문 상세, 나머지는 05 · 06 견적서),
  * 줄을 누르면 이어 하거나(작성 중) 주문하러(견적 도착 → 05 견적서) 가므로 '이어 하기' · '주문하기' 버튼은 두지 않는다(S15P31D110-380).
- * 버튼은 줄을 눌러서는 갈 수 없는 곳에만 둔다: 끝난 견적(기간 지남 · 견적 불가) → 새 견적 받기 (S15P31D110-351), 작성 중 → 휴지통
+ * 버튼은 휴지통만 둔다: 작성 중 · 주문 가능 · 만료 · 견적 불가 → 휴지통(검토 중 · 주문한 견적은 버릴 수 없다). 끝난 견적의 '새 견적 받기'는 QA 후속(2026-11-13)으로 뺐다
  */
 export function QuoteHistory() {
   const params = useSearchParams();
@@ -247,7 +245,7 @@ function QuoteResults({
   );
 }
 
-/** 작성 중 견적의 '버리기'를 누름. opener는 누른 버튼(닫힌 뒤 포커스를 돌려줄 곳) */
+/** 견적의 휴지통을 누름. opener는 누른 버튼(닫힌 뒤 포커스를 돌려줄 곳) */
 type OnDiscard = (quote: QuoteListItem, opener: HTMLElement | null) => void;
 
 function QuoteList({
@@ -305,16 +303,15 @@ function QuoteList({
             </ItemBoundary>
           ))}
         >
-          {/* 칸 너비를 주문 탭과 같게 고정해 탭을 바꿔도 금액 · 할 일 칸이 움직이지 않는다. 품목은 남은 칸.
-            번호 · 품목은 왼쪽, 상태 · 날짜 · 유효기간은 가운데, 금액은 오른쪽. 품목(건수)은 주문 탭처럼 금액 앞에 둔다.
-            차수는 대부분 첫 견적이라 칸을 두지 않고 2번째부터 번호 아래에 쓴다 (docs/screens.md 5장 26 · 108번, S15P31D110-351) */}
+          {/* 칸 순서 · 너비를 주문 탭과 같게 둬 탭을 바꿔도 상태 · 날짜 · 금액 · 할 일 칸이 움직이지 않는다(QA 107).
+            번호 · 상태 · 날짜 · 주문 기한 · 품목 · 금액 순이고, 품목은 남은 칸에 '첫 파일 이름 외 N건' 한 줄(QA 113).
+            차수('2번째 견적')는 QA 109로 뺐다 (docs/screens.md 5장 26 · 108번) */}
           <colgroup>
             <col className={COL.number} />
-            <col />
             <col className={COL.status} />
             <col className={COL.date} />
             <col className={COL.date2} />
-            <col className="w-16" />
+            <col />
             <col className={COL.amount} />
             <col className={COL.action} />
           </colgroup>
@@ -322,9 +319,6 @@ function QuoteList({
             <tr>
               <th scope="col" className={HEAD_CELL}>
                 견적번호
-              </th>
-              <th scope="col" className={HEAD_CELL}>
-                파일 이름
               </th>
               <th scope="col" className={cn(HEAD_CELL, 'text-center')}>
                 상태
@@ -370,19 +364,6 @@ function QuoteList({
   );
 }
 
-/**
- * 끝난 견적(기간 지남 · 견적 불가)의 다음 할 일: 새 견적 받기(견적 시작). 주문 탭의 끝난 주문처럼 줄마다 다음 길을 둔다.
- * 같은 파일로 다시 받는 API는 견적에 없어 새로 올린다 (S15P31D110-351)
- */
-function endedQuoteAction(
-  status: QuoteListItem['status'],
-): QuoteListAction | null {
-  if (status === 'EXPIRED' || status === 'REJECTED') {
-    return { label: '새 견적 받기', href: '/quote/new', primary: false };
-  }
-  return null;
-}
-
 // 한 줄에 보일 값. 표와 카드가 같이 쓴다
 function quoteRowView(quote: QuoteListItem, now: number) {
   const status = shownQuoteStatus(quote, now);
@@ -395,17 +376,8 @@ function quoteRowView(quote: QuoteListItem, now: number) {
       ? orderDetailPath(quote.orderNo)
       : quoteListPath(quote.quoteNo, status),
     orderNo: quote.orderNo,
-    // 이어 하기 · 주문하기는 줄을 눌러 간다. 줄과 다른 곳으로 가는 새 견적 받기만 버튼으로 둔다 (S15P31D110-380)
-    action: endedQuoteAction(status),
-    // 버릴 수 있는 것은 작성 중 견적뿐이다 (DELETE /quotes/{quoteNo}, DRAFT만)
-    discardable: status === 'DRAFT',
-    // 첫 견적이 대부분이라 2번째부터만 보인다 ('2번째 견적', 견적서와 같은 말)
-    revision:
-      quote.revisionNo !== null && quote.revisionNo > 1
-        ? `${revisionShortLabel(quote.revisionNo)} 견적`
-        : null,
-    // 품목 수는 파일 이름과 함께 보인다(뺀 품목 제외)
-    items: quote.itemsCount > 0 ? `${quote.itemsCount}건` : null,
+    // 작성 중 · 주문 가능 · 만료 · 견적 불가는 버릴 수 있다. 검토 중 · 주문한 견적은 둔다 (DELETE /quotes/{quoteNo})
+    discardable: isDiscardableQuote(status),
     validity: quoteValidity(status, quote.expiresAt, now),
     missingTotal: missingTotalLabel(status),
   };
@@ -430,18 +402,10 @@ function QuoteRow({
           href={view.href}
           stretched
         />
-        {view.revision && (
-          <span className="mt-1 block text-label whitespace-nowrap text-muted-foreground">
-            {view.revision}
-          </span>
-        )}
         {view.orderNo && (
           <OrderNoNote orderNo={view.orderNo} className="mt-1" />
         )}
       </th>
-      <td className={cn(CELL, 'min-w-0')}>
-        <QuoteFileNames quote={quote} />
-      </td>
       <td className={cn(CELL, 'text-center')}>
         <QuoteStatusBadge status={view.status} className={STATUS_TEXT} />
       </td>
@@ -455,25 +419,20 @@ function QuoteRow({
           <NoValue />
         )}
       </td>
-      <td className={cn(CELL, 'whitespace-nowrap tabular-nums')}>
-        {view.items ?? <NoValue />}
+      <td className={cn(CELL, 'min-w-0')}>
+        <QuoteItems quote={quote} />
       </td>
       <td className={cn(CELL, 'text-right')}>
         <QuoteTotal quote={quote} missingTotal={view.missingTotal} />
       </td>
       <td className={CELL}>
-        {(view.action || view.discardable) && (
+        {view.discardable && (
           // 줄 전체를 덮는 견적번호 링크 위에 둔다
           <div className="relative flex items-center justify-end gap-2">
-            {view.action && (
-              <QuoteActionLink quoteNo={quote.quoteNo} action={view.action} />
-            )}
-            {view.discardable && (
-              <DiscardQuoteButton
-                quoteNo={quote.quoteNo}
-                onClick={(opener) => onDiscard(quote, opener)}
-              />
-            )}
+            <DiscardQuoteButton
+              quoteNo={quote.quoteNo}
+              onClick={(opener) => onDiscard(quote, opener)}
+            />
           </div>
         )}
       </td>
@@ -515,9 +474,12 @@ function QuoteCard({
           </p>
         )}
       </div>
-      <QuoteFileNames quote={quote} />
+      <p className="text-label">
+        <span className="sr-only">품목 </span>
+        <QuoteItems quote={quote} />
+      </p>
       {/* 상태는 번호 바로 아래 줄. 주문 카드와 같은 자리라 카드마다 줄바꿈이 달라지지 않는다.
-          작성 중이면 그 줄 오른쪽 끝에 휴지통(누르는 영역은 위아래로 넘쳐 카드가 높아지지 않는다, S15P31D110-380) */}
+          버릴 수 있는 견적(작성 중 · 주문 가능 · 만료 · 견적 불가)이면 그 줄 오른쪽 끝에 휴지통(누르는 영역은 위아래로 넘쳐 카드가 높아지지 않는다, S15P31D110-380) */}
       <div className="flex min-h-6 items-center justify-between gap-3">
         <p>
           <QuoteStatusBadge status={view.status} className={STATUS_TEXT} />
@@ -533,8 +495,6 @@ function QuoteCard({
       </div>
       <p className="text-label text-muted-foreground tabular-nums">
         {formatKstDate(quote.createdAt)}
-        {view.items && ` · 품목 ${view.items}`}
-        {view.revision && ` · ${view.revision}`}
         {/* 만료일은 상태(만료)와 겹쳐 카드에는 남은 날만 보인다 */}
         {view.validity && !view.validity.ended && (
           <>
@@ -545,16 +505,6 @@ function QuoteCard({
         )}
       </p>
       {view.orderNo && <OrderNoNote orderNo={view.orderNo} />}
-      {view.action && (
-        // 새 견적 받기는 줄 폭을 쓴다
-        <div className="relative mt-1 flex">
-          <QuoteActionLink
-            quoteNo={quote.quoteNo}
-            action={view.action}
-            className="flex-1"
-          />
-        </div>
-      )}
     </li>
   );
 }
@@ -562,12 +512,18 @@ function QuoteCard({
 // 줄 하나를 그리지 못했을 때(응답 칸이 빠짐 등). 견적번호가 있으면 견적서로 갈 수 있게 남긴다
 const BROKEN_TEXT = '일부 정보를 불러오지 못했어요';
 
-function QuoteFileNames({ quote }: { quote: QuoteListItem }) {
-  const names = quote.fileNames?.map((name) => name || '이름 없는 파일');
-  return names?.length ? (
-    <MiddleTruncate text={names.join(', ')} className="min-w-0 text-label" />
-  ) : (
-    <NoValue />
+/**
+ * 품목 한 줄 `첫 파일 이름 외 N건` (주문 탭과 같다). 이름을 이어 붙여 줄이면 가운데 파일 이름이 '…'으로 사라졌다(QA 113).
+ * 건수는 뺀 품목을 세지 않는 itemsCount다. 품목이 없으면(작성 중 견적) '—'
+ */
+function QuoteItems({ quote }: { quote: QuoteListItem }) {
+  const names = quote.fileNames ?? [];
+  if (names.length === 0 && !(quote.itemsCount > 0)) return <NoValue />;
+  return (
+    <ItemsSummaryText
+      firstFileName={names.length ? names[0] || '이름 없는 파일' : null}
+      itemsCount={quote.itemsCount}
+    />
   );
 }
 
@@ -589,7 +545,7 @@ function BrokenQuoteRow({ quoteNo }: { quoteNo: unknown }) {
       <th scope="row" className={cn(CELL, 'text-left font-normal')}>
         <BrokenQuoteNo quoteNo={quoteNo} />
       </th>
-      <td colSpan={7} className={cn(CELL, 'text-muted-foreground')}>
+      <td colSpan={6} className={cn(CELL, 'text-muted-foreground')}>
         {BROKEN_TEXT}
       </td>
     </tr>
@@ -667,28 +623,4 @@ function QuoteTotal({
     return <Money amount={quote.totalWithVat} currency={quote.currency} />;
   }
   return missingTotal ?? <NoValue />;
-}
-
-/** 할 일 버튼: 주문하기(05-3) · 이어 하기(02) */
-function QuoteActionLink({
-  quoteNo,
-  action,
-  className,
-}: {
-  quoteNo: string;
-  action: QuoteListAction;
-  className?: string;
-}) {
-  return (
-    <Link
-      href={action.href}
-      aria-label={`${quoteNo} ${action.label}`}
-      className={buttonVariants({
-        variant: action.primary ? 'primary' : 'secondary',
-        className,
-      })}
-    >
-      {action.label}
-    </Link>
-  );
 }

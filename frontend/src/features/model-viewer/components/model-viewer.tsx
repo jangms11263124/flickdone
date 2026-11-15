@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { modelDisplayName } from '@/features/files/utils/model-file';
 import { useModelGeometry } from '../hooks/use-model-geometry';
 import { stageGrid } from '../utils/stage-grid';
 import { useViewerGestures } from './viewer-gestures';
@@ -150,7 +151,7 @@ function LoadedViewer({
               : preview.geometry
           }
           reset={reset}
-          label={model.label}
+          label={modelDisplayName(model.label)}
           hintId={hintId}
           viewKey={model.key}
           grid={grid}
@@ -250,7 +251,9 @@ export function ModelViewer({
   const gestures = useViewerGestures();
   return (
     <section
-      aria-label={model ? `${model.label} 모델 보기` : '모델 보기'}
+      aria-label={
+        model ? `${modelDisplayName(model.label)} 모델 보기` : '모델 보기'
+      }
       // 넘침을 숨긴 칸이라 3D 화면(canvas)의 포커스 선을 안쪽에 긋는다. 밖에 그리면 모두 잘린다 (docs/ui-rules.md 10.1)
       className={cn(
         'w-full overflow-hidden bg-stage dark:bg-canvas [&_canvas:focus-visible]:-outline-offset-2',

@@ -9,10 +9,18 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/lib/api';
 import { apiError, countCalls, fakeBackend } from '@/lib/api/test-backend';
+import { useSessionStore } from '@/features/auth/stores/session-store';
 import { QuotePdfDownload } from './quote-pdf-download';
 
-const { saveFile } = vi.hoisted(() => ({ saveFile: vi.fn() }));
+const { saveFile, router } = vi.hoisted(() => ({
+  saveFile: vi.fn(),
+  router: { push: vi.fn() },
+}));
 vi.mock('@/lib/save-file', () => ({ saveFile }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => router,
+  usePathname: () => '/quotes/Q-1',
+}));
 
 const PDF_ROUTE = 'GET /api/v1/quotes/Q-1/pdf';
 
@@ -41,9 +49,22 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   saveFile.mockClear();
+  router.push.mockClear();
+  useSessionStore.setState({ status: 'loading', user: null });
 });
 
 describe('QuotePdfDownload', () => {
+  it('비회원이 누르면 PDF를 부르지 않고 이 견적서로 돌아오는 로그인으로 보낸다 (2차 QA 15)', () => {
+    useSessionStore.setState({ status: 'guest', user: null });
+    const calls = fakeBackend({ [PDF_ROUTE]: () => pdf() });
+    renderButton();
+
+    fireEvent.click(pdfButton());
+
+    expect(router.push).toHaveBeenCalledWith('/login?next=%2Fquotes%2FQ-1');
+    expect(calls).toHaveLength(0);
+  });
+
   it('보조 버튼(테두리)이고, 누르면 견적서 PDF를 받아 응답 헤더의 이름으로 저장한다', async () => {
     const calls = fakeBackend({
       [PDF_ROUTE]: () => pdf('attachment; filename="quote-Q-1-r2.pdf"'),

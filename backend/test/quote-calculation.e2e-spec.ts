@@ -1396,6 +1396,30 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     },
   );
 
+  it('미리보기 품목마다 그 품목만 견적 받을 때 합계(부가세 포함)를 준다 (안 보낸 품목까지 더한 summary와 따로)', async () => {
+    const f = await quoteFixture(context, 2);
+    for (const file of f.files) await measured(context, file);
+    // 품목 1만 보내도 summary는 저장된 품목 2까지 더한 견적 전체다
+    const preview = estimateResult(
+      (
+        await quoteRequest(context, f, 'estimate', {
+          items: [
+            {
+              itemNo: 1,
+              materialCode: 'STD_GREY',
+              quantity: 1,
+              finishCodes: [],
+            },
+          ],
+        }).expect(200)
+      ).body,
+    );
+    for (const item of preview.items) {
+      expect(item.itemTotalWithVat).toBeGreaterThan(item.price!.lineTotal);
+      expect(item.itemTotalWithVat).toBeLessThan(preview.summary.totalWithVat);
+    }
+  });
+
   it('미리보기는 재질·수량이 빈 품목을 금액 미정으로 두고 잘못된 값은 계속 거절한다', async () => {
     const f = await quoteFixture(context, 2);
     for (const file of f.files) await measured(context, file);
@@ -1415,6 +1439,11 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       options: { materialCode: null, quantity: null },
     });
     expect(preview.summary.partial).toBe(true);
+    // 그 품목만 견적 받을 때 합계: 금액이 있는 품목이 하나뿐이면 견적 합계와 같고, 금액이 없으면 null (QA 87번)
+    expect(preview.items[0]?.itemTotalWithVat).toBe(
+      preview.summary.totalWithVat,
+    );
+    expect(preview.items[1]?.itemTotalWithVat).toBeNull();
     error(
       (await quoteRequest(context, f, 'finalize').expect(400)).body,
       'VALIDATION_FAILED',

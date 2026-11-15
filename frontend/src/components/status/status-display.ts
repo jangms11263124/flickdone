@@ -345,7 +345,7 @@ export function paymentStatusDisplay(
   return forAudience(shown, status, audience);
 }
 
-/** 고객이 입금할 차례인 주문: 결제 전이고 아직 끝나지 않았다(목록 칩 '입금 대기' · 할 일 '입금하기') */
+/** 고객이 입금할 차례인 주문: 결제 전이고 아직 끝나지 않았다(목록 칩 '입금 대기') */
 export function awaitsDeposit(
   status: OrderStatus,
   paymentStatus: PaymentStatus,

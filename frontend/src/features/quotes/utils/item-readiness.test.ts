@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { FileAnalysis } from '@/features/files/api/files-api';
 import type { DraftQuoteItem } from '../api/quotes-api';
 import {
-  hasAnalyzingFile,
   itemReadiness,
   readinessSummary,
   type ItemReadiness,
@@ -92,25 +91,6 @@ describe('itemReadiness', () => {
     ).toBe('review');
     expect(itemReadiness(item(), analysis({ computable: false }))).toBe(
       'review',
-    );
-  });
-});
-
-describe('hasAnalyzingFile', () => {
-  it('재질이 비어 있어도 분석 상태를 직접 보고, 거듭 조회하지 못한 파일은 기다리지 않는다', () => {
-    const done = { fil_1: analysis(), fil_2: analysis({ status: 'FAILED' }) };
-    expect(hasAnalyzingFile(['fil_1', 'fil_2'], done, new Set())).toBe(false);
-    expect(
-      hasAnalyzingFile(
-        ['fil_1', 'fil_3'],
-        { ...done, fil_3: analysis({ status: 'RUNNING' }) },
-        new Set(),
-      ),
-    ).toBe(true);
-    // 아직 조회 전인 파일도 기다린다 (곧 분석이 끝나 판이 바뀔 수 있음)
-    expect(hasAnalyzingFile(['fil_1', 'fil_4'], done, new Set())).toBe(true);
-    expect(hasAnalyzingFile(['fil_1', 'fil_4'], done, new Set(['fil_4']))).toBe(
-      false,
     );
   });
 });

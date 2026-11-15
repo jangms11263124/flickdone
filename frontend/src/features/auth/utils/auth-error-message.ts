@@ -1,5 +1,6 @@
 import { NETWORK_ERROR, isApiError } from '@/lib/api';
 import { INVALID_EMAIL_MESSAGE } from '@/shared/utils/email';
+import { PHONE_FORMAT_MESSAGE } from '@/shared/utils/phone';
 import { invalidFields } from '@/shared/utils/api-validation';
 import {
   PASSWORD_LENGTH_MESSAGE,
@@ -66,6 +67,13 @@ export function signupFailure(error: unknown): AuthFailure<SignupField> {
   }
   if (fields.includes('password')) {
     return { message: PASSWORD_LENGTH_MESSAGE, field: 'password' };
+  }
+  // 화면이 먼저 막으므로 서버 거절은 공백 · 길이 같은 다른 이유다 (2차 QA 24)
+  if (fields.includes('name')) {
+    return { message: '이름을 다시 확인해주세요.', field: 'name' };
+  }
+  if (fields.includes('phone')) {
+    return { message: PHONE_FORMAT_MESSAGE, field: 'phone' };
   }
   if (isApiError(error, NETWORK_ERROR)) return { message: NETWORK_MESSAGE };
   // 약관 미동의(`agreements` · `agreements.*`)도 여기로 온다. 화면은 둘 다 체크해야 보내므로 고객이 고칠 일이 아니라

@@ -197,10 +197,8 @@ export function jobAnnouncement(job: ModelJob): string {
       return typeof job.queueAhead === 'number' && job.queueAhead > 0
         ? `만들 차례를 기다리고 있어요. 앞에 ${job.queueAhead}건이 있어요.`
         : '만들 차례를 기다리고 있어요.';
-    case 'running': {
-      const step = jobSteps(job).find((s) => s.state === 'current');
-      return step ? `${step.label} 중이에요.` : '모양을 만들고 있어요.';
-    }
+    case 'running':
+      return '모양을 만들고 있어요.';
     case 'succeeded':
       return '다 만들었어요.';
     case 'failed':

@@ -8,8 +8,6 @@ import {
   succeededJob,
 } from '../utils/test-model-job';
 import { GenResultCard } from './gen-result-card';
-import { ExampleChips } from '@/components/chat/example-chips';
-import { MODEL_EXAMPLES_LABEL, modelExamples } from '../utils/model-examples';
 
 afterEach(cleanup);
 
@@ -177,37 +175,5 @@ describe('GenResultCard', () => {
         .getByRole('button', { name: '이 모양으로 진행' })
         .hasAttribute('disabled'),
     ).toBe(true);
-  });
-});
-
-describe('modelExamples', () => {
-  it('누르면 예시 글을 넘기고, 키링이 없으면 키링 구멍 뚫기를 권한다', () => {
-    const onPick = vi.fn();
-    render(
-      <ExampleChips
-        label={MODEL_EXAMPLES_LABEL}
-        examples={modelExamples(null)}
-        onPick={onPick}
-      />,
-    );
-    expect(screen.getByRole('group', { name: '이런 것도' })).toBeTruthy();
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
-      '크기 바꾸기',
-      '구멍 뚫기',
-      '키링 구멍 뚫기',
-    ]);
-    fireEvent.click(screen.getByRole('button', { name: '키링 구멍 뚫기' }));
-    expect(onPick).toHaveBeenCalledWith('키링 달 수 있게 해줘');
-  });
-
-  it('키링이 있는 모양은 키링 칩을 두지 않는다: 구멍은 바꿀 치수가 없고 고리 크기는 r5가 구멍으로 읽는다', () => {
-    expect(modelExamples('LOOP').map((e) => e.label)).toEqual([
-      '크기 바꾸기',
-      '구멍 뚫기',
-    ]);
-    expect(modelExamples('HOLE').map((e) => e.label)).toEqual([
-      '크기 바꾸기',
-      '구멍 뚫기',
-    ]);
   });
 });

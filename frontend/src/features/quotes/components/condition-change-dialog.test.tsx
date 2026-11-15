@@ -57,7 +57,7 @@ function estimate(
   const quote = twoItems();
   return {
     currency: 'KRW',
-    items: quote.items,
+    items: quote.items.map((item) => ({ ...item, itemTotalWithVat: null })),
     summary: { ...quote.summary, totalWithVat },
     reviewRequired: false,
     reviewItemNos: [],
@@ -129,6 +129,22 @@ const tab = (dialog: HTMLElement, name: string, badge = '') =>
     { name: `${name}${badge}` },
   );
 
+/**
+ * 품목 2 탭에서 품목 1과 같은 조건(스탠다드 그레이 10개)을 고르고 품목 1 탭으로 돌아온다.
+ * 바뀐 품목은 품목 2 하나다. 미리보기는 기다리지 않는다(받기 전에 누르는 시험이 있다)
+ */
+async function changeSecondItem(dialog: HTMLElement) {
+  fireEvent.click(tab(dialog, '02 part-2.stl'));
+  fireEvent.click(
+    await within(dialog).findByRole('radio', { name: '스탠다드 그레이' }),
+  );
+  // 수량 칸은 품목마다 새로 그리므로 탭을 옮긴 뒤 다시 찾는다
+  const quantity = within(dialog).getByRole('spinbutton');
+  fireEvent.change(quantity, { target: { value: '10' } });
+  fireEvent.blur(quantity);
+  fireEvent.click(tab(dialog, '01 part-1.stl'));
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -158,7 +174,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     expect(
       (within(dialog).getByRole('spinbutton') as HTMLInputElement).value,
     ).toBe('10');
-    // 품목 금액(부가세 전)은 본문에 두지 않고 금액 자세히에만 둔다 (S15P31D110-330)
+    // 품목 금액(부가세 전)은 본문에 두지 않는다 (S15P31D110-330)
     expect(within(dialog).queryByText('이 품목 금액')).toBeNull();
     expect(within(dialog).queryByText('12,593원')).toBeNull();
     expect(within(dialog).getByText('지금 견적 합계')).toBeTruthy();
@@ -185,42 +201,32 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     expect(countCalls(calls, 'GET /api/v1/materials')).toBe(fetched);
   });
 
-  it('금액 자세히는 본문 맨 아래에 펼치고 합계를 되풀이하지 않는다. 펼친 채 Esc를 누르면 대화상자를 닫는다', async () => {
+  it('아래 줄에는 합계와 바뀐 금액만 두고, 금액 자세히 버튼과 금액 자세히 영역이 없다', async () => {
     backend(twoItems());
     const dialog = await openDialog();
-    const toggle = within(dialog).getByRole('button', { name: '금액 자세히' });
+    const noDetail = () => {
+      expect(
+        within(dialog).queryByRole('button', { name: '금액 자세히' }),
+      ).toBeNull();
+      expect(
+        within(dialog).queryByRole('button', { name: '금액 접기' }),
+      ).toBeNull();
+      expect(
+        within(dialog).queryByRole('region', { name: '금액 자세히' }),
+      ).toBeNull();
+    };
+    noDetail();
 
-    fireEvent.click(toggle);
-
-    const detail = within(dialog).getByRole('region', { name: '금액 자세히' });
-    expect(toggle.getAttribute('aria-controls')).toBe(detail.id);
-    // 대화상자 안 상자는 테두리 없이 옅은 바탕 (docs/ui-rules.md 3.2)
-    expect(detail.className).toContain('bg-secondary');
-    expect(detail.className).not.toContain('border');
-    expect(within(detail).getByText('part-1.stl')).toBeTruthy();
-    // 합계 · 예상 납기는 아래 줄에 늘 보이니 자세히에는 없다
-    expect(within(detail).queryByText('합계')).toBeNull();
-    expect(within(detail).queryByText(/예상 납기/)).toBeNull();
-    // 본문 칸이라 다른 곳을 눌러도 닫히지 않는다
-    fireEvent.pointerDown(
-      within(dialog).getByRole('radio', { name: '스탠다드 그레이' }),
-    );
-    expect(
-      within(dialog).getByRole('region', { name: '금액 자세히' }),
-    ).toBeTruthy();
-
-    fireEvent.click(within(dialog).getByRole('button', { name: '금액 접기' }));
-    expect(
-      within(dialog).queryByRole('region', { name: '금액 자세히' }),
-    ).toBeNull();
-
+    // 조건을 바꿔 바뀐 금액이 나와도 그대로 없다
     fireEvent.click(
-      within(dialog).getByRole('button', { name: '금액 자세히' }),
+      await within(dialog).findByRole('button', { name: '수량 늘리기' }),
     );
-    fireEvent.keyDown(document.activeElement ?? document.body, {
-      key: 'Escape',
-    });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await within(dialog).findByText(
+      '기존 견적보다 2,280원 비싸져요',
+      {},
+      AFTER_ESTIMATE,
+    );
+    noDetail();
   });
 
   it('재질을 바꾸면 그 재질에서 못 쓰는 후처리 · 고정밀은 고를 수 없고, 바꾼 조건으로 다시 계산한다', async () => {
@@ -339,21 +345,20 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     ).toBe('조건을 바꾸면 받을 수 있어요');
 
     fireEvent.click(
-      within(dialog).getByRole('button', { name: '모든 품목에 적용' }),
+      await within(dialog).findByRole('button', { name: '수량 늘리기' }),
     );
     expect((save as HTMLButtonElement).disabled).toBe(false);
     expect(save.getAttribute('aria-describedby')).toBeNull();
   });
 
-  it('모든 품목에 적용하면 바뀐 품목을 표시하고, 바꾼 품목만 보내 합계와 차이를 다시 보인다', async () => {
+  it('다른 품목 탭에서 조건을 바꾸면 그 품목을 바뀜으로 표시하고, 바꾼 품목만 보내 합계와 차이를 다시 보인다', async () => {
     const calls = backend(twoItems());
     const dialog = await openDialog();
 
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: '모든 품목에 적용' }),
-    );
+    await changeSecondItem(dialog);
 
     expect(tab(dialog, '02 part-2.stl', '바뀜')).toBeTruthy();
+    expect(tab(dialog, '01 part-1.stl')).toBeTruthy();
     // 오르면 경고색. 좁은 화면에서도 접지 않는 줄이다
     expect(
       (
@@ -380,14 +385,6 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
         },
       ],
     });
-    // 모두 같은 조건이 되면 더 누를 필요가 없다
-    expect(
-      (
-        within(dialog).getByRole('button', {
-          name: '모든 품목에 적용',
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
   });
 
   it('검토가 필요한 변경이면 서버 안내와 검토 대상 품목을 보인다', async () => {
@@ -405,9 +402,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     );
     const dialog = await openDialog();
 
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: '모든 품목에 적용' }),
-    );
+    await changeSecondItem(dialog);
 
     const review = await within(dialog).findByRole(
       'region',
@@ -424,9 +419,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
       fail ? apiError(500, 'INTERNAL_ERROR') : json(200, estimate(30000)),
     );
     const dialog = await openDialog();
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: '모든 품목에 적용' }),
-    );
+    await changeSecondItem(dialog);
     const retry = await within(dialog).findByRole(
       'button',
       { name: '다시 계산하기' },
@@ -446,9 +439,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
   it('유효기간이 지났으면(410) 칸을 거두고 작은 창으로 새 견적 받기를 둔다. 닫으면 05도 만료로 바꾼다', async () => {
     backend(twoItems(), () => apiError(410, 'QUOTE_EXPIRED'));
     const dialog = await openDialog();
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: '모든 품목에 적용' }),
-    );
+    await changeSecondItem(dialog);
 
     const locked = await screen.findByRole(
       'alertdialog',
@@ -481,9 +472,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
       apiError(409, 'QUOTE_NOT_EDITABLE'),
     );
     const dialog = await openDialog();
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: '모든 품목에 적용' }),
-    );
+    await changeSecondItem(dialog);
 
     const locked = await screen.findByRole(
       'alertdialog',
@@ -506,9 +495,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
   it('바꾼 게 있으면 닫기 전에 한 번 묻고, 계속 바꾸기를 누르면 바꾼 조건이 남는다', async () => {
     backend(twoItems());
     const dialog = await openDialog();
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: '모든 품목에 적용' }),
-    );
+    await changeSecondItem(dialog);
 
     fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
     const confirm = await screen.findByRole('dialog', {
@@ -532,9 +519,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
   it('닫기로 닫았다 다시 열면 견적서 조건에서 다시 시작한다', async () => {
     backend(twoItems());
     const dialog = await openDialog();
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: '모든 품목에 적용' }),
-    );
+    await changeSecondItem(dialog);
     fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
     const confirm = await screen.findByRole('dialog', {
       name: '닫으면 바꾼 조건이 사라져요',
@@ -548,6 +533,78 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     expect(tab(reopened, '02 part-2.stl')).toBeTruthy();
   });
 
+  it('희망 수령일만 바꿔도 금액을 다시 계산하고, 새 견적 받기에 함께 보낸다', async () => {
+    const calls = backend(twoItems());
+    const dialog = await openDialog();
+
+    // 견적서의 희망 수령일(2026-11-20)을 비운다
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /희망 수령일/ }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '비우기' }));
+
+    await waitFor(
+      () => expect(countCalls(calls, ESTIMATE)).toBe(1),
+      AFTER_ESTIMATE,
+    );
+    // 품목은 그대로라 품목 없이 희망 수령일만 보낸다(null은 희망 수령일 없이 계산)
+    expect(
+      calls.find((c) => `${c.method} ${c.path}` === ESTIMATE)?.body,
+    ).toEqual({ requestedDueDate: null, items: [] });
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: '새 견적 받기' }),
+    );
+    await waitFor(() => expect(reviseCalls(calls)).toHaveLength(1));
+    expect(reviseCalls(calls)[0]?.body).toMatchObject({
+      baseRevisionNo: 2,
+      requestedDueDate: null,
+    });
+  });
+
+  it('희망 수령일을 바꾸지 않으면 새 견적 받기에 싣지 않는다', async () => {
+    const calls = backend(twoItems());
+    const dialog = await openDialog();
+    await changeSecondItem(dialog);
+    await waitFor(
+      () => expect(countCalls(calls, ESTIMATE)).toBe(1),
+      AFTER_ESTIMATE,
+    );
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: '새 견적 받기' }),
+    );
+    await waitFor(() => expect(reviseCalls(calls)).toHaveLength(1));
+    expect(reviseCalls(calls)[0]?.body).not.toHaveProperty('requestedDueDate');
+  });
+
+  it('희망 수령일만 바꾸고 닫으면 그것을 알리고, 닫기는 빨간 글자 버튼이다', async () => {
+    backend(twoItems());
+    const dialog = await openDialog();
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /희망 수령일/ }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '비우기' }));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
+    const confirm = await screen.findByRole('dialog', {
+      name: '닫으면 바꾼 조건이 사라져요',
+    });
+    expect(confirm.textContent).toContain('희망 수령일을 바꿨어요.');
+    // 바꾼 조건을 되돌릴 수 없어 빨간 글자 (docs/ui-rules.md 2.11)
+    const close = within(confirm).getByRole('button', { name: '닫기' });
+    expect(close.className).toContain('text-danger');
+    expect(close.className).not.toContain('border-danger');
+  });
+
+  it('오른쪽 위 X 없이 아래 취소 버튼으로 닫는다', async () => {
+    backend(twoItems());
+    const dialog = await openDialog();
+
+    expect(within(dialog).queryByRole('button', { name: '닫기' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: '취소' })).toBeTruthy();
+  });
+
   it('바꾼 게 없으면 묻지 않고 바로 닫는다', async () => {
     backend(twoItems());
     const dialog = await openDialog();
@@ -557,15 +614,13 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('이 품목 되돌리기는 바꾼 품목에만 보이고, 누르면 그 품목만 견적서 조건으로 돌아간다', async () => {
+  it('이 품목 되돌리기는 바꾼 품목에만 보이고, 누르면 그 품목만 견적서 조건으로 돌아가며 포커스는 품목 제목으로 간다', async () => {
     backend(twoItems());
     const dialog = await openDialog();
     expect(
       within(dialog).queryByRole('button', { name: '이 품목 되돌리기' }),
     ).toBeNull();
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: '모든 품목에 적용' }),
-    );
+    await changeSecondItem(dialog);
     fireEvent.click(tab(dialog, '02 part-2.stl', '바뀜'));
 
     fireEvent.click(
@@ -581,50 +636,58 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
       ).checked,
     ).toBe(true);
     expect(
+      (within(dialog).getByRole('spinbutton') as HTMLInputElement).value,
+    ).toBe('3');
+    expect(
       within(dialog).queryByRole('button', { name: '이 품목 되돌리기' }),
     ).toBeNull();
+    // 누른 버튼이 사라지니 품목 제목으로 포커스를 옮긴다
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole('heading', { name: '02 part-2.stl' }),
+    );
     // 다 되돌렸으니 닫을 때 묻지 않는다
     fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('납기가 바뀌면 금액 차이 옆에 알리고, 자세히에 품목별 금액 차이를 보인다', async () => {
-    const quote = twoItems();
-    backend(quote, () => {
+  it('납기가 바뀌면 금액 차이 옆에 알린다', async () => {
+    backend(twoItems(), () => {
       const result = estimate(30000);
       return json(200, {
         ...result,
-        items: result.items.map((item) =>
-          item.itemNo === 2 && item.price
-            ? { ...item, price: { ...item.price, lineTotal: 15000 } }
-            : item,
-        ),
         summary: { ...result.summary, expectedDueDate: '2026-11-08' },
       });
     });
     const dialog = await openDialog();
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: '모든 품목에 적용' }),
-    );
+    await changeSecondItem(dialog);
 
     // 견적서 예상 납기는 2026-11-06 (test-quote-sheet.ts)
     expect(
       (await within(dialog).findByText('납기 2일 늦어요', {}, AFTER_ESTIMATE))
         .className,
     ).toContain('text-warning');
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: '금액 자세히' }),
-    );
-    // 품목 2만 12,593원 → 15,000원. 그대로인 품목 1에는 적지 않는다
-    expect(within(dialog).getByText('+2,407원')).toBeTruthy();
-    expect(within(dialog).queryByText('+0원')).toBeNull();
   });
 
-  it('품목이 하나면 품목 탭과 모든 품목에 적용이 없다', async () => {
+  it('품목이 하나면 품목 탭이 없다', async () => {
     backend(quoteSheetFixture());
     const dialog = await openDialog();
 
     expect(within(dialog).queryByRole('list', { name: '품목' })).toBeNull();
+  });
+
+  it('품목이 여럿이어도 모든 품목에 적용 버튼이 없다. 품목을 바꾼 뒤에도 그대로다', async () => {
+    backend(twoItems());
+    const dialog = await openDialog();
+
+    expect(within(dialog).getByRole('list', { name: '품목' })).toBeTruthy();
+    expect(
+      within(dialog).queryByRole('button', { name: '모든 품목에 적용' }),
+    ).toBeNull();
+
+    fireEvent.click(
+      await within(dialog).findByRole('button', { name: '수량 늘리기' }),
+    );
+    expect(tab(dialog, '01 part-1.stl', '바뀜')).toBeTruthy();
     expect(
       within(dialog).queryByRole('button', { name: '모든 품목에 적용' }),
     ).toBeNull();
@@ -642,10 +705,6 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
 });
 
 describe('다음 차수 견적 받기 (POST /revisions)', () => {
-  const applyAll = (dialog: HTMLElement) =>
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: '모든 품목에 적용' }),
-    );
   const save = (dialog: HTMLElement) =>
     within(dialog).getByRole('button', { name: '새 견적 받기' });
   const REVIEW_NOTICE =
@@ -662,7 +721,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
   it('바꾼 조건을 품목 전체 목록과 보이던 차수로 보내고, 받으면 대화상자를 닫고 05를 새 차수로 다시 그린다', async () => {
     const calls = backend(twoItems());
     const dialog = await openDialog();
-    applyAll(dialog);
+    await changeSecondItem(dialog);
 
     fireEvent.click(save(dialog));
 
@@ -683,7 +742,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     // 받은 견적서로 바로 그린다. 다시 불러오지 않는다
     expect(
       screen.getByRole('heading', { level: 1 }).closest('header')?.textContent,
-    ).toMatch(/3번째 견적 · .+\d{2}:\d{2}까지/);
+    ).toBe('견적서 Q-1주문 가능'); // 제목줄은 견적번호와 상태만 (차수 · 마감은 2026-11-13에 뺐다)
     // 화면에는 바뀐 차수 · 금액만 두고, 받았다는 말은 화면 읽기 프로그램에만 알린다
     const status = screen.getByRole('status');
     expect(status.textContent).toBe('3번째 견적을 받았어요');
@@ -710,7 +769,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
         }),
     );
     const dialog = await openDialog();
-    applyAll(dialog);
+    await changeSecondItem(dialog);
 
     const button = save(dialog);
     fireEvent.click(button);
@@ -754,7 +813,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
       () => json(201, revised('IN_REVIEW')),
     );
     const dialog = await openDialog();
-    applyAll(dialog);
+    await changeSecondItem(dialog);
     await within(dialog).findByRole(
       'region',
       { name: '이대로 바꾸면 운영자 확인이 필요해요' },
@@ -802,7 +861,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
           }),
     );
     const dialog = await openDialog();
-    applyAll(dialog);
+    await changeSecondItem(dialog);
     // 미리보기를 받기 전에 누른다
     fireEvent.click(save(dialog));
 
@@ -827,7 +886,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
         : json(201, revised()),
     );
     const dialog = await openDialog();
-    applyAll(dialog);
+    await changeSecondItem(dialog);
 
     fireEvent.click(save(dialog));
 
@@ -856,7 +915,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
       failure(410, 'FILE_DELETED', { itemNo: 1 }),
     );
     const dialog = await openDialog();
-    applyAll(dialog);
+    await changeSecondItem(dialog);
 
     fireEvent.click(save(dialog));
 
@@ -876,7 +935,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
   it('유효기간이 지났으면(410) 작은 창으로 새 견적 받기를 둔다', async () => {
     backend(twoItems(), undefined, () => apiError(410, 'QUOTE_EXPIRED'));
     const dialog = await openDialog();
-    applyAll(dialog);
+    await changeSecondItem(dialog);
 
     fireEvent.click(save(dialog));
 
@@ -894,7 +953,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     async (code) => {
       const calls = backend(twoItems(), undefined, () => apiError(409, code));
       const dialog = await openDialog();
-      applyAll(dialog);
+      await changeSecondItem(dialog);
 
       fireEvent.click(save(dialog));
 
@@ -921,7 +980,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
         }),
     );
     const dialog = await openDialog();
-    applyAll(dialog);
+    await changeSecondItem(dialog);
     fireEvent.click(save(dialog));
     // 받는 중에 지난 차수가 만료된다
     await screen.findByRole(
@@ -935,7 +994,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(
       screen.getByRole('heading', { level: 1 }).closest('header')?.textContent,
-    ).toMatch(/3번째 견적 · .+\d{2}:\d{2}까지/);
+    ).toBe('견적서 Q-1주문 가능'); // 제목줄은 견적번호와 상태만 (차수 · 마감은 2026-11-13에 뺐다)
     expect(screen.queryByText('만료')).toBeNull();
     expect(screen.getByRole('button', { name: '조건 바꾸기' })).toBeTruthy();
     expect(screen.getByRole('link', { name: /주문하기/ })).toBeTruthy();
@@ -957,7 +1016,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
       return json(201, revised('IN_REVIEW'));
     });
     const dialog = await openDialog();
-    applyAll(dialog);
+    await changeSecondItem(dialog);
     // 미리보기를 받기 전에 눌러 서버가 확인을 요구한다
     fireEvent.click(save(dialog));
     await confirmReview();
@@ -988,7 +1047,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
         : json(201, revised()),
     );
     const dialog = await openDialog();
-    applyAll(dialog);
+    await changeSecondItem(dialog);
 
     fireEvent.click(save(dialog));
     expect((await within(dialog).findByRole('alert')).textContent).toBe(
@@ -1018,7 +1077,7 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
       'POST /api/v1/auth/refresh': () => apiError(401, 'UNAUTHORIZED'),
     });
     const dialog = await openDialog();
-    applyAll(dialog);
+    await changeSecondItem(dialog);
     fireEvent.click(save(dialog));
     await confirmReview();
 

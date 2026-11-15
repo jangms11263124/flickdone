@@ -74,7 +74,7 @@ assert.ok(ci['infra-check'].script.includes('bash infra/scripts/test-runner-metr
 assert.ok(fs.readFileSync('infra/logging/runner-metrics.config', 'utf8').includes('username = "runner-metrics"'));
 assert.ok(fs.readFileSync('infra/logging/Caddyfile', 'utf8').includes('path /runner-metrics/api/v1/write'));
 assert.ok(fs.readFileSync('infra/logging/compose.yml', 'utf8').includes('./secrets/runner-metrics-auth.caddy:'));
-assert.ok(ci['runner-check'].script.includes(maintenance));
+assert.ok(ci['runner-check'].script.includes(`${maintenance} --prune-archives`));
 assert.ok(
   !ci['runner-check'].script.some((command) =>
     command.includes('--require-free'),
@@ -156,6 +156,8 @@ for (const name of ['dev-deploy', 'qa-deploy']) {
   const environment = name === 'dev-deploy' ? 'dev' : 'qa';
   assert.equal(ci[name].script[0], `bash infra/scripts/check-deploy-from-runner.sh ${environment}`);
   assert.equal(ci[name].script[1], 'bash infra/scripts/build-release.sh');
+  assert.equal(ci[name].script[2], `bash infra/scripts/deploy-from-runner.sh ${environment}`);
+  assert.deepEqual(ci[name].after_script, [`${maintenance} --prune-archives`]);
   assert.ok(
     ci[name].rules.every((rule) =>
       rule.if.includes('$CI_COMMIT_REF_PROTECTED == "true"'),
@@ -198,7 +200,7 @@ try {
   );
   fs.writeFileSync(
     path.join(bin, 'python3'),
-    '#!/usr/bin/env bash\nexit "${MOCK_MAINT_EXIT:-0}"\n',
+    '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> maintenance.log\nexit "${MOCK_MAINT_EXIT:-0}"\n',
     {
       mode: 0o700,
     },
@@ -249,7 +251,7 @@ try {
       assert.equal(failed.status, 42, failed.stderr);
       fs.writeFileSync(
         path.join(bin, 'python3'),
-        '#!/usr/bin/env bash\nexit "${MOCK_MAINT_EXIT:-0}"\n',
+        '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> maintenance.log\nexit "${MOCK_MAINT_EXIT:-0}"\n',
         { mode: 0o700 },
       );
       const failedRunnerMetrics = spawnSync(bash, [posix(script)], {
