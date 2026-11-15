@@ -54,6 +54,7 @@ vi.mock('@/features/files/hooks/use-model-uploads', async () => {
       remove: vi.fn(),
       removeProblems: uploads.removeProblems,
       fail: vi.fn(),
+      rename: vi.fn(),
       fileOf: () => undefined,
       unitOf: () => undefined,
     }),
@@ -69,16 +70,6 @@ const DONE: UploadItem = {
   fileId: 'fil_1',
   message: null,
 };
-/** 올리지 못한 파일 */
-const FAILED: UploadItem = {
-  ...DONE,
-  key: 'u3',
-  name: 'bad.stl',
-  status: 'failed',
-  fileId: null,
-  message: '서버 문제로 올리지 못했어요.',
-};
-
 beforeEach(() => {
   session.status = 'guest';
   session.user = null;
@@ -247,7 +238,7 @@ describe('QuoteStart', () => {
     expect(document.activeElement).toBe(composer());
   });
 
-  it('회원 고객이 파일 없이 쓴 글은 말로 만들기로 읽고, 이대로 만들기를 누르면 빈 견적을 만들어 작업 번호를 적고 제작 조건으로 간다', async () => {
+  it('회원 고객이 파일 없이 쓴 글은 말로 만들기로 읽고, 이대로 만들기를 누르면 견적 없이 이 화면에서 만들며 작업 번호를 이 탭에 적는다 (4차 QA 4번)', async () => {
     customer();
     const server = sseBackend({
       [INTERPRET]: () => json(200, interpretation()),
@@ -269,16 +260,22 @@ describe('QuoteStart', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /이대로 만들기/ }));
     await waitFor(() =>
-      expect(router.push).toHaveBeenCalledWith('/quotes/Q-261106-0001/edit'),
+      expect(readGenRecord('new')).toMatchObject({
+        versions: [],
+        job: { jobId: 'mjb_1', text: '아기 고양이 키링 만들어 줘' },
+      }),
     );
-    // 모양 글은 요청 글로 넘기지 않는다 (모델이 생긴 뒤 조건 해석이 읽지 않게)
-    expect(server.calls.find((c) => c.path === '/api/v1/quotes')?.body).toEqual(
-      { items: [] },
-    );
-    expect(readGenRecord('Q-261106-0001')).toMatchObject({
-      versions: [],
-      job: { jobId: 'mjb_1', text: '아기 고양이 키링 만들어 줘' },
-    });
+    // 견적은 만들지 않고 이 화면에 머문다. 만드는 동안은 입력창을 잠근다
+    expect(router.push).not.toHaveBeenCalled();
+    expect(
+      server.calls.find((c) => c.path === '/api/v1/quotes'),
+    ).toBeUndefined();
+    expect(
+      within(screen.getByRole('list', { name: '올린 파일' }))
+        .getByRole('button', { name: /아기 고양이 피규어 만드는 중/ })
+        .getAttribute('aria-label'),
+    ).toContain('만드는 중');
+    await waitFor(() => expect(composer().disabled).toBe(true));
   });
 
   it('확인 카드 뒤에 더 쓴 글은 합쳐서 다시 읽고, 말풍선은 보낸 차례대로 나눠 보인다', async () => {
@@ -320,10 +317,10 @@ describe('QuoteStart', () => {
       ),
     ).toBeNull();
 
-    // 견적 화면으로 넘어가도 나눈 글을 적어 두어 말풍선이 그대로다
+    // 새로고침해도 나눈 글을 적어 두어 말풍선이 그대로다
     fireEvent.click(screen.getByRole('button', { name: /이대로 만들기/ }));
-    await waitFor(() => expect(router.push).toHaveBeenCalled());
-    expect(readGenRecord('Q-261111-0001')?.job).toMatchObject({
+    await waitFor(() => expect(readGenRecord('new')?.job).toBeTruthy());
+    expect(readGenRecord('new')?.job).toMatchObject({
       text: '귀여운 하늘다람쥐 만들어줘 꼬리는 크게 새 모델로 만들어줘',
       parts: [
         '귀여운 하늘다람쥐 만들어줘',
@@ -404,84 +401,13 @@ describe('QuoteStart', () => {
       server.calls.find((c) => c.path === '/api/v1/quotes'),
     ).toBeUndefined();
 
-    // 접수하면 올린 파일과 함께 견적을 만들고 넘어간다(넘어간 화면은 모델 준비로 이어 보인다)
+    // 접수해도 견적을 만들지 않는다. 확정할 때까지 이 화면에서 만든다 (4차 QA 4번)
     fireEvent.click(screen.getByRole('button', { name: /이대로 만들기/ }));
-    await waitFor(() =>
-      expect(router.push).toHaveBeenCalledWith('/quotes/Q-261114-0001/edit'),
-    );
-    expect(server.calls.find((c) => c.path === '/api/v1/quotes')?.body).toEqual(
-      { items: [{ fileId: 'fil_1' }] },
-    );
-  });
-
-  it('말로 만들기를 접수했는데 올리지 못한 파일이 있으면 알리고 기다렸다가, 올린 파일로 계속을 눌러야 그 파일을 빼고 넘어간다 (!403 리뷰 P4)', async () => {
-    customer();
-    const server = sseBackend({
-      [INTERPRET]: () => json(200, interpretation()),
-      'POST /api/v1/model-jobs': () => json(202, modelJob()),
-      'GET /api/v1/model-jobs/mjb_1': () => json(200, modelJob()),
-      'POST /api/v1/quotes': () => json(201, { quoteNo: 'Q-261114-0009' }),
-    });
-    uploads.items = [DONE, FAILED];
-    render(<QuoteStart />);
-    sendText('아기 고양이 키링 만들어 줘');
-    fireEvent.click(
-      await screen.findByRole('button', { name: /이대로 만들기/ }),
-    );
-
-    // 접수는 되지만 올리지 못한 파일이 있어 견적을 만들지 않고 알린다
-    expect(
-      await screen.findByText('올리지 못한 파일을 빼거나 다시 올려주세요'),
-    ).toBeTruthy();
-    expect(screen.getByText('올리지 못한 1개는 빼고 만들어요')).toBeTruthy();
+    await waitFor(() => expect(readGenRecord('new')?.job).toBeTruthy());
+    goNext();
     expect(
       server.calls.find((c) => c.path === '/api/v1/quotes'),
     ).toBeUndefined();
-    expect(router.push).not.toHaveBeenCalled();
-    // 그 파일은 뺄 수 있다
-    expect(
-      (
-        screen.getByRole('button', {
-          name: 'bad.stl 빼기',
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(false);
-
-    fireEvent.click(screen.getByRole('button', { name: '올린 파일로 계속' }));
-    await waitFor(() =>
-      expect(router.push).toHaveBeenCalledWith('/quotes/Q-261114-0009/edit'),
-    );
-    expect(
-      server.calls
-        .filter((c) => c.path === '/api/v1/quotes')
-        .map((c) => c.body),
-    ).toEqual([{ items: [{ fileId: 'fil_1' }] }]);
-  });
-
-  it('올리지 못한 파일을 빼면 기다리던 말로 만들기가 바로 견적으로 넘어간다 (!403 리뷰 P4)', async () => {
-    customer();
-    const server = sseBackend({
-      [INTERPRET]: () => json(200, interpretation()),
-      'POST /api/v1/model-jobs': () => json(202, modelJob()),
-      'GET /api/v1/model-jobs/mjb_1': () => json(200, modelJob()),
-      'POST /api/v1/quotes': () => json(201, { quoteNo: 'Q-261114-0010' }),
-    });
-    uploads.items = [DONE, FAILED];
-    const { rerender } = render(<QuoteStart />);
-    sendText('아기 고양이 키링 만들어 줘');
-    fireEvent.click(
-      await screen.findByRole('button', { name: /이대로 만들기/ }),
-    );
-    await screen.findByText('올리지 못한 파일을 빼거나 다시 올려주세요');
-
-    uploads.items = [DONE];
-    rerender(<QuoteStart />);
-    await waitFor(() =>
-      expect(router.push).toHaveBeenCalledWith('/quotes/Q-261114-0010/edit'),
-    );
-    expect(server.calls.find((c) => c.path === '/api/v1/quotes')?.body).toEqual(
-      { items: [{ fileId: 'fil_1' }] },
-    );
   });
 
   it('말로 만드는 칩은 빼면 처음으로 돌아가 다시 파일 미리보기를 본다', async () => {

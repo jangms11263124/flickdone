@@ -1,8 +1,9 @@
 import { DfmBadge } from '@/components/status/status-badge';
+import { RenameFileButton } from '@/features/files/components/rename-file';
 import { formatQuantity } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { CatalogNames, QuoteSheetItem } from '../api/quote-sheet-api';
-import { dfmNoticeOnly, lineBreakdown } from '../utils/quote-sheet';
+import { dfmNoticeOnly, itemTitle, lineBreakdown } from '../utils/quote-sheet';
 import { ItemTitle } from './item-title';
 import { ItemOptionSummary } from './item-option-summary';
 
@@ -11,6 +12,8 @@ type QuoteItemListProps = {
   names: CatalogNames | null;
   selectedNo: number | undefined;
   onSelect: (itemNo: number) => void;
+  /** 파일 이름을 바꾼 뒤 견적서를 다시 읽는다. 있으면 품목마다 이름 옆에 연필을 둔다 (4차 QA 8번) */
+  onRenamed?: () => void;
 };
 
 function quantityText(item: QuoteSheetItem) {
@@ -33,6 +36,7 @@ export function QuoteItemList({
   names,
   selectedNo,
   onSelect,
+  onRenamed,
 }: QuoteItemListProps) {
   return (
     <section
@@ -49,13 +53,15 @@ export function QuoteItemList({
         {items.map((item) => {
           const selected = item.itemNo === selectedNo;
           return (
-            <li key={item.itemNo}>
+            // 연필은 품목 버튼 안에 넣을 수 없어(버튼 안 버튼) 카드 오른쪽 위에 겹쳐 둔다
+            <li key={item.itemNo} className="relative">
               <button
                 type="button"
                 aria-pressed={selected}
                 onClick={() => onSelect(item.itemNo)}
                 className={cn(
                   'grid w-full gap-1 rounded-card border p-3 text-left transition-colors',
+                  onRenamed && 'pr-12',
                   selected
                     ? 'border-primary bg-accent'
                     : 'border-border bg-card hover:bg-secondary',
@@ -85,6 +91,14 @@ export function QuoteItemList({
                   </span>
                 )}
               </button>
+              {onRenamed && (
+                <RenameFileButton
+                  name={item.file.name ?? itemTitle(item)}
+                  fileId={item.file.fileId}
+                  onRenamed={onRenamed}
+                  className="absolute top-2 right-2"
+                />
+              )}
             </li>
           );
         })}

@@ -12,6 +12,7 @@ export type UploadedFile = ApiResponse<'/files/{fileId}/complete', 'post'>;
 export type FileAnalysis = ApiResponse<'/files/{fileId}/analysis', 'get'>;
 export type ReanalyzedFile = ApiResponse<'/files/{fileId}/reanalyze', 'post'>;
 export type FileDetails = ApiResponse<'/files/{fileId}', 'get'>;
+export type RenamedFile = ApiResponse<'/files/{fileId}', 'patch'>;
 export type FileDownloadUrl = ApiResponse<
   '/files/{fileId}/download-url',
   'get'
@@ -28,6 +29,17 @@ export function fetchFile(
 }
 
 /** 회원 토큰 또는 기존 비회원 쿠키로 조회합니다. PREVIEW의 실제 형식은 항상 STL입니다. */
+/**
+ * 내 모델 파일 이름 바꾸기 (PATCH /files/{fileId}, 4차 QA 8번). name은 확장자를 뺀 이름이고 서버가 형식대로 확장자를 붙인다.
+ * 견적 · 주문 상태와 상관없이 바뀌고, 그 파일을 쓰는 견적 · 주문 · 문서가 모두 새 이름을 읽는다
+ */
+export function renameFile(fileId: string, name: string) {
+  return apiRequest<RenamedFile>(`/files/${encodeURIComponent(fileId)}`, {
+    method: 'PATCH',
+    body: { name },
+  });
+}
+
 export function fetchFilePreviewUrl(
   fileId: string,
   signal?: AbortSignal,

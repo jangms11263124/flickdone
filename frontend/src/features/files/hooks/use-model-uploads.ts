@@ -164,6 +164,11 @@ export function useModelUploads({
     dispatch({ type: 'update', key, patch: { status: 'failed', message } });
   }, []);
 
+  /** 올린 파일의 이름을 바꿨으면(서버에 저장한 뒤) 칩 이름도 바꾼다 (4차 QA 8번) */
+  const rename = useCallback((key: string, name: string) => {
+    dispatch({ type: 'update', key, patch: { name } });
+  }, []);
+
   /** 실패한 파일을 처음부터 다시 올린다 */
   const retry = useCallback((key: string) => start(key), [start]);
 
@@ -203,6 +208,7 @@ export function useModelUploads({
     remove,
     removeProblems,
     fail,
+    rename,
     fileOf,
     unitOf,
   };

@@ -13,8 +13,13 @@ type JobEntry = {
 };
 
 /**
- * 견적별 말로 만들기를 이 탭에 적어 둔 것. 작업에 견적 번호가 없어(docs/screens.md 4장 '작업과 견적 잇기')
- * 새로고침 · /quote/new에서 넘어온 뒤 다 만든 모양과 따라가던 작업을 되찾는 데 쓴다 (S15P31D110-236)
+ * 견적을 만들기 전 첫 화면(/quote/new)의 말로 만들기를 적는 자리. 견적은 '제작 조건 고르기'로 넘어갈 때 만든다 (4차 QA 4번)
+ */
+export const NEW_QUOTE_SCOPE = 'new';
+
+/**
+ * 첫 화면의 말로 만들기를 이 탭에 적어 둔 것. 작업에 견적 번호가 없어(docs/screens.md 4장 '작업과 견적 잇기')
+ * 새로고침해도 다 만든 모양과 따라가던 작업을 되찾는 데 쓴다 (S15P31D110-236, 4차 QA 4번)
  */
 export type GenRecord = {
   /** 다 만든 모양들 (처음 모양 · 수정 N). base는 고친 바탕 모양의 순서 */
@@ -38,7 +43,7 @@ export type GenRestore = {
   };
   /**
    * 잠깐 못 읽은 작업(연결 끊김 등)이 있다. 없어진 작업(404 · 410)이나 권한 오류와 달리 다음에 다시 읽을 수 있어,
-   * 고객이 무언가 바꾸기 전까지는 적어 둔 것을 지우지 않는다(useQuoteGen)
+   * 고객이 무언가 바꾸기 전까지는 적어 둔 것을 지우지 않는다(useStartGen)
    */
   incomplete?: boolean;
 };
@@ -47,7 +52,7 @@ export type GenRestore = {
 const gone = (error: unknown) =>
   isApiError(error) && [401, 403, 404, 410].includes(error.status);
 
-const storageKey = (quoteNo: string) => `flickdone:model-jobs:${quoteNo}`;
+const storageKey = (scope: string) => `flickdone:model-jobs:${scope}`;
 
 const isEntry = (value: unknown): value is JobEntry =>
   typeof value === 'object' &&
@@ -56,9 +61,9 @@ const isEntry = (value: unknown): value is JobEntry =>
   typeof value.jobId === 'string';
 
 /** 저장소를 못 쓰거나(사생활 보호 모드 등) 모르는 형식이면 없는 것으로 본다 */
-export function readGenRecord(quoteNo: string): GenRecord | null {
+export function readGenRecord(scope: string): GenRecord | null {
   try {
-    const raw = globalThis.sessionStorage.getItem(storageKey(quoteNo));
+    const raw = globalThis.sessionStorage.getItem(storageKey(scope));
     if (!raw) return null;
     const value = JSON.parse(raw) as Partial<GenRecord> | null;
     if (
@@ -80,16 +85,43 @@ export function readGenRecord(quoteNo: string): GenRecord | null {
 }
 
 /** 적거나(record) 지운다(null). 저장소를 못 쓰면 이 탭에서만 잃는다 */
-export function writeGenRecord(quoteNo: string, record: GenRecord | null) {
+export function writeGenRecord(scope: string, record: GenRecord | null) {
   try {
     if (record) {
       globalThis.sessionStorage.setItem(
-        storageKey(quoteNo),
+        storageKey(scope),
         JSON.stringify(record),
       );
-    } else globalThis.sessionStorage.removeItem(storageKey(quoteNo));
+    } else globalThis.sessionStorage.removeItem(storageKey(scope));
   } catch {
     // 적지 못해도 화면은 그대로 쓴다
+  }
+}
+
+const reloadKey = `flickdone:model-jobs:${NEW_QUOTE_SCOPE}:reload`;
+
+/** 새로고침으로 본다: 첫 화면을 떠난 뒤 이 시간 안에 다시 열었다 */
+const RELOAD_WINDOW_MS = 15_000;
+
+/**
+ * 첫 화면을 떠나는 시각(새로고침 · 탭 닫기 · 다른 사이트로 감). 바로 다시 열면(새로고침) 적어 둔 말로 만들기를 되살리고,
+ * 앱 안에서 다른 화면에 갔다가 돌아오면(표시 없음) 처음부터 시작한다 (FreshOnReturn과 같은 결과, 4차 QA 4번).
+ * 읽어도 지우지 않는다: 개발 모드는 화면을 한 번 더 그려(StrictMode · FreshOnReturn) 두 번째에도 같게 정해야 한다
+ */
+export function markStartReload(now: number = Date.now()) {
+  try {
+    globalThis.sessionStorage.setItem(reloadKey, String(now));
+  } catch {
+    // 적지 못하면 새로고침 뒤 처음부터 시작한다
+  }
+}
+
+export function readStartReload(now: number = Date.now()): boolean {
+  try {
+    const at = Number(globalThis.sessionStorage.getItem(reloadKey));
+    return at > 0 && now - at >= 0 && now - at < RELOAD_WINDOW_MS;
+  } catch {
+    return false;
   }
 }
 

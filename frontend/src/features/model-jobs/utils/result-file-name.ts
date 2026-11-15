@@ -30,9 +30,28 @@ export function resultFileName(
     first.interpretation?.subjectKo ?? target?.interpretation?.subjectKo;
   if (!subject) return undefined;
   const edited = target !== undefined && target !== first;
-  const max = edited ? STEM_MAX - EDITED.length : STEM_MAX;
+  const stem = cleanStem(subject, edited ? STEM_MAX - EDITED.length : STEM_MAX);
+  if (!stem) return undefined;
+  return edited ? `${stem}${EDITED}` : stem;
+}
+
+/**
+ * 고객이 확정 전 말로 만드는 칩에 직접 붙인 이름 (4차 QA 8번). 고른 모양과 상관없이 그 이름 그대로 등록한다.
+ * 서버가 거절할 글자는 _로 바꾸고 100자 안에 들게 자른다. 비면 undefined
+ */
+export function namedResultFileName(name: string): string | undefined {
+  return cleanStem(name, STEM_MAX) || undefined;
+}
+
+/** 끝의 .stl을 떼고, 서버가 거절할 글자는 _로 바꾸고, max 글자(UTF-16) 안에 들게 자른다 */
+function cleanStem(text: string, max: number): string {
   // 서버는 끝의 .stl을 떼고 줄기를 본다
-  const cleaned = [...subject.trim().replace(/\.stl$/i, '').trim()]
+  const cleaned = [
+    ...text
+      .trim()
+      .replace(/\.stl$/i, '')
+      .trim(),
+  ]
     .map((c) => (forbidden(c) ? '_' : c))
     .join('');
   let stem = '';
@@ -41,7 +60,5 @@ export function resultFileName(
     if (stem.length + c.length > max) break;
     stem += c;
   }
-  stem = stem.trim();
-  if (!stem) return undefined;
-  return edited ? `${stem}${EDITED}` : stem;
+  return stem.trim();
 }

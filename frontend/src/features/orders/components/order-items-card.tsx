@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import type { StatusAudience } from '@/components/status/status-display';
+import { RenameFileButton } from '@/features/files/components/rename-file';
 import { Money } from '@/components/ui/amount';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import type { CatalogNames } from '@/features/quotes/api/quote-sheet-api';
@@ -23,6 +24,7 @@ export function OrderItemsCard({
   audience = 'customer',
   footerAction,
   itemAction,
+  onRenamed,
 }: {
   items: OrderDetail['items'];
   names: CatalogNames | null;
@@ -31,6 +33,8 @@ export function OrderItemsCard({
   footerAction?: ReactNode;
   /** 품목 아래에 붙는 행동(운영자 화면의 출력용 파일 받기). 고객 화면은 넘기지 않는다 */
   itemAction?: (item: OrderDetail['items'][number]) => ReactNode;
+  /** 고객 주문 상세: 파일 이름을 바꾼 뒤 주문을 다시 읽는다. 있으면 이름 옆에 연필을 둔다 (4차 QA 8번) */
+  onRenamed?: () => void;
 }) {
   const titleId = useId();
   return (
@@ -52,8 +56,18 @@ export function OrderItemsCard({
           >
             <div className="flex items-baseline justify-between gap-3">
               {/* w-0 flex-1: 줄바꿈 없는 긴 파일명이 부모 그리드 열 폭을 키우지 않게 한다 */}
-              <div className="w-0 min-w-0 flex-1 font-mono font-semibold">
-                <MiddleTruncate text={item.fileName ?? item.itemNo} />
+              <div className="flex w-0 min-w-0 flex-1 items-center gap-1">
+                <div className="min-w-0 font-mono font-semibold">
+                  <MiddleTruncate text={item.fileName ?? item.itemNo} />
+                </div>
+                {onRenamed && (
+                  <RenameFileButton
+                    name={item.fileName ?? item.itemNo}
+                    fileId={item.fileId}
+                    onRenamed={onRenamed}
+                    className="shrink-0"
+                  />
+                )}
               </div>
               <Money amount={item.lineTotal} className="text-body" />
             </div>
