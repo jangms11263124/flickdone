@@ -121,6 +121,7 @@ export function ModelJobPanel({
     body = (
       <GenFailure
         failure={failure}
+        job={job}
         onRetry={onRetry}
         retrying={retrying}
         retryError={retryError}

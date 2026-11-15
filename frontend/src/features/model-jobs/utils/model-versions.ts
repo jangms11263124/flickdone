@@ -1,6 +1,7 @@
 import type { ModelInterpretation } from '../api/contract';
 import type { ModelJob, ModelJobResult } from '../api/model-jobs-api';
 import { elapsedSeconds } from './job-progress';
+import { keyringKindOf, type KeyringKind } from './plan-draft';
 
 /**
  * 다 만든 모양 하나 (와이어프레임 GenResult "처음 모양" · "수정 1"). 화면에 있는 동안만 들고 있다.
@@ -101,23 +102,31 @@ export function makingSeconds(
 }
 
 /**
- * 키링 고리가 달린 모양인지. 고친 모양은 바탕 모양의 고리를 그대로 가지므로 바탕까지 거슬러 본다.
- * 예시 칩을 '고리 크기' · '키링 고리 달기'로 나눈다
+ * 모양에 든 키링 종류(예전 고리 LOOP · 키링 구멍 HOLE). 없으면 null.
+ * 고친 모양은 바탕 모양의 키링을 그대로 가지므로 바탕까지 거슬러 본다.
+ * 예시 칩을 키링 칩 없음(고리 · 구멍) · '키링 구멍 뚫기'(없음)로 나눈다
  */
-export function hasKeyring(
+export function keyringKind(
   versions: readonly ModelVersion[],
   index: number,
-): boolean {
+): KeyringKind | null {
   const seen = new Set<number>();
   let at: number | null = index;
   while (at !== null && !seen.has(at)) {
     seen.add(at);
     const version: ModelVersion | undefined = versions[at];
-    if (!version) return false;
-    if ((version.job.plan.operations ?? []).some(isKeyringOp)) return true;
+    if (!version) return null;
+    const kind = keyringKindOf(version.job.plan.operations);
+    if (kind) return kind;
     at = version.base;
   }
-  return false;
+  return null;
 }
 
-const isKeyringOp = (op: { op: string }) => op.op === 'KEYRING_LOOP';
+/** 키링(고리 · 구멍)이 든 모양인지 */
+export function hasKeyring(
+  versions: readonly ModelVersion[],
+  index: number,
+): boolean {
+  return keyringKind(versions, index) !== null;
+}

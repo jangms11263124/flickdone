@@ -2,6 +2,8 @@ import { NETWORK_ERROR, isApiError } from '@/lib/api';
 import { RATE_LIMITED_MESSAGE } from '@/features/files/utils/upload-error-message';
 import type { ModelInterpretation } from '../api/contract';
 import type { ModelJob, ModelJobFailure } from '../api/model-jobs-api';
+import { isKeyringOp } from './plan-draft';
+import { KEYRING_HOLE_FAILED, preciseInputs } from './precise-draft';
 
 export type FailureCopy = { title: string; action: string };
 
@@ -49,6 +51,35 @@ const FAILURE_COPY: Record<string, FailureCopy> = {
   },
 };
 
+/**
+ * 키링 구멍(KEYRING_HOLE)을 낼 자리를 찾지 못함 (OPERATION_FAILED, S15P31D110-371).
+ * 자리 · 크기를 서버가 정해 고칠 수치가 없으므로, 확인 카드에서 키링을 끄거나 글을 바꾼다
+ */
+const KEYRING_HOLE_COPY: FailureCopy = {
+  title: KEYRING_HOLE_FAILED,
+  action: '키링 없이 만들거나 문장을 바꿔주세요.',
+};
+
+/**
+ * 키링 구멍을 내지 못한 실패인지. 실패가 연산을 가리키면(details.operationIndex) 그 연산으로,
+ * 가리키지 않으면 계획에 키링 구멍이 있는지로 본다
+ */
+function isKeyringHoleFailure(
+  failure: ModelJobFailure,
+  job: Pick<ModelJob, 'plan'> | undefined,
+): boolean {
+  if (failure.code !== 'OPERATION_FAILED' || !job) return false;
+  const ops = job.plan.operations ?? [];
+  const index = failure.details.operationIndex;
+  const pointed = index === undefined ? undefined : ops[index];
+  if (pointed) return pointed.op === 'KEYRING_HOLE';
+  // 가리키지 않으면 넣지 못할 수 있는 다른 연산(구멍 · 고리)이 없을 때만 키링 구멍 탓으로 본다
+  return (
+    ops.some((op) => op.op === 'KEYRING_HOLE') &&
+    !ops.some((op) => op.op === 'HOLE' || op.op === 'KEYRING_LOOP')
+  );
+}
+
 /** 정밀 편집에서 수치로 풀리는 실패: 치수 범위 · 구멍 · 고리를 넣지 못함 · 장비보다 큼 (계약 7.2) */
 const PRECISE_VALUE_FAILURES = new Set([
   'PLAN_INVALID',
@@ -58,24 +89,25 @@ const PRECISE_VALUE_FAILURES = new Set([
 
 /**
  * 수치만 고치면 되는 실패인지 (BE 화면 흐름 문서 ⑥ "문장 · 수치 고치기").
- * - 새로 만들기 · 형태 편집: 확인 카드로 돌아가 크기 · 키링 고리 값을 고친다. 그 값이 없는 작업은 돌려보내지 않는다
+ * - 새로 만들기 · 형태 편집: 확인 카드로 돌아가 크기 · 키링(고리 값, 구멍은 켜고 끄기) 값을 고친다. 그 값이 없는 작업은 돌려보내지 않는다
  * - 정밀 편집: 수치 고치기 카드(PreciseValues)로 크기 · 구멍 · 고리 치수를 고친다 (S15P31D110-235).
- *   위치를 바꿔야 하면 입력창에 새로 적는다
+ *   위치를 바꿔야 하면 입력창에 새로 적는다. 그 카드에는 키링을 끄는 칸이 없어, 키링 구멍을 내지 못한 실패나
+ *   고칠 칸이 하나도 없는 작업(키링 구멍만)은 돌려보내지 않는다
  */
 export function canEditValues(
   failure: ModelJobFailure,
   job: Pick<ModelJob, 'kind' | 'plan'>,
 ): boolean {
+  const ops = job.plan.operations ?? [];
   if (job.kind === 'PRECISE_EDIT') {
     return (
       PRECISE_VALUE_FAILURES.has(failure.code) &&
-      (job.plan.operations ?? []).length > 0
+      !isKeyringHoleFailure(failure, job) &&
+      ops.some((op) => preciseInputs(op).length > 0)
     );
   }
   const size = job.kind === 'GENERATE';
-  const keyring = (job.plan.operations ?? []).some(
-    (op) => op.op === 'KEYRING_LOOP',
-  );
+  const keyring = ops.some(isKeyringOp);
   switch (failure.code) {
     // 생성형 결과는 자동으로 줄이므로 크기를 직접 키운 경우만 온다 (계약 7.2)
     case 'OUT_OF_BUILD_VOLUME':
@@ -89,7 +121,12 @@ export function canEditValues(
   }
 }
 
-export function failureCopy(failure: ModelJobFailure): FailureCopy {
+/** job: 실패한 작업. 있으면 키링 구멍을 내지 못한 실패를 따로 알린다 */
+export function failureCopy(
+  failure: ModelJobFailure,
+  job?: Pick<ModelJob, 'plan'>,
+): FailureCopy {
+  if (isKeyringHoleFailure(failure, job)) return KEYRING_HOLE_COPY;
   // 대기열에서 GPU를 쓰기 전에 마감이 지난 경우와 처리 중 시간 초과를 BE가 문구로 나눠 보낸다(계약 4.1).
   // 응답에 failure.details가 열리면(계약 7.2) 그 값으로 화면 문구를 나누고, 그 전까지는 서버 문구를 쓴다
   if (failure.code === 'TIMEOUT' && failure.message.trim()) {
@@ -140,9 +177,14 @@ export function isInterpretationMismatch(error: unknown): boolean {
 }
 
 /**
- * 작업 접수 실패 (docs/api.md 14장 POST /model-jobs 에러). precise: 정밀 편집(크기 · 구멍 · 고리 치수)을 접수했는지
+ * 작업 접수 실패 (docs/api.md 14장 POST /model-jobs 에러). precise: 정밀 편집(크기 · 구멍 · 고리 치수)을 접수했는지,
+ * loop: 치수를 고르는 키링 고리(KEYRING_LOOP)를 보냈는지. 키링 구멍은 고를 치수가 없어 크기만 가리킨다
  */
-export function createJobErrorMessage(error: unknown, precise = false): string {
+export function createJobErrorMessage(
+  error: unknown,
+  precise = false,
+  loop = true,
+): string {
   if (isApiError(error, 'MODEL_JOB_IN_PROGRESS')) {
     return '만들고 있는 모양이 있어요. 다 만든 뒤 다시 만들어주세요.';
   }
@@ -159,9 +201,10 @@ export function createJobErrorMessage(error: unknown, precise = false): string {
   }
   if (isInterpretationMismatch(error)) return '글을 다시 보내주세요.';
   if (isApiError(error, 'VALIDATION_FAILED')) {
-    return precise
-      ? '치수를 다시 확인해주세요.'
-      : '크기와 고리 치수를 다시 확인해주세요.';
+    if (precise) return '치수를 다시 확인해주세요.';
+    return loop
+      ? '크기와 고리 치수를 다시 확인해주세요.'
+      : '크기를 다시 확인해주세요.';
   }
   if (
     isApiError(error, 'NOT_FOUND') ||

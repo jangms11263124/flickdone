@@ -19,12 +19,13 @@ import {
   type PreciseDraft,
   type PreciseField,
 } from '../utils/precise-draft';
-import { opLabel } from '../utils/precise-ops';
+import { KEYRING_HOLE_PLACE, opLabel } from '../utils/precise-ops';
 import { MmInput, ValueRow } from './value-row';
 
-/** 칸 옆에 덧붙이는 고정 값: 끝까지 뚫는 구멍, 비율을 지키는 크기 맞춤 */
+/** 칸 옆에 덧붙이는 고정 값: 끝까지 뚫는 구멍, 비율을 지키는 크기 맞춤, 자리를 서버가 정하는 키링 구멍 */
 function fixedNote(op: ModelJobOperation): string | null {
   if (op.op === 'HOLE' && op.through) return '끝까지';
+  if (op.op === 'KEYRING_HOLE') return KEYRING_HOLE_PLACE;
   if (op.op === 'RESIZE') {
     return op.keepProportions === false ? '이 방향만' : '비율 유지';
   }

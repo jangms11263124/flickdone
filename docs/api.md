@@ -2015,10 +2015,10 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
 
 | 요청 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
-| `plan` | object | O | 고객이 확인한 계획. `generative`(`null` 또는 `{ mode: GENERATE·SHAPE_EDIT, promptEn, subject?, openings? }`, `openings`는 생성의 원래 뚫린 면 `TOP`·`BOTTOM`·`SIDE`로 해석 그대로 보낸다. 형태 편집에 넣으면 400, [213 계약 5.4](ai/213-nl3d-contract.md))와 `operations`(최대 5개, `RESIZE`·`HOLE`·`KEYRING_LOOP`). 범위는 계약 5.4 |
+| `plan` | object | O | 고객이 확인한 계획. `generative`(`null` 또는 `{ mode: GENERATE·SHAPE_EDIT, promptEn, subject?, openings? }`, `openings`는 생성의 원래 뚫린 면 `TOP`·`BOTTOM`·`SIDE`로 해석 그대로 보낸다. 형태 편집에 넣으면 400, [213 계약 5.4](ai/213-nl3d-contract.md))와 `operations`(최대 5개, `RESIZE`·`HOLE`·`KEYRING_HOLE`·`KEYRING_LOOP`). `KEYRING_HOLE`은 `op`만 있고 자리·종류(아이핀 막힌 구멍 · 납작하면 3mm 관통)는 CPU 단계가 고른다. `KEYRING_LOOP`는 예전 작업용이다(S15P31D110-371). 범위는 계약 5.4 |
 | `sourceFileId` | string | 편집이면 이것 또는 `sourceJobId` | 본인 `MODEL` 파일(업로드 완료). 생성(`GENERATE`)이면 보내지 않는다 |
 | `sourceJobId` | string | 편집이면 이것 또는 `sourceFileId` | 다 만든 결과를 다시 고칠 때 원본으로 쓸 본인 `SUCCEEDED` 작업(178). 형태 편집·정밀 편집 모두 그 작업의 `result.stl`(mm·수밀)을 원본으로 쓴다. 둘 다 보내거나 생성에 보내면 400 |
-| `output.maxDimensionMm` | number | 생성이면 O | 결과 본체의 가장 긴 변 5~200mm (키링 고리는 그 밖에 붙는다) |
+| `output.maxDimensionMm` | number | 생성이면 O | 결과 본체의 가장 긴 변 5~200mm (예전 키링 고리 `KEYRING_LOOP`는 그 밖에 붙는다) |
 | `output.minWallMm` | number |  | 자동 보강 목표 0.4~2.0, 기본 0.6(표준 레진). 재질을 골랐으면 그 재질의 최소 두께 |
 | `interpretationId` | string | 생성형 단계가 있으면 O | 해석 응답의 ID. 서버가 그 고객이 받은 해석의 생성형 단계(`mode`·`promptEn`·`subject`)와 같은지 확인한다. 연산·크기는 고쳐도 된다. 없으면 같은 생성형 단계로 접수했던 내 작업의 해석 ID를 쓴다(다시 만들기). 정밀 편집은 추적용 |
 
@@ -2037,7 +2037,7 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
   "kind": "GENERATE",
   "status": "WAITING_GPU",
   "stage": null,
-  "plan": { "generative": { "mode": "GENERATE", "promptEn": "A cute baby dragon figurine sitting." }, "operations": [{ "op": "KEYRING_LOOP" }] },
+  "plan": { "generative": { "mode": "GENERATE", "promptEn": "A cute baby dragon figurine sitting." }, "operations": [{ "op": "KEYRING_HOLE" }] },
   "output": { "maxDimensionMm": 40, "minWallMm": 0.6 },
   "sourceFileId": null,
   "sourceJobId": null,
@@ -2117,7 +2117,7 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
 ```
 
 - 본인의 `SUCCEEDED` 작업만(`404`·`409 MODEL_JOB_NOT_SUCCEEDED`). 5분짜리 서명 GET URL이며 `expiresAt` 전에 다시 받는다.
-- `previewGlbUrl`: 출력될 모습(회색, 두께 보강·고리 반영). `bakedGlbUrl`·`conceptImageUrl`: AI가 이해한 모습과 먼저 그린 그림(GPU 단계). 정밀 편집은 GPU 단계가 없어 `null`이다. 텍스처 색은 출력물 색이 아니다(계약 7.1).
+- `previewGlbUrl`: 출력될 모습(회색, 두께 보강·키링 구멍 반영). 아이핀 구멍(지름 1.2mm)은 잘 보이지 않아 `result.warnings`의 `KEYRING_HOLE`이 자리를 글로 알린다. `bakedGlbUrl`·`conceptImageUrl`: AI가 이해한 모습과 먼저 그린 그림(GPU 단계). 정밀 편집은 GPU 단계가 없어 `null`이다. 텍스처 색은 출력물 색이 아니다(계약 7.1).
 - 서명만 하고 객체가 있는지는 확인하지 않는다. 저장된 결과에 미리보기 파일 항목이 없으면 `410 MODEL_JOB_RESULT_GONE`.
 - 결과 객체(`model-jobs/…`)의 보관 기간은 아직 정하지 않았다. 지금은 지우지 않는다.
 

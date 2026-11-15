@@ -7,6 +7,9 @@ import {
 } from './result-checks';
 import { jobResult } from './test-model-job';
 
+const KEYRING_WARNING =
+  '납작한 모양이라 윗부분에 키링 고리를 끼울 수 있는 지름 3mm 구멍을 앞뒤로 뚫었어요.';
+
 describe('resultChecks', () => {
   it('판정 → 자동으로 고친 것 → 조심할 점 → 확인하지 못한 항목 순서 (와이어프레임 GenResult)', () => {
     expect(resultChecks(jobResult())).toEqual([
@@ -68,6 +71,17 @@ describe('resultChecks', () => {
         tone: 'info',
         text: '세부가 조금 줄었을 수 있어요.',
       },
+    ]);
+  });
+
+  it('키링 구멍 자리 안내(KEYRING_HOLE)는 서버 문구 그대로 안내 줄로 (S15P31D110-371)', () => {
+    const result = jobResult({
+      dfmPreview: { verdict: 'PASS', unmeasured: [], checks: [] },
+      warnings: [{ code: 'KEYRING_HOLE', message: KEYRING_WARNING }],
+    });
+    expect(resultChecks(result)).toEqual([
+      { key: 'verdict', tone: 'ok', text: '출력할 수 있는 모양이에요' },
+      { key: 'note-KEYRING_HOLE', tone: 'info', text: KEYRING_WARNING },
     ]);
   });
 

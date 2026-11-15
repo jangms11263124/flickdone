@@ -1,4 +1,4 @@
-"""Precise edits on a watertight mesh in millimetres: RESIZE, HOLE, KEYRING_LOOP.
+"""Precise edits on a watertight mesh in millimetres: RESIZE, HOLE, KEYRING_LOOP, KEYRING_HOLE.
 
 Fields follow contract section 5. Booleans run in manifold3d, which needs a closed,
 consistently wound input: run printable.make_printable first. Coordinates are the file's own,
@@ -239,6 +239,11 @@ def apply_operations(mesh, operations, first_index=0):
             mesh, info = resize(mesh, op, i)
         elif op["op"] == "HOLE":
             mesh, info = hole(mesh, op, i)
+        elif op["op"] == "KEYRING_HOLE":
+            # imported here: keyring_hole builds on this module's helpers
+            from .keyring_hole import keyring_hole
+
+            mesh, info = keyring_hole(mesh, op, i)
         else:
             mesh, info = keyring_loop(mesh, op, i)
         mesh = float32_clean(mesh)

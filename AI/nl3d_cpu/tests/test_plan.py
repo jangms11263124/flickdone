@@ -37,6 +37,16 @@ class PlanTests(unittest.TestCase):
                 [f"plan.operations.0.{field}"],
             )
 
+    def test_keyring_hole_has_nothing_to_set(self):
+        # the CPU stage picks the place and the kind (eye pin or through hole)
+        hole = {"op": "KEYRING_HOLE"}
+        self.assertEqual(paths({"generative": None, "operations": [hole]}), [])
+        for extra in ("face", "diameterMm", "holeDiameterMm"):
+            self.assertEqual(
+                paths({"generative": None, "operations": [{**hole, extra: "TOP"}]}),
+                [f"plan.operations.0.{extra}"],
+            )
+
     def test_nonfinite_and_unrepresentable_offsets_are_rejected(self):
         for value in (float("inf"), float("nan"), 10**400):
             hole = {

@@ -592,7 +592,10 @@ describe('useTextToModel', () => {
     expect(result.current.state).toMatchObject({
       step: 'confirm',
       text: '아기 고양이 키링',
-      draft: { size: '300', keyring: { enabled: true, hole: '4', band: '2' } },
+      draft: {
+        size: '300',
+        keyring: { kind: 'LOOP', enabled: true, hole: '4', band: '2' },
+      },
     });
   });
 });

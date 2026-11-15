@@ -36,7 +36,14 @@ const keyringLoop = z.strictObject({
   holeDiameterMm: between(2, 10).optional(),
   bandThicknessMm: between(1, 5).optional(),
 });
-export const operationSchema = z.union([resize, hole, keyringLoop]);
+/** 키링 구멍: 자리와 종류(아이핀 막힌 구멍 · 납작하면 3mm 관통)는 CPU 단계가 고른다 (S15P31D110-371) */
+const keyringHole = z.strictObject({ op: z.literal('KEYRING_HOLE') });
+export const operationSchema = z.union([
+  resize,
+  hole,
+  keyringLoop,
+  keyringHole,
+]);
 
 const promptEn = z
   .string()

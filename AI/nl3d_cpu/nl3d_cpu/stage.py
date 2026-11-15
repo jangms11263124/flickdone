@@ -23,10 +23,16 @@ from . import STAGE_VERSION
 from .dfm_preview import RANK, DfmRules, preview
 from .limits import MAX_STL_BYTES, fits_build_volume
 from .plan import validate_plan
+from .keyring_hole import keep_holes_open
 from .precise_ops import OperationError, apply_operations, resize, resize_factors
 from .printable import OutputTooLarge, PrintableSettings, make_printable
 
 SOURCE_KINDS = ("GPU_BAKED", "UPLOAD")
+# KEYRING_HOLE result notes for the customer, by the kind the shape got (keyring_hole.py)
+KEYRING_HOLE_NOTES = {
+    "BLIND": "윗부분에 키링 아이핀을 붙일 수 있는 구멍(지름 1.2mm)을 뚫었어요.",
+    "THROUGH": "납작한 모양이라 윗부분에 키링 고리를 끼울 수 있는 지름 3mm 구멍을 앞뒤로 뚫었어요.",
+}
 MM_PER_UNIT = {"MM": 1.0, "INCH": 25.4}
 
 
@@ -300,8 +306,8 @@ def _run(request, workdir, timing):
             "OUT_OF_BUILD_VOLUME", "결과가 장비 크기(200×125×210mm)를 넘어요."
         )
     warnings = list(report.warnings)
-    files, dfm = judge(result, workdir, request, report, timing)
     edited = any(op["op"] != "RESIZE" for op in operations)
+    files, dfm = judge(result, workdir, request, report, timing)
     spoiled_edit = edited and needs_repair(dfm)
     # A wall the service still calls thin after the cleanup (the exact size shrinks it a
     # little, a ring adds new walls) gets the same second grid pass, kept only if it helps.
@@ -329,6 +335,12 @@ def _run(request, workdir, timing):
             settings=request.printable,
         )
         result, _ = apply_operations(result, [edited_size])
+        try:
+            result = keep_holes_open(result, details)
+        except OperationError as error:
+            raise StageFailure(
+                "OPERATION_FAILED", str(error), details={"operationIndex": error.index}
+            ) from error
         report.thickened_mm3 = round(report.thickened_mm3 + again.thickened_mm3, 2)
         report.repair_pass = {**again.to_dict(), "kept": True}
         timing["repair"] = round(time.perf_counter() - clock, 2)
@@ -365,6 +377,10 @@ def _run(request, workdir, timing):
             retryable=request.source_kind == "GPU_BAKED",
             details={"dfmPreview": dfm},
         )
+    # A 1.2 mm hole is hard to spot in the preview: say where the keyring goes.
+    for detail in details:
+        if detail["op"] == "KEYRING_HOLE":
+            warnings.append(_warn("KEYRING_HOLE", KEYRING_HOLE_NOTES[detail["kind"]]))
     if request.plan.get("generative") is not None:
         warnings.append(
             _warn(

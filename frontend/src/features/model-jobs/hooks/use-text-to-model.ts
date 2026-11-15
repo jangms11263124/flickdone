@@ -37,6 +37,7 @@ import {
   createBody,
   draftFromJob,
   initialDraft,
+  keyringKindOf,
   type GenDraft,
 } from '../utils/plan-draft';
 import { useModelJob } from './use-model-job';
@@ -313,7 +314,13 @@ export function useTextToModel({
         setInterpretError(createJobErrorMessage(error));
         return 'restart';
       }
-      setCreateError(createJobErrorMessage(error, !body.plan.generative));
+      setCreateError(
+        createJobErrorMessage(
+          error,
+          !body.plan.generative,
+          keyringKindOf(body.plan.operations) === 'LOOP',
+        ),
+      );
       return 'failed';
     } finally {
       busy.current.creating = false;

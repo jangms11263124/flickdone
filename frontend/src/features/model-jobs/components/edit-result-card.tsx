@@ -148,6 +148,10 @@ function latestNote({
 
 /** 연산마다 한 줄의 배지. 오차는 마지막 줄 끝에 한 번만 붙인다 (와이어프레임 "… · 끝까지 · ±0.1mm") */
 function OpBadges({ ops }: Readonly<{ ops: readonly ModelJobOperation[] }>) {
+  // 오차는 고객이 정한 값을 맞춘 연산 뒤에 붙인다. 자리를 서버가 정하는 키링 구멍에는 붙이지 않는다
+  const lastPrecise = ops
+    .map((op) => op.op !== 'KEYRING_HOLE')
+    .lastIndexOf(true);
   return (
     <ul className="grid gap-1.5">
       {ops.map((op, opIndex) => (
@@ -158,7 +162,7 @@ function OpBadges({ ops }: Readonly<{ ops: readonly ModelJobOperation[] }>) {
               {text}
             </Badge>
           ))}
-          {opIndex === ops.length - 1 && (
+          {opIndex === lastPrecise && (
             <Badge icon={null}>
               <span className="sr-only">오차 </span>±{mm(PRECISION_MM)}
             </Badge>

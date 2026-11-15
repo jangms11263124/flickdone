@@ -3,6 +3,7 @@ import {
   addVersion,
   hasKeyring,
   hasResult,
+  keyringKind,
   makingSeconds,
   pickableVersions,
   versionDirection,
@@ -123,5 +124,27 @@ describe('hasResult · addVersion · hasKeyring', () => {
     expect(hasKeyring(withLoop, 1)).toBe(true);
     expect(hasKeyring(withoutLoop, 1)).toBe(false);
     expect(hasKeyring(withoutLoop, 5)).toBe(false);
+    expect(keyringKind(withLoop, 1)).toBe('LOOP');
+    expect(keyringKind(withoutLoop, 1)).toBeNull();
+  });
+
+  it('키링 구멍도 키링으로 본다 (S15P31D110-371)', () => {
+    const keyringHole = succeededJob({
+      plan: {
+        generative: { mode: 'GENERATE', promptEn: 'A cat.' },
+        operations: [{ op: 'KEYRING_HOLE' }],
+      },
+    });
+    const edit = succeededJob({
+      jobId: 'mjb_2',
+      kind: 'PRECISE_EDIT',
+      plan: {
+        generative: null,
+        operations: [{ op: 'RESIZE', axis: 'LONGEST', targetMm: 60 }],
+      },
+    });
+    const versions = [version({}, keyringHole), version({ base: 0 }, edit)];
+    expect(hasKeyring(versions, 1)).toBe(true);
+    expect(keyringKind(versions, 1)).toBe('HOLE');
   });
 });
