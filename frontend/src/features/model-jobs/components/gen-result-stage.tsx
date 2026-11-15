@@ -82,9 +82,11 @@ export function GenResultStage({
   const picks = pickableVersions(versions.length);
 
   return (
-    <div className="grid">
-      <div className="grid gap-3 bg-canvas">
+    // 넓은 화면은 칸 높이 안에서 뷰어가 남는 높이를 채우고 아래 치수 줄은 늘 보인다(올린 파일의 FileModelViewer와 같다, 4차 QA 1번)
+    <div className="grid lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+      <div className="grid gap-3 bg-canvas lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
         <ModelViewerSlot
+          className="lg:min-h-48 lg:flex-1"
           model={model}
           gridMm={GRID_MM}
           onLoadError={(key) =>

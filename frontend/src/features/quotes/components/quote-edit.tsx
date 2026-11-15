@@ -822,8 +822,11 @@ function QuoteEditBody({
 
       {/* 넓은 화면은 오른쪽 칸 안에서 조건을 내려 보며, 왼쪽은 파일·치수·첨부 줄을 두고 뷰어가 남은 높이를 채운다.
           휴대폰은 위에서부터 모델 칩 → 미리보기 → 치수 → 단위 → 탭으로 쌓고, 두 칸 모두 틀 없이 화면 끝까지 채운다
-          (와이어프레임 v1.1 QuoteNewMobile, docs/ui-rules.md 7.3, docs/screens.md 5장 58번) */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28.75rem)]">
+          (와이어프레임 v1.1 QuoteNewMobile, docs/ui-rules.md 7.3, docs/screens.md 5장 58번)
+          넓은 화면의 높이는 두 칸을 감싼 이 틀에 둔다. 오른쪽 칸에만 두면 말로 만든 모델처럼 왼쪽 내용이 길 때
+          왼쪽만 늘어나 두 칸 높이가 어긋난다. 낮은 화면에서도 3D 뷰어가 작아지지 않게 최소 36rem(576px)으로 두고
+          모자란 만큼은 페이지가 내려간다 (4차 QA 1번) */}
+      <div className="grid gap-6 lg:h-[clamp(36rem,calc(100dvh-17.125rem),52rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,28.75rem)]">
         {/* 모델 준비(파일이 없거나 '파일 추가'를 누름)면 첫 화면과 같은 파일 올리기 칸을 둔다 (docs/screens.md 5장 56번, 2026-11-13 QA 72번) */}
         <div ref={previewRef} className="contents">
           {prep ? (
@@ -929,7 +932,7 @@ function QuoteEditBody({
           ) : (
             <section
               aria-labelledby="preview-title"
-              className="flex min-w-0 flex-col overflow-hidden rounded-board border border-border bg-stage max-md:-mx-4 max-md:rounded-none max-md:border-x-0 lg:overflow-clip"
+              className="flex min-w-0 flex-col overflow-hidden rounded-board border border-border bg-stage max-md:-mx-4 max-md:rounded-none max-md:border-x-0 lg:min-h-0 lg:overflow-clip"
             >
               {/* 휴대폰은 '미리보기' 제목을 읽는 사람에게만 두고 모델 칩 줄이 화면 끝에서 끝까지 옆으로 밀린다 */}
               {/* 머리 줄은 견적 시작 화면과 같다: 높이 56px · '미리보기' 옆에 칩 줄 · 오른쪽 끝 '추가' (S15P31D110-370) */}
@@ -1066,7 +1069,8 @@ function QuoteEditBody({
           // 휴대폰은 틀 없이 화면 끝까지 채우고 내용 높이대로 둔다 (docs/ui-rules.md 7.3). 첫 화면(QuoteStart)은 그대로.
           // 말로 만드는 칩을 보는 동안은 화면 아래 낮은 시트(40%)로 올려 모델과 대화를 함께 보이고, 손잡이로 펼친다 (docs/screens.md 5장 73번)
           // 말로 만들기는 모델 준비에만 있어 휴대폰도 첫 화면처럼 파일 칸 아래에 쌓는다(따로 뜨는 시트 없음)
-          className="max-md:-mx-4 max-md:min-h-0 max-md:rounded-none max-md:border-0 max-md:bg-background lg:h-[clamp(28rem,calc(100dvh-17.125rem),52rem)]"
+          // 넓은 화면의 높이는 두 칸을 감싼 틀이 정하고, 이 칸은 그 높이로 늘어난다 (4차 QA 1번)
+          className="max-md:-mx-4 max-md:min-h-0 max-md:rounded-none max-md:border-0 max-md:bg-background"
           // 비회원은 모델 준비의 AI 대화 칸 전체를 첫 화면처럼 덮고 로그인으로 보낸다 (2차 QA 묶음 ④ 9번).
           // 대화로 만든 모델을 확정해 견적에 넣었으면 같은 덮개로 대화 칸을 잠근다(1개 제한, 3차 QA 3번).
           // 확정하지 않은 모양이 남아 있으면 그 대화('이 모양으로 진행' · '그만 만들기')를 써야 해서 덮지 않는다

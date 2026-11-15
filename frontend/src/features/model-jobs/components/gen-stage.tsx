@@ -34,6 +34,8 @@ export function renderJobViewer(props: ModelViewerProps): ReactNode {
       corner={props.corner}
       onLoadError={(key) => props.onLoadError?.(key)}
       showDimensions={false}
+      // 넓은 화면은 고정 높이(384px) 대신 자리 높이를 채운다 (4차 QA 1번)
+      fillDesktop
     />
   );
 }

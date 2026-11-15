@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { cn } from '@/lib/utils';
 import type { ViewerModel } from '@/features/model-viewer/types';
 
 /**
@@ -40,10 +41,13 @@ export function ModelViewerPlaceholder() {
 /** 뷰어 자리. renderViewer를 넘기면 그 뷰어를, 없으면 자리 표시를 그린다 */
 export function ModelViewerSlot({
   renderViewer,
+  className,
   ...props
 }: Readonly<
   ModelViewerProps & {
     renderViewer?: (props: ModelViewerProps) => ReactNode;
+    /** 넓은 화면에서 칸 높이를 채울 때 등 자리 크기를 덧붙인다 */
+    className?: string;
   }
 >) {
   return (
@@ -51,7 +55,7 @@ export function ModelViewerSlot({
       data-slot="model-viewer"
       aria-label={`${props.model.label} 3D 미리보기`}
       role="group"
-      className="flex min-h-64 items-stretch md:min-h-80"
+      className={cn('flex min-h-64 items-stretch md:min-h-80', className)}
     >
       {renderViewer ? renderViewer(props) : <ModelViewerPlaceholder />}
     </div>
