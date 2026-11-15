@@ -12,6 +12,7 @@ import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Checkbox } from '@/components/ui/checkbox';
+import { RenameFileButton } from '@/features/files/components/rename-file';
 import { Money } from '@/components/ui/amount';
 import { BreakableName } from '@/components/ui/breakable-name';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -83,6 +84,8 @@ export function QuoteOrder() {
 function QuoteOrderLoader({ quoteNo }: { quoteNo: string }) {
   const router = useRouter();
   const { state, reload, refresh } = useQuoteSheet(quoteNo);
+  // 파일 이름을 바꾸면 화면을 비우지 않고 견적서를 다시 읽는다 (4차 QA 8번)
+  const renamed = () => void refresh();
   const sheetPath = quoteSheetPath(quoteNo);
   const leaving =
     state.status === 'draft' ||
@@ -116,7 +119,11 @@ function QuoteOrderLoader({ quoteNo }: { quoteNo: string }) {
         <QuoteLoadError {...state} onRetry={reload} />
       ) : state.status === 'ready' && !leaving ? (
         <div ref={bodyRef} className="contents">
-          <OrderForm quote={state.quote} names={state.names} />
+          <OrderForm
+            quote={state.quote}
+            names={state.names}
+            onRenamed={renamed}
+          />
         </div>
       ) : (
         <p role="status" className="py-12 text-body text-muted-foreground">
@@ -130,9 +137,11 @@ function QuoteOrderLoader({ quoteNo }: { quoteNo: string }) {
 function OrderForm({
   quote,
   names,
+  onRenamed,
 }: {
   quote: QuoteSheet;
   names: CatalogNames | null;
+  onRenamed: () => void;
 }) {
   const noteId = useId();
   // 화면을 연 채 유효기간이 지나면 주문 확정 대신 새 견적을 안내한다
@@ -289,6 +298,7 @@ function OrderForm({
             total={warningCount}
             checked={checked}
             onToggle={toggle}
+            onRenamed={onRenamed}
             disabled={placing || expired}
           />
           <OrderShippingFields
@@ -440,10 +450,13 @@ function OrderItems({
   checked,
   onToggle,
   disabled,
+  onRenamed,
 }: {
   quote: QuoteSheet;
   names: CatalogNames | null;
   warned: WarnedItem[];
+  /** 파일 이름을 바꾼 뒤 견적서를 다시 읽는다 (4차 QA 8번) */
+  onRenamed: () => void;
   /** 확인할 경고 수 */
   total: number;
   checked: ReadonlySet<string>;
@@ -509,7 +522,13 @@ function OrderItems({
                 <p className="min-w-0 text-body [overflow-wrap:break-word]">
                   <span className="font-mono font-semibold">
                     <BreakableName name={itemTitle(item)} />
-                  </span>{' '}
+                  </span>
+                  <RenameFileButton
+                    name={item.file.name ?? itemTitle(item)}
+                    fileId={item.file.fileId}
+                    onRenamed={onRenamed}
+                    className="mx-0.5 align-middle"
+                  />{' '}
                   <span className="text-muted-foreground">
                     {parts.join(' · ')}
                   </span>

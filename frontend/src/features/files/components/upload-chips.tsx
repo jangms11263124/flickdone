@@ -6,6 +6,7 @@ import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { revealChip, useChipStrip } from '@/shared/hooks/use-chip-strip';
 import { cn } from '@/lib/utils';
 import { modelDisplayName } from '../utils/model-file';
+import { modelExtension, RenameButton, RenameFileButton } from './rename-file';
 import { isProblem, isUploading, type UploadItem } from '../utils/upload-items';
 
 type UploadChipsProps = {
@@ -14,6 +15,11 @@ type UploadChipsProps = {
   selectedKey: string | null;
   onSelect: (key: string) => void;
   onRemove: (key: string) => void;
+  /**
+   * 올린 파일 이름을 서버에서 바꾼 뒤 부른다(바뀐 이름, 확장자 포함). 있으면 올린 칩마다 연필을 둔다 (4차 QA 8번).
+   * 올리는 중 · 실패한 칩에는 서버 파일이 없어 두지 않는다
+   */
+  onRenamed?: (key: string, name: string) => void;
   /** 견적을 만드는 중처럼 파일을 바꾸면 안 될 때 */
   disabled?: boolean;
   /** 파일 칩 뒤에 붙일 칩(li). 모델 준비의 말로 만드는 칩 (2차 QA 30번) */
@@ -35,6 +41,7 @@ export function UploadChips({
   selectedKey,
   onSelect,
   onRemove,
+  onRenamed,
   disabled = false,
   after,
   className,
@@ -102,7 +109,7 @@ export function UploadChips({
             key={item.key}
             className={cn(
               // 누르는 자리 44px(docs/ui-rules.md 2.4). 고른 칩은 테두리를 두껍게 해 문제 칩(빨강)이어도 고른 것이 보인다
-              'flex h-11 max-w-60 shrink-0 items-center rounded-button border bg-card transition-colors',
+              'flex h-11 max-w-72 shrink-0 items-center rounded-button border bg-card transition-colors',
               problem
                 ? 'border-danger'
                 : selected
@@ -149,6 +156,27 @@ export function UploadChips({
               )}
               <span className="sr-only">{statusText}</span>
             </button>
+            {/* 이름 옆 연필: 글자 없이 아이콘만 (4차 QA 8번) */}
+            {onRenamed && item.status === 'done' && item.fileId && (
+              <RenameFileButton
+                look="chip"
+                name={item.name}
+                fileId={item.fileId}
+                disabled={disabled}
+                onRenamed={(name) => onRenamed(item.key, name)}
+              />
+            )}
+            {/* 고르기만 한 파일은 아직 서버에 없어 화면에서 바꾸고, 올릴 때 그 이름으로 올린다 */}
+            {onRenamed && item.status === 'selected' && (
+              <RenameButton
+                look="chip"
+                name={item.name}
+                disabled={disabled}
+                onRename={async (stem) =>
+                  onRenamed(item.key, `${stem}${modelExtension(item.name)}`)
+                }
+              />
+            )}
             <button
               type="button"
               aria-label={`${item.name} 빼기`}

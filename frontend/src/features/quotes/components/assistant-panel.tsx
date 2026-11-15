@@ -103,7 +103,8 @@ export function AssistantPanel({
       <div inert={Boolean(overlay)} className="contents">
         {top}
         {singleTab ? (
-          <h2 className="shrink-0 border-b border-border px-4 py-3 text-label font-semibold">
+          // 넓은 화면은 왼쪽 '미리보기' 머리 줄(56px)과 같은 높이로 두어 두 칸의 위 선을 맞춘다 (4차 QA 1번)
+          <h2 className="shrink-0 border-b border-border px-4 py-3 text-label font-semibold lg:flex lg:min-h-14 lg:items-center lg:py-1.5">
             {singleTab === 'chat' ? 'AI 대화' : '제작 조건'}
           </h2>
         ) : (

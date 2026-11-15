@@ -2,6 +2,7 @@
 
 import { X } from 'lucide-react';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
+import { RenameButton } from '@/features/files/components/rename-file';
 import { cn } from '@/lib/utils';
 import { ProgressMark } from './progress-mark';
 
@@ -15,6 +16,8 @@ export type GenUploadChipProps = {
   onSelect: () => void;
   /** ✕. 없으면 두지 않는다 (만드는 중에는 대화의 '그만 만들기'를 쓴다) */
   onRemove?: () => void;
+  /** 확정 전 칩 이름 바꾸기 (4차 QA 8번). 서버 파일이 아직 없어 화면이 들고 있다가 확정할 때 그 이름으로 등록한다 */
+  onRename?: (stem: string) => Promise<void>;
   disabled?: boolean;
 };
 
@@ -30,6 +33,7 @@ export function GenUploadChip({
   selected,
   onSelect,
   onRemove,
+  onRename,
   disabled = false,
 }: Readonly<GenUploadChipProps>) {
   return (
@@ -47,7 +51,7 @@ export function GenUploadChip({
         onClick={onSelect}
         className={cn(
           'flex h-full min-w-0 items-center gap-1.5 rounded-l-button pl-3 text-label hover:text-foreground',
-          !onRemove && 'rounded-r-button pr-3',
+          !onRemove && !onRename && 'rounded-r-button pr-3',
         )}
       >
         {dot && (
@@ -73,6 +77,15 @@ export function GenUploadChip({
           )
         )}
       </button>
+      {onRename && (
+        <RenameButton
+          look="chip"
+          name={name}
+          onRename={onRename}
+          disabled={disabled}
+          className={onRemove ? undefined : 'rounded-r-button'}
+        />
+      )}
       {onRemove && (
         <button
           type="button"

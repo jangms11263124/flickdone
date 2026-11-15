@@ -111,6 +111,8 @@ function QuoteSheetLoader({ quoteNo }: { quoteNo: string }) {
     setRevisedNo(null);
     reload();
   };
+  // 파일 이름을 바꾸면 화면을 비우지 않고 견적서를 다시 읽는다 (4차 QA 8번)
+  const renamed = () => void refresh();
   // 검토 중 · 반려 · 이미 주문한 견적은 고객이 이어 갈 단계가 없어 견적 흐름 밖이다(docs/screens.md 5장 10번).
   // 위 단계 표시를 빼고 헤더도 내 주문 · 견적으로 둔다(와이어프레임 06 · 06-2)
   const outOfFlow =
@@ -139,6 +141,7 @@ function QuoteSheetLoader({ quoteNo }: { quoteNo: string }) {
           state={state}
           reload={reloadAll}
           onRevised={revise}
+          onRenamed={renamed}
         />
       </div>
     </>
@@ -179,11 +182,13 @@ function QuoteSheetBody({
   state,
   reload,
   onRevised,
+  onRenamed,
 }: {
   quoteNo: string;
   state: QuoteSheetState;
   reload: () => void;
   onRevised: (quote: Quote) => void;
+  onRenamed: () => void;
 }) {
   const router = useRouter();
   const editPath = quoteEditPath(quoteNo);
@@ -206,7 +211,13 @@ function QuoteSheetBody({
     return <QuoteLoadError {...state} onRetry={reload} />;
   }
   if (isReviewStatus(state.quote.status)) {
-    return <QuoteReview quote={state.quote} names={state.names} />;
+    return (
+      <QuoteReview
+        quote={state.quote}
+        names={state.names}
+        onRenamed={onRenamed}
+      />
+    );
   }
   return (
     <QuoteSheetContent
@@ -215,6 +226,7 @@ function QuoteSheetBody({
       names={state.names}
       reload={reload}
       onRevised={onRevised}
+      onRenamed={onRenamed}
     />
   );
 }
@@ -278,6 +290,7 @@ function QuoteSheetContent({
   names,
   reload,
   onRevised,
+  onRenamed,
 }: {
   quote: Quote;
   /** 검토 중(06)을 보던 중에 승인 · 조정 신호로 바뀌었다. 바뀐 까닭을 알림 카드로 알린다 (docs/ui-rules.md 5.8) */
@@ -285,6 +298,7 @@ function QuoteSheetContent({
   names: CatalogNames | null;
   reload: () => void;
   onRevised: (quote: Quote) => void;
+  onRenamed: () => void;
 }) {
   const [selectedNo, setSelectedNo] = useState(quote.items[0]?.itemNo);
   const selected =
@@ -369,6 +383,7 @@ function QuoteSheetContent({
           names={names}
           selectedNo={selected?.itemNo}
           onSelect={selectItem}
+          onRenamed={onRenamed}
         />
         {selected ? (
           <QuoteItemDetail item={selected} headingRef={detailHeadingRef} />

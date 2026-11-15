@@ -128,6 +128,7 @@ function order(patch: Partial<MemberOrderDetail> = {}): MemberOrderDetail {
         remakeCount: 0,
         acknowledgedWarnRules: [],
         externalRef: null,
+        fileId: 'fil_1',
         fileName: 'cap.stl',
         unitPrice: 8337,
         quantityDiscountRate: 1,

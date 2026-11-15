@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { modelJobKind, modelJobStatus } from '../db/schema';
-import { hasControlChar } from '../files/files.schema';
+import { hasForbiddenFileNameChar } from '../files/files.schema';
 
 /**
  * 자연어 3D 작업 요청·응답 (docs/api.md 14장, docs/ai/213-nl3d-contract.md).
@@ -221,14 +221,8 @@ export const modelJobResponseSchema = z.strictObject({
 });
 export type ModelJobResponse = z.infer<typeof modelJobResponseSchema>;
 
-const RESERVED_FILE_NAME_CHARS = '\\/:*?"<>|';
-/** 파일 이름에 쓸 수 없는 글자: 경로 구분·Windows 예약 문자·제어문자(업로드와 같은 규칙) */
-export function hasForbiddenFileNameChar(value: string) {
-  return (
-    hasControlChar(value) ||
-    [...value].some((c) => RESERVED_FILE_NAME_CHARS.includes(c))
-  );
-}
+// 파일 이름 바꾸기(PATCH /files/{fileId})와 같이 쓰려고 files.schema로 옮겼다. 기존 import는 그대로 둔다
+export { hasForbiddenFileNameChar };
 
 /** 결과 파일 이름 줄기 상한. 서버가 붙이는 "_수정"까지 이 안에 든다 */
 export const RESULT_STEM_MAX = 100;

@@ -58,6 +58,22 @@ describe('useModelUploads', () => {
     expect(result.current.unitOf('upload-2')).toBe('INCH');
   });
 
+  it('올리기 전에 바꾼 이름으로 올린다 (4차 QA 8번)', async () => {
+    const { result } = renderHook(() => useModelUploads());
+    act(() => {
+      result.current.add([model('first.stl')]);
+    });
+    act(() => {
+      result.current.rename('upload-1', '우리 집 고양이.stl');
+    });
+    expect(result.current.items[0]?.name).toBe('우리 집 고양이.stl');
+    expect(result.current.fileOf('upload-1')?.name).toBe('우리 집 고양이.stl');
+    await act(async () => {
+      await result.current.uploadSelected();
+    });
+    expect(upload.mock.calls[0]?.[0].name).toBe('우리 집 고양이.stl');
+  });
+
   it('형식·개수 검사를 선택 시 적용하고 제거한 파일은 업로드하지 않는다', async () => {
     const { result } = renderHook(() => useModelUploads({ maxFiles: 1 }));
     act(() => {

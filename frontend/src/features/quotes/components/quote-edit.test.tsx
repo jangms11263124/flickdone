@@ -505,6 +505,14 @@ describe('QuoteEdit 저장 실패 · 단위', () => {
             name: originalUnit === 'MM' ? 'mm' : 'inch',
           }),
         );
+        // 더 고른 파일을 넣기 전에는 견적을 받지 않는다 (4차 QA 4 · 9번 병합)
+        expect(
+          (
+            screen.getByRole('button', {
+              name: /견적 받기/,
+            }) as HTMLButtonElement
+          ).disabled,
+        ).toBe(true);
         fireEvent.click(
           screen.getByRole('button', { name: '제작 조건 고르기' }),
         );

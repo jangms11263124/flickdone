@@ -254,6 +254,8 @@ function OrderDetailView({
           <OrderItemsCard
             items={order.items}
             names={names}
+            // 고객은 주문한 뒤에도 파일 이름을 바꿀 수 있다 (4차 QA 8번)
+            onRenamed={onRefresh}
             footerAction={
               order.items.length > 0 && (
                 <OrderRequoteAction

@@ -180,6 +180,8 @@ const productionItems = {
 };
 const memberItems = {
   ...productionItems,
+  // 고객이 주문 상세에서 파일 이름을 바꿀 때 쓴다 (PATCH /files/{fileId}, 4차 QA 8번)
+  fileId: uploadedFiles.publicId,
   fileName: uploadedFiles.originalName,
   unitPrice: orderItems.unitPriceKrw,
   quantityDiscountRate: orderItems.quantityDiscountRate,

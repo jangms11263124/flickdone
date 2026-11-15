@@ -165,6 +165,23 @@ export function useModelUploads({
     dispatch({ type: 'update', key, patch: { status: 'failed', message } });
   }, []);
 
+  /**
+   * 칩 이름을 바꾼다 (4차 QA 8번). 올린 파일은 서버에 저장한 뒤 부른다.
+   * 아직 올리지 않은 파일(고르기만 함 · 올리지 못함)은 들고 있는 파일 이름을 바꿔, 올릴 때 그 이름으로 올린다
+   */
+  const rename = useCallback((key: string, name: string) => {
+    const file = files.current.get(key);
+    if (file && !running.current.has(key))
+      files.current.set(
+        key,
+        new File([file], name, {
+          type: file.type,
+          lastModified: file.lastModified,
+        }),
+      );
+    dispatch({ type: 'update', key, patch: { name } });
+  }, []);
+
   /** 실패한 파일을 처음부터 다시 올린다 */
   const retry = useCallback(
     (key: string) =>
@@ -245,6 +262,7 @@ export function useModelUploads({
     remove,
     removeProblems,
     fail,
+    rename,
     fileOf,
     unitOf,
   };

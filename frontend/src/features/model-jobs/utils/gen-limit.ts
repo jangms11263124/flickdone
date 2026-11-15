@@ -66,25 +66,44 @@ export function genPending(
   return true;
 }
 
-const holdKey = (quoteNo: string) => `flickdone:model-jobs:${quoteNo}:prep`;
+const modelKey = (scope: string) => `flickdone:model-jobs:${scope}:model`;
+
+/** 확정한 말로 만든 모델: 등록한 파일과 그 모양을 만든 작업 · 칩 이름 */
+export type MadeModel = { fileId: string; jobId: string; name: string };
+
+const isMadeModel = (value: unknown): value is MadeModel =>
+  typeof value === 'object' &&
+  value !== null &&
+  'fileId' in value &&
+  typeof value.fileId === 'string' &&
+  'jobId' in value &&
+  typeof value.jobId === 'string' &&
+  'name' in value &&
+  typeof value.name === 'string';
 
 /**
- * 말로 만든 모델을 확정한 뒤 '제작 조건 고르기'를 누르기 전까지 모델 준비에 머문다는 표시.
- * 새로고침해도 모델 준비로 다시 연다(품목이 있어도). '제작 조건 고르기'로 지운다
+ * 확정한 말로 만든 모델을 이 탭에 적어 둔 것. scope는 견적을 만들기 전 첫 화면이면 NEW_QUOTE_SCOPE, 만든 뒤면 견적 번호다.
+ * 첫 화면은 새로고침해도 확정한 모델 칩을 되살리고, 제작 조건 화면은 큰 파일의 분석이 끝나기 전에 확정할 때 보던 모양을 보인다(3차 QA 2번).
+ * 저장소를 못 쓰거나 모르는 형식이면 없는 것으로 본다
  */
-export function readPrepHold(quoteNo: string): boolean {
+export function readMadeModel(scope: string): MadeModel | null {
   try {
-    return globalThis.sessionStorage.getItem(holdKey(quoteNo)) === '1';
+    const raw = globalThis.sessionStorage.getItem(modelKey(scope));
+    if (!raw) return null;
+    const value: unknown = JSON.parse(raw);
+    return isMadeModel(value) ? value : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
-export function writePrepHold(quoteNo: string, hold: boolean) {
+/** 적거나(model) 지운다(null) */
+export function writeMadeModel(scope: string, model: MadeModel | null) {
   try {
-    if (hold) globalThis.sessionStorage.setItem(holdKey(quoteNo), '1');
-    else globalThis.sessionStorage.removeItem(holdKey(quoteNo));
+    if (model)
+      globalThis.sessionStorage.setItem(modelKey(scope), JSON.stringify(model));
+    else globalThis.sessionStorage.removeItem(modelKey(scope));
   } catch {
-    // 적지 못하면 새로고침 때 제작 조건으로 연다
+    // 적지 못하면 이 탭에서 새로고침할 때 잃는다
   }
 }
