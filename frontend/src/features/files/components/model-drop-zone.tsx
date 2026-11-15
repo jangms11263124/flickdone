@@ -179,6 +179,9 @@ export function ModelDropZone({
           >
             {compact ? '파일 더 올리기' : '파일 선택'}
           </Button>
+          <p className="text-caption text-muted-foreground">
+            현재 파일 단위 · {unit === 'INCH' ? 'inch' : 'mm'}
+          </p>
           {textToModel && !compact && onTextToModel && (
             <Button
               variant="secondary"
