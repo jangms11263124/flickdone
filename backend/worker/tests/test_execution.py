@@ -19,6 +19,7 @@ from tests.fixtures import (
     FakeStorage,
     claim,
     measurement,
+    measurement_v2,
     message,
 )
 
@@ -230,6 +231,33 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(
             self.repository.fail.call_args.args[1], "OUTPUT_ARTIFACT_REQUIRED"
         )
+
+    def test_inch_numeric_range_failure_is_saved_once_for_review(self):
+        self.claim = replace(
+            self.claim, request=replace(self.claim.request, unit="INCH")
+        )
+        self.repository.claim.return_value = self.claim
+
+        def execute(_, source, claim, directory, lease, deadline):
+            (directory / "output.stl").write_bytes(b"output")
+            value = measurement_v2("FAILED")
+            value["wallThicknessP01Mm"] = None
+            value["measurementStatus"]["wallLocalMinMm"]["reasonCode"] = (
+                "NUMERIC_RANGE_UNSUPPORTED"
+            )
+            return value | {"outputPath": "output.stl"}
+
+        self.worker.execute = Mock(side_effect=execute)
+        self.assertEqual(
+            self.worker.handle(message(self.claim.request.payload())), "SUCCEEDED"
+        )
+        self.worker.execute.assert_called_once()
+        self.repository.fail.assert_not_called()
+        saved = self.repository.succeed.call_args.args[2]
+        self.assertEqual(saved["bboxMm"], measurement()["bboxMm"])
+        self.assertEqual(saved["volumeMm3"], measurement()["volumeMm3"])
+        self.assertIsNone(saved["wallThicknessP01Mm"])
+        self.assertEqual(len(self.storage.uploads), 1)
 
     def test_original_over_10_mib_requires_preview(self):
         self.repository.claim.return_value = replace(

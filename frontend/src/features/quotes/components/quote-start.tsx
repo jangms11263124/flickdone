@@ -20,10 +20,6 @@ import { UploadChips } from '@/features/files/components/upload-chips';
 import { UploadStage } from '@/features/files/components/upload-stage';
 import { loginHref } from '@/features/auth/utils/login-redirect';
 import { useModelUploads } from '@/features/files/hooks/use-model-uploads';
-import {
-  setUploadUnit,
-  useUploadUnit,
-} from '@/features/files/stores/upload-unit-store';
 import { MAX_MODEL_TEXT } from '@/features/model-jobs/api/contract';
 import { GenChat } from '@/features/model-jobs/components/gen-chat';
 import { GenStage } from '@/features/model-jobs/components/gen-stage';
@@ -91,11 +87,12 @@ export function QuoteStart() {
   // 세션을 확인하는 동안은 회원처럼 둔다(다시 온 회원 화면이 깜빡이지 않게)
   const guest = status === 'guest';
   const recent = useRecentQuotes(member ? user.publicId : null);
-  const uploads = useModelUploads({ maxFiles: MAX_QUOTE_ITEMS });
-  // 고른 단위는 제작 조건 화면에서 파일을 더 올릴 때도 쓴다 (docs/screens.md 5장 36번)
-  const unit = useUploadUnit();
+  const uploads = useModelUploads({
+    maxFiles: MAX_QUOTE_ITEMS,
+  });
   const [creating, startCreating] = useTransition();
   const [createError, setCreateError] = useState<string | null>(null);
+  const createInFlight = useRef(false);
   const [tab, setTab] = useState<AssistantTab>('chat');
   // 이어 할 견적을 펼친 동안은 넓은 화면 두 칸 높이를 펼친 목록만큼 더 줄인다(아래 '파일 선택' · 입력창이 첫 화면에 남게)
   const [recentOpen, setRecentOpen] = useState(false);
@@ -143,11 +140,16 @@ export function QuoteStart() {
     ? genStatus(flow.state, flow.tracked.job, flow.versions, genName)
     : null;
 
-  const create = (ids: string[]) =>
+  const create = (ids?: string[]) => {
+    if (createInFlight.current) return;
+    createInFlight.current = true;
     startCreating(async () => {
       try {
+        const ready =
+          ids ?? (await uploads.uploadSelected())?.map((item) => item.fileId);
+        if (!ready) return;
         const quote = await createQuote({
-          items: ids.map((fileId) => ({ fileId })),
+          items: ready.map((fileId) => ({ fileId })),
           // 보내지 않고 입력창에 남은 글도 함께 넘긴다. 다음 화면으로 넘어가면 사라지기 때문이다
           requestText: startRequestText([
             ...notes.map((note) => note.text),
@@ -157,8 +159,11 @@ export function QuoteStart() {
         router.push(quoteEditPath(quote.quoteNo));
       } catch (error) {
         setCreateError(createQuoteErrorMessage(error));
+      } finally {
+        createInFlight.current = false;
       }
     });
+  };
 
   // '이대로 만들기'로 접수하면 올린 파일로 견적을 만들고 작업 번호를 그 견적에 적어 둔 뒤 그 견적 화면(모델 준비)으로 간다.
   // 올리는 중인 파일은 끝날 때까지 기다린다(아래 효과). 올리지 못한 파일이 있으면 알리지 않고 빼지 않는다:
@@ -169,8 +174,13 @@ export function QuoteStart() {
     startGenCreating(async () => {
       setGenCreateError(null);
       try {
+        const ready = await uploads.uploadSelected();
+        if (ready === null) {
+          genRequested.current = null;
+          return;
+        }
         const quote = await createQuote({
-          items: fileIds.map((fileId) => ({ fileId })),
+          items: ready.map(({ fileId }) => ({ fileId })),
           requestText: startRequestText(notes.map((note) => note.text)),
         });
         writeGenRecord(quote.quoteNo, genRecord([], 0, job));
@@ -213,17 +223,17 @@ export function QuoteStart() {
     }
     // 올린 파일(fileIds)로만 만든다. 올리지 못한 파일은 견적에 넣지 않고 그대로 두어, 만들기가 실패해도 다시 시도할 수 있다
     setCreateError(null);
-    create(fileIds);
+    create();
   };
 
   // 말로 만들기를 접수했으면 그 견적으로 넘어가므로 파일 · 글을 더 받지 않는다
   const genBusy = flow.creating || genJob !== undefined || genCreating;
-  const locked = creating || genBusy;
+  const locked = creating || genBusy || busy;
   // 올리지 못한 파일 때문에 기다리는 동안은 그 파일을 뺄 수 있다(새 파일은 받지 않는다)
   const chipsLocked = genHeld ? creating || genCreating : locked;
   const addFiles = (files: File[]) => {
     setCreateError(null);
-    uploads.add(files, unit);
+    uploads.add(files);
   };
   const removeFile = (key: string) => {
     setCreateError(null);
@@ -278,7 +288,11 @@ export function QuoteStart() {
 
       {/* 처음부터 있는 상태 영역이어야 화면 읽기 프로그램이 바뀐 문구를 읽는다 */}
       <p role="status" className="sr-only">
-        {creating || genCreating ? '견적을 만드는 중이에요' : ''}
+        {busy
+          ? '파일을 올리는 중이에요'
+          : creating || genCreating
+            ? '견적을 만드는 중이에요'
+            : ''}
       </p>
 
       {/* 다시 온 고객의 이어 할 견적은 제목 아래 접은 한 줄. AI 대화 탭은 새로 만들기만 둔다 (S15P31D110-344) */}
@@ -303,8 +317,11 @@ export function QuoteStart() {
         )}
       >
         <ModelDropZone
-          unit={unit}
-          onUnitChange={setUploadUnit}
+          unit={!genView && shown ? uploads.unitOf(shown.key) : undefined}
+          unitDisabled={shown?.status !== 'selected'}
+          onUnitChange={(value) => {
+            if (shown) uploads.setUnit(shown.key, value);
+          }}
           onFiles={addFiles}
           disabled={locked}
           textToModel={!guest}
@@ -366,9 +383,13 @@ export function QuoteStart() {
             <UploadNextStep
               notice={genHeld ? GEN_FILES_HELD_TEXT : flash.text}
               creating={creating || genCreating}
+              creatingText={
+                busy ? '파일을 올리는 중이에요' : '견적을 만드는 중이에요'
+              }
               createError={createError}
               busy={busy}
               doneCount={fileIds.length}
+              selectedCount={uploads.selectedCount}
               problemCount={problemCount}
               onNext={next}
               onRetryCreate={() => {

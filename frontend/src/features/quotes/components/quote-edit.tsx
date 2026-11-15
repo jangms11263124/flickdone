@@ -29,10 +29,7 @@ import { useReanalyze } from '@/features/files/hooks/use-reanalyze';
 import { useWindowFileDrop } from '@/features/files/hooks/use-window-file-drop';
 import type { FileAnalysis } from '@/features/files/api/files-api';
 import type { UploadItem } from '@/features/files/utils/upload-items';
-import {
-  setUploadUnit,
-  useUploadUnit,
-} from '@/features/files/stores/upload-unit-store';
+import { useUploadUnit } from '@/features/files/stores/upload-unit-store';
 import { describeMeasurements } from '@/features/files/utils/measurements';
 import type { LengthUnit } from '@/features/files/utils/model-file';
 import { MAX_MODEL_TEXT } from '@/features/model-jobs/api/contract';
@@ -233,9 +230,10 @@ function QuoteEditBody({
   const [selectedNo, setSelectedNo] = useState<number>();
   // 휴대폰 재질 줄에서 받은 금액. 품목을 바꿔 조건 칸이 다시 그려져도 같은 조건은 다시 부르지 않는다 (docs/screens.md 5장 60번)
   const [materialPrices] = useState<MaterialPriceCache>(() => new Map());
-  // 첫 화면에서 고른 단위를 이어 쓴다 (docs/screens.md 5장 36번). 크기 · 부피 · 표면적을 보이는 단위이자
-  // 새로 올리는 파일의 단위다. 화면의 단위 칸은 하나라서 보이는 단위와 올라가는 단위가 어긋나지 않는다 (3차 QA 5 · 6번)
-  const unit = useUploadUnit();
+  const uploadUnit = useUploadUnit();
+  // 표시 환산으로 다음 파일의 원본 단위까지 바뀌지 않게 한다 (4차 QA 6).
+  const [displayUnit, setDisplayUnit] = useState<LengthUnit>();
+  const unit = displayUnit ?? uploadUnit;
   // 아래 바 금액 자세히 (좁은 화면에서는 아래 바를 펼친다)
   const [detailOpen, setDetailOpen] = useState(false);
   // 고객이 고른 탭. 고르기 전에는 말로 만들기 · 모델 준비면 AI 대화, 아니면 제작 조건
@@ -409,51 +407,38 @@ function QuoteEditBody({
       fillQuantity(item.itemNo);
     }
   }, [draft.quote]);
-  // 빈 파일 칸이면 올린 파일을 바로 넣지 않고 들고 있는다 (아래 addHeld)
-  const holdUploads = useRef(false);
-  // 들고 있는 올린 파일의 키. 넣으면 뺀다
-  const heldKeys = useRef(new Set<string>());
   const addingHeldNow = useRef(false);
   const [addingHeld, startAddingHeld] = useTransition();
-  // 올린 파일은 서버 확인이 끝나면 품목으로 넣고, 넣었으면 업로드 목록에서 뺀다.
-  // 넣지 못하면 그 파일을 실패로 두어 다시 시도(처음부터 올리기)할 수 있게 한다
   const uploads = useModelUploads({
     maxFiles: MAX_QUOTE_ITEMS - items.length,
     limitMessage: `견적 하나에 파일은 ${MAX_QUOTE_ITEMS}개까지 넣을 수 있어요.`,
-    onUploaded: (fileId, key) => {
-      // 빈 파일 칸(파일을 다 뺐거나 파일 없이 만든 견적)에서는 견적 시작 화면처럼 올린 파일을 미리보기로 들고 있다가
-      // '제작 조건 고르기'를 누르면 한꺼번에 넣는다. 하나 올릴 때마다 넣으면 첫 파일에서 바로 화면이 바뀌었다
-      if (holdUploads.current) {
-        heldKeys.current.add(key);
-        return;
-      }
-      void draft.addFile(fileId).then((added) => {
-        if (!added) {
-          uploads.fail(key, '견적에 넣지 못했어요. 다시 시도해주세요.');
-          return;
-        }
-        uploads.remove([key]);
-        const oldNo = replacing.current.get(key);
-        if (oldNo === undefined) return;
-        // 새 파일이 들어온 뒤에 옛 품목을 빼서, 빼기가 실패해도 새 파일은 남는다. 새 칩을 고르고, 고객이 정해 둔 조건(재질 · 수량 · 후처리)을 옮긴다
-        replacing.current.delete(key);
-        setAddedFileId(fileId);
-        const old = draftItemsRef.current.find((item) => item.itemNo === oldNo);
-        if (old)
-          copyOptions.current = { fileId, patch: copyableOptions(old.options) };
-        void draft.removeItem(oldNo).then((result) => {
-          if (result.status !== 'removed' && result.status !== 'gone') return;
-          // 누른 '다른 파일로 바꾸기'가 사라져 포커스가 빠졌으면 새로 고른 칩으로 옮긴다(고객이 옮긴 포커스는 두고)
-          requestAnimationFrame(() => {
-            if (document.activeElement !== document.body) return;
-            previewRef.current
-              ?.querySelector<HTMLElement>('[aria-current]')
-              ?.focus();
-          });
-        });
-      });
-    },
   });
+  const addUploaded = async (fileId: string, key: string) => {
+    const added = await draft.addFile(fileId);
+    if (!added) {
+      uploads.fail(key, '견적에 넣지 못했어요. 다시 시도해주세요.');
+      return false;
+    }
+    uploads.remove([key]);
+    const oldNo = replacing.current.get(key);
+    if (oldNo === undefined) return true;
+    // 새 품목을 넣은 뒤 옛 품목을 빼서 교체 실패 시 원본을 보존한다.
+    replacing.current.delete(key);
+    setAddedFileId(fileId);
+    const old = draftItemsRef.current.find((item) => item.itemNo === oldNo);
+    if (old)
+      copyOptions.current = { fileId, patch: copyableOptions(old.options) };
+    void draft.removeItem(oldNo).then((result) => {
+      if (result.status !== 'removed' && result.status !== 'gone') return;
+      requestAnimationFrame(() => {
+        if (document.activeElement !== document.body) return;
+        previewRef.current
+          ?.querySelector<HTMLElement>('[aria-current]')
+          ?.focus();
+      });
+    });
+    return true;
+  };
   // 준비된 파일이 있으면 화면 조건으로 가격을 미리 계산해 예상 금액을 보인다. 분석 중 · 재질 · 수량이 빈 파일은 빼고 계산한다.
   // 저장 · 올리기를 기다리지 않는다(견적 받기는 저장 · 올리기가 끝나야 눌린다).
   // 다만 재질 · 수량이 빈 파일이 있으면 서버가 저장된 값으로 계산해서, 저장 중에는 끝난 뒤 부른다
@@ -477,45 +462,17 @@ function QuoteEditBody({
     return analysis !== undefined && isAnalyzing(analysis);
   });
   useQuoteEvents(quoteNo, sessionReady && analysisRunning, refreshAnalyses);
-  const addFiles = (files: File[]) => uploads.add(files, unit);
-  // 모델 준비: 파일이 없거나(마지막 파일을 뺐거나 파일 없이 만든 견적), 확정하지 않은 말로 만들기가 있거나, 머물기로 했다(preparing).
-  // 견적 시작 화면과 같은 파일 칸을 두고 오른쪽 AI 대화로는 첫 화면처럼 모델을 만든다. 파일을 올려도 대화는 그대로다.
-  // '제작 조건 고르기'를 누르면 올린 파일을 넣고 제작 조건으로 간다 (2026-11-13 QA 72번, 2차 QA 30 · 34번).
-  // 그동안은 파일 칸(ModelDropZone)이 화면 끌어다 놓기를 맡는다 (두 번 올리지 않게). 견적을 불러오는 동안은 그 칸이 없어 이 화면이 받는다
+  const addFiles = (files: File[]) => {
+    uploads.add(files);
+    setPreparing(true);
+  };
+  // 추가·교체 파일도 모델 준비에서 파일별 단위를 확인한 뒤 업로드한다.
   const prep =
     draft.quote !== null && (preparing || items.length === 0 || genChip);
-  const { dragging } = useWindowFileDrop(addFiles, !locked && !prep);
-  useEffect(() => {
-    holdUploads.current = prep;
-  }, [prep]);
-  // 빈 파일 칸에서 들고 있던 올린 파일을 올린 차례대로 견적에 넣는다. 넣지 못한 파일은 실패로 두어 다시 시도할 수 있다
-  // 하나를 넣으면 빈 칸이 아니게 되어 아래 effect가 다시 부르므로 한 번에 하나만 돈다
-  const addHeld = () => {
-    if (addingHeldNow.current) return;
-    addingHeldNow.current = true;
-    startAddingHeld(async () => {
-      try {
-        for (const item of uploads.items) {
-          if (!heldKeys.current.has(item.key)) continue;
-          if (item.status !== 'done' || !item.fileId) continue;
-          heldKeys.current.delete(item.key);
-          const added = await draft.addFile(item.fileId);
-          if (added) uploads.remove([item.key]);
-          else
-            uploads.fail(item.key, '견적에 넣지 못했어요. 다시 시도해주세요.');
-        }
-      } finally {
-        addingHeldNow.current = false;
-      }
-    });
-  };
-  // 들고 있는 동안 모델 준비가 끝나면(첫 파일이 들어옴 · 말로 만들기 칩이 생김 등) '제작 조건 고르기' 줄이 사라지므로 바로 넣는다
-  const addHeldNow = useEffectEvent(() => {
-    if (heldKeys.current.size > 0) addHeld();
-  });
-  useEffect(() => {
-    if (!prep) addHeldNow();
-  }, [prep]);
+  const { dragging } = useWindowFileDrop(
+    addFiles,
+    !locked && !addingHeld && !prep,
+  );
   // 모델 준비 칩: 이미 넣은 파일 뒤에 새로 올린 파일. 이미 넣은 파일은 'item:품목 번호' 키로 둔다
   const prepChips: UploadItem[] = [
     ...items.map((item) => ({
@@ -737,13 +694,27 @@ function QuoteEditBody({
       flash.show(GEN_CONFIRM_TEXT);
       return;
     }
-    // 만들 모델 없이 답만 남은 칩은 거두고 넘어간다
-    if (genChip) {
-      flow.reset();
-      setGenOpen(false);
-    }
-    addHeld();
-    setPreparing(false);
+    if (addingHeldNow.current) return;
+    addingHeldNow.current = true;
+    startAddingHeld(async () => {
+      try {
+        const ready = await uploads.uploadSelected();
+        if (ready === null) return;
+        let complete = true;
+        for (const { fileId, key } of ready) {
+          if (!(await addUploaded(fileId, key))) complete = false;
+        }
+        if (!complete) return;
+        uploads.removeProblems();
+        if (genChip) {
+          flow.reset();
+          setGenOpen(false);
+        }
+        setPreparing(false);
+      } finally {
+        addingHeldNow.current = false;
+      }
+    });
   };
   const openReplace = (itemNo: number) => {
     replaceTarget.current = itemNo;
@@ -829,8 +800,15 @@ function QuoteEditBody({
           {prep ? (
             // 견적 시작 화면과 같은 파일 칸: 이미 넣은 파일 뒤에 새로 올린 파일을 칩 · 3D 미리보기로 보이고, '제작 조건 고르기'를 눌러야 넣는다
             <ModelDropZone
-              unit={unit}
-              onUnitChange={setUploadUnit}
+              unit={
+                !genView && heldShown && !heldItem
+                  ? uploads.unitOf(heldShown.key)
+                  : undefined
+              }
+              unitDisabled={heldShown?.status !== 'selected'}
+              onUnitChange={(value) => {
+                if (heldShown) uploads.setUnit(heldShown.key, value);
+              }}
               onFiles={addFiles}
               disabled={locked || addingHeld}
               // 첫 화면처럼 오른쪽 AI 대화로 모델을 만들 수 있다고 알린다(비회원은 쓰려 할 때 로그인 안내, docs/screens.md 5장 72번)
@@ -919,10 +897,15 @@ function QuoteEditBody({
                   createError={null}
                   busy={uploads.busy}
                   doneCount={uploads.fileIds.length + items.length}
+                  selectedCount={uploads.selectedCount}
                   problemCount={uploads.problemCount}
                   onNext={finishPrep}
                   onRetryCreate={finishPrep}
-                  creatingText="견적에 넣는 중이에요"
+                  creatingText={
+                    uploads.busy
+                      ? '파일을 올리는 중이에요'
+                      : '견적에 넣는 중이에요'
+                  }
                 />
               )}
             </ModelDropZone>
@@ -962,8 +945,9 @@ function QuoteEditBody({
                     replaceTarget.current = null;
                     if (!file || target === null) return;
                     // 바꾸기는 개수가 늘지 않아 파일 상한(MAX_QUOTE_ITEMS)에서도 자리를 하나 더 내준다
-                    for (const key of uploads.add([file], unit, 1))
+                    for (const key of uploads.add([file], 1))
                       replacing.current.set(key, target);
+                    setPreparing(true);
                   }}
                 />
               </div>
@@ -1026,22 +1010,13 @@ function QuoteEditBody({
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-border px-4 py-1.5 sm:gap-x-4">
                 {selected && !genView ? (
                   // 위 크기 · 부피 · 표면적을 보이는 단위를 바꾼다. 이미 넣은 파일 · 금액은 그대로다 (2026-11-13 QA 71번).
-                  // 보이는 단위와 다른 단위로 올라가지 않게, 이 화면에 끌어다 놓는 파일도 이 단위로 올린다 (3차 QA 6번)
                   <UnitField
                     label="표시 단위"
                     value={unit}
-                    onValueChange={setUploadUnit}
+                    onValueChange={setDisplayUnit}
                     className="gap-3"
                   />
-                ) : (
-                  <UnitField
-                    label="추가할 파일 단위"
-                    value={unit}
-                    onValueChange={setUploadUnit}
-                    disabled={locked}
-                    className="gap-3"
-                  />
-                )}
+                ) : null}
                 {/* 붙인 사양서는 운영자가 확인한다(아래 바 '사양서 확인' 사유, 2026-11-14 2차 QA 37번) */}
                 <SpecAttachment state={spec} disabled={locked} />
               </div>

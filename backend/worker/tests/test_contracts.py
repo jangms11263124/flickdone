@@ -114,6 +114,46 @@ class MeasurementTests(unittest.TestCase):
             with self.assertRaises(WorkerError):
                 validate_measurements(value)
 
+    def test_numeric_range_wall_failure_preserves_basic_measurements(self):
+        value = measurement_v2("FAILED")
+        value["wallThicknessP01Mm"] = None
+        value["measurementStatus"]["wallLocalMinMm"]["reasonCode"] = (
+            "NUMERIC_RANGE_UNSUPPORTED"
+        )
+        self.assertIs(validate_measurements(value), value)
+
+        for change in (
+            {"wallThicknessP01Mm": 0},
+            {"volumeMm3": None},
+            {"surfaceAreaMm2": None},
+            {"isWatertight": None},
+        ):
+            with self.subTest(change=change), self.assertRaises(WorkerError):
+                validate_measurements(value | change)
+        missing = copy.deepcopy(value)
+        del missing["wallThicknessP01Mm"]
+        with self.assertRaises(WorkerError):
+            validate_measurements(missing)
+
+    def test_unexplained_or_malformed_missing_p01_still_fails(self):
+        for state, reason in (
+            ("PROBED", None),
+            ("NOT_RUN", "NUMERIC_RANGE_UNSUPPORTED"),
+            ("FAILED", "WALL_RAYCAST_FAILED"),
+        ):
+            value = measurement_v2(state)
+            value["wallThicknessP01Mm"] = None
+            value["measurementStatus"]["wallLocalMinMm"]["reasonCode"] = reason
+            with self.subTest(state=state, reason=reason), self.assertRaises(WorkerError):
+                validate_measurements(value)
+        value = measurement_v2("FAILED")
+        value["wallThicknessP01Mm"] = None
+        value["measurementStatus"]["wallLocalMinMm"].update(
+            reasonCode="NUMERIC_RANGE_UNSUPPORTED", witness=witness()
+        )
+        with self.assertRaises(WorkerError):
+            validate_measurements(value)
+
     def test_confirmed_absence_feature(self):
         value = measurement()
         value["minFeatureMm"] = None

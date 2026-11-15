@@ -105,7 +105,7 @@ describe('검토 품목 3D 모델', () => {
       const dialog = within(
         screen.getByRole('dialog', { name: '품목 1 3D 모델' }),
       );
-      await dialog.findByText('bracket.stl 미리보기');
+      await dialog.findByText('bracket 미리보기');
       expect(
         calls.some(({ path }) => path === '/api/v1/files/file-1/analysis'),
       ).toBe(true);
@@ -152,9 +152,9 @@ describe('검토 품목 3D 모델', () => {
     const dialog = within(
       screen.getByRole('dialog', { name: '품목 2 3D 모델' }),
     );
-    await dialog.findByText('broken.stl 미리보기');
+    await dialog.findByText('broken 미리보기');
     await act(async () => releaseFirst());
-    expect(dialog.queryByText('bracket.stl 미리보기')).toBeNull();
+    expect(dialog.queryByText('bracket 미리보기')).toBeNull();
     expect(calls.some(({ path }) => path.includes('file-1/download-url'))).toBe(
       false,
     );

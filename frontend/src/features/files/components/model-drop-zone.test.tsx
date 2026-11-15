@@ -65,10 +65,12 @@ describe('ModelDropZone', () => {
     ).toBeNull();
 
     // 그룹 이름은 한 번만 읽힌다(보이는 '단위' 글자는 읽지 않고 그룹 이름으로만)
-    const unit = screen.getByRole('radiogroup', { name: '단위' });
-    expect(within(unit).getByText('단위').getAttribute('aria-hidden')).toBe(
-      'true',
-    );
+    const unit = screen.getByRole('radiogroup', {
+      name: '이 파일의 원본 단위',
+    });
+    expect(
+      within(unit).getByText('이 파일의 원본 단위').getAttribute('aria-hidden'),
+    ).toBe('true');
     expect(unit.querySelector('legend')).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: 'inch' }));
     expect(onUnitChange).toHaveBeenCalledWith('INCH');
@@ -204,12 +206,14 @@ describe('ModelDropZone', () => {
       globalThis.dispatchEvent(fileDrag('dragenter', FILES));
     });
 
-    expect(screen.getByText('놓으면 바로 올라가요')).toBeTruthy();
+    expect(screen.getByText('놓으면 미리 볼 수 있어요')).toBeTruthy();
     // 안내는 원래 내용 위에 겹친다. 내용을 빼지 않아야 끌고 나간 것을 놓치지 않고 포커스도 그대로다
     expect(button.isConnected).toBe(true);
     expect(document.activeElement).toBe(button);
     expect(
-      screen.getByText('놓으면 바로 올라가요').closest('.pointer-events-none'),
+      screen
+        .getByText('놓으면 미리 볼 수 있어요')
+        .closest('.pointer-events-none'),
     ).toBeTruthy();
     expect(
       screen.getByRole('heading', { name: '미리보기' }).parentElement
@@ -235,7 +239,7 @@ describe('ModelDropZone', () => {
 
     expect(onFiles).toHaveBeenCalledWith(FILES);
     expect(screen.getByRole('button', { name: '파일 선택' })).toBeTruthy();
-    expect(screen.queryByText('놓으면 바로 올라가요')).toBeNull();
+    expect(screen.queryByText('놓으면 미리 볼 수 있어요')).toBeNull();
   });
 
   it('끌고 들어왔다가 놓지 않고 나가면 안내를 거둔다', () => {
@@ -250,7 +254,7 @@ describe('ModelDropZone', () => {
       globalThis.dispatchEvent(fileDrag('dragleave', FILES));
     });
 
-    expect(screen.queryByText('놓으면 바로 올라가요')).toBeNull();
+    expect(screen.queryByText('놓으면 미리 볼 수 있어요')).toBeNull();
     expect(screen.getByRole('button', { name: '파일 선택' })).toBeTruthy();
   });
 

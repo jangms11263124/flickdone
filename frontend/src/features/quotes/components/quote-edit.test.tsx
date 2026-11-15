@@ -446,7 +446,7 @@ describe('QuoteEdit 저장 실패 · 단위', () => {
     expect(screen.queryByRole('tab')).toBeNull();
   });
 
-  it('표시 단위를 바꾸면 크기 · 부피 · 표면적만 바꿔 보이고 파일은 다시 올리지 않는다. 새로 올릴 단위도 같이 바뀐다 (QA 71번, 3차 QA 6번)', async () => {
+  it('표시 단위 환산은 원본 파일과 다음 업로드 단위를 바꾸지 않는다 (4차 QA 6)', async () => {
     setUploadUnit('MM');
     const calls = renderScreen(singleQuote());
     const group = await screen.findByRole('radiogroup', { name: '표시 단위' });
@@ -455,7 +455,7 @@ describe('QuoteEdit 저장 실패 · 단위', () => {
     fireEvent.click(within(group).getByRole('radio', { name: 'inch' }));
     expect(screen.getByText('크기 (inch)')).toBeTruthy();
     expect(screen.getByText(/in³$/)).toBeTruthy();
-    // 원본을 다시 올리거나 품목 파일을 바꾸지 않는다. 이 화면에 새로 끌어다 놓는 파일은 보이는 단위(inch)로 올라간다
+    // 표시 환산은 업로드에 저장한 원본 단위에 영향을 주지 않는다.
     expect(
       calls.some(
         (c) =>
@@ -463,9 +463,61 @@ describe('QuoteEdit 저장 실패 · 단위', () => {
           c.path.endsWith('/file'),
       ),
     ).toBe(false);
-    expect(useUploadUnitStore.getState().unit).toBe('INCH');
+    expect(useUploadUnitStore.getState().unit).toBe('MM');
+    expect(localStorage.getItem('flickdone-upload-unit')).toBe('MM');
     setUploadUnit('MM');
   });
+
+  it.each(['MM', 'INCH'] as const)(
+    '표시 단위를 바꾼 뒤 추가하는 STL은 원본 %s 단위로 업로드한다',
+    async (originalUnit) => {
+      setUploadUnit(originalUnit);
+      uploadModel.mockImplementation(() => new Promise(() => {}));
+      const objectUrl = vi
+        .spyOn(URL, 'createObjectURL')
+        .mockReturnValue('blob:unit-test');
+      try {
+        renderScreen(singleQuote());
+        const group = await screen.findByRole('radiogroup', {
+          name: '표시 단위',
+        });
+        const displayLabel = originalUnit === 'MM' ? 'inch' : 'mm';
+        fireEvent.click(
+          within(group).getByRole('radio', { name: displayLabel }),
+        );
+        const file = new File(['solid model'], 'unit-test.stl');
+        fireEvent.drop(window, {
+          dataTransfer: { types: ['Files'], files: [file] },
+        });
+        expect(uploadModel).not.toHaveBeenCalled();
+        const sourceUnit = await screen.findByRole('radiogroup', {
+          name: '이 파일의 원본 단위',
+        });
+        expect(
+          (
+            within(sourceUnit).getByRole('radio', {
+              name: 'mm',
+            }) as HTMLInputElement
+          ).checked,
+        ).toBe(true);
+        fireEvent.click(
+          within(sourceUnit).getByRole('radio', {
+            name: originalUnit === 'MM' ? 'mm' : 'inch',
+          }),
+        );
+        fireEvent.click(
+          screen.getByRole('button', { name: '제작 조건 고르기' }),
+        );
+        await waitFor(() => expect(uploadModel).toHaveBeenCalled());
+        expect(uploadModel.mock.calls[0][0]).toBe(file);
+        expect(uploadModel.mock.calls[0][1]).toBe(originalUnit);
+        expect(useUploadUnitStore.getState().unit).toBe(originalUnit);
+      } finally {
+        uploadModel.mockReset();
+        objectUrl.mockRestore();
+      }
+    },
+  );
 });
 
 describe('QuoteEdit 수량 기본값', () => {
@@ -872,6 +924,7 @@ describe('QuoteEdit 읽지 못한 파일 바꾸기 (S15P31D110-345)', () => {
 
   it('조건 칸 대신 안내를 두고, 다른 파일로 바꾸면 새 파일을 넣은 뒤 옛 품목을 빼고 새 칩을 고른다', async () => {
     uploadModel.mockResolvedValue({ fileId: 'fil_9' });
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:replacement');
     // 파일 고르기 창은 열지 않고, 누른 칸(this)을 기록에서 꺼낸다
     const click = vi
       .spyOn(HTMLInputElement.prototype, 'click')
@@ -898,6 +951,9 @@ describe('QuoteEdit 읽지 못한 파일 바꾸기 (S15P31D110-345)', () => {
       target: { files: [new File(['solid a'], 'fixed.stl')] },
     });
 
+    expect(uploadModel).not.toHaveBeenCalled();
+    expect(countCalls(calls, 'DELETE /api/v1/quotes/Q-1/items/1')).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: '제작 조건 고르기' }));
     await waitFor(() =>
       expect(countCalls(calls, 'DELETE /api/v1/quotes/Q-1/items/1')).toBe(1),
     );
@@ -1001,7 +1057,7 @@ describe('QuoteEdit 파일 빼기', () => {
     );
   });
 
-  it('끌어다 놓은 새 파일을 올리는 중에 마지막 파일을 빼면 견적을 지우지 않고(keepQuote) 이 화면에 남는다 (!402 리뷰)', async () => {
+  it('선택한 새 파일이 있는 동안 마지막 기존 파일을 빼면 견적을 보존한다 (!402 리뷰)', async () => {
     // 올리기가 끝나지 않게 둔다 (빼기가 먼저 끝나는 경우)
     uploadModel.mockImplementation(() => new Promise(() => {}));
     // 빼고 나면 모델 준비 칸이 올리는 파일을 미리 보여 준다. jsdom에는 파일 주소 만들기가 없어 정한다
@@ -1017,9 +1073,12 @@ describe('QuoteEdit 파일 빼기', () => {
           files: [new File(['solid a'], 'more.stl')],
         },
       });
-      await screen.findByText('more.stl');
-
-      const dialog = await askRemove('bracket.stl');
+      await screen.findByRole('button', { name: 'more.stl' });
+      expect(uploadModel).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'bracket.stl 빼기' }));
+      const dialog = within(
+        await screen.findByRole('dialog', { name: '파일을 삭제할까요?' }),
+      );
       // 견적은 남으므로 견적 삭제를 알리지 않는다
       expect(dialog.queryByText(/작성 중 견적도 삭제돼요/)).toBeNull();
       fireEvent.click(dialog.getByRole('button', { name: '삭제하기' }));

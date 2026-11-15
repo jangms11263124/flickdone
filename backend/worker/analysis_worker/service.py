@@ -1,6 +1,7 @@
 """One job at a time per process; use more worker processes for concurrency."""
 
 import logging
+from contextlib import nullcontext
 from pathlib import Path
 import tempfile
 import time
@@ -33,6 +34,7 @@ class AnalysisWorker:
         *,
         execute=run_analyzer,
         lease_factory=Lease,
+        capacity=None,
     ):
         self.repository, self.subscription, self.storage = (
             repository,
@@ -41,6 +43,7 @@ class AnalysisWorker:
         )
         self.analyzer, self.analyzer_version = analyzer, analyzer_version
         self.execute, self.lease_factory = execute, lease_factory
+        self.capacity = capacity
 
     def handle(self, message):
         log = JobLog(worker=self.name)
@@ -53,17 +56,24 @@ class AnalysisWorker:
         log = log.bind(job=request.job_id)
         log.info("JOB_RECEIVED")
         try:
-            return self._handle(message, request, log)
+            # The BE watchdog owns expiry for a different deployed analyzer.
+            if request.analyzer_version != self.analyzer_version:
+                raise WorkerError("ANALYZER_VERSION_MISMATCH")
+            admission = (
+                self.capacity.admit(
+                    request, self.repository, lambda: self.subscription.renew(message)
+                )
+                if self.capacity is not None
+                else nullcontext(self.repository.claim(request))
+            )
+            with admission as claim:
+                return self._handle(message, claim, log)
         except Exception as exc:
             # ACK 전 중단: 메시지가 다시 배달된다. 루프의 WORKER_CYCLE_FAILED와 짝을 이룬다.
             log.error("JOB_ABORTED", **error_fields(exc))
             raise
 
-    def _handle(self, message, request, log):
-        # Do not claim/ACK work for a different deployed analyzer. The BE watchdog owns expiry.
-        if request.analyzer_version != self.analyzer_version:
-            raise WorkerError("ANALYZER_VERSION_MISMATCH")
-        claim = self.repository.claim(request)
+    def _handle(self, message, claim, log):
         self.subscription.ack(
             message
         )  # claim() commits before returning, including no-op delivery.
