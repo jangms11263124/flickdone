@@ -4,20 +4,14 @@ import { Fragment } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { ChatBubble, ChatCard } from '@/components/chat/chat-message';
 import { Sentences } from '@/components/ui/sentences';
-import type { ModelInterpretation } from '../api/contract';
-import type { ModelJob } from '../api/model-jobs-api';
 import type { TextToModel } from '../hooks/use-text-to-model';
 import { isConditionText } from '../utils/job-messages';
 import { sentTexts } from '../utils/sent-texts';
 import { jobPhase } from '../utils/job-progress';
 import { versionName } from '../utils/model-versions';
-import {
-  draftFromJob,
-  draftSpec,
-  isDraftEdited,
-  jobSpecLine,
-} from '../utils/plan-draft';
-import { EditedSummary, GenConfirm } from './gen-confirm';
+import { jobSpecLine } from '../utils/plan-draft';
+import { ConfirmedSummary } from './confirmed-summary';
+import { GenConfirm } from './gen-confirm';
 import { GenReply } from './gen-reply';
 import { GenResultCard } from './gen-result-card';
 import { ModelJobPanel } from './model-job-panel';
@@ -84,12 +78,6 @@ export function GenChat({
         <Fragment key={version.job.jobId}>
           {version.text && (
             <Bubbles texts={sentTexts(version.text, version.parts)} />
-          )}
-          {version.interpretation && (
-            <ConfirmedSummary
-              job={version.job}
-              interpretation={version.interpretation}
-            />
           )}
           <GenResultCard
             versions={versions}
@@ -163,14 +151,15 @@ export function GenChat({
       {state.step === 'job' && !finished && (
         // 대화(role="log")가 1초마다 바뀌는 경과 시간을 읽지 않게 끈다. 단계가 바뀌면 카드 안 상태 영역이 한 줄로 알린다
         <div className="grid gap-2" aria-live="off" data-gen-job-panel="">
-          {job && interpretation && (
-            <ConfirmedSummary job={job} interpretation={interpretation} />
-          )}
-          {job && (
-            <p className="text-label text-muted-foreground">
-              {jobSpecLine(job, interpretation?.subjectKo)}
-            </p>
-          )}
+          {/* 무엇을 만들기로 했는지: 확인 카드의 AI 문장을 남긴다(값을 고쳤으면 고친 값으로). 해석이 없으면(되찾은 작업) 요약 한 줄 (4차 QA 18번) */}
+          {job &&
+            (interpretation ? (
+              <ConfirmedSummary job={job} interpretation={interpretation} />
+            ) : (
+              <p className="text-label text-muted-foreground">
+                {jobSpecLine(job)}
+              </p>
+            ))}
           <ModelJobPanel
             job={job}
             loadError={tracked.error}
@@ -193,34 +182,6 @@ export function GenChat({
         </p>
       )}
     </>
-  );
-}
-
-/**
- * 접수한 뒤에도 대화에 남기는 AI 확인 글 (4차 QA 18번). 확인 카드('이렇게 만들게요')는 '이대로 만들기'를 누르면 진행 카드로
- * 바뀌어, 무엇을 만들기로 했는지가 대화에서 사라졌다. 값을 고쳐 접수했으면 AI 문장의 숫자가 맞지 않아 확인 카드처럼 고친 값으로 다시 쓴다
- */
-function ConfirmedSummary({
-  job,
-  interpretation,
-}: Readonly<{
-  job: Pick<ModelJob, 'plan' | 'output'>;
-  interpretation: ModelInterpretation;
-}>) {
-  const draft = draftFromJob(job, interpretation);
-  const spec = draftSpec(draft, interpretation);
-  const edited =
-    isDraftEdited(draft, interpretation) && Object.values(spec).some(Boolean);
-  return (
-    <ChatCard title="이렇게 만들게요">
-      <p className="text-label text-pretty">
-        {edited ? (
-          <EditedSummary spec={spec} />
-        ) : (
-          <Sentences text={interpretation.summaryKo} />
-        )}
-      </p>
-    </ChatCard>
   );
 }
 
