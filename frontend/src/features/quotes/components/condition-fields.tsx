@@ -183,16 +183,10 @@ type FinishFieldProps = {
   disabled?: boolean;
 };
 
-/** 받침이 있으면 '은', 없으면 '는' (한글이 아니면 '는') */
-function topicParticle(word: string) {
-  const code = word.charCodeAt(word.length - 1) - 0xac00;
-  return code >= 0 && code <= 11171 && code % 28 !== 0 ? '은' : '는';
-}
-
 /**
  * 후처리 칩. 체크박스 없이 칩 자체를 눌러 켜고 끈다(재질 칩과 같은 모양 · 고르면 파란 테두리와 ✓, 2.18).
  * 보이는 높이는 36px, 누르는 영역은 위아래로 넓혀 44px를 지킨다.
- * 고른 재질에서 못 쓰는 후처리는 칩을 빼고, 아래에 다른 재질에서 고를 수 있다고 한 줄로 알린다.
+ * 고른 재질에서 못 쓰는 후처리는 칩을 빼고 따로 알리지 않는다('다른 재질에서 고를 수 있어요' 한 줄은 5차 QA 12번에서 뺐다).
  * 고를 수 없는 칩을 두면 눌러도 되는 것처럼 보이고 '불가'는 부정형이다 (docs/ui-rules.md 2.8)
  */
 export function FinishField({
@@ -207,9 +201,6 @@ export function FinishField({
   const optional = finishes.filter((f) => !f.required);
   const usable = (finish: Finish) =>
     !material || material.finishes.includes(finish.code);
-  const elsewhere = optional
-    .filter((finish) => !usable(finish))
-    .map((finish) => finish.name);
 
   const toggleFinish = (code: string, checked: boolean) =>
     onChange({
@@ -265,12 +256,6 @@ export function FinishField({
           </label>
         ))}
       </div>
-      {elsewhere.length > 0 && (
-        <p className="text-caption text-muted-foreground">
-          {elsewhere.join(' · ')}
-          {topicParticle(elsewhere.at(-1)!)} 다른 재질에서 고를 수 있어요
-        </p>
-      )}
     </fieldset>
   );
 }

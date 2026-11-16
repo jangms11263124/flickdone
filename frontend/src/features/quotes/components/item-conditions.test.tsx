@@ -41,16 +41,14 @@ describe('ItemConditions 긴 파일 이름', () => {
 describe('ItemConditions 안내', () => {
   afterEach(cleanup);
 
-  it('고른 재질에서 못 쓰는 후처리는 칩을 빼고 다른 재질에서 고를 수 있다고 알린다', () => {
+  it('고른 재질에서 못 쓰는 후처리는 칩을 빼고 따로 알리지 않는다 (5차 QA 12번)', () => {
     renderLongName();
 
     // 스탠다드 그레이는 연마 · 도색만 된다 (test-interpret.ts 재질 목록)
     expect(screen.getByRole('checkbox', { name: /연마/ })).toBeTruthy();
     expect(screen.queryByRole('checkbox', { name: /투명 코팅/ })).toBeNull();
     expect(screen.queryByText(/불가/)).toBeNull();
-    expect(
-      screen.getByText('투명 코팅은 다른 재질에서 고를 수 있어요'),
-    ).toBeTruthy();
+    expect(screen.queryByText(/다른 재질에서 고를 수 있어요/)).toBeNull();
   });
 
   it('희망 수령일 칸 아래에는 안내 문구 대신 예상 납기만 적고, 모르면 비운다 (QA 85번 후속)', () => {
