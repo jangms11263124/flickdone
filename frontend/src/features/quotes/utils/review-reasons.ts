@@ -5,10 +5,26 @@ import { dfmRuleName } from './quote-sheet';
 export const ITEM_REVIEW_FALLBACK = '제작 조건 확인';
 
 /**
+ * 제작 어려움(FAIL) 규칙을 고객이 바로 알아듣는 문장으로 (검사 이름 대신 무엇이 문제인지).
+ * 메시 오류는 구멍 · 겹친 면 · 잘못 이어진 면을 모두 포함해 '고칠 곳'으로 넓게 말한다
+ */
+const FAIL_TAGS: Record<string, string> = {
+  BUILD_VOLUME: '출력하기엔 너무 커요',
+  MESH_ERROR: '파일에 고칠 곳이 있어요',
+  MIN_WALL: '너무 얇은 부분이 있어요',
+  MIN_FEATURE: '너무 가는 부분이 있어요',
+  OVERHANG: '아래로 기울어진 면이 많아요',
+  ENCLOSED_CAVITY: '속이 막힌 빈 공간이 있어요',
+};
+
+/** 판정이 없을 때(자동 검사를 끝내지 못함) */
+export const ANALYSIS_UNFINISHED_TAG = '파일을 자동으로 검사하지 못했어요';
+
+/**
  * 검토 대상 품목의 제작 검사(DFM)에서 고객에게 보일 운영자 확인 사유 (4차 QA 3번, S15P31D110-423).
- * - 제작 어려움(FAIL) 규칙은 고객 이름 + ' 확인' ('파일 형상 확인', '최소 벽 두께 확인')
- * - 판정이 없으면(자동 검사를 끝내지 못함) '파일 분석 확인'
- * 같은 이름은 한 번만, 규칙이 나온 순서대로. 아무것도 없으면 빈 배열이고 화면은 ITEM_REVIEW_FALLBACK을 쓴다
+ * - 제작 어려움(FAIL) 규칙은 무엇이 문제인지 문장으로 ('파일에 고칠 곳이 있어요', '너무 얇은 부분이 있어요')
+ * - 판정이 없으면 '파일을 자동으로 검사하지 못했어요'
+ * 같은 문구는 한 번만, 규칙이 나온 순서대로. 아무것도 없으면 빈 배열이고 화면은 ITEM_REVIEW_FALLBACK을 쓴다
  */
 export function itemReviewReasons(
   items: readonly Pick<QuoteEstimateItem, 'itemNo' | 'dfm'>[],
@@ -19,9 +35,11 @@ export function itemReviewReasons(
     if (!reviewItemNos.has(item.itemNo)) continue;
     const failed = item.dfm.checks.filter((check) => check.verdict === 'FAIL');
     for (const check of failed)
-      reasons.add(`${dfmRuleName(check.ruleCode)} 확인`);
+      reasons.add(
+        FAIL_TAGS[check.ruleCode] ?? `${dfmRuleName(check.ruleCode)} 확인`,
+      );
     if (failed.length === 0 && item.dfm.verdict === null)
-      reasons.add('파일 분석 확인');
+      reasons.add(ANALYSIS_UNFINISHED_TAG);
   }
   return [...reasons];
 }

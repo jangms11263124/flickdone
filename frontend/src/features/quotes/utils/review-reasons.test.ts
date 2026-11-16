@@ -12,7 +12,7 @@ const item = (
   >[0][number];
 
 describe('itemReviewReasons (4차 QA 3번)', () => {
-  it('검토 대상 품목의 제작 어려움 규칙을 고객 이름으로, 같은 이름은 한 번만', () => {
+  it('검토 대상 품목의 제작 어려움 규칙을 무엇이 문제인지 문장으로, 같은 문구는 한 번만', () => {
     const items = [
       item(1, 'FAIL', [
         { ruleCode: 'MESH_ERROR', verdict: 'FAIL' },
@@ -25,14 +25,14 @@ describe('itemReviewReasons (4차 QA 3번)', () => {
       item(3, 'FAIL', [{ ruleCode: 'BUILD_VOLUME', verdict: 'FAIL' }]),
     ];
     expect(itemReviewReasons(items, new Set([1, 2]))).toEqual([
-      '파일 형상 확인',
-      '최소 벽 두께 확인',
+      '파일에 고칠 곳이 있어요',
+      '너무 얇은 부분이 있어요',
     ]);
   });
 
-  it('자동 검사를 끝내지 못한 품목(판정 없음)은 파일 분석 확인', () => {
+  it('자동 검사를 끝내지 못한 품목(판정 없음)은 자동으로 검사하지 못했다고 알린다', () => {
     expect(itemReviewReasons([item(1, null, [])], new Set([1]))).toEqual([
-      '파일 분석 확인',
+      '파일을 자동으로 검사하지 못했어요',
     ]);
   });
 
