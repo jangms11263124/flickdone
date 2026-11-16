@@ -141,7 +141,7 @@ function SpecName({
   return (
     <div className="flex min-h-11 min-w-0 items-center gap-2">
       <span className="shrink-0 text-label text-muted-foreground">사양서</span>
-      <span className="min-w-0 font-mono text-label font-semibold">
+      <span className="min-w-0 font-filename text-label font-semibold">
         <MiddleTruncate text={name} />
       </span>
       {children}

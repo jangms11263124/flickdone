@@ -18,6 +18,25 @@ describe('profileValues', () => {
   });
 });
 
+describe('하이픈 없이 저장한 연락처 (5차 QA 1번)', () => {
+  const plain = { name: '김오리', phone: '01012345678' };
+
+  it('고치기 칸은 하이픈을 넣은 꼴로 연다', () => {
+    expect(profileValues(plain).phone).toBe('010-1234-5678');
+  });
+
+  it('하이픈만 다르면 바뀐 것이 아니라 보내지 않는다', () => {
+    expect(profilePatch(plain, profileValues(plain))).toBe(null);
+    expect(validateProfile(profileValues(plain), plain)).toEqual({});
+  });
+
+  it('번호를 바꾸면 하이픈 꼴 그대로 보낸다', () => {
+    expect(
+      profilePatch(plain, { name: plain.name, phone: '010-9876-5432' }),
+    ).toEqual({ phone: '010-9876-5432' });
+  });
+});
+
 describe('profilePatch', () => {
   it('바뀐 항목만 앞뒤 공백을 빼고 보낸다', () => {
     expect(

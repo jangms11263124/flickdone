@@ -5,6 +5,7 @@ import {
   PHONE_FORMAT_MESSAGE,
   PHONE_MAX,
   isPhoneFormat,
+  phoneDisplay,
 } from '@/shared/utils/phone';
 import type { CreateOrderRequest } from '../api/order-api';
 
@@ -63,13 +64,25 @@ export const SHIPPING_MESSAGES = {
   tooLong: (max: number) => `${max}자까지 입력할 수 있어요.`,
 } as const;
 
+/** 로그인한 회원의 이름 · 연락처 중 값이 있는 칸만. 둘 다 없으면 null */
+export function ownerShipping(
+  user: Pick<SessionUser, 'name' | 'phone'> | null,
+): Partial<Pick<ShippingValues, 'recipientName' | 'phone'>> | null {
+  const recipientName = user?.name?.trim() ?? '';
+  const phone = phoneDisplay(user?.phone ?? '');
+  return recipientName || phone
+    ? { ...(recipientName && { recipientName }), ...(phone && { phone }) }
+    : null;
+}
+
 /** 처음 값. 회원 정보의 이름 · 연락처가 있으면 채워 둔다 */
 export function initialShipping(
   user: Pick<SessionUser, 'name' | 'phone'> | null,
 ): ShippingValues {
+  const owner = ownerShipping(user);
   return {
-    recipientName: user?.name?.trim() ?? '',
-    phone: user?.phone?.trim() ?? '',
+    recipientName: owner?.recipientName ?? '',
+    phone: owner?.phone ?? '',
     postalCode: '',
     address1: '',
     address2: '',

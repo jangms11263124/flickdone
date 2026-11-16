@@ -46,7 +46,8 @@ export function renderJobViewer(props: ModelViewerProps): ReactNode {
  * 02 모델 준비 미리보기 칸의 말로 만들기 (와이어프레임 GenConfirm · GenProgress · GenResult 왼쪽, S15P31D110-236).
  * - 차례 기다리기 · 만드는 중: 별 입자가 모였다 흩어지는 3D 도형 로딩과 한 줄 (4차 QA -413). 진행 막대 · '그만 만들기'는 AI 대화의 진행 카드(GenJobPanel)에 있다.
  *   그동안 다른 파일을 올리거나 다른 칩을 골라 봐도 된다
- * - 실패: 한 줄. 까닭과 '다시 만들기'는 AI 대화에 있다
+ * - 실패: 한 줄. 까닭과 '다시 만들기'는 AI 대화에 있다.
+ *   다 만든 모양을 말로 고치다 실패 · 멈췄으면 고치기 전 모양을 그대로 보인다(5차 QA 6번)
  * - 다 만들었으면 고른 모양 하나를 크게(GenResultStage)
  * - 확인 카드를 보는 동안: "확인하면 여기서 모양을 만들어요"
  * - 아직 글이 없으면 무엇을 할지 한 줄
@@ -63,9 +64,13 @@ export function GenStage({
   const phase =
     state.step === 'job' && tracked.job ? jobPhase(tracked.job) : null;
 
+  const stopped = phase === 'failed' || phase === 'canceled';
   let body: ReactNode;
-  if (state.step === 'job' && phase !== 'succeeded') {
-    const stopped = phase === 'failed' || phase === 'canceled';
+  if (
+    state.step === 'job' &&
+    phase !== 'succeeded' &&
+    !(stopped && versions.length > 0)
+  ) {
     body = stopped ? (
       <div className="grid justify-items-center gap-1.5 px-4 py-10 text-center">
         <p className="text-title font-semibold">

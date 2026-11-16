@@ -17,7 +17,7 @@ export function ItemTitle({
   return (
     <MiddleTruncate
       text={itemTitle(item)}
-      className={cn('font-mono', className)}
+      className={cn('font-filename', className)}
     />
   );
 }

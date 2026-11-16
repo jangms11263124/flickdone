@@ -6,7 +6,12 @@ import {
   type FieldErrors,
 } from '@/features/auth/utils/auth-validation';
 import type { ApiRequestBody } from '@/shared/types/api';
-import { PHONE_FORMAT_MESSAGE, PHONE_MAX } from '@/shared/utils/phone';
+import {
+  PHONE_FORMAT_MESSAGE,
+  PHONE_MAX,
+  phoneDigits,
+  phoneDisplay,
+} from '@/shared/utils/phone';
 
 /**
  * 이름은 서버 검증과 같은 한도 (docs/api.md 2장 PATCH /me. 앞뒤 공백을 뺀 길이).
@@ -22,11 +27,18 @@ export const PROFILE_FIELDS: readonly ProfileField[] = ['name', 'phone'];
 
 export type ProfilePatch = ApiRequestBody<'/me', 'patch'>;
 
-/** 고치기 칸의 처음 값. 비어 있는 항목(null)은 빈 칸 */
+/** 고치기 칸의 처음 값. 비어 있는 항목(null)은 빈 칸. 연락처는 하이픈을 넣은 꼴로 연다 (5차 QA 1번) */
 export function profileValues(
   user: Pick<SessionUser, 'name' | 'phone'>,
 ): ProfileValues {
-  return { name: user.name ?? '', phone: user.phone ?? '' };
+  return { name: user.name ?? '', phone: phoneDisplay(user.phone ?? '') };
+}
+
+/** 같은 값인가. 연락처는 하이픈만 다르면 같은 번호다(하이픈 없이 저장한 번호를 하이픈 꼴로 열기 때문) */
+function sameValue(field: ProfileField, value: string, saved: string | null) {
+  return field === 'phone'
+    ? phoneDigits(value) === phoneDigits(saved ?? '')
+    : value.trim() === (saved ?? '').trim();
 }
 
 /**
@@ -39,8 +51,7 @@ export function validateProfile(
 ): FieldErrors<ProfileField> {
   const errors: FieldErrors<ProfileField> = {};
   const unchanged = (field: ProfileField) =>
-    original !== undefined &&
-    values[field].trim() === (original[field] ?? '').trim();
+    original !== undefined && sameValue(field, values[field], original[field]);
   const name = unchanged('name') ? undefined : nameError(values.name);
   if (name) errors.name = name;
   const phone = unchanged('phone') ? undefined : phoneError(values.phone);
@@ -60,6 +71,6 @@ export function profilePatch(
   const name = values.name.trim();
   if (name && name !== (user.name ?? '')) patch.name = name;
   const phone = values.phone.trim();
-  if (phone && phone !== (user.phone ?? '')) patch.phone = phone;
+  if (phone && !sameValue('phone', phone, user.phone)) patch.phone = phone;
   return Object.keys(patch).length > 0 ? patch : null;
 }

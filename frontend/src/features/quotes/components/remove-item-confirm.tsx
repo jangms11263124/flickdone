@@ -56,7 +56,10 @@ export function RemoveItemConfirm({
           <DialogTitle>파일을 삭제할까요?</DialogTitle>
           <DialogDescription>
             {shown && (
-              <MiddleTruncate text={shown.file.name} className="font-mono" />
+              <MiddleTruncate
+                text={shown.file.name}
+                className="font-filename"
+              />
             )}
             {lastItem && (
               <span className="mt-2 block">

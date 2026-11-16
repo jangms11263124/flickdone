@@ -142,7 +142,7 @@ export function UploadChips({
                   aria-hidden="true"
                 />
               )}
-              <span className="min-w-0 font-mono">
+              <span className="min-w-0 font-filename">
                 <MiddleTruncate text={displayName} />
               </span>
               {item.status === 'sending' && (

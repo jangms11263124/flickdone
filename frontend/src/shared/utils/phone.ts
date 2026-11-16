@@ -29,6 +29,20 @@ export function formatPhoneInput(value: string): string {
   return `${head}-${rest.slice(0, 4)}-${rest.slice(4)}`;
 }
 
+/**
+ * 저장된 연락처를 읽기 쉬운 꼴로 ('01012345678' → '010-1234-5678'). 예전에 하이픈 없이 저장한 번호도 같은 꼴로 보인다 (5차 QA 1번).
+ * 연락처 모양이 아니면 받은 그대로 둔다(잘못 끊어 보이는 것보다 낫다)
+ */
+export function phoneDisplay(value: string): string {
+  const trimmed = value.trim();
+  return isPhoneFormat(trimmed) ? formatPhoneInput(trimmed) : trimmed;
+}
+
+/** 하이픈 · 공백을 뺀 숫자만. 같은 번호인지 비교할 때 쓴다 */
+export function phoneDigits(value: string): string {
+  return value.replace(/\D/g, '');
+}
+
 /** 앞뒤 공백을 뺀 값이 연락처 모양인가. 빈 값은 false라 '입력해주세요'는 부르는 쪽이 따로 본다 */
 export function isPhoneFormat(value: string): boolean {
   return PHONE_PATTERN.test(value);

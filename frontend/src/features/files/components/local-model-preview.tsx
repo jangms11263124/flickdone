@@ -87,7 +87,7 @@ export function LocalModelPreview({
       fillDesktop
       // 칩 줄에서 어느 파일을 보는지 미리보기 안에서도 알 수 있게 왼쪽 위에 이름을 둔다 (S15P31D110-344)
       corner={
-        <p className="max-w-48 font-mono text-caption text-muted-foreground">
+        <p className="max-w-48 font-filename text-caption text-muted-foreground">
           <MiddleTruncate text={modelDisplayName(name)} />
         </p>
       }
