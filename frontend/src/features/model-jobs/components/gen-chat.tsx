@@ -83,7 +83,6 @@ export function GenChat({
             versions={versions}
             index={index}
             selected={selected}
-            onSelect={flow.select}
             onProceed={proceed?.proceed}
             showProceed={!proceed?.inFooter}
             proceeding={proceed?.accepting}
