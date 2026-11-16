@@ -36,12 +36,11 @@ export function modelExtension(name: string) {
 }
 
 /**
- * 칩 안 연필 뒤에 ✕가 올 때 둘 사이를 좁힌다 (5차 QA 16번). 연필은 보이는 폭을 원(32px)만큼으로 줄이고,
- * 누르는 자리는 왼쪽(이름 쪽)으로 12px 넓혀 44px를 지킨다. ✕는 원을 왼쪽에 붙여(CHIP_REMOVE_AFTER_RENAME)
- * 두 원이 맞닿고, 남는 12px는 칩 오른쪽 여백이 되어 이름 왼쪽 여백(12px)과 같다
+ * 칩 안 연필 뒤에 ✕가 올 때 둘 사이를 좁힌다 (5차 QA 16번).
+ * 두 버튼은 각각 44px 클릭 영역을 차지하고, 그 안에서 연필 원은 오른쪽·✕ 원은 왼쪽에 둔다.
+ * 보이는 원은 맞닿지만 이름 선택 영역은 덮지 않는다
  */
-export const CHIP_RENAME_BEFORE_REMOVE =
-  'relative w-8 after:absolute after:inset-y-0 after:-left-3 after:right-0';
+export const CHIP_RENAME_BEFORE_REMOVE = 'justify-items-end';
 export const CHIP_REMOVE_AFTER_RENAME = 'justify-items-start';
 
 /** 이름 줄기 (끝의 .stl · .obj를 뗀 것) */
@@ -111,7 +110,7 @@ export function RenameButton({
             disabled={disabled}
             className={cn(
               // 칩 높이만큼 누르는 자리 44 × 44 (docs/ui-rules.md 2.4). 바탕은 가운데 원만
-              'group grid h-full w-11 shrink-0 place-items-center text-muted-foreground hover:text-foreground disabled:opacity-60',
+              'group grid h-full w-11 shrink-0 items-center justify-items-center text-muted-foreground hover:text-foreground disabled:opacity-60',
               className,
             )}
           >
