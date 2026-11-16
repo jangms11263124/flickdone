@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
+import { cn } from '@/lib/utils';
 import type { LengthUnit } from '@/features/files/utils/model-file';
 import { RetryAlert } from '@/features/quotes/components/retry-alert';
 import { useModelJobPreview } from '../hooks/use-model-job-preview';
@@ -85,9 +86,16 @@ export function GenResultStage({
     // 넓은 화면은 칸 높이 안에서 뷰어가 남는 높이를 채우고 아래 치수 줄은 늘 보인다(올린 파일의 FileModelViewer와 같다, 4차 QA 1번)
     <div className="grid lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
       <div className="grid gap-3 bg-canvas lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-        {/* 넓은 화면은 모양 고르기를 뷰어 아래 줄에 따로 두지 않고 뷰어 아래 가운데에 얹어 미리보기를 올린 파일만큼 키운다.
-            왼쪽 아래 조작 안내(bottom-3)와 겹치지 않게 그 위에 둔다. 휴대폰은 뷰어 높이가 정해져 있어 얹으면 모델을 가리므로 아래 줄 그대로 */}
-        <div className="relative grid gap-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+        {/* 모양 고르기는 뷰어 아래 줄에 따로 두지 않고 뷰어 아래 가운데에 얹어 미리보기를 키운다.
+            왼쪽 아래 조작 안내(bottom-3)와 겹치지 않게 그 위에 둔다. 넓은 화면은 뷰어가 칸 높이를 채우고,
+            좁은 화면은 뷰어 높이가 정해져 있어 고르기 줄이 쓰던 만큼(4rem) 뷰어를 늘려 모델이 가려지지 않게 한다(!415 리뷰) */}
+        <div
+          className={cn(
+            'relative grid lg:flex lg:min-h-0 lg:flex-1 lg:flex-col',
+            picks.length > 0 &&
+              'max-md:[&_[data-slot=viewer-stage]]:h-80 md:max-lg:[&_[data-slot=viewer-stage]]:h-[28rem]',
+          )}
+        >
           <ModelViewerSlot
             className="lg:min-h-48 lg:flex-1"
             model={model}
@@ -114,8 +122,8 @@ export function GenResultStage({
             renderViewer={renderViewer}
           />
           {picks.length > 0 && (
-            <div className="flex justify-center px-4 pb-4 lg:pointer-events-none lg:absolute lg:inset-x-0 lg:bottom-10 lg:pb-0">
-              <div className="lg:pointer-events-auto">
+            <div className="pointer-events-none absolute inset-x-0 bottom-10 flex justify-center px-4">
+              <div className="pointer-events-auto">
                 <VersionPicker
                   labels={picks.map(versionName)}
                   selected={Math.max(picks.indexOf(index), 0)}

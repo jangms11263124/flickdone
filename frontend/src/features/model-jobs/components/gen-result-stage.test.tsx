@@ -158,14 +158,17 @@ describe('GenResultStage', () => {
     expect(onSelect).toHaveBeenLastCalledWith(2);
   });
 
-  it('넓은 화면에서 모양 고르기는 뷰어 아래 줄을 따로 쓰지 않고 뷰어 위 아래쪽에 얹는다 (미리보기를 올린 파일만큼 크게)', async () => {
+  it('모양 고르기는 화면 폭과 관계없이 뷰어 아래 줄을 따로 쓰지 않고 뷰어 위 아래쪽에 얹는다 (미리보기를 크게, !415 리뷰)', async () => {
     renderStage(all, 2);
     const picker = await screen.findByRole('group', { name: '모양 고르기' });
     const overlay = picker.parentElement?.parentElement;
-    expect(overlay?.className).toContain('lg:absolute');
-    expect(overlay?.className).toContain('lg:bottom-10');
-    // 뷰어와 같은 relative 상자 안에 있어 뷰어 높이를 깎지 않는다
+    expect(overlay?.className).toContain('absolute');
+    expect(overlay?.className).toContain('bottom-10');
+    // 뷰어와 같은 relative 상자 안에 있어 뷰어 높이를 깎지 않고, 좁은 화면은 고르기 줄만큼 뷰어를 늘린다
     expect(overlay?.parentElement?.className).toContain('relative');
+    expect(overlay?.parentElement?.className).toContain(
+      'max-md:[&_[data-slot=viewer-stage]]:h-80',
+    );
     expect(overlay?.parentElement?.textContent).toContain(
       '수정 2=https://storage.example/mjb_3/preview.glb',
     );
