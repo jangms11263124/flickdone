@@ -122,21 +122,32 @@ describe('SignupForm', () => {
     expect(input('비밀번호 확인').value).toBe(TYPED_PASSWORD);
   });
 
-  it('탭 없이 제목을 두고, 약관은 묶음 이름으로 읽히며 이용약관은 배지 없이 전문 준비 중 글자로 둔다', () => {
+  it('탭 없이 제목을 두고, 약관은 묶음 이름으로 읽히며 이용약관은 보기로 전문을 펼친다 (4차 QA 15번)', () => {
     renderSignup();
 
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(screen.getByRole('heading', { name: '회원가입' })).toBeTruthy();
     expect(screen.getByRole('group', { name: '약관 동의' })).toBeTruthy();
-    expect(screen.getByText('전문 준비 중')).toBeTruthy();
-    // 전문이 없다는 것도 체크박스와 함께 읽힌다
+    expect(screen.queryByText(/준비 중/)).toBeNull();
     expect(
-      screen.getByRole('checkbox', {
-        name: '[필수] 서비스 이용약관',
-        description: '전문 준비 중',
-      }),
+      screen.getByRole('checkbox', { name: '[필수] 서비스 이용약관' }),
     ).toBeTruthy();
-    expect(screen.queryByText('준비 중')).toBeNull();
+
+    // '보기' 글자에 고지 이름을 붙여 둔다(화면 읽기 프로그램)
+    const view = document.querySelector(
+      'summary[aria-label="서비스 이용약관 전문 보기"]',
+    ) as HTMLElement;
+    expect(view.textContent).toContain('보기');
+    const details = view.closest('details');
+    expect(details?.open).toBe(false);
+    fireEvent.click(view);
+    expect(details?.open).toBe(true);
+    // 펼친 전문은 상자 안에서 스크롤하고, 키보드로도 내릴 수 있다
+    const terms = screen.getByLabelText('서비스 이용약관 전문');
+    expect(terms.className).toContain('overflow-y-auto');
+    expect(terms.getAttribute('tabindex')).toBe('0');
+    expect(terms.textContent).toContain('제1조 (목적)');
+    expect(terms.textContent).toContain('제8조 (주문 취소와 환불)');
     expect(screen.getAllByRole('link', { name: '로그인' })).toHaveLength(1);
   });
 
@@ -188,6 +199,29 @@ describe('SignupForm', () => {
         .getByRole('checkbox', { name: '[필수] 서비스 이용약관' })
         .getAttribute('aria-invalid'),
     ).toBeNull();
+  });
+});
+
+describe('SignupForm 비밀번호 확인 (4차 QA 14번)', () => {
+  it('확인 칸이 위 비밀번호와 다르면 제출 전에 바로 다르다고 알리고, 같아지면 같다고 바꾼다', () => {
+    renderSignup();
+    fireEvent.change(input('비밀번호'), { target: { value: 'password1' } });
+
+    // 입력하는 중(앞부분이 같음)에는 아직 알리지 않는다
+    fireEvent.change(input('비밀번호 확인'), { target: { value: 'pass' } });
+    expect(screen.queryByText('비밀번호가 달라요')).toBeNull();
+
+    fireEvent.change(input('비밀번호 확인'), {
+      target: { value: 'password2' },
+    });
+    expect(screen.getByText('비밀번호가 달라요')).toBeTruthy();
+    expect(screen.queryByText('비밀번호가 같아요')).toBeNull();
+
+    fireEvent.change(input('비밀번호 확인'), {
+      target: { value: 'password1' },
+    });
+    expect(screen.queryByText('비밀번호가 달라요')).toBeNull();
+    expect(screen.getByText('비밀번호가 같아요')).toBeTruthy();
   });
 });
 

@@ -170,7 +170,7 @@ describe('194 견적서·주문서 PDF 내용', () => {
     });
   });
 
-  it('견적서: 품목은 이름·조건·고객 금액만, 합계 4줄 (원가·마진 없음)', () => {
+  it('견적서: 품목은 이름·조건·고객 금액만, 합계 3줄 (원가·마진·품목 합계 없음, 4차 QA 11번)', () => {
     const doc = quoteDocument(quote(), names, NOW, PARTIES);
     expect(doc.number).toBe('Q-261105-0001 (r2)');
     expect(doc.notes[0]).toContain('청구 금액입니다.');
@@ -184,7 +184,6 @@ describe('194 견적서·주문서 PDF 내용', () => {
       '1,234,567',
     ]);
     expect(doc.totals).toEqual([
-      ['품목 합계', '2,469,134'],
       ['공급가', '2,469,100'],
       ['부가세', '246,910'],
       ['합계', '2,716,010원'],
@@ -213,7 +212,7 @@ describe('194 견적서·주문서 PDF 내용', () => {
     expect(doc.meta).toContainEqual(['상태', '주문 기한 지남']);
     expect(doc.notes).toEqual([
       expect.stringContaining('공급가'),
-      '최소 주문 금액까지 12,800원이 부족하여 주문이 제한됩니다.',
+      '최소 주문 금액(부가세 포함)까지 12,800원이 부족하여 주문이 제한됩니다.',
       '본 견적서는 주문 기한이 지났습니다. 주문하시려면 견적을 다시 받으시기 바랍니다.',
     ]);
     expect(doc.rows[0]![1]).toContain('STD_GREY · 레이어 0.1mm');
@@ -273,6 +272,12 @@ describe('194 견적서·주문서 PDF 내용', () => {
       ]),
     );
     expect(doc.totals.at(-1)).toEqual(['합계', '27,500원']);
+    // 주문서도 반올림 전 품목 합계는 두지 않는다 (4차 QA 11번)
+    expect(doc.totals.map(([label]) => label)).toEqual([
+      '공급가',
+      '부가세',
+      '합계',
+    ]);
   });
 
   it('주문서: 결제 전 취소는 결제 없음, 재제작 추가 청구는 합계와 따로 표시', () => {

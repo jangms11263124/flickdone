@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Sentences } from '@/components/ui/sentences';
+import { cn } from '@/lib/utils';
 
 // 근거: 정의서 F3-01 · F3-08, docs/api.md `POST /auth/signup`, docs/erd.md `users`.
 // 보유 기간은 문서에 없어 "회원 탈퇴 시까지"로 두고 기업에 확인한다 (docs/screens.md 4장).
@@ -37,10 +38,13 @@ const SIGNUP_ITEMS: readonly PrivacyItem[] = [
 export function PrivacyConsent({
   items = SIGNUP_ITEMS,
   label = '개인정보 수집 · 이용 내용 보기',
+  scrollable = false,
   children,
 }: Readonly<{
   items?: readonly PrivacyItem[];
   label?: string;
+  /** 약관 전문처럼 긴 내용은 펼친 상자 높이를 묶고 안에서 스크롤한다(가입 버튼이 멀리 밀려나지 않게) */
+  scrollable?: boolean;
   children: ReactNode;
 }>) {
   return (
@@ -59,7 +63,15 @@ export function PrivacyConsent({
             aria-hidden="true"
           />
         </summary>
-        <dl className="mt-1 mb-2 grid gap-2.5 rounded-field bg-muted px-3 py-2.5 text-label">
+        <dl
+          // 스크롤 상자는 키보드로도 내릴 수 있게 포커스를 받는다
+          tabIndex={scrollable ? 0 : undefined}
+          aria-label={scrollable ? label.replace(/ 보기$/, '') : undefined}
+          className={cn(
+            'mt-1 mb-2 grid gap-2.5 rounded-field bg-muted px-3 py-2.5 text-label',
+            scrollable && 'max-h-64 overflow-y-auto overscroll-contain',
+          )}
+        >
           {items.map(({ term, detail }) => (
             <div key={term} className="grid gap-0.5">
               <dt className="font-semibold">{term}</dt>

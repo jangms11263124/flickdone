@@ -83,6 +83,32 @@ describe('CustomerHeader 로그아웃 실패', () => {
 });
 
 describe('CustomerHeader 계정 메뉴', () => {
+  it('이름이 있으면 내 계정 대신 사용자 이름을 보이고, 화면 읽기 프로그램에는 님 계정으로 읽힌다 (4차 QA 20번)', () => {
+    useSessionStore.setState({
+      status: 'authenticated',
+      user: { ...customer, name: '  인치형 ' },
+    });
+    render(<CustomerHeader />);
+
+    const button = screen.getByRole('button', { name: '인치형 님 계정' });
+    expect(button.textContent).toContain('인치형');
+    expect(screen.queryByRole('button', { name: '내 계정' })).toBeNull();
+    // 이메일은 머리글에 늘 보이지 않는다 (docs/ui-rules.md 3.20)
+    expect(button.textContent).not.toContain('customer@example.com');
+    fireEvent.click(button);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('이름이 비어 있으면 내 계정으로 둔다', () => {
+    useSessionStore.setState({
+      status: 'authenticated',
+      user: { ...customer, name: '   ' },
+    });
+    render(<CustomerHeader />);
+
+    expect(screen.getByRole('button', { name: '내 계정' })).toBeTruthy();
+  });
+
   it('머리글에는 이메일 · 주 메뉴 대신 내 계정 하나만 두고, 누르면 펼친다', () => {
     useSessionStore.setState({ status: 'authenticated', user: customer });
     render(<CustomerHeader />);

@@ -312,14 +312,15 @@ describe('calculateQuote — 경계', () => {
     expect(calculateQuote(limit(1655700), Q02).reviewReasonCodes).toEqual([]);
   });
 
-  it('견적 합계가 최소 주문 금액과 같으면 주문 가능', () => {
+  it('부가세 포함 합계가 최소 주문 금액과 같으면 주문 가능 (4차 QA 7번)', () => {
     const min = (krw: number) =>
       policyWith((p) => (p.settings.PRICING.minimum_order_krw = krw));
-    expect(calculateQuote(min(1655600), Q02)).toMatchObject({
+    // Q02 공급가 1,655,600 + 부가세 165,560 = 1,821,160
+    expect(calculateQuote(min(1821160), Q02)).toMatchObject({
       minimumOrderMet: true,
       shortfallKrw: 0,
     });
-    expect(calculateQuote(min(1655700), Q02)).toMatchObject({
+    expect(calculateQuote(min(1821260), Q02)).toMatchObject({
       minimumOrderMet: false,
       shortfallKrw: 100,
     });

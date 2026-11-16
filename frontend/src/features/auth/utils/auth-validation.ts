@@ -160,6 +160,21 @@ export function passwordsMatch({
   return passwordConfirm.length > 0 && passwordConfirm === password;
 }
 
+/**
+ * 비밀번호 확인 칸 아래 "비밀번호가 달라요"를 보일지 (4차 QA 14번).
+ * 아직 입력하는 중(위 비밀번호의 앞부분과 같음)이면 알리지 않고, 갈라졌거나 길이를 다 채웠는데 다르면 바로 알린다
+ */
+export function passwordsDiffer({
+  password,
+  passwordConfirm,
+}: NewPasswordValues): boolean {
+  if (!passwordConfirm || passwordConfirm === password) return false;
+  return (
+    !password.startsWith(passwordConfirm) ||
+    passwordConfirm.length >= password.length
+  );
+}
+
 /** 오류가 있는 첫 칸 (화면 순서) */
 export function firstErrorField<F extends string>(
   order: readonly F[],

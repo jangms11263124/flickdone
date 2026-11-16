@@ -69,6 +69,7 @@ const COLUMNS: PdfColumn[] = [
   { title: '후공정비(원)', width: 62, align: 'right' },
   { title: '품목 합계(원)', width: 72, align: 'right' },
 ];
+// 합계 칸은 공급가 · 부가세 · 합계만 둔다. 반올림 전 품목 합계는 공급가와 거의 같아 헷갈려 뺐다 (4차 QA 11번 · S15P31D110-393)
 const AMOUNT_NOTE =
   '품목 금액은 부가세 별도 공급가액이며, 합계는 공급가액에 부가세를 포함한 청구 금액입니다.';
 
@@ -244,7 +245,6 @@ export function quoteDocument(
       );
     }),
     totals: [
-      ['품목 합계', won(summary.itemsTotal)],
       ['공급가', won(summary.total)],
       ['부가세', won(summary.vat)],
       ['합계', `${won(summary.totalWithVat)}원`],
@@ -254,7 +254,7 @@ export function quoteDocument(
       ...(summary.minimumOrderMet
         ? []
         : [
-            `최소 주문 금액까지 ${won(summary.shortfallKrw)}원이 부족하여 주문이 제한됩니다.`,
+            `최소 주문 금액(부가세 포함)까지 ${won(summary.shortfallKrw)}원이 부족하여 주문이 제한됩니다.`,
           ]),
       ...(quote.status === 'EXPIRED'
         ? [
@@ -326,7 +326,6 @@ export function orderDocument(
       ),
     ),
     totals: [
-      ['품목 합계', won(order.itemsTotal)],
       ['공급가', won(order.total)],
       ['부가세', won(order.vat)],
       ['합계', `${won(order.chargeAmount)}원`],

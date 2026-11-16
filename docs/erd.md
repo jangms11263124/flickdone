@@ -1007,7 +1007,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
    - 부가세: 원(`total_krw` × `ACTIVE` 정책의 `vat_rate`) → `vat_krw`
    - 청구 금액 = `total_krw` + `vat_krw`
    - 주문은 리비전의 이 세 값을 그대로 복사하고 다시 계산하지 않는다
-5. **판단 기준** (모두 공급가): `HIGH_AMOUNT`(300만 원)와 최소 주문 금액(2만 원)은 4번 `total_krw`
+5. **판단 기준**: `HIGH_AMOUNT`(300만 원)는 4번 `total_krw`(공급가), 최소 주문 금액(2만 2천 원)은 `total_krw` + `vat_krw`(부가세 포함, 4차 QA 7번 · S15P31D110-393)
 6. **견적서 표시**: 품목별 품목 합계(공급가), 견적서 합계(공급가) / 부가세 / 합계(= 청구 금액). 계산에 쓴 `vat_rate`는 리비전의 정책 스냅샷에서 읽는다
 
 **마진 노출**
@@ -1018,9 +1018,9 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 - 운영자·관리자 응답에는 전부 포함한다
 
 **최소 주문 금액**
-- `total_krw`가 2만 원 미만이어도 견적 받기(`QUOTED`)는 된다. 고객이 품목을 더 담아 옵션을 바꿀 수 있다
-- 미리보기·견적 상세 응답에 `minimumOrderMet: false`와 부족 금액 `shortfallKrw`(공급가 기준)를 보여 준다
-- 구매(`POST /orders`)는 `409 MINIMUM_ORDER_NOT_MET` (`details.total`·`details.shortfallKrw`)
+- 부가세 포함 합계가 2만 2천 원 미만이어도 견적 받기(`QUOTED`)는 된다. 고객이 품목을 더 담아 옵션을 바꿀 수 있다
+- 미리보기·견적 상세 응답에 `minimumOrderMet: false`와 부족 금액 `shortfallKrw`(부가세 포함 기준)를 보여 준다
+- 구매(`POST /orders`)는 `409 MINIMUM_ORDER_NOT_MET` (`details.total`·`details.totalWithVat`·`details.shortfallKrw`)
 
 ### 4.12 DFM
 
@@ -1681,7 +1681,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
    - `QUOTED`이고 만료 전
    - 요청한 `revisionNo`가 현재 리비전
    - 모든 품목의 파일이 유효하고 원본이 있음, INCH 파일이면 mm 출력용 파일이 있음
-2. 공급가 합계가 그 리비전 정책(`pricing_policy_id`)의 `PRICING.minimum_order_krw`(기본 2만 원) 미만이면 거부 (`shortfallKrw` = 모자란 금액)
+2. 부가세 포함 합계가 그 리비전 정책(`pricing_policy_id`)의 `PRICING.minimum_order_krw`(부가세 포함 2만 2천 원) 미만이면 거부 (`shortfallKrw` = 모자란 금액)
 3. DFM 경고(WARN) 품목이 있으면 `acknowledgeDfmWarnings: true`가 있어야 한다. 품목마다 경고 규칙 코드를 `acknowledged_warn_rules`에, 시각을 `dfm_warn_acknowledged_at`에 저장
 4. 리비전의 금액·품목을 그대로 복사하고 견적을 `ACCEPTED`로 바꾼다
 5. 예상 납기가 희망 납기보다 늦으면 `review_flags`에 `DUE_DATE_AT_RISK`
@@ -1697,7 +1697,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `404 NOT_FOUND` | 남의 파일이거나 3D 파일이 아닌 품목 |
 | `422 FILE_INVALID` · `410 FILE_DELETED` · `409 FILE_NOT_READY` | 품목 파일 문제 (`details.itemNo`, 1.9 순서) |
 | `409 UNIT_CONVERSION_REQUIRED` | INCH 파일인데 mm 출력 파일 없음 |
-| `409 MINIMUM_ORDER_NOT_MET` | 공급가가 리비전 정책의 최소 주문 금액 미만 |
+| `409 MINIMUM_ORDER_NOT_MET` | 부가세 포함 합계가 리비전 정책의 최소 주문 금액 미만 |
 | `422 DFM_WARN_NOT_ACKNOWLEDGED` | 경고 확인 없음 (`details.items: [{ itemNo, ruleCodes }]`) |
 
 ### 6.4 제작 지시와 출력 파일

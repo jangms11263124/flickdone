@@ -288,7 +288,7 @@ function totalNotices(summary: EstimateTotalShown['summary']) {
 }
 
 /**
- * 금액 자세히: 03 견적 금액과 같은 줄 (파일별 금액 → 부가세 전 금액 → 최소 주문 금액 → 부가세 → 합계).
+ * 금액 자세히: 03 견적 금액과 같은 줄 (파일별 금액 → 부가세 전 금액 → 부가세 → 합계 → 최소 주문 금액).
  * 좁은 화면은 펼친 아래 바 안에 둔다. 넓은 화면은 누른 '자세히' 바로 위에 오른쪽을 맞춰 띄운다.
  * 왼쪽 끝(3D 미리보기 쪽)에 띄우면 누른 곳과 멀어 어디서 열렸는지 찾아야 했다. 잠깐 보는 창이라 바깥을 누르거나 Esc로 닫으면
  * 아래 AI 입력창이 다시 보인다 (S15P31D110-326 → -345). 창에 이름을 단다
@@ -322,6 +322,15 @@ function EstimateDetail({
             <Money amount={summary.totalWithVat} className="font-semibold" />
           </dd>
         </div>
+        {/* 최소 주문 금액은 부가세 포함 합계와 견준다. 그래서 합계 바로 아래에 둔다 (4차 QA 7번) */}
+        {!summary.partial && !summary.minimumOrderMet && (
+          <div className={AMOUNT_ROW}>
+            <dt className="text-info">최소 주문 금액 (부가세 포함)</dt>
+            <dd className="text-info">
+              <Money amount={minimumOrderAmount(summary)} />
+            </dd>
+          </div>
+        )}
       </dl>
     </section>
   );
@@ -336,7 +345,7 @@ function FileLinesBasis() {
   );
 }
 
-/** 금액 자세히의 줄: 파일별 금액(05-2는 바뀐 품목의 차이까지) → 부가세 전 금액 → 최소 주문 금액 → 부가세 */
+/** 금액 자세히의 줄: 파일별 금액(05-2는 바뀐 품목의 차이까지) → 부가세 전 금액 → 부가세 */
 function DetailRows({
   summary,
   lines,
@@ -373,14 +382,6 @@ function DetailRows({
         total={summary.total}
         className="border-t border-border pt-2"
       />
-      {!summary.partial && !summary.minimumOrderMet && (
-        <div className={AMOUNT_ROW}>
-          <dt className="text-info">최소 주문 금액 (부가세 전)</dt>
-          <dd className="text-info">
-            <Money amount={minimumOrderAmount(summary)} />
-          </dd>
-        </div>
-      )}
       <VatRow vat={summary.vat} />
     </>
   );

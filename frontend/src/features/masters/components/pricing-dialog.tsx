@@ -123,8 +123,8 @@ export function PricingDialog({
                 />
               </Field>
               <Field
-                label="최소 주문 금액 (원)"
-                description={`공급가 합계(부가세 별도)가 이보다 작으면 주문할 수 없어요. 모자란 금액을 채워 받지는 않아요. ${KRW_HINT}`}
+                label="최소 주문 금액 (원, 부가세 포함)"
+                description={`부가세를 더한 합계가 이보다 작으면 주문할 수 없어요. 모자란 금액을 채워 받지는 않아요. ${KRW_HINT}`}
                 error={errors.minimumOrderKrw}
               >
                 <Input

@@ -812,8 +812,9 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       const policy = structuredClone(samplePricingPolicy);
       policy.settings.REVIEW.quote_total_krw_gte =
         preview.summary.total + offset;
+      // 최소 주문 금액은 부가세 포함 합계 기준 (4차 QA 7번)
       policy.settings.PRICING.minimum_order_krw =
-        preview.summary.total + offset;
+        preview.summary.totalWithVat + offset;
       await context.db
         .update(s.pricingPolicies)
         .set({ snapshot: policy })

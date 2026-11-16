@@ -14,6 +14,7 @@ import type { Tx } from '../common/idempotency.service';
 import * as s from '../db/schema';
 import { policySnapshotSchema } from '../policy/policy.schema';
 import { expectedDueDate } from '../orders/order-creation.service';
+import { minimumOrder } from '../pricing/minimum-order';
 import { REVIEW_NOTICE } from './quote-calculation';
 import { isQuoteExpired } from './quote-expiry-rule';
 import { dateOnly, quoteClock, type QuoteRow } from './quote.repository';
@@ -134,17 +135,18 @@ async function readRevision(
   const total = revision.totalKrw ?? 0;
   const partial = items.some((i) => i.price === null);
   const days = revision.leadTimeBusinessDays;
+  const totalWithVat = total + (revision.vatKrw ?? 0);
+  const minimum = minimumOrder(
+    policy.settings.PRICING.minimum_order_krw,
+    totalWithVat,
+  );
   const summary: QuoteSummary = {
     itemsTotal: revision.itemsTotalKrw ?? 0,
     total,
     vat: revision.vatKrw ?? 0,
-    totalWithVat: total + (revision.vatKrw ?? 0),
-    minimumOrderMet:
-      !partial && total >= policy.settings.PRICING.minimum_order_krw,
-    shortfallKrw: Math.max(
-      0,
-      policy.settings.PRICING.minimum_order_krw - total,
-    ),
+    totalWithVat,
+    minimumOrderMet: !partial && minimum.minimumOrderMet,
+    shortfallKrw: minimum.shortfallKrw,
     partial,
     leadTimeBusinessDays: days,
     expectedDueDate:

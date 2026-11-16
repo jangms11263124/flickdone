@@ -5,6 +5,7 @@ import {
   summarizeQuote,
   type LineInput,
 } from '../pricing/pricing-engine';
+import { minimumOrder } from '../pricing/minimum-order';
 import { waivesAck } from '../dfm/dfm-rules';
 import { selectableLayerHeights } from '../policy/policy-edit';
 import type { PolicySnapshot } from '../policy/policy.schema';
@@ -195,18 +196,18 @@ export function calculateQuoteResult(
     calculation?.lines.map((line) => [line.itemNo, line]) ?? [],
   );
   const partial = lines.size !== entries.length;
-  const total = calculation?.total ?? 0;
+  const totalWithVat = calculation?.totalWithVat ?? 0;
+  const minimum = minimumOrder(
+    policy.settings.PRICING.minimum_order_krw,
+    totalWithVat,
+  );
   const summary: QuoteSummary = {
     itemsTotal: calculation?.itemsTotal ?? 0,
-    total,
+    total: calculation?.total ?? 0,
     vat: calculation?.vat ?? 0,
-    totalWithVat: calculation?.totalWithVat ?? 0,
-    minimumOrderMet:
-      !partial && total >= policy.settings.PRICING.minimum_order_krw,
-    shortfallKrw: Math.max(
-      0,
-      policy.settings.PRICING.minimum_order_krw - total,
-    ),
+    totalWithVat,
+    minimumOrderMet: !partial && minimum.minimumOrderMet,
+    shortfallKrw: minimum.shortfallKrw,
     leadTimeBusinessDays: calculation?.leadTimeBusinessDays ?? null,
     expectedDueDate: partial ? null : (calculation?.expectedDueDate ?? null),
     partial,
