@@ -44,16 +44,8 @@ const nextConfig: NextConfig = {
             key: 'Referrer-Policy',
             value: 'strict-origin-when-cross-origin',
           },
-          {
-            key: 'Permissions-Policy',
-            value: 'camera=(), microphone=(), geolocation=()',
-          },
-        ],
-      },
-      // 작품 번호 말하기(브라우저 음성 인식)는 이 사이트에서만 마이크를 쓴다. 같은 이름의 헤더는 뒤 규칙이 이긴다
-      {
-        source: '/exhibits/:path*',
-        headers: [
+          // 마이크는 작품 번호 말하기(음성 인식)용으로 이 사이트만 쓴다. 이 헤더는 첫 문서에만 적용돼
+          // 다른 화면에서 클라이언트 이동으로 작품 안내에 들어와도 쓰도록 경로를 나누지 않는다 (리뷰 !422 P2)
           {
             key: 'Permissions-Policy',
             value: 'camera=(), microphone=(self), geolocation=()',
