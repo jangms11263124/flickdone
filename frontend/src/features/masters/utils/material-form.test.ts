@@ -100,19 +100,15 @@ describe('재질 입력 검증', () => {
     );
   });
 
-  it('단가는 DB 정수 컬럼 한계(2,147,483,647)까지만 받는다 (서버는 그 위 값에서 400이 아니라 500이 난다)', () => {
+  it('cm³당 단가는 100,000원까지만 받는다', () => {
     const ok = validateMaterialForm(
-      { ...valid, pricePerCm3Krw: '2147483647' },
+      { ...valid, pricePerCm3Krw: '100000' },
       context,
     );
     expect(ok.ok).toBe(true);
-    for (const text of [
-      '2147483648',
-      '9007199254740991',
-      '99999999999999999999',
-    ]) {
+    for (const text of ['100001', '2147483648', '99999999999999999999']) {
       expect(errorsOf({ ...valid, pricePerCm3Krw: text }).pricePerCm3Krw).toBe(
-        '2,147,483,647 이하로 입력해주세요.',
+        '100,000 이하로 입력해주세요.',
       );
     }
   });

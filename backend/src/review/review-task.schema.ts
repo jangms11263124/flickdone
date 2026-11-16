@@ -53,7 +53,7 @@ export const adjustBodySchema = z.strictObject({
         unitPrice: z
           .int()
           .min(1)
-          .max(2_147_483_647)
+          .max(100_000_000) // 품목 하나 단가 1억 원. DB integer 한계 대신 운영 상한 (S15P31D110-391)
           .optional()
           .describe('최종 개당 단가 → MANUAL (수량 할인 없음)'),
         leadTimeBusinessDays: z

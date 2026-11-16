@@ -220,7 +220,7 @@ describe('검증', () => {
     ]);
   });
 
-  it('수량은 1~10,000의 정수이고 단가는 1~2,147,483,647, 납기는 1~365다', () => {
+  it('수량은 1~10,000의 정수이고 단가는 1~100,000,000, 납기는 1~365다', () => {
     const item = computed();
     const check = (patch: Partial<AdjustFormInput['form']>) =>
       validateAdjust([inputFor(item, patch)], reason, '', policy).items[1] ??
@@ -230,10 +230,11 @@ describe('검증', () => {
     expect(check({ quantity: '1.5' }).quantity).toContain('정수');
     expect(check({ quantity: '' }).quantity).toContain('입력');
     expect(check({ quantity: '10,000' }).quantity).toContain('정수');
-    expect(check({ unitPrice: '0' }).unitPrice).toContain('1~2,147,483,647');
-    expect(check({ unitPrice: '2147483648' }).unitPrice).toContain(
-      '2,147,483,647',
+    expect(check({ unitPrice: '0' }).unitPrice).toContain('1~100,000,000');
+    expect(check({ unitPrice: '100000001' }).unitPrice).toContain(
+      '100,000,000',
     );
+    expect(check({ unitPrice: '100000000' }).unitPrice).toBeUndefined();
     expect(check({ unitPrice: '12000' }).unitPrice).toBeUndefined();
     // 계산한 품목은 납기·방향을 보내지 않으므로 검사하지도 않는다
     expect(check({ leadTimeBusinessDays: '999', orientation: '' })).toEqual({});
