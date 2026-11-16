@@ -50,6 +50,16 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // 작품 번호 말하기(브라우저 음성 인식)는 이 사이트에서만 마이크를 쓴다. 같은 이름의 헤더는 뒤 규칙이 이긴다
+      {
+        source: '/exhibits/:path*',
+        headers: [
+          {
+            key: 'Permissions-Policy',
+            value: 'camera=(), microphone=(self), geolocation=()',
+          },
+        ],
+      },
     ];
   },
 };
