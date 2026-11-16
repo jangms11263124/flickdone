@@ -1,7 +1,7 @@
 import type { QuoteEstimateItem } from '../api/quotes-api';
 import { dfmRuleName } from './quote-sheet';
 
-/** 품목 사유인데 제작 검사로 이유를 알 수 없을 때 (수량 · 금액 · 벽 두께 판정 불확실 등은 서버 사유 코드가 필요하다) */
+/** 품목 사유인데 제작 검사로 이유를 알 수 없을 때(그 품목 몫으로 하나) (수량 · 금액 · 벽 두께 판정 불확실 등은 서버 사유 코드가 필요하다) */
 export const ITEM_REVIEW_FALLBACK = '제작 조건 확인';
 
 /**
@@ -23,23 +23,44 @@ export const ANALYSIS_UNFINISHED_TAG = '파일을 자동으로 검사하지 못�
 /**
  * 검토 대상 품목의 제작 검사(DFM)에서 고객에게 보일 운영자 확인 사유 (4차 QA 3번, S15P31D110-423).
  * - 제작 어려움(FAIL) 규칙은 무엇이 문제인지 문장으로 ('파일에 고칠 곳이 있어요', '너무 얇은 부분이 있어요')
- * - 판정이 없으면 '파일을 자동으로 검사하지 못했어요'
- * 같은 문구는 한 번만, 규칙이 나온 순서대로. 아무것도 없으면 빈 배열이고 화면은 ITEM_REVIEW_FALLBACK을 쓴다
+ * - 재질을 골랐고 분석도 끝났는데 판정이 없으면 '파일을 자동으로 검사하지 못했어요'.
+ *   재질이 없거나 분석 중이면 서버가 판정을 보내지 않으므로 이 경우가 아니다 (!421 리뷰 P3)
+ * - 그 밖의 품목(수량 · 금액 · 재질 · 벽 두께 판정 불확실 등)은 그 품목 몫으로 ITEM_REVIEW_FALLBACK을 둔다 (!421 리뷰 P4)
+ * 같은 문구는 한 번만, 품목 · 규칙이 나온 순서대로. 검토 대상 품목이 있으면 늘 하나 이상이다
  */
 export function itemReviewReasons(
-  items: readonly Pick<QuoteEstimateItem, 'itemNo' | 'dfm'>[],
+  items: readonly Pick<
+    QuoteEstimateItem,
+    'itemNo' | 'dfm' | 'options' | 'analysis'
+  >[],
   reviewItemNos: ReadonlySet<number>,
 ): string[] {
   const reasons = new Set<string>();
   for (const item of items) {
     if (!reviewItemNos.has(item.itemNo)) continue;
-    const failed = item.dfm.checks.filter((check) => check.verdict === 'FAIL');
-    for (const check of failed)
-      reasons.add(
-        FAIL_TAGS[check.ruleCode] ?? `${dfmRuleName(check.ruleCode)} 확인`,
+    const own = item.dfm.checks
+      .filter((check) => check.verdict === 'FAIL')
+      .map(
+        (check) =>
+          FAIL_TAGS[check.ruleCode] ?? `${dfmRuleName(check.ruleCode)} 확인`,
       );
-    if (failed.length === 0 && item.dfm.verdict === null)
-      reasons.add(ANALYSIS_UNFINISHED_TAG);
+    if (own.length === 0 && analysisUnfinished(item))
+      own.push(ANALYSIS_UNFINISHED_TAG);
+    for (const reason of own.length > 0 ? own : [ITEM_REVIEW_FALLBACK])
+      reasons.add(reason);
   }
   return [...reasons];
+}
+
+/** 재질을 골랐고 분석이 끝났는데(대기 · 진행 중이 아님) 판정이 없다 = 자동 검사를 끝내지 못했다 */
+function analysisUnfinished(
+  item: Pick<QuoteEstimateItem, 'dfm' | 'options' | 'analysis'>,
+) {
+  const status = item.analysis.status;
+  return (
+    item.dfm.verdict === null &&
+    item.options.materialCode !== null &&
+    status !== 'QUEUED' &&
+    status !== 'RUNNING'
+  );
 }

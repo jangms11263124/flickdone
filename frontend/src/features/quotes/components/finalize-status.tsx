@@ -44,10 +44,9 @@ export function FinalizeStatus({
   className?: string;
 }>) {
   const quiet = finalizeStatusKind(summary, review, checkFailed) === 'quiet';
+  // 검토 대상 품목이 있으면 itemReasons는 품목마다 사유를 하나 이상 담는다 (없으면 '제작 조건 확인' 하나)
   const itemTags =
-    (review?.itemNos.size ?? 0) > 0
-      ? Math.max(review?.itemReasons?.length ?? 0, 1)
-      : 0;
+    (review?.itemNos.size ?? 0) > 0 ? (review?.itemReasons?.length ?? 1) : 0;
   const reasons = [dueDateReview, specReview].filter(Boolean).length + itemTags;
   return (
     <div role="status" className={cn(quiet && 'sr-only', className)}>
