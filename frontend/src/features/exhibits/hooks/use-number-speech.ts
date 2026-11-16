@@ -12,6 +12,7 @@ type Recognition = {
   onresult: ((event: { results: RecognitionResultList }) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
+  onstart: (() => void) | null;
   start: () => void;
   abort: () => void;
 };
@@ -27,6 +28,8 @@ function recognitionConstructor(): RecognitionConstructor | null {
 }
 
 export type SpeechFailure = 'NOT_UNDERSTOOD' | 'MIC_BLOCKED' | 'FAILED';
+/** idle → starting(마이크를 여는 중) → listening(말해도 됨) → idle */
+export type SpeechPhase = 'idle' | 'starting' | 'listening';
 
 const noop = () => () => {};
 
@@ -38,7 +41,8 @@ function failureOf(error: string): SpeechFailure {
 
 /**
  * 번호 말하기 (브라우저 음성 인식, ko-KR). 지원하지 않는 브라우저(파이어폭스 등)는 supported=false라 버튼을 숨긴다.
- * 인식한 후보 문장을 차례로 숫자로 바꿔 처음 읽힌 번호를 넘긴다
+ * 인식한 후보 문장을 차례로 숫자로 바꿔 처음 읽힌 번호를 넘긴다.
+ * 마이크가 열리기 전에 말하면 앞소리가 잘려 "삼"처럼 짧은 번호를 놓치므로, 열린 뒤(onstart)에야 listening이 된다
  */
 export function useNumberSpeech(handlers: {
   onNumber: (value: number) => void;
@@ -50,7 +54,7 @@ export function useNumberSpeech(handlers: {
     () => recognitionConstructor() !== null,
     () => false,
   );
-  const [listening, setListening] = useState(false);
+  const [phase, setPhase] = useState<SpeechPhase>('idle');
   const active = useRef<Recognition | null>(null);
   const latest = useRef(handlers);
   useEffect(() => {
@@ -80,22 +84,23 @@ export function useNumberSpeech(handlers: {
       settled = true;
       latest.current.onFailure(failureOf(error));
     };
+    recognition.onstart = () => setPhase('listening');
     recognition.onend = () => {
       active.current = null;
-      setListening(false);
+      setPhase('idle');
       // 아무 말도 듣지 못하고 끝난 경우(사파리는 오류 없이 끝나기도 한다)
       if (!settled) latest.current.onFailure('NOT_UNDERSTOOD');
     };
     active.current = recognition;
-    setListening(true);
+    setPhase('starting');
     try {
       recognition.start();
     } catch {
       active.current = null;
-      setListening(false);
+      setPhase('idle');
       latest.current.onFailure('FAILED');
     }
   };
 
-  return { supported, listening, start };
+  return { supported, phase, start };
 }

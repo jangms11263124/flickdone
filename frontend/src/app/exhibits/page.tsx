@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import { buttonVariants } from '@/components/ui/button';
-import { ExhibitGuide } from '@/features/exhibits/components/exhibit-guide';
 import { MuseumCollection } from '@/features/exhibits/components/museum-collection';
 
 export const metadata: Metadata = {
@@ -64,15 +63,6 @@ export default function ExhibitsPage() {
         </figure>
       </section>
       <MuseumCollection />
-      <section
-        id="guide"
-        aria-label="작품 번호 안내"
-        className="scroll-mt-8 border-t border-border"
-      >
-        <div className="mx-auto max-w-3xl">
-          <ExhibitGuide embedded />
-        </div>
-      </section>
       <div className="grid gap-4 border-t border-border py-10 sm:grid-cols-2">
         <section
           aria-labelledby="about-title"

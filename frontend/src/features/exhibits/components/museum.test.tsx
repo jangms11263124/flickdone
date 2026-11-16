@@ -29,7 +29,11 @@ import { MuseumCollection } from './museum-collection';
 import { MuseumShell } from './museum-shell';
 
 const push = vi.hoisted(() => vi.fn());
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+const pathname = vi.fn(() => '/exhibits');
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push }),
+  usePathname: () => pathname(),
+}));
 vi.mock('next/dynamic', () => ({
   default: () =>
     function Preview({ model, onLoadError, onRetry }: ModelViewerProps) {
@@ -297,6 +301,21 @@ describe('작품 견적 연결', () => {
 });
 
 describe('미술관 전용 테마', () => {
+  it('번호로 찾기 화면은 고대비 버튼만 두고 로고 · 메뉴 · 바닥글을 숨긴다', () => {
+    pathname.mockReturnValueOnce('/exhibits/guide');
+    render(
+      <MuseumShell>
+        <main id="main-content" />
+      </MuseumShell>,
+    );
+    expect(screen.getByRole('button', { name: '고대비' })).toBeTruthy();
+    expect(
+      screen.queryByRole('navigation', { name: '미술관 메뉴' }),
+    ).toBeNull();
+    expect(screen.queryByRole('link', { name: '촉각 미술관 홈' })).toBeNull();
+    expect(screen.queryByRole('contentinfo')).toBeNull();
+  });
+
   function ModelPalette() {
     const colors = useContext(ViewerPaletteContext);
     return <span data-testid="palette">{colors?.['viewer-model']}</span>;
