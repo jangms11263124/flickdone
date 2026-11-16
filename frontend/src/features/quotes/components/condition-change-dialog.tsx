@@ -339,7 +339,7 @@ function ConditionChangeContent({
                   // '이 품목 되돌리기'가 사라질 때 포커스를 받는 자리
                   tabIndex={-1}
                   className={cn(
-                    'min-w-0 font-mono text-label font-semibold',
+                    'min-w-0 font-filename text-label font-semibold',
                     several && 'sr-only',
                   )}
                 >
@@ -653,7 +653,10 @@ function ItemTabs({
                 selected && 'border-primary bg-info-bg font-semibold',
               )}
             >
-              <MiddleTruncate text={itemTitle(item)} className="font-mono" />
+              <MiddleTruncate
+                text={itemTitle(item)}
+                className="font-filename"
+              />
               {label && (
                 <Badge tone={label.tone} icon={null}>
                   {label.text}

@@ -48,7 +48,7 @@ export function ModelPreviewDialog({
       <DialogContent size="wide">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="font-mono wrap-anywhere">
+          <DialogDescription className="font-filename wrap-anywhere">
             {name}
           </DialogDescription>
         </DialogHeader>

@@ -357,7 +357,7 @@ function DetailRows({
     <>
       {lines.map((line) => (
         <div key={line.itemNo} className={AMOUNT_ROW}>
-          <dt className="min-w-0 font-mono text-muted-foreground">
+          <dt className="min-w-0 font-filename text-muted-foreground">
             <MiddleTruncate text={line.name} />
           </dt>
           <dd>

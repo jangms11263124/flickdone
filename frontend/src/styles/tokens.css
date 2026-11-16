@@ -45,6 +45,9 @@
   --sf-font-body:
     'Pretendard Variable', Pretendard, 'Malgun Gothic', system-ui, sans-serif;
   --sf-font-mono:
+    'JetBrains Mono Variable', Consolas, ui-monospace, 'Pretendard Variable',
+    monospace;
+  --sf-font-filename:
     'Pretendard Space', 'JetBrains Mono Variable', Consolas, ui-monospace,
     'Pretendard Variable', monospace;
   --sf-space-1: 4px;

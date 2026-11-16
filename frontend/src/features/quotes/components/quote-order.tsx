@@ -524,7 +524,7 @@ function OrderItems({
               <div className="flex items-baseline justify-between gap-3">
                 {/* 나눌 곳(_ · - · .)이 없는 긴 이름은 칸 끝에서 끊어 가로로 넘치지 않게 */}
                 <p className="min-w-0 text-body [overflow-wrap:break-word]">
-                  <span className="font-mono font-semibold">
+                  <span className="font-filename font-semibold">
                     <BreakableName name={itemTitle(item)} />
                   </span>
                   <RenameFileButton

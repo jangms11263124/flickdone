@@ -239,12 +239,12 @@ function RenameForm({
                   setError(undefined);
                   setFailure(null);
                 }}
-                className="font-mono"
+                className="font-filename"
               />
               {/* 확장자는 바꾸지 않는다. 서버가 파일 형식대로 붙인다 */}
               <span
                 aria-hidden="true"
-                className="shrink-0 font-mono text-body text-muted-foreground"
+                className="shrink-0 font-filename text-body text-muted-foreground"
               >
                 {extension}
               </span>

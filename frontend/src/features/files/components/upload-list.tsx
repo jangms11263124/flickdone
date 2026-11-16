@@ -73,7 +73,7 @@ function UploadRow({
       {/* 윗줄: 파일 정보와 빼기. 빼기는 보조 행동이라 평소에는 아이콘만 보인다 */}
       <div className="flex items-start gap-3">
         <div className="grid min-w-0 flex-1 gap-0.5">
-          <p className="min-w-0 font-mono text-label font-semibold">
+          <p className="min-w-0 font-filename text-label font-semibold">
             <MiddleTruncate text={item.name} />
             {/* 화면에는 배지를 두지 않고(문구가 없으면 끝난 것), 화면 읽기에만 끝났다고 알린다 */}
             {item.status === 'done' && <span className="sr-only"> 올림</span>}

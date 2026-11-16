@@ -20,6 +20,7 @@
   --font-sans: var(--sf-font-body);
   --font-heading: var(--sf-font-body);
   --font-mono: var(--sf-font-mono);
+  --font-filename: var(--sf-font-filename);
 
   /* shadcn/ui 색 이름 */
   --color-background: var(--sf-color-surface);
