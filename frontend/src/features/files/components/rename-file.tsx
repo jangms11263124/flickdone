@@ -35,6 +35,15 @@ export function modelExtension(name: string) {
   return /\.(stl|obj)$/i.exec(name)?.[0].toLowerCase() ?? '.stl';
 }
 
+/**
+ * 칩 안 연필 뒤에 ✕가 올 때 둘 사이를 좁힌다 (5차 QA 16번). 연필은 보이는 폭을 원(32px)만큼으로 줄이고,
+ * 누르는 자리는 왼쪽(이름 쪽)으로 12px 넓혀 44px를 지킨다. ✕는 원을 왼쪽에 붙여(CHIP_REMOVE_AFTER_RENAME)
+ * 두 원이 맞닿고, 남는 12px는 칩 오른쪽 여백이 되어 이름 왼쪽 여백(12px)과 같다
+ */
+export const CHIP_RENAME_BEFORE_REMOVE =
+  'relative w-8 after:absolute after:inset-y-0 after:-left-3 after:right-0';
+export const CHIP_REMOVE_AFTER_RENAME = 'justify-items-start';
+
 /** 이름 줄기 (끝의 .stl · .obj를 뗀 것) */
 export function nameStem(name: string) {
   return name.replace(/\.(stl|obj)$/i, '');

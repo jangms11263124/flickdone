@@ -2,7 +2,11 @@
 
 import { X } from 'lucide-react';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
-import { RenameButton } from '@/features/files/components/rename-file';
+import {
+  CHIP_REMOVE_AFTER_RENAME,
+  CHIP_RENAME_BEFORE_REMOVE,
+  RenameButton,
+} from '@/features/files/components/rename-file';
 import { cn } from '@/lib/utils';
 import { ProgressMark } from './progress-mark';
 
@@ -83,7 +87,8 @@ export function GenUploadChip({
           name={name}
           onRename={onRename}
           disabled={disabled}
-          className={onRemove ? undefined : 'rounded-r-button'}
+          // ✕가 뒤에 오면 붙여 둔다 (5차 QA 16번)
+          className={onRemove ? CHIP_RENAME_BEFORE_REMOVE : 'rounded-r-button'}
         />
       )}
       {onRemove && (
@@ -92,7 +97,10 @@ export function GenUploadChip({
           aria-label={`${name} 빼기`}
           onClick={onRemove}
           disabled={disabled}
-          className="group grid h-full w-11 shrink-0 place-items-center rounded-r-button text-muted-foreground hover:text-foreground disabled:opacity-60"
+          className={cn(
+            'group grid h-full w-11 shrink-0 items-center rounded-r-button text-muted-foreground hover:text-foreground disabled:opacity-60',
+            onRename ? CHIP_REMOVE_AFTER_RENAME : 'justify-items-center',
+          )}
         >
           <span className="grid size-8 place-items-center rounded-full group-hover:bg-accent">
             <X className="size-4" aria-hidden="true" />

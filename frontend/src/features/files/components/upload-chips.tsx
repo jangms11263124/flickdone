@@ -6,7 +6,13 @@ import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { revealChip, useChipStrip } from '@/shared/hooks/use-chip-strip';
 import { cn } from '@/lib/utils';
 import { modelDisplayName } from '../utils/model-file';
-import { modelExtension, RenameButton, RenameFileButton } from './rename-file';
+import {
+  CHIP_REMOVE_AFTER_RENAME,
+  CHIP_RENAME_BEFORE_REMOVE,
+  modelExtension,
+  RenameButton,
+  RenameFileButton,
+} from './rename-file';
 import { isProblem, isUploading, type UploadItem } from '../utils/upload-items';
 
 type UploadChipsProps = {
@@ -104,6 +110,11 @@ export function UploadChips({
               ? '올림'
               : '';
         const percent = Math.round(item.progress * 100);
+        // 연필을 두는 칩 (올린 파일 · 고르기만 한 파일)
+        const renamable =
+          onRenamed !== undefined &&
+          ((item.status === 'done' && Boolean(item.fileId)) ||
+            item.status === 'selected');
         return (
           <li
             key={item.key}
@@ -156,7 +167,7 @@ export function UploadChips({
               )}
               <span className="sr-only">{statusText}</span>
             </button>
-            {/* 이름 옆 연필: 글자 없이 아이콘만 (4차 QA 8번) */}
+            {/* 이름 옆 연필: 글자 없이 아이콘만 (4차 QA 8번). ✕와 붙여 둔다 (5차 QA 16번) */}
             {onRenamed && item.status === 'done' && item.fileId && (
               <RenameFileButton
                 look="chip"
@@ -164,6 +175,7 @@ export function UploadChips({
                 fileId={item.fileId}
                 disabled={disabled}
                 onRenamed={(name) => onRenamed(item.key, name)}
+                className={CHIP_RENAME_BEFORE_REMOVE}
               />
             )}
             {/* 고르기만 한 파일은 아직 서버에 없어 화면에서 바꾸고, 올릴 때 그 이름으로 올린다 */}
@@ -175,6 +187,7 @@ export function UploadChips({
                 onRename={async (stem) =>
                   onRenamed(item.key, `${stem}${modelExtension(item.name)}`)
                 }
+                className={CHIP_RENAME_BEFORE_REMOVE}
               />
             )}
             <button
@@ -183,7 +196,10 @@ export function UploadChips({
               onClick={() => remove(index)}
               disabled={disabled}
               // 칩 높이만큼 누르는 자리를 두고(44 × 44) 앞 고르기 버튼을 덮지 않는다. 바탕은 가운데 원만
-              className="group grid h-full w-11 shrink-0 place-items-center rounded-r-button text-muted-foreground hover:text-foreground disabled:opacity-60"
+              className={cn(
+                'group grid h-full w-11 shrink-0 items-center rounded-r-button text-muted-foreground hover:text-foreground disabled:opacity-60',
+                renamable ? CHIP_REMOVE_AFTER_RENAME : 'justify-items-center',
+              )}
             >
               <span className="grid size-8 place-items-center rounded-full group-hover:bg-accent">
                 <X className="size-4" aria-hidden="true" />
