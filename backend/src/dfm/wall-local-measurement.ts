@@ -73,7 +73,7 @@ export type WallExcludedObservation = {
 
 /**
  * 측정에서 제외한 짧은 거리(마주 보지 않는 면까지)와 그 위치. 운영자 확인용 표시이며 판정에 쓰지 않는다 (S15P31D110-427).
- * 좌표는 분석 메시(mm, 수리본일 수 있음) 기준이다. 상태가 없거나 형식이 맞지 않으면 null.
+ * 좌표는 분석 메시 mm 기준이다(원본 × 단위, 이동·회전 없음). 상태가 없거나 형식이 맞지 않으면 null.
  */
 export function readWallExcludedObservation(
   metadata: unknown,
