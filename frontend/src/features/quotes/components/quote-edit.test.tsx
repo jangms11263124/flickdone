@@ -370,7 +370,7 @@ it.each([
     );
     await screen.findByText('이대로 받으면 운영자 확인이 필요해요');
     await waitFor(() =>
-      expect(!!screen.queryByText('빠른 희망 수령일')).toBe(shown),
+      expect(!!screen.queryByText('희망일이 예상 납기보다 빨라요')).toBe(shown),
     );
   },
 );

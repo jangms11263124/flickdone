@@ -9,7 +9,7 @@ const NOTICE =
 afterEach(cleanup);
 
 describe('FinalizeStatus', () => {
-  it('예상 납기가 희망 수령일보다 늦어 검토하면 빠른 희망 수령일 태그를 표시한다', () => {
+  it('예상 납기가 희망 수령일보다 늦어 검토하면 희망일이 예상 납기보다 빠르다는 태그를 표시한다', () => {
     render(
       <FinalizeStatus
         summary={{ allReady: true, hasNote: false, text: '준비됨' }}
@@ -17,7 +17,7 @@ describe('FinalizeStatus', () => {
         dueDateReview
       />,
     );
-    expect(screen.getByText('빠른 희망 수령일')).toBeTruthy();
+    expect(screen.getByText('희망일이 예상 납기보다 빨라요')).toBeTruthy();
   });
   it('준비되지 않은 파일이 있으면 파일 준비 상태를 보인다', () => {
     render(
@@ -60,6 +60,28 @@ describe('FinalizeStatus', () => {
     expect(status.textContent).toBe(
       '이대로 받으면 운영자 확인이 필요해요제작 조건 확인',
     );
+  });
+
+  it('검토 대상 품목의 제작 검사 실패를 제작 조건 확인 대신 문장 태그로 보인다 (4차 QA 3번)', () => {
+    render(
+      <FinalizeStatus
+        summary={{ allReady: true, hasNote: false, text: '준비된 파일 2 / 2' }}
+        review={{
+          notice: NOTICE,
+          itemNos: new Set([2]),
+          itemReasons: ['파일에 고칠 곳이 있어요', '너무 얇은 부분이 있어요'],
+        }}
+        dueDateReview
+      />,
+    );
+    expect(
+      screen.getAllByRole('listitem').map((tag) => tag.textContent),
+    ).toEqual([
+      '희망일이 예상 납기보다 빨라요',
+      '파일에 고칠 곳이 있어요',
+      '너무 얇은 부분이 있어요',
+    ]);
+    expect(screen.queryByText('제작 조건 확인')).toBeNull();
   });
 
   it('붙인 사양서를 운영자가 확인하면 사양서 사유만 보이고 할 일 문구는 두지 않는다 (2차 QA 37번)', () => {

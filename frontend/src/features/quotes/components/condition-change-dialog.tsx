@@ -1,5 +1,6 @@
 'use client';
 import { ReviewReasonTags } from './review-reason-tags';
+import { itemReviewReasons } from '../utils/review-reasons';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -537,6 +538,10 @@ function ReviewNotice({
           review.summary.expectedDueDate > requestedDueDate
         }
         itemReview={review.reviewItemNos.length > 0}
+        itemReasons={itemReviewReasons(
+          review.items,
+          new Set(review.reviewItemNos),
+        )}
       />
       {review.reviewNotice && (
         <p className="text-caption text-foreground">
