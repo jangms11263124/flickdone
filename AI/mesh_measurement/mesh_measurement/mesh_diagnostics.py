@@ -88,3 +88,58 @@ def mesh_problem_codes(diagnostics):
         ),
     )
     return [code for condition, code in checks if condition]
+
+
+def mesh_error_counts(mesh, diagnostics):
+    """MESH_ERROR details for the operator (S15P31D110-422). Diagnostics only.
+
+    Counts describe the mesh BE judged (the selected original or repaired mesh).
+    Self-intersections are not counted: the search stops at the first confirmed
+    pair to stay fast, so only that pair and one point on it are reported.
+    """
+    faces = np.asarray(mesh.faces, dtype=np.int64)
+    if not len(faces):
+        boundary = np.empty((0, 2), dtype=np.int64)
+        non_manifold_edges = 0
+    else:
+        edges = np.sort(faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), axis=1)
+        unique, counts = np.unique(edges, axis=0, return_counts=True)
+        boundary = unique[counts == 1]
+        non_manifold_edges = int(np.count_nonzero(counts > 2))
+    found = diagnostics.get("hasSelfIntersection")
+    pair = (diagnostics.get("selfIntersectionCheck") or {}).get("intersectionPair")
+    pair = [int(i) for i in pair] if found is True and pair else None
+    point = np.asarray(mesh.triangles[pair[0]]).mean(axis=0).tolist() if pair else None
+    return {
+        "boundaryEdgeCount": int(len(boundary)),
+        "holeCount": _loop_count(boundary),
+        "nonManifoldEdgeCount": non_manifold_edges,
+        "nonManifoldVertexCount": _non_manifold_vertex_count(mesh),
+        "selfIntersection": {True: "FOUND", False: "NONE"}.get(found, "NOT_CHECKED"),
+        "selfIntersectionPair": pair,
+        "selfIntersectionPointMm": point,
+    }
+
+
+def _loop_count(boundary):
+    """Connected groups of open edges: one per hole outline."""
+    if not len(boundary):
+        return 0
+    from scipy.sparse import coo_matrix  # inspection dependency, like Open3D
+    from scipy.sparse.csgraph import connected_components
+
+    nodes, inverse = np.unique(boundary, return_inverse=True)
+    pairs = inverse.reshape(-1, 2)
+    graph = coo_matrix(
+        (np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(len(nodes),) * 2
+    )
+    return int(connected_components(graph, directed=False)[0])
+
+
+def _non_manifold_vertex_count(mesh):
+    backend = geometry_backend()
+    native = backend.geometry.TriangleMesh(
+        backend.utility.Vector3dVector(np.asarray(mesh.vertices)),
+        backend.utility.Vector3iVector(np.asarray(mesh.faces, dtype=np.int32)),
+    )
+    return int(len(native.get_non_manifold_vertices()))

@@ -15,6 +15,7 @@ from .inspection import _inspect_geometry
 from .inspection_settings import INSPECTOR_VERSION, InspectionSettings
 from .local_wall import inspect_local_wall
 from .measurement import Limits, MeasurementError, load_geometry_file
+from .mesh_diagnostics import mesh_error_counts
 from .shape_features import shape_features
 from .wall_contract import wall_local_fields
 from .wall_pins import split_p01
@@ -213,6 +214,8 @@ def analyze_file(source, unit, settings, directory, *, budget):
         "cavityReason": cavity["reasonCode"],
         "featureObservationCount": feature["attachedObservationCount"],
         "pinSplit": _pin_split_summary(local, wall_record),
+        # 운영자 MESH_ERROR 세부. 판정에 쓴 메시(원본 또는 수리본) 기준 (S15P31D110-422)
+        "meshErrors": mesh_error_counts(target, selected_diagnostics),
         "absenceCandidateApproved": False,
     }
     budget.remaining()
