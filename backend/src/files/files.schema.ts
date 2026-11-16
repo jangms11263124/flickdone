@@ -118,8 +118,11 @@ export const fileRenameRequestSchema = z.strictObject({
     .trim()
     .min(1)
     .max(FILE_NAME_STEM_MAX + '.stl'.length)
-    // 끝의 .stl·.obj를 한 번 떼고 줄기를 본다: ".stl"만 보내면 400, 줄기 100자 + .stl은 통과
-    .transform((value) => value.replace(MODEL_EXTENSION_SUFFIX, '').trim())
+    // 끝의 .stl·.obj를 한 번 떼고 줄기를 본다: ".stl"만 보내면 400, 줄기 100자 + .stl은 통과.
+    // 이어진 띄어쓰기는 한 칸으로 줄인다(QA 5차 4번). 탭·줄바꿈은 그대로 두어 아래에서 거절한다
+    .transform((value) =>
+      value.replace(MODEL_EXTENSION_SUFFIX, '').trim().replace(/ {2,}/g, ' '),
+    )
     .pipe(
       z
         .string()
