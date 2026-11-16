@@ -11,7 +11,7 @@ import tokens from '@/styles/tokens.json';
 
 /**
  * 서비스의 라이트·다크 설정을 바꾸지 않는 미술관 전용 베이지·고대비 테마.
- * kiosk: 전시장 단말 화면(/exhibits/guide 레이아웃)은 고대비 버튼만 두고 로고 · 메뉴 · 바닥글을 숨긴다
+ * kiosk: 전시장 단말 화면(/exhibits 레이아웃)은 고대비 버튼만 두고 로고 · 메뉴 · 바닥글을 숨긴다
  */
 export function MuseumShell({
   children,

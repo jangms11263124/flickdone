@@ -28,6 +28,8 @@ import { ExhibitQuoteButton } from './exhibit-quote-button';
 import { MuseumCollection } from './museum-collection';
 import { MuseumShell } from './museum-shell';
 import TactileMuseumPage from '@/app/tactilemuseum/page';
+import ExhibitsLayout from '@/app/exhibits/layout';
+import ExhibitsPage from '@/app/exhibits/page';
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
@@ -309,13 +311,18 @@ describe('작품 견적 연결', () => {
 });
 
 describe('미술관 전용 테마', () => {
-  it('단말형은 고대비 버튼만 두고 로고 · 메뉴 · 바닥글을 숨긴다', () => {
+  it('/exhibits는 단말형 번호 찾기와 고대비 버튼만 제공한다', () => {
     render(
-      <MuseumShell kiosk>
-        <main id="main-content" />
-      </MuseumShell>,
+      <ExhibitsLayout params={Promise.resolve({})}>
+        <ExhibitsPage />
+      </ExhibitsLayout>,
     );
+    expect(
+      screen.getByRole('heading', { name: '번호를 입력해주세요' }),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('작품 번호')).toBeTruthy();
     expect(screen.getByRole('button', { name: '고대비' })).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: '다크 모드' })).toBeNull();
     expect(
       screen.queryByRole('navigation', { name: '미술관 메뉴' }),
     ).toBeNull();
