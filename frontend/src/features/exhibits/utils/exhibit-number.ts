@@ -17,8 +17,8 @@ const DIGITS: Record<string, number> = {
 };
 const UNITS: Record<string, number> = { 십: 10, 백: 100, 천: 1000 };
 const KOREAN = '영공일이삼사오육륙칠팔구십백천';
-// 낱말 처음부터 "번" 앞까지 숫자 글자만 있는 덩어리와 "번" 뒤 한 글자. lookbehind는 사파리 16.3 이하가 읽지 못해 쓰지 않는다
-const NUMBERED = new RegExp(`(?:^|\\s)([${KOREAN}]+|\\d+)(\\s*)번(\\S?)`, 'g');
+// 낱말 처음부터 "번" 앞까지 숫자 글자만 있는 덩어리. lookbehind는 사파리 16.3 이하가 읽지 못해 쓰지 않는다
+const NUMBERED = new RegExp(`(?:^|\\s)([${KOREAN}]+|\\d+)(\\s*)번`, 'g');
 const KOREAN_WORD = new RegExp(`^[${KOREAN}]+$`);
 // 사파리는 "십이."처럼 문장 부호를 붙여 준다
 const PUNCTUATION = /[.,!?~…。、]/g;
@@ -51,8 +51,12 @@ const NATIVE_ONES: Record<string, number> = {
   여덟: 8,
   아홉: 9,
 };
-// 홀로 쓰면 다른 뜻("네"는 대답)이라 "번" 앞에서만 수로 읽는 꼴
-const NATIVE_BEFORE_BEON_ONLY = new Set(['한', '두', '세', '네', '스무']);
+// 문장 속에서는 수로 읽지 않는 짧은 꼴. "네"는 대답이고, "한 번 더 들려줘" · "다시 한 번"은 번호가 아니다
+const SHORT_ONES = new Set(['한', '두', '세', '네']);
+// "번" 앞에서만 수로 읽는 꼴
+const BEFORE_BEON_ONLY = new Set(['스무']);
+// 짧은 꼴 + 번, 붙여 말한 "이번"은 그 말만 있을 때만 번호다(뒤에 '째' · '요' · '이요'까지, 리뷰 !414 P2)
+const SHORT_ALONE = /^([한두세네이])(\s*)번(?:째)?(?:이?요)?$/;
 const NATIVE = new RegExp(
   `(^|\\s)(${Object.keys(NATIVE_TENS).join('|')})?(${Object.keys(NATIVE_ONES).join('|')})?(?=(\\s*번)|\\s|$)`,
   'g',
@@ -64,9 +68,8 @@ function nativeToDigits(text: string): string {
     NATIVE,
     (match, lead: string, tens?: string, ones?: string, beon?: string) => {
       if (!tens && !ones) return match;
-      const loneWord = tens ? !ones && tens : ones;
-      if (!beon && loneWord && NATIVE_BEFORE_BEON_ONLY.has(loneWord))
-        return match;
+      if (!tens && ones && SHORT_ONES.has(ones)) return match;
+      if (!beon && !ones && tens && BEFORE_BEON_ONLY.has(tens)) return match;
       const value =
         (tens ? NATIVE_TENS[tens] : 0) + (ones ? NATIVE_ONES[ones] : 0);
       return `${lead}${value}`;
@@ -93,13 +96,15 @@ export function parseTypedNumber(text: string): number | null {
  * shortcut: 띄어 쓰지 않은 앞말("작품이십이번")은 읽지 못한다, 인식 결과에 자주 나오면 추가
  */
 export function parseSpokenNumber(spoken: string): number | null {
-  const text = nativeToDigits(spoken.replace(PUNCTUATION, ' '));
+  const plain = spoken.replace(PUNCTUATION, ' ').trim();
+  const short = SHORT_ALONE.exec(plain);
+  // 띄어 쓴 "이 번"은 아래 한자어 수 규칙이 읽는다
+  if (short && !(short[1] === '이' && short[2] !== ''))
+    return short[1] === '이' ? 2 : NATIVE_ONES[short[1]];
+  const text = nativeToDigits(plain);
   const numbered = [...text.matchAll(NUMBERED)]
-    // "이번에"·"이번엔"의 붙여 쓴 "이번"은 번호가 아니다. "이번" 뒤에 말이 없거나 "이요"면 2번이다
-    .filter(
-      ([, run, space, next]) =>
-        !(run === '이' && space === '' && /[에엔주달은는도만]/.test(next)),
-    )
+    // 문장 속 붙여 쓴 "이번"("이번 작품" · "이번에")은 번호가 아니다
+    .filter(([, run, space]) => !(run === '이' && space === ''))
     .at(-1)?.[1];
   if (numbered) return parseRun(numbered);
   const digits = text.match(/\d+/g)?.at(-1);
