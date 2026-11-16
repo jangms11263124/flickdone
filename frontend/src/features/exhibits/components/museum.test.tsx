@@ -1,0 +1,335 @@
+// @vitest-environment jsdom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useContext } from 'react';
+import { useSessionStore } from '@/features/auth/stores/session-store';
+import type { SessionUser } from '@/features/auth/types/session';
+import type { ModelViewerProps } from '@/features/model-viewer/types';
+import { ViewerPaletteContext } from '@/features/model-viewer/components/viewer-palette';
+import { setAccessToken } from '@/lib/api';
+import {
+  apiError,
+  countCalls,
+  fakeBackend,
+  json,
+} from '@/lib/api/test-backend';
+import { expectNoAxeViolations } from '@/lib/test-axe';
+import type { PublicExhibit } from '../api/exhibits-api';
+import { ExhibitArtwork } from './exhibit-artwork';
+import { ExhibitGuide } from './exhibit-guide';
+import { ExhibitQuoteButton } from './exhibit-quote-button';
+import { MuseumCollection } from './museum-collection';
+import { MuseumShell } from './museum-shell';
+
+const push = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+vi.mock('next/dynamic', () => ({
+  default: () =>
+    function Preview({ model, onLoadError, onRetry }: ModelViewerProps) {
+      return (
+        <div
+          data-testid="model"
+          data-format={model?.format}
+          data-url={model?.url}
+        >
+          {model?.label}
+          <button
+            onClick={() => onLoadError?.(model?.key ?? '', 'URL_REJECTED')}
+          >
+            주소 만료 재현
+          </button>
+          <button onClick={onRetry}>모델 다시 불러오기</button>
+        </div>
+      );
+    },
+}));
+
+const exhibit: PublicExhibit = {
+  number: 12,
+  title: '밤하늘',
+  artist: '작가',
+  description: '하늘의 흐름을 감상해보세요.',
+  imageUrl: 'https://storage.test/art.jpg',
+  audioUrl: null,
+  modelUrl: 'https://storage.test/art.stl',
+  modelFormat: 'STL',
+  orderable: true,
+};
+const customer: SessionUser = {
+  publicId: 'usr_1',
+  email: 'customer@example.com',
+  role: 'CUSTOMER',
+  name: '관람객',
+  phone: null,
+};
+const listRoute = 'GET /api/v1/exhibits';
+const detailRoute = 'GET /api/v1/exhibits/12';
+const quoteRoute = 'POST /api/v1/exhibits/12/quote';
+
+beforeEach(() => {
+  useSessionStore.setState({ status: 'guest', user: null });
+  setAccessToken(null);
+  push.mockReset();
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('미술관 목록과 감상', () => {
+  it('공개 목록은 인증 없이 조회하고 상세 주소로 연결한다', async () => {
+    const calls = fakeBackend({
+      [listRoute]: () => json(200, { items: [exhibit] }),
+    });
+    render(<MuseumCollection />);
+    const link = await screen.findByRole('link', { name: /밤하늘/ });
+    expect(link.getAttribute('href')).toBe('/exhibits/12');
+    expect(calls[0]?.headers.get('Authorization')).toBeNull();
+    expect(screen.getByRole('img').getAttribute('alt')).toBe('밤하늘 원화');
+  });
+  it('빈 목록을 안내한다', async () => {
+    fakeBackend({ [listRoute]: () => json(200, { items: [] }) });
+    render(<MuseumCollection />);
+    expect(await screen.findByText(/전시할 작품을 준비 중/)).toBeTruthy();
+  });
+  it('사진 갱신은 해당 작품만 조회하며 다른 카드의 이미지와 DOM을 유지한다', async () => {
+    const items = Array.from({ length: 9 }, (_, index) => ({
+      ...exhibit,
+      number: index + 12,
+      title: `작품 ${index + 12}`,
+      imageUrl: `https://storage.test/${index + 12}.jpg`,
+    }));
+    const calls = fakeBackend({
+      [listRoute]: () => json(200, { items }),
+      [detailRoute]: () =>
+        json(200, {
+          ...exhibit,
+          imageUrl: 'https://storage.test/12-renewed.jpg',
+        }),
+    });
+    render(<MuseumCollection />);
+    const failed = await screen.findByAltText('작품 12 원화');
+    const kept = screen.getByAltText('작품 13 원화');
+    const keptLink = screen.getByRole('link', { name: /작품 13/ });
+    fireEvent.error(failed);
+    await waitFor(() =>
+      expect(screen.getByAltText('작품 12 원화').getAttribute('src')).toBe(
+        'https://storage.test/12-renewed.jpg',
+      ),
+    );
+    expect(screen.getByAltText('작품 13 원화')).toBe(kept);
+    expect(screen.getByRole('link', { name: /작품 13/ })).toBe(keptLink);
+    expect(kept.getAttribute('src')).toBe(items[1]?.imageUrl);
+    expect(screen.getAllByRole('link')).toHaveLength(9);
+    expect(countCalls(calls, listRoute)).toBe(1);
+    expect(countCalls(calls, detailRoute)).toBe(1);
+    fireEvent.error(screen.getByAltText('작품 12 원화'));
+    expect(countCalls(calls, detailRoute)).toBe(1);
+  });
+  it.each([429, 503])(
+    '사진 갱신이 %s로 실패해도 기존 카드와 정상 사진을 유지한다',
+    async (status) => {
+      const items = Array.from({ length: 9 }, (_, index) => ({
+        ...exhibit,
+        number: index + 12,
+        title: `작품 ${index + 12}`,
+        imageUrl: `https://storage.test/${index + 12}.jpg`,
+      }));
+      let resolve: (response: Response) => void = () => {};
+      const response = new Promise<Response>((done) => {
+        resolve = done;
+      });
+      const calls = fakeBackend({
+        [listRoute]: () => json(200, { items }),
+        [detailRoute]: () => response,
+      });
+      render(<MuseumCollection />);
+      const failed = await screen.findByAltText('작품 12 원화');
+      const kept = screen.getByAltText('작품 13 원화');
+      fireEvent.error(failed);
+      await act(async () =>
+        resolve(
+          apiError(
+            status,
+            status === 429 ? 'RATE_LIMITED' : 'STORAGE_UNAVAILABLE',
+          ),
+        ),
+      );
+      expect(screen.getAllByRole('link')).toHaveLength(9);
+      expect(screen.getByAltText('작품 13 원화')).toBe(kept);
+      expect(screen.getByText('원화를 불러오지 못했어요.')).toBeTruthy();
+      expect(screen.queryByText('작품 목록을 불러오지 못했어요.')).toBeNull();
+      expect(countCalls(calls, listRoute)).toBe(1);
+    },
+  );
+  it('목록 실패 후 다시 불러올 수 있다', async () => {
+    let attempts = 0;
+    fakeBackend({
+      [listRoute]: () =>
+        ++attempts === 1
+          ? apiError(503, 'STORAGE_UNAVAILABLE')
+          : json(200, { items: [exhibit] }),
+    });
+    render(<MuseumCollection />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: '다시 불러오기' }),
+    );
+    expect(await screen.findByRole('link', { name: /밤하늘/ })).toBeTruthy();
+  });
+  it('직접 연 작품 주소는 번호를 자동 조회한다', async () => {
+    fakeBackend({
+      [detailRoute]: () => json(200, { ...exhibit, orderable: false }),
+    });
+    render(<ExhibitGuide initialNumber={12} />);
+    expect(await screen.findByRole('heading', { name: '밤하늘' })).toBeTruthy();
+    expect(screen.getByLabelText('작품 번호').getAttribute('value')).toBe('12');
+  });
+  it.each(['STL', 'OBJ'] as const)(
+    '%s 모델은 감상 방식을 선택한 뒤에만 불러온다',
+    (format) => {
+      render(<ExhibitArtwork exhibit={{ ...exhibit, modelFormat: format }} />);
+      expect(screen.queryByTestId('model')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: '촉각 모델 보기' }));
+      expect(screen.getByTestId('model').getAttribute('data-format')).toBe(
+        format.toLowerCase(),
+      );
+      fireEvent.click(screen.getByRole('button', { name: '원화 보기' }));
+      expect(screen.queryByTestId('model')).toBeNull();
+    },
+  );
+  it('공개 모델이 없으면 3D 대신 준비 중 안내를 보인다', () => {
+    render(
+      <ExhibitArtwork
+        exhibit={{ ...exhibit, modelUrl: null, modelFormat: null }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '촉각 모델 보기' }));
+    expect(screen.getByText(/공개된 촉각 모델이 아직 없어요/)).toBeTruthy();
+    expect(screen.queryByTestId('model')).toBeNull();
+  });
+  it('만료 모델 주소는 한 번만 자동 갱신하며 선택한 감상 방식을 유지한다', async () => {
+    const calls = fakeBackend({
+      [detailRoute]: () =>
+        json(200, { ...exhibit, modelUrl: 'https://storage.test/new.stl' }),
+    });
+    render(<ExhibitArtwork exhibit={exhibit} />);
+    fireEvent.click(screen.getByRole('button', { name: '촉각 모델 보기' }));
+    fireEvent.click(screen.getByRole('button', { name: '주소 만료 재현' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('model').getAttribute('data-url')).toBe(
+        'https://storage.test/new.stl',
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '주소 만료 재현' }));
+    expect(countCalls(calls, detailRoute)).toBe(1);
+  });
+  it('이미지 갱신 실패 시 이전 이미지로 되돌아가지 않고 수동 재시도를 제공한다', async () => {
+    const calls = fakeBackend({
+      [detailRoute]: () => apiError(404, 'NOT_FOUND'),
+    });
+    render(<ExhibitArtwork exhibit={exhibit} />);
+    fireEvent.error(screen.getByRole('img'));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(countCalls(calls, detailRoute)).toBe(1);
+    expect(
+      screen.getByRole('button', { name: '작품 자료 새로 불러오기' }),
+    ).toBeTruthy();
+  });
+});
+
+describe('작품 견적 연결', () => {
+  it('비회원은 작품으로 돌아오는 로그인 링크를 보이며 견적을 만들지 않는다', () => {
+    const calls = fakeBackend({});
+    render(<ExhibitQuoteButton number={12} />);
+    expect(screen.getByRole('link').getAttribute('href')).toBe(
+      '/login?next=%2Fexhibits%2F12',
+    );
+    expect(calls).toHaveLength(0);
+  });
+  it('운영자는 고객 전용 안내를 보인다', () => {
+    useSessionStore.setState({
+      status: 'authenticated',
+      user: { ...customer, role: 'OPERATOR' },
+    });
+    render(<ExhibitQuoteButton number={12} />);
+    expect(screen.getByText(/고객 계정/)).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+  it('연속 클릭은 견적을 하나만 만들고 제작 조건으로 이동한다', async () => {
+    useSessionStore.setState({ status: 'authenticated', user: customer });
+    let resolve: (response: Response) => void = () => {};
+    const response = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    const calls = fakeBackend({ [quoteRoute]: () => response });
+    render(<ExhibitQuoteButton number={12} />);
+    const button = screen.getByRole('button', { name: '이 작품 견적 받기' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await act(async () => resolve(json(201, { quoteNo: 'Q-12' })));
+    expect(countCalls(calls, quoteRoute)).toBe(1);
+    expect(push).toHaveBeenCalledWith('/quotes/Q-12/edit');
+    expect(button.hasAttribute('disabled')).toBe(true);
+  });
+  it.each([
+    [409, 'EXHIBIT_NOT_ORDERABLE'],
+    [429, 'RATE_LIMITED'],
+    [503, 'STORAGE_UNAVAILABLE'],
+  ])('실패(%s)는 안내하고 재시도를 허용한다', async (status, code) => {
+    useSessionStore.setState({ status: 'authenticated', user: customer });
+    fakeBackend({ [quoteRoute]: () => apiError(Number(status), String(code)) });
+    render(<ExhibitQuoteButton number={12} />);
+    fireEvent.click(screen.getByRole('button', { name: '이 작품 견적 받기' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByRole('button').hasAttribute('disabled')).toBe(false);
+    expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe('미술관 전용 테마', () => {
+  function ModelPalette() {
+    const colors = useContext(ViewerPaletteContext);
+    return <span data-testid="palette">{colors?.['viewer-model']}</span>;
+  }
+  it('기본 베이지에서 고대비로 전환하며 서비스 테마와 저장값을 바꾸지 않는다', async () => {
+    document.documentElement.dataset.theme = 'dark';
+    localStorage.setItem('flickdone.theme', 'dark');
+    const { container } = render(
+      <MuseumShell>
+        <main id="main-content">
+          <h1>전시</h1>
+          <ModelPalette />
+        </main>
+      </MuseumShell>,
+    );
+    expect(container.querySelector('[data-theme="museum"]')).toBeTruthy();
+    const initialModelColor = screen.getByTestId('palette').textContent;
+    const button = screen.getByRole('button', { name: '고대비' });
+    fireEvent.click(button);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(
+      container.querySelector('[data-theme="museum-contrast"]'),
+    ).toBeTruthy();
+    expect(screen.getByTestId('palette').textContent).not.toBe(
+      initialModelColor,
+    );
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(localStorage.getItem('flickdone.theme')).toBe('dark');
+    await expectNoAxeViolations();
+    fireEvent.click(button);
+    expect(container.querySelector('[data-theme="museum"]')).toBeTruthy();
+    await expectNoAxeViolations();
+    localStorage.clear();
+    delete document.documentElement.dataset.theme;
+  });
+});

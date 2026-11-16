@@ -2,6 +2,20 @@ import { apiRequest } from '@/lib/api';
 import type { ApiRequestBody, ApiResponse } from '@/shared/types/api';
 
 export type PublicExhibit = ApiResponse<'/exhibits/{number}', 'get'>;
+export type PublicExhibits = ApiResponse<'/exhibits', 'get'>;
+
+export function fetchPublicExhibits(
+  signal?: AbortSignal,
+): Promise<PublicExhibits> {
+  return apiRequest('/exhibits', { auth: false, signal });
+}
+
+export function createExhibitQuote(number: number, signal?: AbortSignal) {
+  return apiRequest<ApiResponse<'/exhibits/{number}/quote', 'post'>>(
+    `/exhibits/${number}/quote`,
+    { method: 'POST', signal },
+  );
+}
 export type AdminExhibit = ApiResponse<
   '/admin/exhibits',
   'get'
