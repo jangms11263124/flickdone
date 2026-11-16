@@ -20,14 +20,14 @@ export function MeasurementList({
   return (
     <dl
       className={cn(
-        'grid border-t border-border',
+        'grid border-t border-stage-border',
         MEASUREMENT_COLUMNS[Math.min(rows.length, 3)],
       )}
     >
       {rows.map((row) => (
         <div
           key={row.term}
-          className="grid gap-0.5 border-border px-4 py-2.5 not-first:border-l max-sm:nth-3:col-span-2 max-sm:nth-3:border-t max-sm:nth-3:border-l-0"
+          className="grid gap-0.5 border-stage-border px-4 py-2.5 not-first:border-l max-sm:nth-3:col-span-2 max-sm:nth-3:border-t max-sm:nth-3:border-l-0"
         >
           <dt className="text-caption text-muted-foreground">{row.term}</dt>
           <dd className="text-label font-semibold tabular-nums">{row.value}</dd>
