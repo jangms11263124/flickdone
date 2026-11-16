@@ -34,10 +34,13 @@ export function ReviewItemCard({
   item,
   reanalyze,
   refresh,
+  wallUncertain = false,
 }: {
   item: Item;
   reanalyze?: ReviewQueueSource['reanalyze'];
   refresh: () => void;
+  /** 이 품목이 '벽 두께 판정 불확실(MIN_WALL_UNCERTAIN)' 사유로 검토에 왔는지 (S15P31D110-427) */
+  wallUncertain?: boolean;
 }) {
   const blocks = itemBlocks(item);
   const warnCount = item.dfm.checks.filter(
@@ -80,6 +83,7 @@ export function ReviewItemCard({
         checks={item.dfm.checks}
         verdict={item.dfm.verdict}
         wallExcluded={item.wallExcludedObservation}
+        wallUncertain={wallUncertain}
         previewable={!item.file.deleted && item.file.status !== 'INVALID'}
       />
       <ItemRag matches={item.ragMatches} />
@@ -322,11 +326,13 @@ function ItemDfm({
   checks,
   verdict,
   wallExcluded,
+  wallUncertain,
   previewable,
 }: {
   checks: Item['dfm']['checks'];
   verdict: Item['dfm']['verdict'];
   wallExcluded: Item['wallExcludedObservation'];
+  wallUncertain: boolean;
   /** 3D 모델 보기가 있는 품목. 없으면 위치 안내를 빼고 값만 적는다 */
   previewable: boolean;
 }) {
@@ -342,7 +348,8 @@ function ItemDfm({
     );
   const warnCount = checks.filter((check) => check.verdict === 'WARN').length;
   const failCount = checks.filter((check) => check.verdict === 'FAIL').length;
-  // 최소 벽 두께가 PASS여도 판정 불확실로 검토에 올 수 있어, 접힌 줄에서도 제외 관측이 보이게 한다 (S15P31D110-427)
+  // 제외 관측은 마주 보지 않는 탐침이 하나라도 있으면 기록되므로 카드에만 적는다.
+  // 판정을 바꿀 수 있어 검토로 온 품목(MIN_WALL_UNCERTAIN)만 접힌 줄에 올리고 펼쳐 둔다 (S15P31D110-427)
   const excluded =
     wallExcluded && checks.some((check) => check.ruleCode === 'MIN_WALL')
       ? excludedWallText(wallExcluded.minimumMm)
@@ -351,7 +358,7 @@ function ItemDfm({
     `${checks.length}개 규칙`,
     failCount > 0 ? `FAIL ${failCount}` : null,
     warnCount > 0 ? `WARN ${warnCount}` : null,
-    excluded,
+    wallUncertain ? excluded : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -360,7 +367,9 @@ function ItemDfm({
     <ReviewDisclosure
       title="DFM 규칙별 결과"
       hint={hint}
-      defaultOpen={checks.some((check) => check.verdict !== 'PASS')}
+      defaultOpen={
+        wallUncertain || checks.some((check) => check.verdict !== 'PASS')
+      }
     >
       <ul className="grid gap-2">
         {checks.map((check) => {
@@ -386,6 +395,8 @@ function ItemDfm({
                   <p className="font-semibold tabular-nums">{excluded}</p>
                   <p className="text-caption text-muted-foreground">
                     마주 보지 않는 면까지의 거리라 판정에는 넣지 않았어요.
+                    {wallUncertain &&
+                      ' 이 거리를 넣으면 판정이 나빠져서 검토로 왔어요.'}
                     {previewable &&
                       ' 위치는 3D 모델 보기에서 빨간 점으로 볼 수 있어요.'}
                   </p>

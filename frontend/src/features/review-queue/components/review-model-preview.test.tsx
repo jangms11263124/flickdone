@@ -70,6 +70,7 @@ const excludedItem = () =>
 function setup(
   role: UserRole,
   items = [pricedItem(), unpricedItem(), manualDeletedItem()],
+  reasons = richDetail().reasons,
 ) {
   setAccessToken('staff-test-token');
   useSessionStore.setState({
@@ -86,7 +87,7 @@ function setup(
     <ReviewTaskSelection
       state={{
         status: 'ready',
-        data: richDetail({ items }),
+        data: richDetail({ items, reasons }),
         loadedAt: 0,
         refreshing: false,
         stale: false,
@@ -210,21 +211,53 @@ describe('벽 두께 제외 관측', () => {
   const markers = () =>
     JSON.parse(
       screen.getByTestId('scene').getAttribute('data-markers') ?? '[]',
-    ) as { key: string; point: number[] }[];
+    ) as { key: string; point: number[]; to?: number[] }[];
+  const uncertain = [{ code: 'MIN_WALL_UNCERTAIN', itemNo: 1 }];
+  const dfm = () => {
+    const region = within(
+      screen.getByRole('listitem', { name: '품목 1' }),
+    ).getByRole('region', { name: 'DFM 규칙별 결과' });
+    return {
+      open: region.querySelector('details')!.open,
+      summary: region.querySelector('summary')!.textContent ?? '',
+    };
+  };
 
-  it('최소 벽 두께 카드와 접힌 줄에 제외 관측 값을 적는다', () => {
-    setup('OPERATOR', [excludedItem()]);
+  it('판정 불확실 품목은 펼쳐 두고 접힌 줄과 카드에 제외 관측을 적는다', () => {
+    setup('OPERATOR', [excludedItem()], uncertain);
     const item = within(screen.getByRole('listitem', { name: '품목 1' }));
+    expect(dfm().open).toBe(true);
+    expect(dfm().summary).toContain('제외 관측 0.072 mm');
     expect(item.getByText('측정 1.2 mm · 기준 0.8 mm')).toBeTruthy();
-    expect(item.getAllByText(/제외 관측 0.072 mm/).length).toBeGreaterThan(0);
     expect(
-      item.getByText(/판정에는 넣지 않았어요. 위치는 3D 모델 보기/),
+      item.getByText(
+        /판정에는 넣지 않았어요\. 이 거리를 넣으면 판정이 나빠져서 검토로 왔어요\. 위치는 3D 모델 보기/,
+      ),
     ).toBeTruthy();
+  });
+
+  it('판정에 영향이 없으면 접힌 줄에는 올리지 않고 카드에만 적는다', () => {
+    const base = excludedItem();
+    const passOnly = {
+      ...base,
+      dfm: {
+        verdict: 'PASS' as const,
+        checks: base.dfm.checks.filter(
+          ({ ruleCode }) => ruleCode === 'MIN_WALL',
+        ),
+      },
+    };
+    setup('OPERATOR', [passOnly], [{ code: 'HIGH_AMOUNT' }]);
+    expect(dfm().open).toBe(false);
+    expect(dfm().summary).not.toContain('제외 관측');
+    const item = within(screen.getByRole('listitem', { name: '품목 1' }));
+    expect(item.getByText('제외 관측 0.072 mm')).toBeTruthy();
+    expect(item.queryByText(/검토로 왔어요/)).toBeNull();
   });
 
   it('없으면 카드에 적지 않고 3D에도 점을 찍지 않는다', async () => {
     fakeBackend(routes('file-1'));
-    setup('OPERATOR', [pricedItem()]);
+    setup('OPERATOR', [pricedItem()], uncertain);
     expect(screen.queryByText(/제외 관측/)).toBeNull();
     fireEvent.click(modelButton(1));
     await screen.findByTestId('scene');
@@ -232,7 +265,7 @@ describe('벽 두께 제외 관측', () => {
     expect(screen.queryByText(/빨간 점/)).toBeNull();
   });
 
-  it('PREVIEW 메시(mm)에는 mm 좌표 그대로 점을 찍고 무엇인지 적는다', async () => {
+  it('PREVIEW 메시(mm)에는 mm 좌표 그대로 두 점을 찍어 잇고 무엇인지 적는다', async () => {
     fakeBackend(routes('file-1', 'PREVIEW'));
     setup('OPERATOR', [excludedItem()]);
     fireEvent.click(modelButton(1));
@@ -241,14 +274,20 @@ describe('벽 두께 제외 관측', () => {
     );
     await dialog.findByTestId('scene');
     expect(markers()).toEqual([
-      { key: 'wall-excluded', point: [25.4, 50.8, 12.7] },
+      {
+        key: 'wall-excluded',
+        point: [25.4, 50.8, 12.7],
+        to: [25.4, 50.8, 12.628],
+      },
     ]);
     expect(
-      dialog.getByText(/빨간 점: 벽 두께 제외 관측 0.072 mm 위치/),
+      dialog.getByText(
+        /빨간 점에서 작은 점까지: 벽 두께 제외 관측 0\.072 mm\./,
+      ),
     ).toBeTruthy();
   });
 
-  it('원본(inch 파일)에는 inch로 바꿔 점을 찍는다', async () => {
+  it('원본(inch 파일)에는 두 점 모두 inch로 바꿔 찍는다', async () => {
     fakeBackend(routes('file-1', 'ORIGINAL'));
     setup('OPERATOR', [excludedItem()]);
     fireEvent.click(modelButton(1));
@@ -257,6 +296,9 @@ describe('벽 두께 제외 관측', () => {
     expect(marker.key).toBe('wall-excluded');
     [1, 2, 0.5].forEach((value, index) =>
       expect(marker.point[index]).toBeCloseTo(value, 9),
+    );
+    [1, 2, 12.628 / 25.4].forEach((value, index) =>
+      expect(marker.to?.[index]).toBeCloseTo(value, 9),
     );
   });
 });

@@ -23,6 +23,8 @@ export type ViewerModel = {
 export type ViewerMarker = {
   key: string;
   point: [number, number, number];
+  /** 있으면 작은 점을 하나 더 찍고 point와 선으로 잇는다 (예: 벽 두께를 잰 반대쪽 면) */
+  to?: [number, number, number];
 };
 
 export type ModelViewerProps = {

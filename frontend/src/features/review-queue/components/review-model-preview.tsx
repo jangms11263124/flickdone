@@ -24,12 +24,18 @@ export function ReviewModelPreview({
       title={`품목 ${itemNo} 3D 모델`}
       markersMm={
         wallExcluded
-          ? [{ key: 'wall-excluded', pointMm: wallExcluded.pointMm }]
+          ? [
+              {
+                key: 'wall-excluded',
+                pointMm: wallExcluded.pointMm,
+                toMm: wallExcluded.hitPointMm,
+              },
+            ]
           : undefined
       }
       markerNote={
         wallExcluded
-          ? `빨간 점: 벽 두께 ${excludedWallText(wallExcluded.minimumMm)} 위치. 형상 분석 메시 기준이라 수리한 모델이면 조금 어긋날 수 있어요.`
+          ? `빨간 점에서 작은 점까지: 벽 두께 ${excludedWallText(wallExcluded.minimumMm)}. 짧으면 확대해야 선이 보여요. 형상 분석 메시 기준이라 수리한 모델이면 조금 어긋날 수 있어요.`
           : undefined
       }
     />

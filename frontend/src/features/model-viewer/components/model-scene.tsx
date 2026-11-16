@@ -40,7 +40,12 @@ type SceneProps = {
   markers?: readonly SceneMarker[];
 };
 
-export type SceneMarker = { key: string; point: [number, number, number] };
+export type SceneMarker = {
+  key: string;
+  point: [number, number, number];
+  /** 있으면 작은 점을 찍고 point와 선으로 잇는다 */
+  to?: [number, number, number];
+};
 
 /** 모델 가장 긴 변(3) 기준 점 크기. 흰 테두리를 둘러 회색 모델 위에서도 보이게 한다 */
 const MARKER_RADIUS = 0.045;
@@ -49,7 +54,7 @@ function Markers({
   markers,
   color,
 }: Readonly<{ markers: readonly SceneMarker[]; color: string }>) {
-  return markers.map(({ key, point }) => (
+  return markers.map(({ key, point, to }) => (
     <group key={key} position={point}>
       <mesh renderOrder={10}>
         <sphereGeometry args={[MARKER_RADIUS * 1.45, 16, 12]} />
@@ -59,8 +64,48 @@ function Markers({
         <sphereGeometry args={[MARKER_RADIUS, 16, 12]} />
         <meshBasicMaterial color={color} depthTest={false} />
       </mesh>
+      {to && <MarkerEnd from={point} to={to} color={color} />}
     </group>
   ));
+}
+
+/**
+ * 끝점은 작은 점, 두 점 사이는 선. 거리가 점보다 짧으면 점에 가려 보이지 않고, 확대하면 드러난다.
+ * 좌표는 바깥 group(시작점) 기준이다
+ */
+function MarkerEnd({
+  from,
+  to,
+  color,
+}: Readonly<{
+  from: SceneMarker['point'];
+  to: NonNullable<SceneMarker['to']>;
+  color: string;
+}>) {
+  const end = useMemo(
+    () =>
+      [to[0] - from[0], to[1] - from[1], to[2] - from[2]] satisfies [
+        number,
+        number,
+        number,
+      ],
+    [from, to],
+  );
+  const positions = useMemo(() => new Float32Array([0, 0, 0, ...end]), [end]);
+  return (
+    <>
+      <lineSegments renderOrder={12}>
+        <bufferGeometry>
+          <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+        </bufferGeometry>
+        <lineBasicMaterial color={color} depthTest={false} />
+      </lineSegments>
+      <mesh position={end} renderOrder={12}>
+        <sphereGeometry args={[MARKER_RADIUS * 0.55, 12, 8]} />
+        <meshBasicMaterial color={color} depthTest={false} />
+      </mesh>
+    </>
+  );
 }
 
 /** 3D 위에서 막지 않을 터치 동작. page는 세로 스크롤을 브라우저에 맡긴다 */

@@ -220,13 +220,15 @@ function sceneMarkers(
 ): SceneMarker[] | undefined {
   if (!markers || markers.length === 0) return undefined;
   const e = preview.sourceToScene.elements;
-  return markers.map(({ key, point: [x, y, z] }) => ({
+  const toScene = ([x, y, z]: ViewerMarker['point']): SceneMarker['point'] => [
+    e[0] * x + e[4] * y + e[8] * z + e[12],
+    e[1] * x + e[5] * y + e[9] * z + e[13],
+    e[2] * x + e[6] * y + e[10] * z + e[14],
+  ];
+  return markers.map(({ key, point, to }) => ({
     key,
-    point: [
-      e[0] * x + e[4] * y + e[8] * z + e[12],
-      e[1] * x + e[5] * y + e[9] * z + e[13],
-      e[2] * x + e[6] * y + e[10] * z + e[14],
-    ],
+    point: toScene(point),
+    ...(to && { to: toScene(to) }),
   }));
 }
 

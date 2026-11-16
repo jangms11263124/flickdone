@@ -53,7 +53,12 @@ type Props = {
    */
   markersMm?: readonly MarkerMm[];
 };
-export type MarkerMm = { key: string; pointMm: readonly number[] };
+export type MarkerMm = {
+  key: string;
+  pointMm: readonly number[];
+  /** 있으면 pointMm과 선으로 잇는 끝점 */
+  toMm?: readonly number[];
+};
 const PROBLEMS: Record<PreviewProblem, string> = {
   waiting: '파일이 준비되면 미리보기를 보여드릴게요.',
   deleted: '삭제된 파일이에요. 다른 파일을 올려주세요.',
@@ -355,12 +360,16 @@ function markersInFileUnit(
   unitMm: number | null,
 ): ViewerMarker[] | undefined {
   if (unitMm === null) return undefined;
-  const markers = (markersMm ?? []).flatMap(({ key, pointMm }) => {
-    const [x, y, z] = pointMm;
-    if (pointMm.length !== 3 || ![x, y, z].every(Number.isFinite)) return [];
-    return [
-      { key, point: [x / unitMm, y / unitMm, z / unitMm] },
-    ] satisfies ViewerMarker[];
+  const toFile = (mm: readonly number[] | undefined) => {
+    if (mm?.length !== 3 || !mm.every(Number.isFinite)) return null;
+    const [x, y, z] = mm;
+    return [x / unitMm, y / unitMm, z / unitMm] satisfies ViewerMarker['point'];
+  };
+  const markers = (markersMm ?? []).flatMap(({ key, pointMm, toMm }) => {
+    const point = toFile(pointMm);
+    if (!point) return [];
+    const to = toFile(toMm);
+    return [{ key, point, ...(to && { to }) }] satisfies ViewerMarker[];
   });
   return markers.length > 0 ? markers : undefined;
 }
