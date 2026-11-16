@@ -9,12 +9,15 @@ import { modelDisplayName } from '@/features/files/utils/model-file';
 import { useModelGeometry } from '../hooks/use-model-geometry';
 import { stageGrid } from '../utils/stage-grid';
 import { useViewerGestures } from './viewer-gestures';
+import type { PreviewGeometry } from '../utils/parse-model';
 import type {
   ModelDimensionsMm,
   ModelLoadFailure,
   ModelViewerProps,
+  ViewerMarker,
   ViewerModel,
 } from '../types';
+import type { SceneMarker } from './model-scene';
 
 const ModelScene = dynamic(() => import('./model-scene'), {
   ssr: false,
@@ -67,7 +70,7 @@ const NO_HOLD_MODEL: ViewerModel = {
 
 type HoldProps = Pick<
   ModelViewerProps,
-  'holdModel' | 'holding' | 'corner' | 'sourceUnitMm'
+  'holdModel' | 'holding' | 'corner' | 'sourceUnitMm' | 'markers'
 > & {
   /** 실제 치수(mm). 있으면 3D 무대 바닥에 눈금을 깐다 */
   sizeMm?: ModelDimensionsMm | null;
@@ -104,6 +107,7 @@ function LoadedViewer({
   corner,
   sizeMm,
   sourceUnitMm,
+  markers,
 }: {
   model: ViewerModel;
   onLoadError?: (key: string, reason: ModelLoadFailure) => void;
@@ -156,6 +160,8 @@ function LoadedViewer({
           viewKey={model.key}
           grid={grid}
           gestures={gestures}
+          // 점은 고른 모델 좌표 기준이라 누르는 동안 처음 모양을 보일 때는 걷는다
+          markers={showingHeld ? undefined : sceneMarkers(markers, preview)}
         />
       </SceneBoundary>
       {corner && <div className="absolute top-3 left-3">{corner}</div>}
@@ -204,6 +210,26 @@ function LoadedViewer({
   );
 }
 
+/**
+ * 파일 좌표의 점을 그린 모양과 같은 회전 · 중심 이동 · 축소로 옮긴다.
+ * three를 이 파일에서 불러오면 3D 라이브러리가 첫 화면 묶음에 들어가므로 행렬(열 우선)을 직접 곱한다
+ */
+function sceneMarkers(
+  markers: readonly ViewerMarker[] | undefined,
+  preview: PreviewGeometry,
+): SceneMarker[] | undefined {
+  if (!markers || markers.length === 0) return undefined;
+  const e = preview.sourceToScene.elements;
+  return markers.map(({ key, point: [x, y, z] }) => ({
+    key,
+    point: [
+      e[0] * x + e[4] * y + e[8] * z + e[12],
+      e[1] * x + e[5] * y + e[9] * z + e[13],
+      e[2] * x + e[6] * y + e[10] * z + e[14],
+    ],
+  }));
+}
+
 /** 파일 좌표 크기 × 단위(mm). 둘 중 하나라도 없으면 눈금을 깔지 않는다 */
 function localSize(
   size: ModelDimensionsMm | undefined,
@@ -246,6 +272,7 @@ export function ModelViewer({
   holding,
   corner,
   sourceUnitMm,
+  markers,
   className,
 }: Readonly<ModelViewerProps>) {
   const gestures = useViewerGestures();
@@ -283,6 +310,7 @@ export function ModelViewer({
             corner={corner}
             sizeMm={dimensionsMm}
             sourceUnitMm={sourceUnitMm}
+            markers={markers}
           />
         ) : (
           <ViewerMessage>미리 볼 파일을 선택해주세요.</ViewerMessage>

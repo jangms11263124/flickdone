@@ -10129,6 +10129,15 @@ export interface operations {
                 /** @description 계수에서 뺌 (불량·유사도 0 이하) */
                 excluded: boolean;
               }[];
+              /** @description 벽 두께 측정에서 제외한 짧은 거리(마주 보지 않는 면까지)와 위치. 판정에 쓰지 않는 운영자 확인용 근거. 좌표는 계산에 쓴 분석 메시(mm, 수리본일 수 있음) 기준. 기록이 없으면 null */
+              wallExcludedObservation: {
+                /** @description 측정에서 제외한 최소 거리(mm) */
+                minimumMm: number;
+                /** @description 출발 면 위의 점 */
+                pointMm: number[];
+                /** @description 맞은 면 위의 점 */
+                hitPointMm: number[];
+              } | null;
             }[];
             summary: {
               itemsTotal: number | null;

@@ -111,6 +111,7 @@ const detail = (
       leadTimeBusinessDays: null,
       dfm: { verdict: null, checks: [] },
       ragMatches: [],
+      wallExcludedObservation: null,
     },
   ],
   summary: {

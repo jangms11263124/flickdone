@@ -136,3 +136,13 @@ export function reviewActionAvailability(
     canReject: open,
   };
 }
+
+// 0.1mm 아래 값이 많아 DFM 측정값(소수 둘째 자리)보다 한 자리 더 보인다
+const EXCLUDED_MM = new Intl.NumberFormat('ko-KR', {
+  maximumFractionDigits: 3,
+});
+/**
+ * 벽 두께 측정에서 뺀 짧은 거리(마주 보지 않는 면까지). 판정에 쓰지 않은 근거라 '측정'과 나눠 적는다 (S15P31D110-427)
+ */
+export const excludedWallText = (mm: number) =>
+  `제외 관측 ${EXCLUDED_MM.format(mm)} mm`;

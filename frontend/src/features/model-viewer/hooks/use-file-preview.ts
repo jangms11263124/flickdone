@@ -206,5 +206,13 @@ export function useFilePreview(
       download?.source === 'PREVIEW' || file?.format !== 'OBJ' ? 'stl' : 'obj',
     ...(download?.upAxis && { upAxis: download.upAxis }),
   };
-  return { model, file, problem: current?.problem ?? null, retry, onLoadError };
+  return {
+    model,
+    file,
+    // PREVIEW는 분석 메시(mm), ORIGINAL은 원본 파일 단위다. 모델 위 점의 단위를 고르는 데 쓴다 (S15P31D110-427)
+    source: download?.source ?? null,
+    problem: current?.problem ?? null,
+    retry,
+    onLoadError,
+  };
 }

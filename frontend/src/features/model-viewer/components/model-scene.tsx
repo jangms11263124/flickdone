@@ -36,7 +36,32 @@ type SceneProps = {
   grid?: StageGrid | null;
   /** 조작 방식(viewer-gestures.tsx). 기본 page: 휴대폰에서 한 손가락 세로 스크롤을 막지 않는다 */
   gestures?: ViewerGestures;
+  /** 모델 위에 찍을 점(화면 좌표). 모델 안쪽 · 뒤쪽이어도 보이게 깊이 검사 없이 그린다 */
+  markers?: readonly SceneMarker[];
 };
+
+export type SceneMarker = { key: string; point: [number, number, number] };
+
+/** 모델 가장 긴 변(3) 기준 점 크기. 흰 테두리를 둘러 회색 모델 위에서도 보이게 한다 */
+const MARKER_RADIUS = 0.045;
+
+function Markers({
+  markers,
+  color,
+}: Readonly<{ markers: readonly SceneMarker[]; color: string }>) {
+  return markers.map(({ key, point }) => (
+    <group key={key} position={point}>
+      <mesh renderOrder={10}>
+        <sphereGeometry args={[MARKER_RADIUS * 1.45, 16, 12]} />
+        <meshBasicMaterial color="#ffffff" depthTest={false} />
+      </mesh>
+      <mesh renderOrder={11}>
+        <sphereGeometry args={[MARKER_RADIUS, 16, 12]} />
+        <meshBasicMaterial color={color} depthTest={false} />
+      </mesh>
+    </group>
+  ));
+}
 
 /** 3D 위에서 막지 않을 터치 동작. page는 세로 스크롤을 브라우저에 맡긴다 */
 function touchAction(gestures: ViewerGestures) {
@@ -318,8 +343,9 @@ function Model({
 export default function ModelScene(props: SceneProps) {
   const { resolvedTheme } = useTheme();
   const override = useContext(ViewerPaletteContext);
-  const palette =
-    override ?? (resolvedTheme === 'dark' ? tokens.themes.dark : tokens.color);
+  const themeColors =
+    resolvedTheme === 'dark' ? tokens.themes.dark : tokens.color;
+  const palette = override ?? themeColors;
   return (
     <Canvas
       frameloop="demand"
@@ -346,6 +372,9 @@ export default function ModelScene(props: SceneProps) {
           majorColor={palette['viewer-grid-major']}
           minorColor={palette['viewer-grid-minor']}
         />
+      )}
+      {props.markers && props.markers.length > 0 && (
+        <Markers markers={props.markers} color={themeColors.danger} />
       )}
     </Canvas>
   );

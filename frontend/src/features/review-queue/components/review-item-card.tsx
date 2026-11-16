@@ -10,6 +10,7 @@ import type { ReviewQueueSource, ReviewTaskDetail } from '../types';
 import {
   analysisFailureLabel,
   analysisStatusLabel,
+  excludedWallText,
   fileStatusLabel,
   formatFactor,
   formatPercent,
@@ -75,7 +76,12 @@ export function ReviewItemCard({
       )}
       <ItemOptions item={item} />
       <ItemPrice item={item} />
-      <ItemDfm checks={item.dfm.checks} verdict={item.dfm.verdict} />
+      <ItemDfm
+        checks={item.dfm.checks}
+        verdict={item.dfm.verdict}
+        wallExcluded={item.wallExcludedObservation}
+        previewable={!item.file.deleted && item.file.status !== 'INVALID'}
+      />
       <ItemRag matches={item.ragMatches} />
     </li>
   );
@@ -111,6 +117,7 @@ function ItemFile({ item }: { item: Item }) {
           key={file.fileId}
           file={file}
           itemNo={item.itemNo}
+          wallExcluded={item.wallExcludedObservation}
         />
       )}
       {file.deleted && (
@@ -314,9 +321,14 @@ function ItemPrice({ item }: { item: Item }) {
 function ItemDfm({
   checks,
   verdict,
+  wallExcluded,
+  previewable,
 }: {
   checks: Item['dfm']['checks'];
   verdict: Item['dfm']['verdict'];
+  wallExcluded: Item['wallExcludedObservation'];
+  /** 3D 모델 보기가 있는 품목. 없으면 위치 안내를 빼고 값만 적는다 */
+  previewable: boolean;
 }) {
   if (checks.length === 0)
     return (
@@ -330,10 +342,16 @@ function ItemDfm({
     );
   const warnCount = checks.filter((check) => check.verdict === 'WARN').length;
   const failCount = checks.filter((check) => check.verdict === 'FAIL').length;
+  // 최소 벽 두께가 PASS여도 판정 불확실로 검토에 올 수 있어, 접힌 줄에서도 제외 관측이 보이게 한다 (S15P31D110-427)
+  const excluded =
+    wallExcluded && checks.some((check) => check.ruleCode === 'MIN_WALL')
+      ? excludedWallText(wallExcluded.minimumMm)
+      : null;
   const hint = [
     `${checks.length}개 규칙`,
     failCount > 0 ? `FAIL ${failCount}` : null,
     warnCount > 0 ? `WARN ${warnCount}` : null,
+    excluded,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -363,6 +381,16 @@ function ItemDfm({
                 {check.ruleCode}
               </p>
               {measure && <p className="tabular-nums">{measure}</p>}
+              {check.ruleCode === 'MIN_WALL' && excluded && (
+                <div className="grid gap-0.5">
+                  <p className="font-semibold tabular-nums">{excluded}</p>
+                  <p className="text-caption text-muted-foreground">
+                    마주 보지 않는 면까지의 거리라 판정에는 넣지 않았어요.
+                    {previewable &&
+                      ' 위치는 3D 모델 보기에서 빨간 점으로 볼 수 있어요.'}
+                  </p>
+                </div>
+              )}
               {check.explanation && (
                 <p className="whitespace-pre-wrap wrap-anywhere">
                   {check.explanation}
