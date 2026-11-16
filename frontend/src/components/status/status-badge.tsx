@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import {
   dfmCheckDisplay,
+  dfmChecklistDisplay,
   dfmVerdictDisplay,
   orderProgressDisplay,
   orderStatusDisplay,
@@ -139,18 +140,22 @@ function DfmBadge({
 /** DFM 규칙 하나의 판정. ackRequired가 false인 WARN은 고객 화면에서 '안내' */
 function DfmCheckBadge({
   verdict,
-  audience,
+  audience = 'customer',
   ackRequired,
+  appearance = 'default',
   ...props
 }: BadgeProps &
-  AudienceProps & { verdict: DfmVerdict; ackRequired?: boolean }) {
-  return (
-    <DisplayBadge
-      display={dfmCheckDisplay(verdict, audience, ackRequired)}
-      data-status={verdict}
-      {...props}
-    />
-  );
+  AudienceProps & {
+    verdict: DfmVerdict;
+    ackRequired?: boolean;
+    /** 05 검사 목록의 색 바탕·아이콘만 명시적으로 사용한다. 운영 화면은 기존 표시를 유지한다 */
+    appearance?: 'default' | 'checklist';
+  }) {
+  const display =
+    appearance === 'checklist' && audience === 'customer'
+      ? dfmChecklistDisplay(verdict, ackRequired)
+      : dfmCheckDisplay(verdict, audience, ackRequired);
+  return <DisplayBadge display={display} data-status={verdict} {...props} />;
 }
 
 export {

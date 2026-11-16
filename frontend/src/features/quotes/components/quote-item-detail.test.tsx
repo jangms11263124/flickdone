@@ -7,6 +7,23 @@ import { QuoteItemDetail } from './quote-item-detail';
 afterEach(cleanup);
 
 describe('QuoteItemDetail 제작 가능 여부 검사 (5차 QA 13번)', () => {
+  it.each(['SKIPPED', 'NOTICE', 'constructor', '__proto__'])(
+    '명세에 없는 판정 %s는 운영자 확인으로 표시하고 나머지 견적도 유지한다',
+    (verdict) => {
+      const check = dfmCheck({});
+      Object.assign(check, { ruleCode: 'NEW_RULE', verdict });
+      render(<QuoteItemDetail item={sheetItem(1, [check])} />);
+
+      const badge = screen
+        .getByText('운영자 확인')
+        .closest('[data-slot="badge"]');
+      expect(badge?.getAttribute('data-tone')).toBe('plain');
+      expect(badge?.querySelector('svg')).toBeNull();
+      expect(screen.getByText('단가 내역')).toBeTruthy();
+      expect(screen.getByText('기타 제작 검사')).toBeTruthy();
+    },
+  );
+
   it('판정마다 색 바탕과 아이콘을 붙인다: 통과 초록 · 안내 파랑 · 경고 노랑 · 제작 어려움 빨강', () => {
     render(
       <QuoteItemDetail

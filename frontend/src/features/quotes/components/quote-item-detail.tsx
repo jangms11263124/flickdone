@@ -1,7 +1,5 @@
 import type { ReactNode, Ref } from 'react';
-import { Check, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react';
-import { dfmCheckDisplay } from '@/components/status/status-display';
-import { Badge } from '@/components/ui/badge';
+import { DfmCheckBadge } from '@/components/status/status-badge';
 import { Money, Quantity } from '@/components/ui/amount';
 import { BreakableName } from '@/components/ui/breakable-name';
 import { Sentences } from '@/components/ui/sentences';
@@ -156,39 +154,6 @@ function PriceRows({
   );
 }
 
-type CheckLook = {
-  tone: 'success' | 'info' | 'warning' | 'danger';
-  icon: LucideIcon;
-};
-
-/**
- * 검사 줄의 판정 배지. 고객 화면은 노랑 · 빨강에만 색을 쓰지만, 이 카드는 '통과' · '안내'가 글자만이라 눈에 띄지 않았다.
- * 판정마다 색 바탕과 아이콘을 붙인다: 통과 초록 ✓ · 안내 파랑 ⓘ · 경고 노랑 ⚠ · 제작 어려움 빨강 ✕ (5차 QA 13번)
- */
-const CHECK_LOOK: Record<'PASS' | 'NOTICE' | 'WARN' | 'FAIL', CheckLook> = {
-  PASS: { tone: 'success', icon: Check },
-  NOTICE: { tone: 'info', icon: Info },
-  WARN: { tone: 'warning', icon: TriangleAlert },
-  FAIL: { tone: 'danger', icon: X },
-};
-
-function CheckVerdict({
-  verdict,
-  ackRequired,
-}: {
-  verdict: QuoteSheetItem['dfm']['checks'][number]['verdict'];
-  ackRequired: boolean;
-}) {
-  const shown = dfmCheckDisplay(verdict, 'customer', ackRequired);
-  const notice = verdict === 'WARN' && !ackRequired;
-  const look = CHECK_LOOK[notice ? 'NOTICE' : verdict];
-  return (
-    <Badge tone={look.tone} icon={look.icon} data-status={verdict}>
-      {shown.label}
-    </Badge>
-  );
-}
-
 /**
  * 규칙별 판정 · 측정값 · 기준값 · 설명 (docs/screens.md 5장 4번 · 9번). 밀폐 공동처럼 있다 · 없다로 재는 규칙은 측정 줄이 없다.
  * 규칙이 비었는데 판정이 제작 어려움이면 '문제 없음'이 아니라 06과 같은 한 줄을 보인다 (docs/ui-rules.md 5.12).
@@ -236,9 +201,10 @@ function DfmChecks({ item }: { item: QuoteSheetItem }) {
                   key={`${check.ruleCode}-${index}`}
                   className="col-span-2 grid grid-cols-subgrid items-baseline py-3 first:pt-0 last:pb-0"
                 >
-                  <CheckVerdict
+                  <DfmCheckBadge
                     verdict={check.verdict}
                     ackRequired={check.ackRequired}
+                    appearance="checklist"
                   />
                   <div className="grid gap-1">
                     <p className="text-label font-semibold">

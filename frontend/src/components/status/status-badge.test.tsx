@@ -117,6 +117,18 @@ describe('상태 배지', () => {
 });
 
 describe('DFM 배지', () => {
+  it('검사 목록 표시를 요청해도 운영자 배지는 기존 코드·톤을 유지한다', () => {
+    const html = renderToStaticMarkup(
+      <DfmCheckBadge
+        verdict="PASS"
+        audience="operator"
+        appearance="checklist"
+      />,
+    );
+    expect(html).toContain('PASS');
+    expect(attrsOf(html, 'span')('data-tone')).toBe('success');
+  });
+
   it('고객 화면 기본은 한글', () => {
     const html = renderToStaticMarkup(
       <DfmBadge verdict="WARN" warnCount={3} />,
