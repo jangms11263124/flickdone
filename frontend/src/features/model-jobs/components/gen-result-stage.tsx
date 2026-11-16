@@ -85,52 +85,56 @@ export function GenResultStage({
     // 넓은 화면은 칸 높이 안에서 뷰어가 남는 높이를 채우고 아래 치수 줄은 늘 보인다(올린 파일의 FileModelViewer와 같다, 4차 QA 1번)
     <div className="grid lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
       <div className="grid gap-3 bg-canvas lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-        <ModelViewerSlot
-          className="lg:min-h-48 lg:flex-1"
-          model={model}
-          gridMm={GRID_MM}
-          sizeMm={version.job.result.mesh.bboxMm}
-          onLoadError={(key) =>
-            key === holdModel?.key ? firstPreview.reload() : preview.reload()
-          }
-          holdModel={holdModel}
-          holding={holding}
-          corner={
-            holdModel && (
-              // 누르고 있는 동안만 처음 모양, 떼면 고른 모양 (3차 QA 4번: 77번의 토글을 되돌림)
-              <HoldButton
-                holding={holding}
-                onHoldChange={(on) =>
-                  setHold(on ? { jobId: version.job.jobId } : null)
-                }
-              >
-                누르고 있으면 처음 모양
-              </HoldButton>
-            )
-          }
-          renderViewer={renderViewer}
-        />
+        {/* 넓은 화면은 모양 고르기를 뷰어 아래 줄에 따로 두지 않고 뷰어 아래 가운데에 얹어 미리보기를 올린 파일만큼 키운다.
+            왼쪽 아래 조작 안내(bottom-3)와 겹치지 않게 그 위에 둔다. 휴대폰은 뷰어 높이가 정해져 있어 얹으면 모델을 가리므로 아래 줄 그대로 */}
+        <div className="relative grid gap-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+          <ModelViewerSlot
+            className="lg:min-h-48 lg:flex-1"
+            model={model}
+            gridMm={GRID_MM}
+            sizeMm={version.job.result.mesh.bboxMm}
+            onLoadError={(key) =>
+              key === holdModel?.key ? firstPreview.reload() : preview.reload()
+            }
+            holdModel={holdModel}
+            holding={holding}
+            corner={
+              holdModel && (
+                // 누르고 있는 동안만 처음 모양, 떼면 고른 모양 (3차 QA 4번: 77번의 토글을 되돌림)
+                <HoldButton
+                  holding={holding}
+                  onHoldChange={(on) =>
+                    setHold(on ? { jobId: version.job.jobId } : null)
+                  }
+                >
+                  누르고 있으면 처음 모양
+                </HoldButton>
+              )
+            }
+            renderViewer={renderViewer}
+          />
+          {picks.length > 0 && (
+            <div className="flex justify-center px-4 pb-4 lg:pointer-events-none lg:absolute lg:inset-x-0 lg:bottom-10 lg:pb-0">
+              <div className="lg:pointer-events-auto">
+                <VersionPicker
+                  labels={picks.map(versionName)}
+                  selected={Math.max(picks.indexOf(index), 0)}
+                  onSelect={(position) => onSelect(picks[position] ?? index)}
+                />
+              </div>
+            </div>
+          )}
+        </div>
         {/* 다시 할 수 있는 오류: 빨간 상자 없이 빨간 문구와 옆 옅은 파란 작은 버튼 (docs/ui-rules.md 2.3) */}
         {/* 처음 모양을 못 받으면 단추를 눌러도 고른 모양이 그대로 보인다(따로 알리지 않는다) */}
         {preview.error && (
-          <div className="px-4">
+          <div className="px-4 pb-3">
             <RetryAlert
               message={preview.error}
               actionLabel="다시 불러오기"
               onRetry={preview.reload}
             />
           </div>
-        )}
-        {picks.length > 0 ? (
-          <div className="flex justify-center px-4 pb-4">
-            <VersionPicker
-              labels={picks.map(versionName)}
-              selected={Math.max(picks.indexOf(index), 0)}
-              onSelect={(position) => onSelect(picks[position] ?? index)}
-            />
-          </div>
-        ) : (
-          <div className="pb-1" />
         )}
       </div>
       <MeasurementList rows={measurements} />
