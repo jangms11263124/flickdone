@@ -17,6 +17,7 @@ afterEach(() => {
   useSessionStore.setState({ status: 'loading', user: null });
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 it('WebGL을 쓸 수 없으면 로딩을 끝내고 대체 안내와 견적 진입을 표시한다', async () => {
@@ -149,6 +150,217 @@ function touchStart(clientY: number) {
     window.dispatchEvent(event);
   });
 }
+
+function setupWheelJourney(start = 0, reducedMotion = false) {
+  vi.useFakeTimers();
+  vi.stubGlobal('matchMedia', () => ({ matches: reducedMotion }));
+  let now = 1000;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  let frameId = 0;
+  const frames = new Map<number, FrameRequestCallback>();
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    frames.set(++frameId, callback);
+    return frameId;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
+  vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(
+    10000,
+  );
+  const layout = mockJourneyLayout();
+  const view = renderLanding();
+  layout.setY(start);
+  return {
+    ...layout,
+    unmount: view.unmount,
+    wheel(deltaY: number, elapsed = 50) {
+      now += elapsed;
+      const event = new WheelEvent('wheel', { deltaY, cancelable: true });
+      act(() => {
+        window.dispatchEvent(event);
+      });
+      return event;
+    },
+    advance(ms: number) {
+      const positions: number[] = [];
+      for (let elapsed = 0; elapsed < ms; elapsed += 16) {
+        now += 16;
+        const callbacks = [...frames.values()];
+        frames.clear();
+        act(() => callbacks.forEach((callback) => callback(now)));
+        positions.push(window.scrollY);
+      }
+      return positions;
+    },
+  };
+}
+
+it('휠 한 번은 한 장면에 멈추고 줄어드는 관성으로 더 넘어가지 않는다', () => {
+  const journey = setupWheelJourney();
+  try {
+    journey.wheel(120);
+    for (const delta of [100, 80, 60, 40, 20]) journey.wheel(delta);
+    journey.advance(2000);
+    expect(window.scrollY).toBe(1375);
+    const calls = journey.scrollTo.mock.calls.length;
+    journey.advance(1000);
+    expect(journey.scrollTo).toHaveBeenCalledTimes(calls);
+  } finally {
+    journey.restore();
+  }
+});
+
+it('계속 굴리면 도착 전에 목적지를 늘려 첫 장면 경계에서도 속도를 유지한다', () => {
+  const journey = setupWheelJourney();
+  try {
+    journey.wheel(120);
+    journey.advance(160);
+    expect(window.scrollY).toBeLessThan(1375);
+    journey.wheel(120);
+    const positions = journey.advance(800);
+    const crossing = positions.findIndex((position) => position > 1375);
+    expect(crossing).toBeGreaterThan(0);
+    // 도착했다 재출발하는 방식이면 이 경계에서 프레임 이동량이 0으로 내려간다.
+    expect(positions[crossing] - positions[crossing - 1]).toBeGreaterThan(20);
+    journey.advance(2000);
+    expect(window.scrollY).toBe(2475);
+  } finally {
+    journey.restore();
+  }
+});
+
+it('짧게 여러 번 굴려도 현재 위치보다 두 장면 이상 앞서 예약하지 않는다', () => {
+  const journey = setupWheelJourney();
+  try {
+    for (let i = 0; i < 10; i++) journey.wheel(120);
+    journey.advance(2500);
+    expect(window.scrollY).toBe(2475);
+  } finally {
+    journey.restore();
+  }
+});
+
+it('이동 중 방향을 바꾸면 도착을 기다리지 않고 반대 장면으로 돌아간다', () => {
+  const journey = setupWheelJourney(1375);
+  try {
+    journey.wheel(120);
+    journey.advance(160);
+    journey.wheel(120);
+    journey.wheel(-120);
+    journey.advance(2000);
+    expect(window.scrollY).toBe(1375);
+  } finally {
+    journey.restore();
+  }
+});
+
+it('마지막 장면으로 한 번 굴린 뒤 남은 관성만 있으면 06에서 멈춘다', () => {
+  const journey = setupWheelJourney(4565);
+  try {
+    journey.wheel(120);
+    for (const delta of [100, 80, 60, 40, 20]) journey.wheel(delta);
+    journey.advance(2000);
+    expect(window.scrollY).toBe(5500);
+  } finally {
+    journey.restore();
+  }
+});
+
+it('06을 향해 계속 굴리면 도착을 기다리지 않고 아래 안내로 속도를 이어간다', () => {
+  const journey = setupWheelJourney(4565);
+  try {
+    journey.wheel(120);
+    const positions: number[] = [];
+    for (let i = 0; i < 15; i++) {
+      positions.push(...journey.advance(80));
+      journey.wheel(120);
+    }
+    const crossing = positions.findIndex((position) => position > 5500);
+    expect(crossing).toBeGreaterThan(0);
+    expect(positions[crossing] - positions[crossing - 1]).toBeGreaterThan(15);
+    journey.advance(2000);
+    expect(window.scrollY).toBeGreaterThan(5500);
+    const calls = journey.scrollTo.mock.calls.length;
+    // 안내 안에서 애니메이션이 끝난 뒤에는 브라우저의 일반 스크롤에 맡긴다.
+    expect(journey.wheel(120, 500).defaultPrevented).toBe(false);
+    journey.advance(1000);
+    expect(journey.scrollTo).toHaveBeenCalledTimes(calls);
+  } finally {
+    journey.restore();
+  }
+});
+
+it('아래 안내로 이동 중 방향을 바꾸면 06에 멈추고 05로 밀려 올라가지 않는다', () => {
+  const journey = setupWheelJourney(4565);
+  try {
+    journey.wheel(120);
+    journey.wheel(120);
+    journey.advance(1200);
+    expect(window.scrollY).toBeGreaterThan(5500);
+    journey.wheel(-600);
+    journey.advance(2000);
+    expect(window.scrollY).toBe(5500);
+  } finally {
+    journey.restore();
+  }
+});
+
+it('아래 안내 이동은 문서 끝에서 멈추고 애니메이션을 종료한다', () => {
+  const journey = setupWheelJourney(4565);
+  try {
+    journey.wheel(120);
+    journey.wheel(10000);
+    journey.advance(3500);
+    expect(window.scrollY).toBe(10000 - window.innerHeight);
+    const calls = journey.scrollTo.mock.calls.length;
+    journey.advance(1000);
+    expect(journey.scrollTo).toHaveBeenCalledTimes(calls);
+  } finally {
+    journey.restore();
+  }
+});
+
+it('화면을 떠나면 진행 중인 애니메이션을 정리한다', () => {
+  const journey = setupWheelJourney();
+  try {
+    journey.wheel(120);
+    journey.wheel(120);
+    journey.advance(160);
+    const calls = journey.scrollTo.mock.calls.length;
+    journey.unmount();
+    journey.advance(2000);
+    expect(journey.scrollTo).toHaveBeenCalledTimes(calls);
+  } finally {
+    journey.restore();
+  }
+});
+
+it('줄인 동작 설정에서는 애니메이션 없이 한 단계씩 이동한다', () => {
+  const journey = setupWheelJourney(0, true);
+  try {
+    journey.wheel(120);
+    expect(window.scrollY).toBe(1375);
+    journey.wheel(120);
+    expect(window.scrollY).toBe(2475);
+    journey.advance(2000);
+    expect(journey.scrollTo).toHaveBeenCalledTimes(2);
+  } finally {
+    journey.restore();
+  }
+});
+
+it('로고나 장면 메뉴를 누르면 진행 중인 휠 애니메이션이 새 이동을 방해하지 않는다', () => {
+  const journey = setupWheelJourney();
+  try {
+    journey.wheel(120);
+    journey.advance(160);
+    act(() => window.dispatchEvent(new Event('pointerdown')));
+    journey.setY(0);
+    journey.advance(2000);
+    expect(window.scrollY).toBe(0);
+  } finally {
+    journey.restore();
+  }
+});
 
 it('아래 안내에서 위로 길게 스와이프하면 여정에 들어오는 순간 06에서 멈춘다', () => {
   const layout = mockJourneyLayout();

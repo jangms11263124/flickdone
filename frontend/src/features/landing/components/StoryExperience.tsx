@@ -151,6 +151,12 @@ export function StoryExperience() {
       lastWheel = 0,
       prevWheel = 0,
       pushed = 0,
+      wheelDirection: 1 | -1 = 1,
+      wheelTarget: number | null = null,
+      wheelPosition = 0,
+      wheelVelocity = 0,
+      wheelFrameTime = 0,
+      wheelFrame = 0,
       stepped = false,
       touchY: number | null = null,
       touchFree = false,
@@ -158,11 +164,10 @@ export function StoryExperience() {
       settleTimer = 0;
     // dir 쪽으로 넘어갈 장면 위치. 여정 밖이면 null(평소 스크롤).
     // reach는 이번 입력이 그냥 스크롤했을 때 움직일 거리.
-    const targetFor = (dir: 1 | -1, reach: number) => {
+    const targetFor = (dir: 1 | -1, reach: number, y = window.scrollY) => {
       const ys = stops();
       if (!ys) return null;
-      const y = window.scrollY,
-        first = ys[0],
+      const first = ys[0],
         last = ys[ys.length - 1];
       if (dir > 0)
         return y < first - 2 || y >= last - 2
@@ -179,25 +184,121 @@ export function StoryExperience() {
       lockUntil = performance.now() + 700;
       window.scrollTo({ top, behavior: scrollMotion() });
     };
+    // 임계 감쇠로 속도를 유지하며 목적지만 바꾼다. 장면마다 smooth 스크롤을
+    // 다시 시작하면 감속·재출발이 반복되어 연속 입력도 걸리는 느낌이 난다.
+    const animateWheel = (now: number) => {
+      if (wheelTarget === null) return;
+      const dt = Math.min((now - wheelFrameTime) / 1000, 0.05);
+      wheelFrameTime = now;
+      const offset = wheelPosition - wheelTarget,
+        decay = Math.exp(-10 * dt),
+        change = (wheelVelocity + 10 * offset) * dt,
+        next = wheelTarget + (offset + change) * decay,
+        distance = Math.max(
+          -3200 * dt,
+          Math.min(3200 * dt, next - wheelPosition),
+        );
+      wheelVelocity =
+        Math.abs(next - wheelPosition) > 3200 * dt
+          ? distance / dt
+          : (wheelVelocity - 10 * change) * decay;
+      wheelPosition += distance;
+      if (
+        Math.abs(wheelTarget - wheelPosition) < 0.5 &&
+        Math.abs(wheelVelocity) < 5
+      ) {
+        window.scrollTo({ top: wheelTarget, behavior: 'instant' });
+        wheelTarget = null;
+        wheelVelocity = 0;
+        wheelFrame = 0;
+        pushed = 0;
+        return;
+      }
+      window.scrollTo({ top: wheelPosition, behavior: 'instant' });
+      wheelFrame = window.requestAnimationFrame(animateWheel);
+    };
+    const moveWheel = (top: number) => {
+      stepped = true;
+      if (scrollMotion() === 'instant') {
+        cancelWheel();
+        window.scrollTo({ top, behavior: 'instant' });
+        return;
+      }
+      if (wheelTarget === null) {
+        wheelPosition = window.scrollY;
+        wheelVelocity = 0;
+        wheelFrameTime = performance.now();
+        wheelFrame = window.requestAnimationFrame(animateWheel);
+      }
+      wheelTarget = top;
+    };
+    const cancelWheel = () => {
+      wheelTarget = null;
+      wheelVelocity = 0;
+      pushed = 0;
+      lockUntil = 0;
+      window.cancelAnimationFrame(wheelFrame);
+      wheelFrame = 0;
+    };
+    const exitTarget = (top: number, last: number) =>
+      Math.max(
+        last,
+        Math.min(
+          top,
+          document.documentElement.scrollHeight - window.innerHeight,
+        ),
+      );
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+      if (e.ctrlKey || !e.deltaY || Math.abs(e.deltaY) < Math.abs(e.deltaX))
+        return;
       const now = performance.now(),
         unit =
           e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1,
         amount = Math.abs(e.deltaY * unit);
       // 160ms 넘게 쉬면 새 손짓으로 본다.
-      if (now - lastWheel > 160) {
+      const dir = e.deltaY > 0 ? 1 : -1;
+      if (now - lastWheel > 160 || dir !== wheelDirection) {
         stepped = false;
         prevWheel = 0;
         pushed = 0;
       }
+      wheelDirection = dir;
       // 트랙패드 관성은 값이 점점 작아진다. 손을 뗀 뒤 남은 움직임으로 장면을 더 넘기지 않는다.
       const coasting =
         amount < prevWheel || (amount === prevWheel && amount < 40);
       lastWheel = now;
       prevWheel = amount;
+      // 도착 전에 목적지를 늘려 장면 경계에서 감속하지 않게 한다.
+      // 현재 위치에서 최대 두 장면까지만 앞서가 손을 뗀 뒤 길게 밀리지 않는다.
+      if (wheelTarget !== null) {
+        e.preventDefault();
+        const ys = stops();
+        const last = ys?.[ys.length - 1];
+        // 06에서 계속 굴리면 같은 속도로 안내 영역에 진입한다. 밖으로 나온
+        // 뒤에는 실제 휠 거리(관성 포함)만 더해 일반 스크롤로 자연스럽게 잇는다.
+        if (last !== undefined && wheelTarget > last) {
+          moveWheel(exitTarget(wheelTarget + dir * amount, last));
+          return;
+        }
+        if (!coasting) {
+          pushed += amount;
+          if (pushed >= 100) {
+            const next = targetFor(dir, 0);
+            if ((wheelTarget - window.scrollY) * dir < 0) {
+              if (next !== null) moveWheel(next);
+            } else if (next === wheelTarget) {
+              const farther = targetFor(dir, 0, wheelTarget);
+              if (farther !== null) moveWheel(farther);
+              else if (dir > 0 && last !== undefined)
+                moveWheel(exitTarget(wheelTarget + amount, last));
+            }
+            pushed = 0;
+          }
+        }
+        return;
+      }
       const busy = now < lockUntil,
-        top = targetFor(e.deltaY > 0 ? 1 : -1, amount);
+        top = targetFor(dir, amount);
       if (top === null) {
         // 06으로 넘긴 손짓의 남은 움직임은 삼켜 06에 머문다. 계속 굴리면 아래로 내려간다.
         if (stepped && (busy || coasting)) e.preventDefault();
@@ -215,9 +316,10 @@ export function StoryExperience() {
         if (pushed < 100) return;
       }
       pushed = 0;
-      jump(top);
+      moveWheel(top);
     };
     const onTouchStart = (e: TouchEvent) => {
+      cancelWheel();
       touchY = e.touches[0].clientY;
       stepped = false;
       const ys = stops();
@@ -254,6 +356,7 @@ export function StoryExperience() {
       const top = targetFor(down ? 1 : -1, window.innerHeight);
       if (top === null) return;
       e.preventDefault();
+      cancelWheel();
       stepped = false;
       jump(top);
     };
@@ -271,6 +374,7 @@ export function StoryExperience() {
     };
     // 스크롤바를 끌거나 관성으로 장면 사이에 멈추면 가장 가까운 장면에 맞춘다.
     const settle = () => {
+      if (wheelTarget !== null) return;
       // 손을 뗀 뒤 스크롤이 끝나면 아래에서 올라온 손짓도 끝난 것이다.
       if (touchY === null) fromBelow = false;
       const ys = stops();
@@ -294,20 +398,23 @@ export function StoryExperience() {
     window.addEventListener('touchend', onTouchEnd);
     window.addEventListener('touchcancel', onTouchEnd);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', cancelWheel);
     window.addEventListener('scroll', holdAtLast, {
       capture: true,
       passive: true,
     });
     if (hasScrollEnd) window.addEventListener('scrollend', settle);
-    else window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       window.clearTimeout(settleTimer);
+      window.cancelAnimationFrame(wheelFrame);
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('touchcancel', onTouchEnd);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', cancelWheel);
       window.removeEventListener('scroll', holdAtLast, { capture: true });
       window.removeEventListener('scrollend', settle);
       window.removeEventListener('scroll', onScroll);
