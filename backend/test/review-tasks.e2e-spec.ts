@@ -18,6 +18,7 @@ import {
 } from '../src/review/review-task.schema';
 import { ObjectStorage } from '../src/storage/object-storage';
 import { FakeObjectStorage } from './support/fake-object-storage';
+import { wallStatus } from './support/dfm-measurement-status.fixture';
 import { createLocalTestDatabase } from './support/local-test-database';
 import { AGREEMENTS, SIGNUP_PROFILE } from './support/order-auth.fixture';
 import { createOrderFixture } from './support/order-creation.fixture';
@@ -273,6 +274,23 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
     await download(tokens.operator).expect(410);
   });
 
+  async function insertMeshAnalysis(measurementStatus: unknown) {
+    const id = randomUUID();
+    await db()
+      .insert(s.meshAnalyses)
+      .values({
+        id,
+        analysisKey: randomUUID(),
+        analyzerVersion: 'review-test',
+        settingsHash: 'review-settings',
+        unit: 'MM',
+        measuredTarget: 'ORIGINAL',
+        repairStatus: 'NOT_NEEDED',
+        measurementStatus: measurementStatus as Record<string, unknown>,
+      });
+    return id;
+  }
+
   it('상세: 사유·품목별 가격·원가·DFM·RAG 근거·AI 호출, 없는 건 404', async () => {
     const t = await createTask();
     const [first] = t.revisionItems;
@@ -287,6 +305,7 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
         marginKrw: 3440,
         ragTimeFactor: '1.2048',
         ragMaterialFactor: '1.2836',
+        meshAnalysisId: await insertMeshAnalysis(wallStatus('PROBED', 0.072)),
       })
       .where(eq(s.quoteRevisionItems.id, first!.id));
     await db().insert(s.dfmResults).values({
@@ -384,10 +403,17 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
         ],
       },
       ragMatches: [{ historyNo: 'PH-0349', timeRatio: 1.1498, excluded: true }],
+      // 계산에 쓴 분석 결과의 벽 두께 제외 관측 (판정에 쓰지 않는 표시용, S15P31D110-427)
+      wallExcludedObservation: {
+        minimumMm: 0.072,
+        pointMm: [0, 0, 1],
+        hitPointMm: [0, 0, 0.8],
+      },
     });
     expect(body.items[1]).toMatchObject({
       dfm: { checks: [] },
       ragMatches: [],
+      wallExcludedObservation: null,
     });
     expect(code(await get('/rvw_nothing').expect(404))).toBe('NOT_FOUND');
   });

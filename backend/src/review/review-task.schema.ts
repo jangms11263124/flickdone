@@ -20,6 +20,7 @@ import { itemOptions, ragMatchSchema } from '../quotes/quote.schema';
 
 /** 검토 큐 요청·응답 형식 (docs/api.md 6장). 응답 스키마는 문서용이자 e2e에서 실제 응답 확인용 */
 const note = z.string().trim().min(1).max(2000);
+const vector3Mm = z.tuple([z.number(), z.number(), z.number()]);
 
 export const reviewTaskListQuerySchema = z.object({
   status: z.enum(reviewTaskStatus.enumValues).default('OPEN'),
@@ -214,6 +215,16 @@ export const reviewTaskDetailResponseSchema = z.strictObject({
         ),
       }),
       ragMatches: z.array(ragMatchSchema),
+      wallExcludedObservation: z
+        .strictObject({
+          minimumMm: z.number().describe('측정에서 제외한 최소 거리(mm)'),
+          pointMm: vector3Mm.describe('출발 면 위의 점'),
+          hitPointMm: vector3Mm.describe('맞은 면 위의 점'),
+        })
+        .nullable()
+        .describe(
+          '벽 두께 측정에서 제외한 짧은 거리(마주 보지 않는 면까지)와 위치. 판정에 쓰지 않는 운영자 확인용 근거. 좌표는 계산에 쓴 분석 메시(mm, 수리본일 수 있음) 기준. 기록이 없으면 null',
+        ),
     }),
   ),
   summary: z.strictObject({

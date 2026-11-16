@@ -64,3 +64,28 @@ export function assessWallLocal(
     issue: null,
   };
 }
+
+export type WallExcludedObservation = {
+  minimumMm: number;
+  pointMm: [number, number, number];
+  hitPointMm: [number, number, number];
+};
+
+/**
+ * 측정에서 제외한 짧은 거리(마주 보지 않는 면까지)와 그 위치. 운영자 확인용 표시이며 판정에 쓰지 않는다 (S15P31D110-427).
+ * 좌표는 분석 메시(mm, 수리본일 수 있음) 기준이다. 상태가 없거나 형식이 맞지 않으면 null.
+ */
+export function readWallExcludedObservation(
+  metadata: unknown,
+): WallExcludedObservation | null {
+  if (metadata == null) return null;
+  const parsed = measurementStatusSchema.safeParse(metadata);
+  if (!parsed.success || parsed.data.schemaVersion !== 2) return null;
+  const observation = parsed.data.wallLocalMinMm.excludedObservation;
+  if (!observation) return null;
+  return {
+    minimumMm: observation.minimumMm,
+    pointMm: observation.witness.pointMm,
+    hitPointMm: observation.witness.hitPointMm,
+  };
+}
