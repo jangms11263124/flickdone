@@ -147,7 +147,7 @@
   html:has([data-theme='museum-contrast']) {
     color-scheme: dark;
   }
-  /* 배송지 입력창 등 미술관 안의 스크롤 영역은 해당 테마 토큰을 사용한다. */
+  /* 미술관 대화상자 등 내부 스크롤 영역은 해당 테마 토큰을 사용한다. */
   [data-theme='museum'],
   [data-theme='museum-contrast'] {
     scrollbar-color: var(--sf-color-control-border) var(--sf-color-surface);

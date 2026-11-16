@@ -135,7 +135,7 @@ export function ExhibitArtwork({ exhibit }: { exhibit: PublicExhibit }) {
         >
           작품 자료 새로 불러오기
         </Button>
-        <ExhibitDonationDialog />
+        <ExhibitDonationDialog key={current.number} number={current.number} />
       </div>
     </div>
   );

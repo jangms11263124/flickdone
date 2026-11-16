@@ -5,7 +5,11 @@ import type { Request } from 'express';
 import type { z } from 'zod';
 import { QuoteIntakeService } from '../ai/quote-intake.service';
 import { AuthKeys, publicId } from '../auth/auth-crypto';
-import { AccessTokenAuthenticator, lockActor } from '../auth/auth.guard';
+import {
+  AccessTokenAuthenticator,
+  lockActor,
+  type AuthUser,
+} from '../auth/auth.guard';
 import { RateLimitService } from '../auth/rate-limit.service';
 import { ApiError } from '../common/api-error';
 import { uuidv7 } from '../common/uuid';
@@ -28,14 +32,14 @@ import {
   type exhibitPatchSchema,
   type UploadUrlRequest,
 } from './exhibits.schema';
+import { orderable, quoteDefaults, type Exhibit } from './exhibit-record';
+import { ExhibitEstimateService } from './exhibit-estimate.service';
 
 /**
  * 공개 조회 IP당 한도 (목록·상세 같은 버킷). 전시장 관람객은 같은 와이파이(같은 공인 IP)를 나눠 쓰므로
  * 사람당이 아니라 전시장 하나 기준: 관람객 100명이 1분에 몇 번씩 불러도 넘지 않게 (S15P31D110-386)
  */
 export const PUBLIC_IP_LIMIT = { count: 600, windowSeconds: 60 };
-
-type Exhibit = typeof exhibits.$inferSelect;
 
 const COLUMNS = {
   audio: 'audioKey',
@@ -68,28 +72,6 @@ function contentTypeOf(asset: ExhibitAsset, key: string): string {
   return found[0];
 }
 const modelFormat = (key: string) => (key.endsWith('.obj') ? 'OBJ' : 'STL');
-
-/** 주문하기가 열리는 조건: 숨기지 않음, 모델·기본 재질·저작권 확인 */
-function orderable(row: Exhibit): boolean {
-  return (
-    row.hiddenAt === null &&
-    row.modelKey !== null &&
-    row.defaultMaterialCode !== null &&
-    row.rightsConfirmedAt !== null
-  );
-}
-
-function quoteDefaults(row: Exhibit) {
-  if (row.defaultMaterialCode === null) return null;
-  return {
-    materialCode: row.defaultMaterialCode,
-    finishCodes: row.defaultFinishCodes,
-    layerHeightMm:
-      row.defaultLayerHeightMm === null
-        ? null
-        : Number(row.defaultLayerHeightMm),
-  };
-}
 
 /** 번호 unique에 걸리면 409. 숨긴 작품 번호도 포함 */
 async function numberGuard<T>(write: Promise<T>): Promise<T> {
@@ -144,6 +126,7 @@ export class ExhibitsService {
     private readonly keys: AuthKeys,
     private readonly accessToken: AccessTokenAuthenticator,
     private readonly quotes: QuoteIntakeService,
+    private readonly estimates: ExhibitEstimateService,
   ) {}
 
   /** GET /exhibits: 로그인 없음. 숨긴 작품 빼고 번호순, 사진 주소 포함 */
@@ -187,6 +170,12 @@ export class ExhibitsService {
         : { modelUrl: null, modelFormat: null }),
       orderable: orderable(row),
     };
+  }
+
+  async donationEstimate(request: Request, params: unknown) {
+    await this.consumePublic(request);
+    const { number } = parseBody(numberParamSchema, params);
+    return this.db.transaction((tx) => this.estimates.read(tx, number));
   }
 
   /**
@@ -281,7 +270,11 @@ export class ExhibitsService {
     return adminView(row!);
   }
 
-  async update(exhibitId: string, body: z.infer<typeof exhibitPatchSchema>) {
+  async update(
+    exhibitId: string,
+    body: z.infer<typeof exhibitPatchSchema>,
+    user: AuthUser,
+  ) {
     const { hidden, quoteDefaults: defaults, rightsNote, ...fields } = body;
     await this.find(exhibitId);
     const hiddenAt =
@@ -301,20 +294,25 @@ export class ExhibitsService {
             defaultFinishCodes: stored?.finishCodes ?? [],
             defaultLayerHeightMm: stored?.layerHeightMm?.toFixed(2) ?? null,
           };
-    const [row] = await numberGuard(
-      this.db
-        .update(exhibits)
-        .set({
-          ...fields,
-          ...hiddenAt,
-          ...rights,
-          ...quote,
-          updatedAt: sql`now()`,
-        })
-        .where(eq(exhibits.publicId, exhibitId))
-        .returning(),
-    );
-    if (!row) throw notFound();
+    const row = await this.db.transaction(async (tx) => {
+      await lockActor(tx, user);
+      const [updated] = await numberGuard(
+        tx
+          .update(exhibits)
+          .set({
+            ...fields,
+            ...hiddenAt,
+            ...rights,
+            ...quote,
+            updatedAt: sql`now()`,
+          })
+          .where(eq(exhibits.publicId, exhibitId))
+          .returning(),
+      );
+      if (!updated) throw notFound();
+      await this.estimates.prepare(tx, updated, user);
+      return updated;
+    });
     return adminView(row);
   }
 
@@ -349,6 +347,7 @@ export class ExhibitsService {
     exhibitId: string,
     asset: ExhibitAsset,
     body: CompleteRequest,
+    user?: AuthUser,
   ) {
     await this.find(exhibitId);
     const object = await this.storage.head(body.uploadKey);
@@ -366,12 +365,18 @@ export class ExhibitsService {
       );
     if (object.sizeBytes > EXHIBIT_ASSETS[asset].maxBytes)
       throw tooLarge(asset);
-    const [row] = await this.db
-      .update(exhibits)
-      .set({ [COLUMNS[asset]]: body.uploadKey, updatedAt: sql`now()` })
-      .where(eq(exhibits.publicId, exhibitId))
-      .returning();
-    if (!row) throw notFound();
+    const row = await this.db.transaction(async (tx) => {
+      if (user) await lockActor(tx, user);
+      const [updated] = await tx
+        .update(exhibits)
+        .set({ [COLUMNS[asset]]: body.uploadKey, updatedAt: sql`now()` })
+        .where(eq(exhibits.publicId, exhibitId))
+        .returning();
+      if (!updated) throw notFound();
+      if (asset === 'model' && user)
+        await this.estimates.prepare(tx, updated, user);
+      return updated;
+    });
     return adminView(row);
   }
 
