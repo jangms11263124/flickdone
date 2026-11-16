@@ -23,7 +23,7 @@ export function MuseumShell({ children }: { children: ReactNode }) {
         <header className="border-b border-border px-4 md:px-8">
           <div className="mx-auto flex max-w-content flex-wrap items-center justify-between gap-4 py-5">
             <Link
-              href="/exhibits"
+              href="/tactilemuseum"
               className="grid min-h-11 content-center gap-1 rounded-field focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
               aria-label="촉각 미술관 홈"
             >
@@ -40,16 +40,10 @@ export function MuseumShell({ children }: { children: ReactNode }) {
                 className="flex items-center gap-4 text-label"
               >
                 <Link
-                  href="/exhibits#collection"
+                  href="/tactilemuseum#collection"
                   className="inline-flex min-h-11 items-center rounded-field hover:underline focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   작품 둘러보기
-                </Link>
-                <Link
-                  href="/exhibits#guide"
-                  className="inline-flex min-h-11 items-center rounded-field hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-                >
-                  번호로 찾기
                 </Link>
               </nav>
               <Button

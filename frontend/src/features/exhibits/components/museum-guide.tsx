@@ -1,0 +1,160 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Sentences } from '@/components/ui/sentences';
+import { isApiError } from '@/lib/api';
+import { fetchExhibit, type PublicExhibit } from '../api/exhibits-api';
+import { ExhibitArtwork } from './exhibit-artwork';
+import { ExhibitQuoteButton } from './exhibit-quote-button';
+
+type Lookup =
+  | { status: 'loading'; number: number }
+  | { status: 'ready'; exhibit: PublicExhibit }
+  | { status: 'error'; message: string };
+
+function lookupFailure(error: unknown): string {
+  if (isApiError(error) && error.status === 404)
+    return '이 작품을 찾을 수 없어요. 작품 목록에서 다시 골라주세요.';
+  if (isApiError(error) && error.status === 429)
+    return '잠시 후 다시 시도해주세요.';
+  return '작품을 불러오지 못했어요. 다시 시도해주세요.';
+}
+
+/** 화면 읽기 프로그램에 알릴 글 */
+function statusText(lookup: Lookup): string {
+  if (lookup.status === 'loading')
+    return `${lookup.number}번 작품을 찾는 중이에요.`;
+  if (lookup.status === 'ready')
+    return `${lookup.exhibit.number}번 ${lookup.exhibit.title}`;
+  return '';
+}
+
+/**
+ * 촉각 미술관에서 선택한 작품의 상세 감상 (S15P31D110-416, docs/api.md 15장). 로그인 없이 쓴다.
+ * 목록에서 선택한 작품의 설명을 보여 주고 녹음을 재생한다. 재생은 `<audio>`로만 한다(재생 주소가 attachment라 링크로 열면 내려받기가 된다)
+ */
+export function MuseumGuide({ initialNumber }: { initialNumber: number }) {
+  const [lookup, setLookup] = useState<Lookup>({
+    status: 'loading',
+    number: initialNumber,
+  });
+  const [playBlocked, setPlayBlocked] = useState(false);
+  const audio = useRef<HTMLAudioElement>(null);
+  const request = useRef<AbortController | null>(null);
+  // 만료된 재생 주소는 한 번만 새로 받는다 (5분 주소, docs/api.md 15장)
+  const refreshed = useRef(false);
+
+  const load = useCallback(async (number: number, refresh = false) => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    refreshed.current = refresh;
+    setPlayBlocked(false);
+    setLookup({ status: 'loading', number });
+    try {
+      const exhibit = await fetchExhibit(number, controller.signal);
+      if (!controller.signal.aborted) setLookup({ status: 'ready', exhibit });
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setLookup({ status: 'error', message: lookupFailure(error) });
+    }
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    request.current = controller;
+    void fetchExhibit(initialNumber, controller.signal).then(
+      (exhibit) => {
+        if (!controller.signal.aborted) setLookup({ status: 'ready', exhibit });
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted)
+          setLookup({ status: 'error', message: lookupFailure(error) });
+      },
+    );
+    return () => request.current?.abort();
+  }, [initialNumber]);
+
+  const exhibit = lookup.status === 'ready' ? lookup.exhibit : null;
+  useEffect(() => {
+    if (!exhibit?.audioUrl) return;
+    // 사파리 등은 누르지 않은 재생을 막는다 → 재생 버튼을 누르게 안내한다
+    audio.current?.play().catch(() => setPlayBlocked(true));
+  }, [exhibit]);
+
+  return (
+    <div className="mx-auto grid w-full gap-6 py-8 md:py-12">
+      <h1 className="text-page font-bold">작품 감상</h1>
+      {/* 처음부터 있는 영역에서 글만 바꿔야 읽는다 (docs/ui-rules.md 10.4) */}
+      <p role="status" className="sr-only">
+        {statusText(lookup)}
+      </p>
+      {lookup.status === 'error' && (
+        <div className="grid justify-items-start gap-3">
+          <p
+            role="alert"
+            className="rounded-field bg-danger-bg px-4 py-3 text-label text-danger"
+          >
+            {lookup.message}
+          </p>
+          <Button onClick={() => void load(initialNumber)}>
+            다시 불러오기
+          </Button>
+        </div>
+      )}
+      {exhibit && (
+        <section
+          aria-labelledby="exhibit-title"
+          className="grid gap-4 rounded-card border border-border bg-card p-6 max-sm:p-4"
+        >
+          <div className="grid gap-1">
+            <p className="text-label text-muted-foreground">
+              {exhibit.number}번
+            </p>
+            <h2 id="exhibit-title" className="text-section font-bold">
+              {exhibit.title}
+            </h2>
+            <p className="text-label text-muted-foreground">
+              {exhibit.artist ?? '작자 미상'}
+            </p>
+          </div>
+          <ExhibitArtwork key={exhibit.number} exhibit={exhibit} />
+          {exhibit.audioUrl ? (
+            <>
+              <audio
+                ref={audio}
+                controls
+                src={exhibit.audioUrl}
+                className="w-full"
+                aria-label={`${exhibit.title} 음성 안내`}
+                onPlay={() => setPlayBlocked(false)}
+                onError={() => {
+                  if (!refreshed.current) void load(exhibit.number, true);
+                }}
+              />
+              {playBlocked && (
+                <p className="text-label text-muted-foreground">
+                  재생 버튼을 눌러 들어주세요.
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="text-label text-muted-foreground">
+              음성 안내는 준비 중이에요. 설명을 읽어주세요.
+            </p>
+          )}
+          <p className="text-body text-pretty">
+            <Sentences text={exhibit.description} />
+          </p>
+          {exhibit.orderable ? (
+            <ExhibitQuoteButton key={exhibit.number} number={exhibit.number} />
+          ) : (
+            <p className="text-label text-muted-foreground">
+              이 작품은 현재 감상만 가능해요.
+            </p>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

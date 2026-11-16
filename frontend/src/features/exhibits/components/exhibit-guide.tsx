@@ -1,12 +1,6 @@
 'use client';
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type SubmitEvent,
-} from 'react';
+import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -18,8 +12,6 @@ import {
   type SpeechFailure,
 } from '../hooks/use-number-speech';
 import { parseTypedNumber } from '../utils/exhibit-number';
-import { ExhibitArtwork } from './exhibit-artwork';
-import { ExhibitQuoteButton } from './exhibit-quote-button';
 
 const NUMBER_ERROR = '1부터 9999까지 숫자를 입력해주세요.';
 const SPEECH_MESSAGE: Record<SpeechFailure, string> = {
@@ -55,18 +47,11 @@ function statusText(lookup: Lookup): string {
  * 작품 번호 음성 안내 (S15P31D110-313, docs/api.md 15장). 로그인 없이 쓴다.
  * 번호를 넣거나 말하면 설명을 보여 주고 녹음을 바로 재생한다. 재생은 `<audio>`로만 한다(재생 주소가 attachment라 링크로 열면 내려받기가 된다)
  */
-export function ExhibitGuide({
-  initialNumber,
-  embedded = false,
-}: { initialNumber?: number; embedded?: boolean } = {}) {
-  const [text, setText] = useState(initialNumber ? String(initialNumber) : '');
+export function ExhibitGuide() {
+  const [text, setText] = useState('');
   const [inputError, setInputError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [lookup, setLookup] = useState<Lookup>(
-    initialNumber === undefined
-      ? { status: 'idle' }
-      : { status: 'loading', number: initialNumber },
-  );
+  const [lookup, setLookup] = useState<Lookup>({ status: 'idle' });
   const [playBlocked, setPlayBlocked] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const audio = useRef<HTMLAudioElement>(null);
@@ -74,7 +59,7 @@ export function ExhibitGuide({
   // 만료된 재생 주소는 한 번만 새로 받는다 (5분 주소, docs/api.md 15장)
   const refreshed = useRef(false);
 
-  const load = useCallback(async (number: number, refresh = false) => {
+  const load = async (number: number, refresh = false) => {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
@@ -89,27 +74,8 @@ export function ExhibitGuide({
       if (!controller.signal.aborted)
         setLookup({ status: 'error', message: lookupFailure(error, number) });
     }
-  }, []);
-  useEffect(() => {
-    if (initialNumber !== undefined) {
-      const controller = new AbortController();
-      request.current = controller;
-      void fetchExhibit(initialNumber, controller.signal).then(
-        (exhibit) => {
-          if (!controller.signal.aborted)
-            setLookup({ status: 'ready', exhibit });
-        },
-        (error: unknown) => {
-          if (!controller.signal.aborted)
-            setLookup({
-              status: 'error',
-              message: lookupFailure(error, initialNumber),
-            });
-        },
-      );
-    }
-    return () => request.current?.abort();
-  }, [initialNumber]);
+  };
+  useEffect(() => () => request.current?.abort(), []);
 
   const exhibit = lookup.status === 'ready' ? lookup.exhibit : null;
   useEffect(() => {
@@ -140,13 +106,9 @@ export function ExhibitGuide({
   };
 
   return (
-    <div className="mx-auto grid w-full gap-6 py-8 md:py-12">
+    <div className="mx-auto grid w-full max-w-xl gap-6 py-8 md:py-12">
       <div className="grid gap-2">
-        {embedded ? (
-          <h2 className="text-section font-bold">번호로 작품 찾기</h2>
-        ) : (
-          <h1 className="text-page font-bold">작품 안내</h1>
-        )}
+        <h1 className="text-page font-bold">작품 안내</h1>
         <p className="text-muted-foreground">
           작품 옆에 적힌 번호를 입력하거나 말해주세요.
         </p>
@@ -223,11 +185,7 @@ export function ExhibitGuide({
             <h2 id="exhibit-title" className="text-section font-bold">
               {exhibit.title}
             </h2>
-            <p className="text-label text-muted-foreground">
-              {exhibit.artist ?? '작자 미상'}
-            </p>
           </div>
-          <ExhibitArtwork key={exhibit.number} exhibit={exhibit} />
           {exhibit.audioUrl ? (
             <>
               <audio
@@ -255,13 +213,6 @@ export function ExhibitGuide({
           <p className="text-body text-pretty">
             <Sentences text={exhibit.description} />
           </p>
-          {exhibit.orderable ? (
-            <ExhibitQuoteButton key={exhibit.number} number={exhibit.number} />
-          ) : (
-            <p className="text-label text-muted-foreground">
-              이 작품은 현재 감상만 가능해요.
-            </p>
-          )}
         </section>
       )}
     </div>

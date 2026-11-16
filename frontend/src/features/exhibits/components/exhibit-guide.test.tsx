@@ -80,6 +80,29 @@ function search(value: string) {
 }
 
 describe('ExhibitGuide', () => {
+  it('원화·모델이 등록돼 있어도 기존 작품 안내는 번호·설명·음성만 제공한다', async () => {
+    fakeBackend({
+      [LOOKUP_12]: () =>
+        json(200, {
+          ...exhibit,
+          imageUrl: 'https://storage.test/original.jpg',
+          modelUrl: 'https://storage.test/model.stl',
+          modelFormat: 'STL',
+          orderable: true,
+        }),
+    });
+    render(<ExhibitGuide />);
+    search('12');
+    expect(
+      await screen.findByRole('heading', { level: 2, name: '물레방아' }),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('물레방아 음성 안내')).toBeTruthy();
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.queryByRole('group', { name: '작품 감상 방식' })).toBeNull();
+    expect(
+      screen.queryByRole('link', { name: '로그인하고 견적 받기' }),
+    ).toBeNull();
+  });
   it('번호를 넣으면 설명을 보이고 녹음을 바로 재생한다', async () => {
     const calls = fakeBackend({ [LOOKUP_12]: () => json(200, exhibit) });
     render(<ExhibitGuide />);
