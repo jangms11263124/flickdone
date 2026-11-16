@@ -34,7 +34,7 @@ def rollout(environment, plan, pipeline_id):
             'stage': 'worker', 'tags': ['d110'], 'needs': [name],
             'when': 'manual', 'allow_failure': True,
             'resource_group': f'{environment}-deployment',
-            'environment': {'name': environment},
+            'environment': {'name': f'{environment}/cpu-workers'},
             'variables': {
                 'DEPLOY_HOST': f'${environment.upper()}_DEPLOY_HOST',
                 'DEPLOY_SSH_KEY': f'${environment.upper()}_DEPLOY_SSH_KEY',

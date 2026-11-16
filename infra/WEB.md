@@ -488,7 +488,8 @@ GitLab에는 대용량 파일을 업로드하지 않는다.
 
 #### 이미지 빌드 전 배포 서버 검사
 
-`dev-deploy`·`qa-deploy`는 `check-deploy-from-runner.sh`로 대상 웹 서버를 먼저 검사한다.
+Dev 하위 파이프라인의 `prepare-deployment`와 QA의 `qa-deploy`는
+`check-deploy-from-runner.sh`로 대상 웹 서버를 먼저 검사한다.
 SSH 서버 호스트키를 검증한 뒤 실제 `deploy` 계정으로 `check-deploy-target.py`를 실행한다.
 웹 Compose 사전 검사는 현재 배포본 기준이다. 새 릴리스의 Compose 변경은 기존대로 이미지 전송 후, 앱 교체 전에 검사한다.
 환경파일 내용과 Docker·Compose의 상세 오류는 로그에 출력하지 않는다. 권한 변경·파일 생성·컨테이너 교체·DB 작업도 하지 않는다.
@@ -545,8 +546,9 @@ Runner를 옮기면 필요한 파일도 이전해야 하며, 여러 Runner를 �
   테스트할 커밋의 파이프라인에서 `dev-deploy`의 실행 버튼을 누르면 세 이미지의
   빌드·압축·보관·전송·교체·헬스체크·실패 시 복구를 순서대로 실행한다.
   테스트 중에는 추가 배포 버튼을 누르지 않고 팀에 현재 테스트 커밋을 공유한다.
-  선택 작업이므로 실행하지 않아도 빌드 파이프라인은 성공할 수 있다. 실행 실패도 전체 파이프라인을
-  실패시키지 않으므로 배포 작업과 환경 상태를 별도로 확인해야 한다.
+  시작 버튼은 선택 사항이므로 실행하지 않아도 검사 파이프라인은 성공할 수 있다.
+  버튼은 요청 접수만 하고, `dev-rollout`이 필수 하위 파이프라인의 결과를 전달한다.
+  실행 후 사전 검사·빌드·준비·DB 마이그레이션·앱 배포 실패는 상위 파이프라인도 실패시킨다.
 - 보호된 `vMAJOR.MINOR.PATCH` 태그는 현재 `main` 커밋과 일치할 때만 QA에 배포한다.
 - 기능 브랜치는 MR에서 변경된 이미지만 빌드 검증한다. Dev·QA 배포 키는 Protected로 유지한다.
 - Runner 태그 `d110`은 한 Runner를 가리켜야 한다. 결과물은 그 Runner 홈에 보관한다.
@@ -581,11 +583,12 @@ Docker는 모의 처리하며 성공·헬스체크 실패 복구·체크섬 오�
 
 자동 배포에서는 다음 승인 절차를 사용한다. 아래 수동 명령 절차는 비상 수동 배포용이다.
 
-1. Dev는 `dev-deploy`를 수동 실행하고, QA는 보호된 버전 태그의 `qa-deploy`에서 준비한다.
+1. Dev는 `dev-deploy`를 수동 실행하면 `dev-rollout`이 여는 하위 파이프라인의
+   `prepare-deployment`에서 준비한다. QA는 보호된 버전 태그의 `qa-deploy`에서 준비한다.
    준비 작업은 이미지 빌드·전송과 읽기 전용 DB 조회만 수행한다.
 2. 준비 작업의 작은 artifact인 `migration-review.md`에서 미적용 SQL을 검토한다.
    이미지 압축 파일이나 서버 환경파일은 GitLab artifact에 올리지 않는다.
-3. `dev-rollout`/`qa-rollout`에서 생성된 하위 파이프라인을 연다.
+3. Dev는 하위 파이프라인의 `rollout`, QA는 `qa-rollout`에서 생성된 하위 파이프라인을 연다.
    미적용 SQL이 없으면 `deploy-app`이 자동 진행하고, 있으면
    `approve-migrations-and-deploy`가 수동 승인 대기한다. SQL·백업 필요성·구버전 앱 호환성을
    확인한 운영자가 해당 버튼을 실행한다. 별도 인원의 승인을 강제하는 GitLab 결재 기능은 아니다.
@@ -599,11 +602,53 @@ Dev의 서비스 DB 백업과 별도 DB 복원 검증은 [DB_BACKUP.md](DB_BACKU
    삭제·이름 변경 등은 구버전 앱도 동작하도록 나누어 배포해야 한다.
 
 승인 대기 중 다른 배포가 DB를 바꾸면 새 계획으로 다시 준비해야 한다. 이미 시도한 릴리스 폴더를
-재사용하지 말고 새 파이프라인을 실행한다. Dev의 선택적 배포는 상위 파이프라인이 성공이어도
-실패하거나 대기 중일 수 있으므로 배포 작업과 하위 파이프라인 상태를 직접 확인한다.
+재사용하지 말고 새 파이프라인을 실행한다. Dev는 가장 바깥 파이프라인 대신 준비가 실행된
+하위 파이프라인 ID로 보관 폴더와 릴리스 폴더를 식별한다. 생성기는 이 ID를 앱·워커 적용에 고정한다.
 
 CPU 워커 2종은 앱 배포 성공 후 같은 하위 파이프라인의 별도 수동 작업에서 배포한다.
 준비할 환경파일·SSH 변수·Pub/Sub 정보는 [WORKER.md](WORKER.md)를 따른다.
+
+#### 배포 상태 해석 (S15P31D110-270)
+
+| 상황 | 상위 파이프라인 기대 상태 | 환경 배포 기록 |
+| --- | --- | --- |
+| Dev 버튼 미실행, 검사 성공 | 성공 (`dev-rollout`은 건너뜀) | 새 배포 없음 |
+| Dev 시작 후 사전 검사·필수 빌드·준비 실패 | 실패 | 새 서비스 배포 성공 기록 없음 |
+| 준비 완료, DB 승인 대기 | 대기/진행 중, 성공 아님 | 새 서비스 배포 성공 기록 없음 |
+| 승인한 DB 마이그레이션 또는 앱 적용 실패 | 실패 | 앱 적용 작업이 시작됐다면 실패 기록 |
+| 앱 적용·헬스체크 성공, CPU 워커 미실행 | 성공 | 웹 환경 `dev` 또는 `qa` 성공 |
+| 앱 성공 후 선택 CPU 워커 실패 | 경고를 동반한 성공 | 웹 성공 유지, `dev/cpu-workers` 또는 `qa/cpu-workers` 실패 |
+
+`dev-deploy`의 초록색은 요청 접수 성공이다. 실제 완료는 `dev-rollout`과 최종 앱 작업으로 확인한다.
+준비 작업은 `environment.action: prepare`라 서비스 배포 기록을 만들지 않는다.
+앱과 CPU 워커의 환경 이름도 분리해 워커 결과가 웹 배포 기록을 덮어쓰지 않게 한다.
+CPU 워커는 선택 작업이므로 실패해도 웹 배포 전체를 실패시키지 않으며, 해당 작업 로그에서 따로 대응한다.
+
+Dev는 선택 수동 요청 → 필수 bridge → 준비 하위 파이프라인 → 앱 하위 파이프라인의 구조다.
+수동 요청을 실행하지 않으면 `needs`로 연결된 bridge도 건너뛴다.
+요청을 실행하면 두 bridge의 `strategy: mirror`가 필수 실패와 DB 승인 대기를 상위로 전달한다.
+bridge에는 `resource_group`을 걸지 않는다. 하위 작업이 같은 잠금을 얻어야 하므로 교착될 수 있다.
+기존 서버 잠금·마이그레이션 해시 검사·실패 시 복구는 그대로 적용한다.
+
+필요 버전은 `strategy: mirror`가 도입된 GitLab 18.2 이상이며, 작업 시 서버는 18.11.5였다.
+근거: [수동 작업과 needs](https://about.gitlab.com/blog/dag-manual-fix/),
+[trigger:strategy](https://docs.gitlab.com/ci/yaml/#triggerstrategy).
+Dev는 하위 파이프라인 두 단계 한도를 사용하므로 앱 하위에서 다시 자식 파이프라인을 추가하면 안 된다.
+
+검증은 `test-ci.cjs`의 선택 버튼·필수 mirror 연결 검사와 준비 명령 실패 모의 실행,
+`test-create-rollout.py`의 승인/환경 분리·생성된 작업의 상태 정책 모의 검사를 사용한다.
+모의 상태 계산은 GitLab 스케줄러 실행 증거가 아니다.
+CI Lint도 문법·설정 검증이며 실제 배포 검증을 대신하지 않는다.
+반영 후 별도 검증 환경에서 미실행 후 뒤늦은 버튼 실행, 필수 단계 실패, DB 승인 대기,
+선택 워커 미실행/실패를 실제 CI로 확인해야 한다. 수동 요청 자체의 Runner 장애는 허용 실패로 남으므로
+요청 성공 후 `dev-rollout`이 시작됐는지도 확인한다.
+
+2026-11-16 로컬 검증: `test-ci.cjs`의 설정 검사·Dev/QA 준비 8개 모의 실행과
+`test-create-rollout.py` 5개 테스트, DB 연결을 모의 처리한 `migration-plan.test.cjs` 10개 테스트를 통과했다.
+GitLab 18.11.5 CI Lint에서 루트 설정
+(develop 생성 dry-run 포함), Dev 준비 설정, Dev/QA의 승인 유무별 생성 설정 4개가 오류·경고 없이 유효했다.
+실제 CI 실행·서비스 배포·DB 변경은 하지 않았다. 기존 사전 검사 13개 중 2개는 Windows의
+WSL Bash 부재·경로 구분자 차이로 실패했으며, Docker 엔진 부재로 Linux 전체 회귀 검증은 남아 있다.
 
 검증: `node --test backend/tools/migration-plan.test.cjs`와 Linux의
 `python3 infra/scripts/test-create-rollout.py`, `python3 infra/scripts/test-deploy-release.py`.
