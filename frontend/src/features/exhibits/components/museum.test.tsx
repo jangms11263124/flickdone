@@ -101,6 +101,76 @@ describe('미술관 목록과 감상', () => {
     render(<MuseumCollection />);
     expect(await screen.findByText(/전시할 작품을 준비 중/)).toBeTruthy();
   });
+  it('사진 갱신은 해당 작품만 조회하며 다른 카드의 이미지와 DOM을 유지한다', async () => {
+    const items = Array.from({ length: 9 }, (_, index) => ({
+      ...exhibit,
+      number: index + 12,
+      title: `작품 ${index + 12}`,
+      imageUrl: `https://storage.test/${index + 12}.jpg`,
+    }));
+    const calls = fakeBackend({
+      [listRoute]: () => json(200, { items }),
+      [detailRoute]: () =>
+        json(200, {
+          ...exhibit,
+          imageUrl: 'https://storage.test/12-renewed.jpg',
+        }),
+    });
+    render(<MuseumCollection />);
+    const failed = await screen.findByAltText('작품 12 원화');
+    const kept = screen.getByAltText('작품 13 원화');
+    const keptLink = screen.getByRole('link', { name: /작품 13/ });
+    fireEvent.error(failed);
+    await waitFor(() =>
+      expect(screen.getByAltText('작품 12 원화').getAttribute('src')).toBe(
+        'https://storage.test/12-renewed.jpg',
+      ),
+    );
+    expect(screen.getByAltText('작품 13 원화')).toBe(kept);
+    expect(screen.getByRole('link', { name: /작품 13/ })).toBe(keptLink);
+    expect(kept.getAttribute('src')).toBe(items[1]?.imageUrl);
+    expect(screen.getAllByRole('link')).toHaveLength(9);
+    expect(countCalls(calls, listRoute)).toBe(1);
+    expect(countCalls(calls, detailRoute)).toBe(1);
+    fireEvent.error(screen.getByAltText('작품 12 원화'));
+    expect(countCalls(calls, detailRoute)).toBe(1);
+  });
+  it.each([429, 503])(
+    '사진 갱신이 %s로 실패해도 기존 카드와 정상 사진을 유지한다',
+    async (status) => {
+      const items = Array.from({ length: 9 }, (_, index) => ({
+        ...exhibit,
+        number: index + 12,
+        title: `작품 ${index + 12}`,
+        imageUrl: `https://storage.test/${index + 12}.jpg`,
+      }));
+      let resolve: (response: Response) => void = () => {};
+      const response = new Promise<Response>((done) => {
+        resolve = done;
+      });
+      const calls = fakeBackend({
+        [listRoute]: () => json(200, { items }),
+        [detailRoute]: () => response,
+      });
+      render(<MuseumCollection />);
+      const failed = await screen.findByAltText('작품 12 원화');
+      const kept = screen.getByAltText('작품 13 원화');
+      fireEvent.error(failed);
+      await act(async () =>
+        resolve(
+          apiError(
+            status,
+            status === 429 ? 'RATE_LIMITED' : 'STORAGE_UNAVAILABLE',
+          ),
+        ),
+      );
+      expect(screen.getAllByRole('link')).toHaveLength(9);
+      expect(screen.getByAltText('작품 13 원화')).toBe(kept);
+      expect(screen.getByText('원화를 불러오지 못했어요.')).toBeTruthy();
+      expect(screen.queryByText('작품 목록을 불러오지 못했어요.')).toBeNull();
+      expect(countCalls(calls, listRoute)).toBe(1);
+    },
+  );
   it('목록 실패 후 다시 불러올 수 있다', async () => {
     let attempts = 0;
     fakeBackend({

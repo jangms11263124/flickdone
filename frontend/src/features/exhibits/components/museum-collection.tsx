@@ -4,7 +4,11 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { fetchPublicExhibits, type PublicExhibits } from '../api/exhibits-api';
+import {
+  fetchExhibit,
+  fetchPublicExhibits,
+  type PublicExhibits,
+} from '../api/exhibits-api';
 import { ExhibitImage } from './exhibit-image';
 
 type Collection =
@@ -16,6 +20,11 @@ export function MuseumCollection() {
   const [state, setState] = useState<Collection>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const refreshedImages = useRef(new Set<number>());
+  const imageRequests = useRef(new Map<number, AbortController>());
+  useEffect(() => {
+    const requests = imageRequests.current;
+    return () => requests.forEach((controller) => controller.abort());
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     void fetchPublicExhibits(controller.signal).then(
@@ -32,6 +41,33 @@ export function MuseumCollection() {
   function retry() {
     setState({ status: 'loading' });
     setAttempt((value) => value + 1);
+  }
+
+  async function refreshImage(number: number) {
+    if (refreshedImages.current.has(number)) return;
+    refreshedImages.current.add(number);
+    const controller = new AbortController();
+    imageRequests.current.set(number, controller);
+    try {
+      const fresh = await fetchExhibit(number, controller.signal);
+      if (controller.signal.aborted) return;
+      setState((current) =>
+        current.status === 'ready'
+          ? {
+              ...current,
+              items: current.items.map((item) =>
+                item.number === number
+                  ? { ...item, imageUrl: fresh.imageUrl }
+                  : item,
+              ),
+            }
+          : current,
+      );
+    } catch {
+      // 사진 갱신 실패로 목록을 지우지 않고 해당 사진의 실패 안내만 유지한다.
+    } finally {
+      imageRequests.current.delete(number);
+    }
   }
 
   return (
@@ -89,14 +125,10 @@ export function MuseumCollection() {
                   className="group grid h-full gap-4 rounded-card border border-transparent p-2 text-foreground transition-colors hover:border-border focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
                 >
                   <ExhibitImage
-                    key={attempt}
+                    key={item.imageUrl}
                     url={item.imageUrl}
                     title={item.title}
-                    onError={() => {
-                      if (refreshedImages.current.has(item.number)) return;
-                      refreshedImages.current.add(item.number);
-                      setAttempt((value) => value + 1);
-                    }}
+                    onError={() => void refreshImage(item.number)}
                   />
                   <div className="flex items-start justify-between gap-3 px-1">
                     <div className="grid min-w-0 gap-2">
