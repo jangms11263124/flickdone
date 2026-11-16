@@ -673,11 +673,11 @@ function QuoteEditBody({
           ) : (
             <section
               aria-labelledby="preview-title"
-              className="flex min-w-0 flex-col overflow-hidden rounded-board border border-border bg-stage max-md:-mx-4 max-md:rounded-none max-md:border-x-0 lg:min-h-0 lg:overflow-clip"
+              className="flex min-w-0 flex-col overflow-hidden rounded-board border border-stage-border bg-stage max-md:-mx-4 max-md:rounded-none max-md:border-x-0 lg:min-h-0 lg:overflow-clip"
             >
               {/* 휴대폰은 '미리보기' 제목을 읽는 사람에게만 두고 모델 칩 줄이 화면 끝에서 끝까지 옆으로 밀린다 */}
               {/* 머리 줄은 견적 시작 화면과 같다: 높이 56px · '미리보기' 옆에 칩 줄 · 오른쪽 끝 '추가' (S15P31D110-370) */}
-              <div className="flex min-h-14 shrink-0 items-center gap-3 border-b border-border px-4 py-0.5 max-md:min-h-0 max-md:p-0">
+              <div className="flex min-h-14 shrink-0 items-center gap-3 border-b border-stage-border px-4 py-0.5 max-md:min-h-0 max-md:p-0">
                 <h2
                   id="preview-title"
                   className="shrink-0 text-label font-semibold max-md:sr-only"
@@ -768,7 +768,7 @@ function QuoteEditBody({
               {/* 선택한 파일의 단위는 왼쪽, 사양서 첨부는 오른쪽에 둔다.
               화면 어디에 끌어다 놓아도 올라가지만 안내 문구는 두지 않는다(끌면 "놓으면 파일이 추가돼요"가 뜬다).
               높이는 단위 칸(44px) + 위아래 6px로 오른쪽 입력창 위 선과 맞춘다(docs/ui-rules.md 2.16, S15P31D110-380) */}
-              <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-border px-4 py-1.5 sm:gap-x-4">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-stage-border px-4 py-1.5 sm:gap-x-4">
                 {selected ? (
                   // 위 크기 · 부피 · 표면적을 보이는 단위를 바꾼다. 이미 넣은 파일 · 금액은 그대로다 (2026-11-13 QA 71번).
                   // 표시 환산은 다음에 올릴 파일의 원본 단위를 바꾸지 않는다 (4차 QA 6번)
@@ -1037,14 +1037,14 @@ function Measurements({
     <dl
       className={cn(
         // 이름 · 값을 한 줄에 두어 칸을 낮게(약 36px) 둔다. 미리보기가 그만큼 크다
-        'flex shrink-0 flex-wrap gap-x-4 gap-y-1 border-t border-border px-4 py-2 sm:grid sm:gap-0 sm:p-0',
+        'flex shrink-0 flex-wrap gap-x-4 gap-y-1 border-t border-stage-border px-4 py-2 sm:grid sm:gap-0 sm:p-0',
         MEASUREMENT_COLUMNS[rows.length],
       )}
     >
       {rows.map((row) => (
         <div
           key={row.term}
-          className="flex min-w-0 items-baseline gap-1.5 border-border sm:px-4 sm:py-2 sm:not-first:border-l"
+          className="flex min-w-0 items-baseline gap-1.5 border-stage-border sm:px-4 sm:py-2 sm:not-first:border-l"
         >
           <dt className="shrink-0 text-caption text-muted-foreground">
             {row.term}

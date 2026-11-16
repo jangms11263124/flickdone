@@ -224,7 +224,7 @@ function Dimensions({
       (axis) => Number.isFinite(axis) && axis >= 0,
     );
   return (
-    <dl className="border-t border-border px-4 py-3 text-label">
+    <dl className="border-t border-stage-border px-4 py-3 text-label">
       <dt className="text-caption text-muted-foreground">크기 (X × Y × Z)</dt>
       <dd className="mt-1 tabular-nums">
         {valid
