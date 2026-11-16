@@ -100,6 +100,13 @@ describe('내 정보 보기', () => {
     });
     await screen.findByText('010-1234-5678');
   });
+  it('하이픈 없이 저장한 연락처도 하이픈을 넣어 보인다 (5차 QA 1번)', async () => {
+    renderPage({
+      'GET /api/v1/me': () => json(200, { ...customer, phone: '01012345678' }),
+    });
+    await screen.findByText('010-1234-5678');
+    expect(screen.queryByText('01012345678')).toBeNull();
+  });
 });
 
 describe('내 정보 고치기', () => {
@@ -158,6 +165,18 @@ describe('내 정보 고치기', () => {
     expect(screen.getByText('김오리')).toBeTruthy();
     expect(document.activeElement).toBe(editButton());
     expect(countCalls(calls, 'PATCH /api/v1/me')).toBe(0);
+  });
+
+  it('연락처는 하이픈 꼴로 열고, 이어 칠 때 하이픈을 넣는다 (5차 QA 1번)', async () => {
+    renderPage({
+      'GET /api/v1/me': () => json(200, { ...customer, phone: '01012345678' }),
+    });
+    await screen.findByText('010-1234-5678');
+    await press(editButton());
+    const phone = screen.getByLabelText<HTMLInputElement>('연락처');
+    expect(phone.value).toBe('010-1234-5678');
+    typeInto('연락처', '01098765432');
+    expect(phone.value).toBe('010-9876-5432');
   });
 
   it('연락처에 글자를 넣으면 보내지 않고 그 칸에 알린다', async () => {
