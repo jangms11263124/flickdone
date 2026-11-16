@@ -29,11 +29,7 @@ import { MuseumCollection } from './museum-collection';
 import { MuseumShell } from './museum-shell';
 
 const push = vi.hoisted(() => vi.fn());
-const pathname = vi.fn(() => '/exhibits');
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push }),
-  usePathname: () => pathname(),
-}));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 vi.mock('next/dynamic', () => ({
   default: () =>
     function Preview({ model, onLoadError, onRetry }: ModelViewerProps) {
@@ -301,10 +297,9 @@ describe('작품 견적 연결', () => {
 });
 
 describe('미술관 전용 테마', () => {
-  it('번호로 찾기 화면은 고대비 버튼만 두고 로고 · 메뉴 · 바닥글을 숨긴다', () => {
-    pathname.mockReturnValueOnce('/exhibits/guide');
+  it('단말형은 고대비 버튼만 두고 로고 · 메뉴 · 바닥글을 숨긴다', () => {
     render(
-      <MuseumShell>
+      <MuseumShell kiosk>
         <main id="main-content" />
       </MuseumShell>,
     );
