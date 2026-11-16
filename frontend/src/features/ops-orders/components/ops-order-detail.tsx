@@ -14,6 +14,7 @@ import type {
   OrderDetail,
   OrderPayment,
 } from '@/features/orders/api/order-detail-api';
+import { ModelPreviewDialog } from '@/features/model-viewer/components/model-preview-dialog';
 import { OrderAmountCard } from '@/features/orders/components/order-amount-card';
 import { OrderItemsCard } from '@/features/orders/components/order-items-card';
 import { OrderPaymentCard } from '@/features/orders/components/order-payment-card';
@@ -172,11 +173,21 @@ function OpsOrderView({
             names={names}
             audience="operator"
             itemAction={(item) => (
-              <OpsProductionFileDownload
-                order={order}
-                item={item}
-                onChanged={onChanged}
-              />
+              <div className="flex flex-wrap items-start gap-x-3">
+                <div className="pt-1">
+                  <ModelPreviewDialog
+                    fileId={item.fileId}
+                    name={item.fileName ?? item.itemNo}
+                    title={`${item.itemNo} 3D 모델`}
+                    ariaLabel={`${item.itemNo} 3D 모델 보기`}
+                  />
+                </div>
+                <OpsProductionFileDownload
+                  order={order}
+                  item={item}
+                  onChanged={onChanged}
+                />
+              </div>
             )}
           />
         </div>
