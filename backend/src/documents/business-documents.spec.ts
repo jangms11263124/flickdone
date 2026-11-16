@@ -4,6 +4,7 @@ import {
   issuedQuote,
   orderDocument,
   quoteDocument,
+  recipientText,
   type MasterNames,
 } from './business-documents';
 import PDFDocument from 'pdfkit';
@@ -399,5 +400,35 @@ describe('194 견적서·주문서 PDF 내용', () => {
       text.mockRestore();
       addPage.mockRestore();
     }
+  });
+});
+
+describe('recipientText (5차 QA 2번)', () => {
+  it('주문할 때 적은 받는 분 이름 · 연락처(하이픈 꼴)를 회원 이름보다 먼저 쓴다', () => {
+    expect(
+      recipientText(
+        { recipientName: '박받음', phone: '01098765432' },
+        '김오리',
+      ),
+    ).toBe('박받음 · 010-9876-5432');
+    expect(
+      recipientText({ recipientName: '박받음', phone: '021234567' }, null),
+    ).toBe('박받음 · 02-123-4567');
+  });
+
+  it('받는 분 정보가 없으면(주문 전 견적 · 탈퇴로 지움) 회원 이름, 그것도 없으면 null(-)', () => {
+    expect(recipientText(null, '김오리')).toBe('김오리');
+    expect(recipientText(undefined, null)).toBeNull();
+  });
+
+  it('주문서 표 위 받는 분 줄에 그대로 들어간다', () => {
+    const doc = orderDocument(order(), names, NOW, {
+      supplier: {},
+      recipient: recipientText(
+        { recipientName: '박받음', phone: '01098765432' },
+        '김오리',
+      ),
+    });
+    expect(doc.meta[0]).toEqual(['받는 분', '박받음 · 010-9876-5432']);
   });
 });

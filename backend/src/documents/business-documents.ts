@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { HttpStatus } from '@nestjs/common';
 import { inArray } from 'drizzle-orm';
 import { ApiError } from '../common/api-error';
+import { phoneText } from '../common/phone';
 import type { Tx } from '../common/idempotency.service';
 import type { Db } from '../db/drizzle.module';
 import { finishes, materials } from '../db/schema';
@@ -135,8 +136,21 @@ export type Supplier = {
   address?: string | undefined;
   sealImage?: string | undefined;
 };
-/** 표 위에 쓰는 양쪽: 공급자와 받는 분(회원 이름. 비회원 견적·이름 없음은 `-`) */
+/** 표 위에 쓰는 양쪽: 공급자와 받는 분(recipientText. 비회원 견적·이름 없음은 `-`) */
 export type Parties = { supplier: Supplier; recipient: string | null };
+
+/**
+ * 문서의 받는 분. 주문할 때 적은 받는 분 이름 · 연락처가 있으면 그것을 쓴다 (5차 QA 2번:
+ * 주문서 · 견적서에 로그인한 회원 이름이 나와 다른 사람에게 보내는 주문과 맞지 않았다).
+ * 받는 분 정보가 없으면(주문 전 견적 · 예전 주문 · 탈퇴로 지움) 회원 이름
+ */
+export function recipientText(
+  shipping: { recipientName: string; phone: string } | null | undefined,
+  memberName: string | null,
+): string | null {
+  if (!shipping) return memberName;
+  return `${shipping.recipientName} · ${phoneText(shipping.phone)}`;
+}
 
 /** 타입을 붙인 ConfigService<Env, true>(알림 발송기)와 붙이지 않은 것을 함께 받는다 */
 export type ConfigReader = { get(key: string): unknown };

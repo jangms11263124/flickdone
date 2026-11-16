@@ -43,6 +43,7 @@ import {
   loadMasterNames,
   orderCodes,
   orderDocument,
+  recipientText,
   supplierFromEnv,
   type ConfigReader,
 } from '../documents/business-documents';
@@ -556,15 +557,16 @@ export class OrderQueryService {
   ) {
     const { order, recipient } = await db.transaction(
       async (tx) => {
-        // 받는 분 = 주문한 회원의 이름 (직원이 받아도 고객 이름)
+        // 받는 분 = 주문할 때 적은 받는 분 · 연락처, 없으면 주문한 회원의 이름 (직원이 받아도 고객 값, 5차 QA 2번)
         const [owner] = await tx
           .select({ name: users.name })
           .from(orders)
           .innerJoin(users, eq(users.id, orders.customerId))
           .where(eq(orders.id, orderId));
+        const order = await OrderQueryService.memberDetail(tx, orderId, false);
         return {
-          order: await OrderQueryService.memberDetail(tx, orderId, false),
-          recipient: owner?.name ?? null,
+          order,
+          recipient: recipientText(order.shipping, owner?.name ?? null),
         };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },

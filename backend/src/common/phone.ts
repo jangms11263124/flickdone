@@ -8,6 +8,20 @@ import { z } from 'zod';
 export const PHONE_PATTERN =
   /^(01[016789]|02|0[3-6][1-5]|070)-?\d{3,4}-?\d{4}$/;
 
+/**
+ * 저장한 연락처를 읽기 쉬운 꼴로 ('01012345678' → '010-1234-5678'). 문서 · 화면 표기용 (5차 QA 2번).
+ * 연락처 모양이 아니면 받은 그대로 둔다 (FE shared/utils/phone.ts phoneDisplay와 같음)
+ */
+export function phoneText(phone: string): string {
+  const value = phone.trim();
+  if (!PHONE_PATTERN.test(value)) return value;
+  const digits = value.replace(/\D/g, '');
+  const area = digits.startsWith('02') ? 2 : 3;
+  const rest = digits.slice(area);
+  const middle = rest.length - 4;
+  return `${digits.slice(0, area)}-${rest.slice(0, middle)}-${rest.slice(middle)}`;
+}
+
 /** 앞뒤 공백을 빼고 형식을 본 연락처 (저장 꼴은 부르는 쪽이 정한다) */
 export const phoneSchema = () =>
   z.string().trim().regex(PHONE_PATTERN, '전화번호 형식이 아닙니다');
