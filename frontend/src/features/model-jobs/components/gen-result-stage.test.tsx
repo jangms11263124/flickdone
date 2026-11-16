@@ -60,7 +60,6 @@ afterEach(() => {
 });
 
 function renderStage(versions: readonly ModelVersion[], selected: number) {
-  const onSelect = vi.fn();
   const viewer = vi.fn((props: ModelViewerProps) => (
     <div>
       <p>{`${props.model.label}=${props.model.url ?? '…'}`}</p>
@@ -71,7 +70,6 @@ function renderStage(versions: readonly ModelVersion[], selected: number) {
     <GenResultStage
       versions={versions}
       selected={selected}
-      onSelect={onSelect}
       renderViewer={viewer}
     />,
   );
@@ -81,11 +79,10 @@ function renderStage(versions: readonly ModelVersion[], selected: number) {
       <GenResultStage
         versions={versions}
         selected={index}
-        onSelect={onSelect}
         renderViewer={viewer}
       />,
     );
-  return { onSelect, last, select };
+  return { last, select };
 }
 
 describe('GenResultStage', () => {
@@ -131,8 +128,8 @@ describe('GenResultStage', () => {
     expect(last()?.model.url).toBe('https://storage.example/mjb_2/preview.glb');
   });
 
-  it('고른 모양 하나만 크게, 이력 고르기는 처음 모양과 가장 최근 수정 둘만 이름으로', async () => {
-    const { last, onSelect, select } = renderStage(all, 2);
+  it('고른 모양 하나만 크게, 뷰어 아래 모양 고르기는 없다 (5차 QA 7번: 견주기는 누르고 있으면 처음 모양으로만)', async () => {
+    const { last } = renderStage(all, 2);
 
     await waitFor(() =>
       expect(last()?.model).toMatchObject({
@@ -143,35 +140,11 @@ describe('GenResultStage', () => {
     expect(screen.queryByRole('button', { name: /전후 비교/ })).toBeNull();
     // 누르는 동안 보일 처음 모양 주소만 더 받는다
     expect(countCalls(calls, PREVIEW_1)).toBe(1);
-    const radios = screen.getAllByRole('radio');
-    expect(radios.map((r) => r.closest('label')?.textContent)).toEqual([
-      '처음 모양',
-      '수정 2',
-    ]);
-    expect((radios[1] as HTMLInputElement).checked).toBe(true);
-
-    fireEvent.click(screen.getByRole('radio', { name: '처음 모양' }));
-    expect(onSelect).toHaveBeenCalledWith(0);
-
-    select(0);
-    fireEvent.click(screen.getByRole('radio', { name: '수정 2' }));
-    expect(onSelect).toHaveBeenLastCalledWith(2);
-  });
-
-  it('모양 고르기는 화면 폭과 관계없이 뷰어 아래 줄을 따로 쓰지 않고 뷰어 위 아래쪽에 얹는다 (미리보기를 크게, !415 리뷰)', async () => {
-    renderStage(all, 2);
-    const picker = await screen.findByRole('group', { name: '모양 고르기' });
-    const overlay = picker.parentElement?.parentElement;
-    expect(overlay?.className).toContain('absolute');
-    expect(overlay?.className).toContain('bottom-10');
-    // 뷰어와 같은 relative 상자 안에 있어 뷰어 높이를 깎지 않고, 좁은 화면은 고르기 줄만큼 뷰어를 늘린다
-    expect(overlay?.parentElement?.className).toContain('relative');
-    expect(overlay?.parentElement?.className).toContain(
-      'max-md:[&_[data-slot=viewer-stage]]:h-80',
-    );
-    expect(overlay?.parentElement?.textContent).toContain(
-      '수정 2=https://storage.example/mjb_3/preview.glb',
-    );
+    expect(screen.queryByRole('group', { name: '모양 고르기' })).toBeNull();
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(
+      screen.getByRole('button', { name: '누르고 있으면 처음 모양' }),
+    ).toBeTruthy();
   });
 
   it('수정을 보는 동안 누르고 있으면 처음 모양, 떼면 고른 모양 (카메라는 뷰어가 그대로 둔다, 3차 QA 4번)', async () => {
@@ -227,13 +200,7 @@ describe('GenResultStage', () => {
   });
 
   it('뷰어가 없으면 미리보기 주소를 받지 않고 자리 표시만 그린다', () => {
-    render(
-      <GenResultStage
-        versions={[first, shape]}
-        selected={1}
-        onSelect={vi.fn()}
-      />,
-    );
+    render(<GenResultStage versions={[first, shape]} selected={1} />);
     expect(screen.getAllByText('3D 미리보기는 준비 중이에요')).toHaveLength(1);
     expect(
       screen.getByRole('group', { name: '수정 1 3D 미리보기' }),

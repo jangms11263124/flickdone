@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Redo2, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { jobSpecLine } from '../utils/plan-draft';
@@ -20,9 +20,7 @@ import { ResultCard, ResultChecks } from './result-card';
  *   해석이 없으면(되찾은 작업) 처음 모양 카드에만 요약("아기 고양이 피규어 · 가장 긴 변 40mm · 키링 고리(구멍 4mm)")을 둔다
  * - 마지막 카드만 확인 줄과 버튼을 둔다. 앞 카드는 제목 · 걸린 시간만 남긴다
  * - 버튼은 모델 칸에서 고른 모양을 따른다: 마지막 모양이면 '이 모양으로 진행', 다른 모양을 골랐으면
- *   '처음 모양으로 진행'처럼 그 이름을 쓰고, 확인 줄도 그 모양의 것을 보인다.
- *   모양 바꿔 보기는 모델 칸의 고르기(처음 모양 · 수정 N)로만 한다. 카드의 '처음 모양으로' · '수정 N으로'는
- *   같은 일을 두 곳에서 해 뺐다 (5차 QA 7번)
+ *   '처음 모양으로 진행'처럼 그 이름을 쓰고, 확인 줄도 그 모양의 것을 보인다. '처음 모양으로'는 처음 모양을 고른다
  * - 결과 등록 API(accept)가 없으면(onProceed 없음) '이 모양으로 진행 · 준비 중'으로 누를 수 없게 둔다
  * 꽉 찬 파랑은 앞으로 나아가는 '이 모양으로 진행'에만 쓴다 (2026-11-03 민석, 버튼 규칙 A안)
  */
@@ -30,6 +28,7 @@ export function GenResultCard({
   versions,
   index,
   selected,
+  onSelect,
   onProceed,
   showProceed = true,
   proceeding = false,
@@ -42,6 +41,7 @@ export function GenResultCard({
   index: number;
   /** 모델 칸에서 고른 모양 */
   selected: number;
+  onSelect: (index: number) => void;
   /** 고른 모양으로 견적에 넣고 제작 조건으로 (useAcceptModelJob.proceed). 없으면 준비 중 */
   onProceed?: (jobId: string) => void;
   showProceed?: boolean;
@@ -91,6 +91,19 @@ export function GenResultCard({
           )}
           {/* 주 버튼은 줄 오른쪽 끝, 보조 버튼은 그 왼쪽 (docs/ui-rules.md 2.5). 좁은 화면은 같은 폭으로 쌓는다 */}
           <div className="grid gap-2 sm:flex sm:flex-wrap sm:justify-end">
+            {versions.length > 1 && (
+              <Button
+                onClick={() => onSelect(picked === 0 ? index : 0)}
+                disabled={proceeding}
+              >
+                {picked === 0 ? (
+                  <Redo2 aria-hidden="true" />
+                ) : (
+                  <Undo2 aria-hidden="true" />
+                )}
+                {picked === 0 ? versionDirection(index) : '처음 모양으로'}
+              </Button>
+            )}
             {showProceed &&
               (onProceed ? (
                 <Button

@@ -404,7 +404,6 @@ function QuoteEditBody({
     <GenResultStage
       versions={[version]}
       selected={0}
-      onSelect={() => undefined}
       renderViewer={renderJobViewer}
       unit={unit}
     />

@@ -31,7 +31,7 @@ const edit: ModelVersion = {
 };
 
 function renderCard(props: Partial<Parameters<typeof GenResultCard>[0]> = {}) {
-  const handlers = { onProceed: vi.fn() };
+  const handlers = { onSelect: vi.fn(), onProceed: vi.fn() };
   render(
     <GenResultCard
       versions={[first]}
@@ -140,26 +140,35 @@ describe('GenResultCard', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('모델 칸에서 고른 모양을 따라 진행 버튼 이름과 확인 줄이 바뀐다. 바꿔 보기 버튼은 없다 (5차 QA 7번)', () => {
-    renderCard({ versions: [first, edit], index: 1, selected: 1 });
+  it('처음 모양으로: 고르면 버튼이 고른 모양 이름을 따르고 확인 줄도 그 모양 것', () => {
+    const { onSelect, onProceed } = renderCard({
+      versions: [first, edit],
+      index: 1,
+      selected: 1,
+    });
     expect(
       screen.getByRole('heading', { name: '수정 1을 만들었어요' }),
     ).toBeTruthy();
     expect(screen.getByText('2분 31초')).toBeTruthy();
     expect(screen.queryByText(/받침이 필요한 면/)).toBeNull();
-    expect(screen.queryByRole('button', { name: '처음 모양으로' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '처음 모양으로' }));
+    expect(onSelect).toHaveBeenCalledWith(0);
 
     cleanup();
-    const { onProceed } = renderCard({
+    renderCard({
       versions: [first, edit],
       index: 1,
       selected: 0,
+      onProceed,
+      onSelect,
     });
     expect(screen.getByText('처음 모양')).toBeTruthy();
     expect(screen.getByText(/받침이 필요한 면이 36%예요/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '수정 1로' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '처음 모양으로 진행' }));
     expect(onProceed).toHaveBeenCalledWith('mjb_1');
+    fireEvent.click(screen.getByRole('button', { name: '수정 1로' }));
+    expect(onSelect).toHaveBeenLastCalledWith(1);
   });
 
   it('결과 등록 API가 없으면 준비 중으로 누를 수 없다', () => {
@@ -186,6 +195,11 @@ describe('GenResultCard', () => {
         .getByRole('button', { name: /견적에 넣는 중/ })
         .getAttribute('aria-busy'),
     ).toBe('true');
+    expect(
+      screen
+        .getByRole('button', { name: '처음 모양으로' })
+        .hasAttribute('disabled'),
+    ).toBe(true);
 
     cleanup();
     renderCard({ locked: true });
