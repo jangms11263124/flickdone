@@ -154,6 +154,35 @@ export const publicExhibitsResponseSchema = z.strictObject({
     )
     .describe('숨긴 작품 빼고 번호순'),
 });
+/** 공개 페이지의 기본 제작 조건 1개 금액. 원가·개인 견적·파일 식별자는 공개하지 않는다. */
+export const exhibitDonationEstimateSchema = z.discriminatedUnion('status', [
+  z.strictObject({
+    status: z.literal('READY'),
+    amountKrw: z
+      .int()
+      .positive()
+      .describe('현재 견적 엔진의 부가세 포함 합계(원)'),
+    quantity: z.literal(1),
+    vatIncluded: z.literal(true),
+    materialName: z.string(),
+    finishNames: z.array(z.string()),
+    layerHeightMm: z.number().positive(),
+  }),
+  z.strictObject({ status: z.literal('PREPARING') }),
+  z.strictObject({
+    status: z.literal('UNAVAILABLE'),
+    reason: z.enum([
+      'MODEL_MISSING',
+      'CONDITIONS_UNAVAILABLE',
+      'ANALYSIS_REQUIRED',
+      'REVIEW_REQUIRED',
+    ]),
+  }),
+]);
+export type ExhibitDonationEstimate = z.infer<
+  typeof exhibitDonationEstimateSchema
+>;
+
 export const adminExhibitResponseSchema = z.strictObject({
   exhibitId: z.string(),
   number: z.int(),

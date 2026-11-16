@@ -1,4 +1,4 @@
-export default function ExhibitLoading() {
+export default function MuseumArtworkLoading() {
   return (
     <main
       id="main-content"

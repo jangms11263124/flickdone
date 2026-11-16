@@ -23,10 +23,13 @@ import {
 import { expectNoAxeViolations } from '@/lib/test-axe';
 import type { PublicExhibit } from '../api/exhibits-api';
 import { ExhibitArtwork } from './exhibit-artwork';
-import { ExhibitGuide } from './exhibit-guide';
+import { MuseumGuide } from './museum-guide';
 import { ExhibitQuoteButton } from './exhibit-quote-button';
 import { MuseumCollection } from './museum-collection';
 import { MuseumShell } from './museum-shell';
+import TactileMuseumPage from '@/app/tactilemuseum/page';
+import ExhibitsLayout from '@/app/exhibits/layout';
+import ExhibitsPage from '@/app/exhibits/page';
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
@@ -86,13 +89,23 @@ afterEach(() => {
 });
 
 describe('미술관 목록과 감상', () => {
+  it('미술관 홈에는 번호 입력과 음성 번호 검색 없이 작품 목록을 제공한다', async () => {
+    const calls = fakeBackend({ [listRoute]: () => json(200, { items: [] }) });
+    render(<TactileMuseumPage />);
+    expect(await screen.findByText(/전시할 작품을 준비 중/)).toBeTruthy();
+    expect(screen.queryByLabelText('작품 번호')).toBeNull();
+    expect(screen.queryByText('번호로 작품 찾기')).toBeNull();
+    expect(screen.queryByRole('button', { name: '말하기' })).toBeNull();
+    expect(calls).toHaveLength(1);
+    expect(countCalls(calls, listRoute)).toBe(1);
+  });
   it('공개 목록은 인증 없이 조회하고 상세 주소로 연결한다', async () => {
     const calls = fakeBackend({
       [listRoute]: () => json(200, { items: [exhibit] }),
     });
     render(<MuseumCollection />);
     const link = await screen.findByRole('link', { name: /밤하늘/ });
-    expect(link.getAttribute('href')).toBe('/exhibits/12');
+    expect(link.getAttribute('href')).toBe('/tactilemuseum/12');
     expect(calls[0]?.headers.get('Authorization')).toBeNull();
     expect(screen.getByRole('img').getAttribute('alt')).toBe('밤하늘 원화');
   });
@@ -189,9 +202,10 @@ describe('미술관 목록과 감상', () => {
     fakeBackend({
       [detailRoute]: () => json(200, { ...exhibit, orderable: false }),
     });
-    render(<ExhibitGuide initialNumber={12} />);
+    render(<MuseumGuide initialNumber={12} />);
     expect(await screen.findByRole('heading', { name: '밤하늘' })).toBeTruthy();
-    expect(screen.getByLabelText('작품 번호').getAttribute('value')).toBe('12');
+    expect(screen.queryByLabelText('작품 번호')).toBeNull();
+    expect(screen.queryByRole('button', { name: '말하기' })).toBeNull();
   });
   it.each(['STL', 'OBJ'] as const)(
     '%s 모델은 감상 방식을 선택한 뒤에만 불러온다',
@@ -252,7 +266,7 @@ describe('작품 견적 연결', () => {
     const calls = fakeBackend({});
     render(<ExhibitQuoteButton number={12} />);
     expect(screen.getByRole('link').getAttribute('href')).toBe(
-      '/login?next=%2Fexhibits%2F12',
+      '/login?next=%2Ftactilemuseum%2F12',
     );
     expect(calls).toHaveLength(0);
   });
@@ -297,13 +311,18 @@ describe('작품 견적 연결', () => {
 });
 
 describe('미술관 전용 테마', () => {
-  it('단말형은 고대비 버튼만 두고 로고 · 메뉴 · 바닥글을 숨긴다', () => {
+  it('/exhibits는 단말형 번호 찾기와 고대비 버튼만 제공한다', () => {
     render(
-      <MuseumShell kiosk>
-        <main id="main-content" />
-      </MuseumShell>,
+      <ExhibitsLayout params={Promise.resolve({})}>
+        <ExhibitsPage />
+      </ExhibitsLayout>,
     );
+    expect(
+      screen.getByRole('heading', { name: '번호를 입력해주세요' }),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('작품 번호')).toBeTruthy();
     expect(screen.getByRole('button', { name: '고대비' })).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: '다크 모드' })).toBeNull();
     expect(
       screen.queryByRole('navigation', { name: '미술관 메뉴' }),
     ).toBeNull();
@@ -311,6 +330,22 @@ describe('미술관 전용 테마', () => {
     expect(screen.queryByRole('contentinfo')).toBeNull();
   });
 
+  it('미술관은 전용 홈·목록 링크만 제공하고 번호 조회 메뉴는 표시하지 않는다', () => {
+    render(
+      <MuseumShell>
+        <main id="main-content">
+          <h1>전시</h1>
+        </main>
+      </MuseumShell>,
+    );
+    expect(
+      screen.getByRole('link', { name: '촉각 미술관 홈' }).getAttribute('href'),
+    ).toBe('/tactilemuseum');
+    expect(
+      screen.getByRole('link', { name: '작품 둘러보기' }).getAttribute('href'),
+    ).toBe('/tactilemuseum#collection');
+    expect(screen.queryByRole('link', { name: '번호로 찾기' })).toBeNull();
+  });
   function ModelPalette() {
     const colors = useContext(ViewerPaletteContext);
     return <span data-testid="palette">{colors?.['viewer-model']}</span>;

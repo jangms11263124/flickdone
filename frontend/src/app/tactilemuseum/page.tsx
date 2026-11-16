@@ -4,13 +4,13 @@ import { buttonVariants } from '@/components/ui/button';
 import { MuseumCollection } from '@/features/exhibits/components/museum-collection';
 
 export const metadata: Metadata = {
-  title: '촉각 미술관',
+  title: 'Tactile Museum · 촉각 미술관',
   description:
     '원화와 촉각 모델을 함께 감상하고, 마음에 드는 작품의 제작 견적을 받아보세요.',
 };
 
-// 작품 번호 음성 안내 (S15P31D110-313). 로그인 없이 누구나 쓰는 단독 화면이라 고객 헤더 묶음 밖에 둔다
-export default function ExhibitsPage() {
+// 기존 작품 안내(/exhibits)와 분리된 공개 촉각 미술관 (S15P31D110-416)
+export default function TactileMuseumPage() {
   return (
     <main
       id="main-content"
@@ -85,9 +85,9 @@ export default function ExhibitsPage() {
             편안한 감상을 위한 안내
           </h2>
           <p className="text-label leading-relaxed text-muted-foreground">
-            작품은 로그인 없이 감상할 수 있어요. 번호 입력과 음성 안내, 키보드
-            탐색을 지원해요. 마이크를 지원하는 브라우저에서는 번호를 말해서 찾을
-            수도 있어요.
+            작품은 로그인 없이 감상할 수 있어요. 목록에서 작품을 선택하면 원화와
+            촉각 모델, 음성 안내를 만날 수 있어요. 키보드로도 작품을 둘러볼 수
+            있어요.
           </p>
         </section>
       </div>

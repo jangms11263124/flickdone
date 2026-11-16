@@ -28,7 +28,7 @@ export function ExhibitQuoteButton({ number }: { number: number }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const request = useRef<AbortController | null>(null);
-  const signIn = loginHref(`/exhibits/${number}`);
+  const signIn = loginHref(`/tactilemuseum/${number}`);
   useEffect(() => () => request.current?.abort(), []);
 
   async function create() {

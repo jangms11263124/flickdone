@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Param,
   Patch,
@@ -18,7 +19,7 @@ import {
 } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { RequireRoles } from '../auth/auth.guard';
+import { CurrentUser, RequireRoles, type AuthUser } from '../auth/auth.guard';
 import { ApiErrors, openApiSchema } from '../common/openapi';
 import { ZodBody } from '../common/validation';
 import { quoteResponseSchema } from '../ai/quote-intake.schema';
@@ -30,6 +31,7 @@ import {
   audioUrlResponseSchema,
   exhibitCreateSchema,
   exhibitPatchSchema,
+  exhibitDonationEstimateSchema,
   imageCompleteRequestSchema,
   imageUrlRequestSchema,
   modelCompleteRequestSchema,
@@ -102,6 +104,23 @@ export class PublicExhibitsController {
     return this.exhibits.findPublic(request, params);
   }
 
+  @Get(':number/donation-estimate')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({
+    description:
+      '기본 제작 조건 1개의 부가세 포함 기부 금액 조회. 로그인·견적 생성 없음',
+    schema: openApiSchema(exhibitDonationEstimateSchema, 'output'),
+  })
+  @ApiErrors({
+    400: 'VALIDATION_FAILED',
+    404: 'NOT_FOUND (없거나 숨긴 번호)',
+    429: 'RATE_LIMITED',
+    503: 'POLICY_UNAVAILABLE',
+  })
+  donationEstimate(@Req() request: Request, @Param() params: unknown) {
+    return this.exhibits.donationEstimate(request, params);
+  }
+
   @Post(':number/quote')
   @ApiBearerAuth()
   @ApiCreatedResponse({
@@ -168,14 +187,16 @@ export class AdminExhibitsController {
   @ApiErrors({
     400: 'VALIDATION_FAILED · MATERIAL_FINISH_INCOMPATIBLE (기본 조건이 지금 정책에 맞지 않음)',
     404: 'NOT_FOUND',
-    409: 'EXHIBIT_NUMBER_TAKEN',
+    409: 'EXHIBIT_NUMBER_TAKEN · UPLOAD_NOT_FOUND (금액 계산용 모델 복사 실패)',
+    503: 'STORAGE_UNAVAILABLE',
   })
   update(
+    @CurrentUser() user: AuthUser,
     @Param('exhibitId') exhibitId: string,
     @Body(new ZodBody(exhibitPatchSchema))
     body: z.infer<typeof exhibitPatchSchema>,
   ) {
-    return this.exhibits.update(exhibitId, body);
+    return this.exhibits.update(exhibitId, body, user);
   }
 
   @Post(':exhibitId/audio-url')
@@ -235,9 +256,10 @@ export class AdminExhibitsController {
   @ApiBody({ schema: openApiSchema(modelCompleteRequestSchema) })
   @completeDocs('3D 모델')
   completeModel(
+    @CurrentUser() user: AuthUser,
     @Param('exhibitId') exhibitId: string,
     @Body(new ZodBody(modelCompleteRequestSchema)) body: CompleteRequest,
   ) {
-    return this.exhibits.complete(exhibitId, 'model', body);
+    return this.exhibits.complete(exhibitId, 'model', body, user);
   }
 }

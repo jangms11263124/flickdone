@@ -19,8 +19,6 @@ import {
   type SpeechFailure,
 } from '../hooks/use-number-speech';
 import { parseTypedNumber } from '../utils/exhibit-number';
-import { ExhibitArtwork } from './exhibit-artwork';
-import { ExhibitQuoteButton } from './exhibit-quote-button';
 
 const NUMBER_ERROR = '1부터 9999까지 숫자를 입력해주세요.';
 const SPEECH_MESSAGE: Record<SpeechFailure, string> = {
@@ -56,7 +54,7 @@ function statusText(lookup: Lookup): string {
 /**
  * 작품 번호 음성 안내 (S15P31D110-313, docs/api.md 15장). 로그인 없이 쓴다.
  * 번호를 넣거나 말하면 설명을 보여 주고 녹음을 바로 재생한다. 재생은 `<audio>`로만 한다(재생 주소가 attachment라 링크로 열면 내려받기가 된다)
- * kiosk: 전시장 단말용(/exhibits/guide). 큰 말하기 버튼이 주 행동이고 숫자 칸 · 듣기는 그 아래에 작게 둔다
+ * kiosk: 전시장 단말용(/exhibits). 큰 말하기 버튼이 주 행동이고 숫자 칸 · 듣기는 그 아래에 작게 둔다
  */
 export function ExhibitGuide({
   initialNumber,
@@ -270,7 +268,6 @@ export function ExhibitGuide({
               {exhibit.artist ?? '작자 미상'}
             </p>
           </div>
-          <ExhibitArtwork key={exhibit.number} exhibit={exhibit} />
           {exhibit.audioUrl ? (
             <>
               <audio
@@ -298,13 +295,6 @@ export function ExhibitGuide({
           <p className="text-body text-pretty">
             <Sentences text={exhibit.description} />
           </p>
-          {exhibit.orderable ? (
-            <ExhibitQuoteButton key={exhibit.number} number={exhibit.number} />
-          ) : (
-            <p className="text-label text-muted-foreground">
-              이 작품은 현재 감상만 가능해요.
-            </p>
-          )}
         </section>
       )}
     </div>

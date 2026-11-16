@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { fetchExhibit, type PublicExhibit } from '../api/exhibits-api';
 import { ExhibitImage } from './exhibit-image';
+import { ExhibitDonationDialog } from './exhibit-donation-dialog';
 
 const ModelViewer = dynamic(
   () =>
@@ -125,7 +126,7 @@ export function ExhibitArtwork({ exhibit }: { exhibit: PublicExhibit }) {
           {error}
         </p>
       )}
-      <div>
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           size="sm"
           loading={pending}
@@ -134,6 +135,7 @@ export function ExhibitArtwork({ exhibit }: { exhibit: PublicExhibit }) {
         >
           작품 자료 새로 불러오기
         </Button>
+        <ExhibitDonationDialog key={current.number} number={current.number} />
       </div>
     </div>
   );

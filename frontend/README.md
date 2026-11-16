@@ -40,7 +40,7 @@
 
 ## 디자인 시스템
 
-- 공개 촉각 미술관(`/exhibits`·`/exhibits/[number]`)은 사용자 요청에 따라 `museum`(베이지)·`museum-contrast`(고대비) 전용 토큰을 사용한다. 헤더의 고대비 버튼으로 전환하고 3D 모델·눈금도 함께 바뀐다. 서비스의 라이트·다크 설정은 변경하지 않는다. 상세 및 검증 제한은 [미술관 구현 기록](../docs/412-tactile-museum.md)을 따른다.
+- 공개 촉각 미술관(`/tactilemuseum`·`/tactilemuseum/[number]`)은 사용자 요청에 따라 `museum`(베이지)·`museum-contrast`(고대비) 전용 토큰을 사용한다. 헤더의 고대비 버튼으로 전환하고 3D 모델·눈금도 함께 바뀐다. 기존 `/exhibits`는 번호·음성 안내 화면 및 서비스 테마를 유지한다. 상세 및 검증 제한은 [미술관 구현 기록](../docs/412-tactile-museum.md)을 따른다.
 
 디자인 시스템(design-system-samsung v1.2.1)의 토큰·글꼴을 Tailwind 테마와 shadcn/ui에 연결해 두었다. 선정 이유는 [docs/library-comparison.md](../docs/library-comparison.md).
 
