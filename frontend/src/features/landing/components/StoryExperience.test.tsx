@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { Suspense } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useSessionStore } from '@/features/auth/stores/session-store';
@@ -62,18 +62,24 @@ function renderLanding() {
   );
 }
 
-it('로그인 상태가 바뀌어도 상단 헤더와 로그인 메뉴를 두지 않는다', () => {
+it('로그인 상태가 바뀌어도 헤더의 로고와 견적 진입을 유지하고 로그인만 숨긴다', () => {
   useSessionStore.setState({ status: 'loading', user: null });
   renderLanding();
-  const expectNoHeader = () => {
-    expect(screen.queryByRole('banner')).toBeNull();
-    expect(screen.queryByRole('navigation', { name: '주 메뉴' })).toBeNull();
+  const expectHeaderWithoutLogin = () => {
+    const header = within(screen.getByRole('banner'));
+    expect(
+      header.getByRole('link', { name: 'flickdone 홈' }).getAttribute('href'),
+    ).toBe('#top');
+    const menu = within(header.getByRole('navigation', { name: '주 메뉴' }));
+    expect(
+      menu.getByRole('link', { name: '견적 시작하기' }).getAttribute('href'),
+    ).toBe('/quote/new');
     expect(screen.queryByRole('link', { name: '로그인' })).toBeNull();
   };
-  expectNoHeader();
+  expectHeaderWithoutLogin();
 
   act(() => useSessionStore.setState({ status: 'guest', user: null }));
-  expectNoHeader();
+  expectHeaderWithoutLogin();
 
   act(() =>
     useSessionStore.setState({
@@ -87,10 +93,10 @@ it('로그인 상태가 바뀌어도 상단 헤더와 로그인 메뉴를 두지
       },
     }),
   );
-  expectNoHeader();
+  expectHeaderWithoutLogin();
 
   act(() => useSessionStore.setState({ status: 'guest', user: null }));
-  expectNoHeader();
+  expectHeaderWithoutLogin();
 });
 
 // 여정 높이 6500px · 무대 1000px로 두면 장면 위치는 0 · 1375 · 2475 · 3630 · 4565 · 5500(06)이다

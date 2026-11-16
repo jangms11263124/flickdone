@@ -9,6 +9,7 @@
 }
 html:has(.page) {
   scroll-behavior: auto;
+  scroll-padding-top: 104px;
 }
 .page button {
   cursor: pointer;
@@ -30,6 +31,20 @@ html:has(.page) {
 .skip:focus {
   top: 15px;
 }
+.header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  height: 88px;
+  padding: 0 4.5%;
+  background: #03071133;
+  backdrop-filter: blur(16px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #b1c8fa20;
+  gap: 20px;
+}
 /* 다른 화면 머리글과 같은 서비스 로고(흰 한 색). 누르는 영역은 44px 이상 */
 .logoLink {
   display: inline-flex;
@@ -38,6 +53,25 @@ html:has(.page) {
   flex-shrink: 0;
   color: #fff;
 }
+.logo {
+  display: block;
+  height: 52px;
+  width: auto;
+}
+.header nav {
+  display: flex;
+  align-items: center;
+  gap: 36px;
+  font-size: 16px;
+  color: #c0cadc;
+}
+.header nav a {
+  white-space: nowrap;
+}
+.header nav a:hover {
+  color: #8eb7ff;
+}
+.quoteButton,
 .primary {
   border: 0;
   border-radius: 999px;
@@ -55,14 +89,22 @@ html:has(.page) {
     background 0.2s,
     transform 0.2s;
 }
+.quoteButton span,
 .primary span {
   font-size: 21px;
   font-weight: 400;
   line-height: 1;
 }
+.quoteButton:hover,
 .primary:hover {
   background: #3276f7;
   transform: translateY(-2px);
+}
+.quoteButton {
+  font-size: 14px;
+  gap: 18px;
+  min-height: 43px;
+  padding: 12px 20px;
 }
 .journey {
   position: relative;
@@ -453,6 +495,10 @@ html:has(.page) {
   }
 }
 @media (max-width: 1100px) {
+  .header nav {
+    gap: 18px;
+    font-size: 14px;
+  }
   .sceneNav {
     gap: 4px;
   }
@@ -478,6 +524,27 @@ html:has(.page) {
   }
 }
 @media (max-width: 759px) {
+  html:has(.page) {
+    scroll-padding-top: 88px;
+  }
+  .header {
+    height: 72px;
+    padding: 0 16px;
+    gap: 12px;
+  }
+  .header nav {
+    gap: 12px;
+    font-size: 14px;
+  }
+  .logo {
+    height: 40px;
+  }
+  .quoteButton {
+    min-height: 44px;
+    font-size: 12px;
+    padding: 11px 15px;
+    gap: 18px;
+  }
   .journey {
     height: 630svh;
     min-height: 3300px;
@@ -631,6 +698,9 @@ html:has(.page) {
     left: 20px;
     right: 20px;
   }
+  .quoteButton {
+    padding: 10px 13px;
+  }
   .objectCard {
     height: 300px;
   }
@@ -722,6 +792,7 @@ html:has(.page) {
     animation: none;
   }
   .primary,
+  .quoteButton,
   .sceneNav button {
     transition: none;
   }
@@ -731,6 +802,12 @@ html:has(.page) {
 .page,
 .stage {
   background: #030711;
+}
+.header {
+  border-bottom-color: #bddfff20;
+}
+.header nav {
+  color: #c7d8eb;
 }
 .cinemaShade {
   position: absolute;
@@ -1030,7 +1107,7 @@ html:has(.page) {
 @media (max-width: 759px) {
   .story,
   .finish {
-    top: clamp(40px, 8svh, 72px);
+    top: max(138px, 17%);
   }
 }
 @media (max-height: 650px) and (min-width: 500px) and (max-width: 759px) {

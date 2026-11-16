@@ -324,6 +324,16 @@ export function StoryExperience() {
       <a className={styles.skip} href="#make">
         서비스 안내로 건너뛰기
       </a>
+      <header className={styles.header}>
+        <a href="#top" className={styles.logoLink} aria-label="flickdone 홈">
+          <FlickdoneLogo className={styles.logo} />
+        </a>
+        <nav aria-label="주 메뉴">
+          <Link className={styles.quoteButton} href={QUOTE_START}>
+            견적 시작하기 <span aria-hidden="true">↗</span>
+          </Link>
+        </nav>
+      </header>
       <main id="top">
         <section
           ref={section}
