@@ -1,6 +1,6 @@
 import type { ReviewSetting } from '../api/masters-api';
 import {
-  MAX_KRW,
+  POLICY_LIMITS,
   numberError,
   percentText,
   ratioFromPercent,
@@ -57,7 +57,7 @@ export const REVIEW_LIMITS = {
 } as const;
 
 const RULES: Record<ReviewField, NumberRule> = {
-  quoteTotalKrw: { integer: true, max: MAX_KRW },
+  quoteTotalKrw: { integer: true, max: POLICY_LIMITS.reviewQuoteTotalKrw },
   itemQuantity: {
     integer: true,
     moreThan: 0,

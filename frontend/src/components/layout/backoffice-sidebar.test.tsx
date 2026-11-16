@@ -13,6 +13,8 @@ import type { SessionUser } from '@/features/auth/types/session';
 import { BackofficeSidebar } from './backoffice-sidebar';
 
 const nav = vi.hoisted(() => ({ pathname: '/ops/reviews' }));
+// 테마 저장소는 처음 쓸 때 주소를 읽는다. 랜딩('/')은 늘 다크라 백오피스 주소에서 시작한다
+window.history.replaceState(null, '', '/ops/reviews');
 vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }));
 vi.mock('@/features/auth/stores/session-store', async (importOriginal) => ({
   ...(await importOriginal<
@@ -38,6 +40,7 @@ const admin: SessionUser = {
 };
 
 afterEach(() => {
+  localStorage.clear();
   cleanup();
   vi.clearAllMocks();
   nav.pathname = '/ops/reviews';
@@ -58,6 +61,40 @@ const linkNames = (menu: HTMLElement) =>
     .map((link) => link.textContent);
 
 describe('BackofficeSidebar', () => {
+  it('로고는 고객 헤더와 같은 기업 로고(그림)에 백오피스를 붙이고, 첫 화면(09 견적 검토)으로 간다', () => {
+    renderAs(operator);
+    const home = screen.getByRole('link', {
+      name: 'flickdone 백오피스 첫 화면',
+    });
+
+    expect(home.getAttribute('href')).toBe('/ops/reviews');
+    // 임시 표시('f' 상자 · 'flickdone' 글자) 대신 기업 로고 그림. 그림은 읽지 않는다
+    const logo = home.querySelector('svg');
+    expect(logo?.getAttribute('aria-hidden')).toBe('true');
+    expect(logo?.getAttribute('viewBox')).toBe('0 0 458.125 340.625');
+    expect(home.textContent).toBe('백오피스');
+  });
+
+  it('라이트 · 다크는 로고 줄의 해 · 달 스위치로 바꾸고, 시스템 설정 선택 상자는 두지 않는다', () => {
+    renderAs(operator);
+    const toggle = screen.getByRole('switch', { name: '다크 모드' });
+    const home = screen.getByRole('link', {
+      name: 'flickdone 백오피스 첫 화면',
+    });
+
+    // 로고와 같은 줄
+    expect(toggle.parentElement).toBe(home.parentElement);
+    expect(screen.queryByRole('combobox', { name: '화면 테마' })).toBeNull();
+    // 누르면 반대 테마로 바뀌고 고른 값을 저장한다
+    const before = toggle.getAttribute('aria-checked');
+    fireEvent.click(toggle);
+    const after = toggle.getAttribute('aria-checked');
+    expect(after).not.toBe(before);
+    expect(localStorage.getItem('flickdone.theme')).toBe(
+      after === 'true' ? 'dark' : 'light',
+    );
+  });
+
   it('운영자는 업무·정책 조회 메뉴 6개를 보고 사용자 관리는 보지 못한다', () => {
     const menu = renderAs(operator);
     expect(linkNames(menu)).toEqual([

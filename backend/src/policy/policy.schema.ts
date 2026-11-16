@@ -8,6 +8,23 @@ import { finishPricingType, policySettingKey } from '../db/schema';
 const code = z.string().regex(/^[A-Z0-9_]{1,32}$/, '대문자·숫자·_ 32자 이내');
 const name = z.string().trim().min(1).max(100);
 const krw = z.int().min(0);
+
+/**
+ * 관리 화면에서 저장할 수 있는 금액·장비 값의 상한. 읽기 형식은 옛 스냅샷도 읽게 넓게 두고 저장만 막는다.
+ * DB `integer` 한계(2,147,483,647) 대신 운영에서 말이 되는 범위로 정했다. 화면(frontend/src/features/masters/utils/number-input.ts)과 같다
+ */
+export const POLICY_LIMITS = {
+  materialPricePerCm3Krw: 100_000,
+  finishBaseKrw: 1_000_000,
+  finishKrwPerCm2: 10_000,
+  machineHourlyRateKrw: 1_000_000,
+  machineBuildMm: 10_000,
+  machineSetupSeconds: 86_400, // 24시간
+  minimumOrderKrw: 10_000_000,
+  roundingUnitKrw: 10_000,
+  reviewQuoteTotalKrw: 100_000_000,
+} as const;
+const krwUpTo = (max: number) => krw.max(max);
 const layerMm = z.number().positive().max(9.99).multipleOf(0.01); // numeric(4,2)
 // 중복 값은 400 (재질별 허용 후공정은 DB PK라 그대로 두면 500)
 const unique = <T>(items: T[], key: (item: T) => unknown = (v) => v) =>
@@ -121,10 +138,32 @@ export const clarificationMaxRounds = z.int().min(1).max(10);
 /** 저장 요청의 설정 형식. 읽기 형식(settingSchemas)보다 좁은 항목만 바꾼다 */
 export const settingWriteSchemas = {
   ...settingSchemas,
+  PRICING: settingSchemas.PRICING.extend({
+    minimum_order_krw: krwUpTo(POLICY_LIMITS.minimumOrderKrw),
+    rounding_unit_krw: z.int().positive().max(POLICY_LIMITS.roundingUnitKrw),
+  }),
   REVIEW: settingSchemas.REVIEW.extend({
+    quote_total_krw_gte: krwUpTo(POLICY_LIMITS.reviewQuoteTotalKrw),
     ai_clarification_max_rounds: clarificationMaxRounds,
   }),
 };
+
+// 저장 요청의 재질·후공정·장비 형식. 읽기 형식(스냅샷)보다 금액·크기 상한만 좁다
+const materialWriteSchema = materialSchema.extend({
+  pricePerCm3Krw: krwUpTo(POLICY_LIMITS.materialPricePerCm3Krw),
+});
+const finishWriteSchema = finishSchema.extend({
+  baseKrw: krwUpTo(POLICY_LIMITS.finishBaseKrw),
+  krwPerCm2: krwUpTo(POLICY_LIMITS.finishKrwPerCm2),
+});
+const buildMm = z.int().positive().max(POLICY_LIMITS.machineBuildMm);
+const machineWriteSchema = machineProfileSchema.extend({
+  buildXMm: buildMm,
+  buildYMm: buildMm,
+  buildZMm: buildMm,
+  setupSeconds: z.int().min(0).max(POLICY_LIMITS.machineSetupSeconds),
+  hourlyRateKrw: krwUpTo(POLICY_LIMITS.machineHourlyRateKrw),
+});
 
 export type SettingKey = keyof typeof settingSchemas;
 export const settingKeySchema = z.enum(policySettingKey.enumValues);
@@ -147,14 +186,16 @@ const base = {
   changeNote: z.string().trim().min(1).max(500).optional(),
 };
 // PATCH: code + 바꿀 필드만, POST: 전체 필드 (active 생략 시 true)
-const materialPatch = materialSchema.partial().extend({ code });
-const finishPatch = finishSchema.partial().extend({ code });
-const machinePatch = machineProfileSchema.partial().extend({ code });
-const newMaterial = materialSchema.extend({
+const materialPatch = materialWriteSchema.partial().extend({ code });
+const finishPatch = finishWriteSchema.partial().extend({ code });
+const machinePatch = machineWriteSchema.partial().extend({ code });
+const newMaterial = materialWriteSchema.extend({
   active: z.boolean().default(true),
 });
-const newFinish = finishSchema.extend({ active: z.boolean().default(true) });
-const newMachine = machineProfileSchema.extend({
+const newFinish = finishWriteSchema.extend({
+  active: z.boolean().default(true),
+});
+const newMachine = machineWriteSchema.extend({
   active: z.boolean().default(true),
 });
 
@@ -196,7 +237,7 @@ export const machineCreateSchema = z.strictObject({
 });
 export const machinePatchSchema = z.strictObject({
   ...base,
-  ...machineProfileSchema.omit({ code: true }).partial().shape,
+  ...machineWriteSchema.omit({ code: true }).partial().shape,
 });
 export const settingPatchSchema = z.strictObject({
   ...base,

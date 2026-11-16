@@ -26,6 +26,7 @@ infra-check:
       changes:
         - .gitlab-ci.yml
         - infra/scripts/**/*
+        - infra/ci/**/*
         - infra/compose*.yml
         - infra/logging/runner-metrics.*
         - infra/logging/gpu.alloy
@@ -240,41 +241,29 @@ cpu-worker-build:
   script:
     - docker build --progress=plain --output=type=cacheonly --build-arg PIP_CACHE_SCOPE=mr -f backend/worker/Dockerfile -t "d110-cpu-worker:mr-$CI_COMMIT_SHORT_SHA-$CI_JOB_ID" .
 
+# The optional button only requests deployment; required work runs behind the mirror.
 dev-deploy:
   stage: deploy
-  tags:
-    - d110
-  resource_group: dev-deployment
-  environment:
-    name: dev
-  variables:
-    DEPLOY_HOST: $DEV_DEPLOY_HOST
-    DEPLOY_SSH_KEY: $DEV_DEPLOY_SSH_KEY
+  tags: [d110]
   rules:
     - if: '$CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_REF_PROTECTED == "true"'
       when: manual
       allow_failure: true
   script:
-    - bash infra/scripts/check-deploy-from-runner.sh dev
-    - bash infra/scripts/build-release.sh
-    - bash infra/scripts/deploy-from-runner.sh dev
-  after_script:
-    - python3 infra/scripts/maintain-runner-storage.py --prune-archives
-  artifacts:
-    paths: [deployment-child.yml, deployment-plan.json, migration-review.md]
-    expire_in: 7 days
+    - echo "Deployment requested; follow dev-rollout for the deployment result."
 
 dev-rollout:
   stage: rollout
   needs: [dev-deploy]
-  allow_failure: true
+  allow_failure: false
+  variables:
+    RELEASE_PIPELINE_ID: $CI_PIPELINE_ID
   rules:
     - if: '$CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_REF_PROTECTED == "true"'
   trigger:
     include:
-      - artifact: deployment-child.yml
-        job: dev-deploy
-    strategy: depend
+      - local: infra/ci/dev-deploy.yml
+    strategy: mirror
 
 qa-deploy:
   stage: deploy
@@ -283,6 +272,7 @@ qa-deploy:
   resource_group: qa-deployment
   environment:
     name: qa
+    action: prepare
   variables:
     DEPLOY_HOST: $QA_DEPLOY_HOST
     DEPLOY_SSH_KEY: $QA_DEPLOY_SSH_KEY
@@ -307,4 +297,4 @@ qa-rollout:
     include:
       - artifact: deployment-child.yml
         job: qa-deploy
-    strategy: depend
+    strategy: mirror

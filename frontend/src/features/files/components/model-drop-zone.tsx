@@ -90,13 +90,13 @@ export function ModelDropZone({
       data-dragging={dragging || undefined}
       className={cn(
         // 좁은 화면은 아래 대화 칸이 첫 화면에 가깝게 낮게 둔다(3D 뷰어 전에는 빈 자리라서)
-        'flex min-h-[18rem] flex-col overflow-hidden rounded-board border border-border bg-card transition-colors data-dragging:border-primary lg:min-h-0',
+        'flex min-h-[18rem] flex-col overflow-hidden rounded-board border border-stage-border bg-card transition-colors data-dragging:border-primary lg:min-h-0',
         className,
       )}
     >
       {/* 머리 줄은 늘 같은 높이(56px). 넓으면 '미리보기' · 칩 줄 · '파일 추가'를 한 줄에, 좁으면 칩 줄을 아래 줄로 내린다.
           '파일 추가'는 칩 수와 상관없이 오른쪽 끝에 둔다 (S15P31D110-370) */}
-      <div className="flex min-h-14 flex-wrap items-center gap-x-3 border-b border-border px-4 py-1.5 md:flex-nowrap">
+      <div className="flex min-h-14 flex-wrap items-center gap-x-3 border-b border-stage-border px-4 py-1.5 md:flex-nowrap">
         <h2 id={titleId} className="shrink-0 text-label font-semibold">
           미리보기
         </h2>
@@ -111,7 +111,7 @@ export function ModelDropZone({
             onClick={() => inputRef.current?.click()}
             disabled={disabled}
             aria-describedby={hintId}
-            className="ml-auto flex h-11 shrink-0 items-center gap-1.5 rounded-button border border-dashed border-border px-3 text-label text-muted-foreground hover:border-muted-foreground hover:text-foreground disabled:opacity-60"
+            className="ml-auto flex h-11 shrink-0 items-center gap-1.5 rounded-button border border-dashed border-stage-border px-3 text-label text-muted-foreground hover:border-muted-foreground hover:text-foreground disabled:opacity-60"
           >
             <Plus className="size-4" aria-hidden="true" />
             파일 추가
@@ -219,7 +219,7 @@ export function ModelDropZone({
       {children && (
         <div
           className={cn(
-            'grid shrink-0 gap-4 border-t border-border p-4',
+            'grid shrink-0 gap-4 border-t border-stage-border p-4',
             footerClassName,
           )}
         >
@@ -241,7 +241,7 @@ export function ModelDropZone({
       />
 
       {/* 올리기 전 안내는 한 줄로 조용히 둔다. 단위만 고를 것이라 오른쪽에 둔다 */}
-      <div className="flex flex-wrap items-center gap-x-4 border-t border-border px-4 py-1.5">
+      <div className="flex flex-wrap items-center gap-x-4 border-t border-stage-border px-4 py-1.5">
         <FileText
           className="size-5 shrink-0 text-muted-foreground"
           aria-hidden="true"

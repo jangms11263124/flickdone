@@ -20,7 +20,7 @@ import {
   type DiscountRow,
   type PricingField,
 } from '../utils/pricing-form';
-import { KRW_HINT } from '../utils/number-input';
+import { formatLimit, krwHint, POLICY_LIMITS } from '../utils/number-input';
 import { GroupFieldset } from './form-parts';
 import { SettingDialog } from './setting-dialog';
 
@@ -124,7 +124,7 @@ export function PricingDialog({
               </Field>
               <Field
                 label="최소 주문 금액 (원, 부가세 포함)"
-                description={`부가세를 더한 합계가 이보다 작으면 주문할 수 없어요. 모자란 금액을 채워 받지는 않아요. ${KRW_HINT}`}
+                description={`부가세를 더한 합계가 이보다 작으면 주문할 수 없어요. 모자란 금액을 채워 받지는 않아요. ${krwHint(POLICY_LIMITS.minimumOrderKrw)}`}
                 error={errors.minimumOrderKrw}
               >
                 <Input
@@ -136,7 +136,7 @@ export function PricingDialog({
               </Field>
               <Field
                 label="금액 반올림 단위 (원)"
-                description={`견적 금액을 이 단위로 맞춰요. 1 이상의 정수, ${KRW_HINT}`}
+                description={`견적 금액을 이 단위로 맞춰요. 1 이상의 정수로, 최대 ${formatLimit(POLICY_LIMITS.roundingUnitKrw)}원까지 입력할 수 있어요.`}
                 error={errors.roundingUnitKrw}
               >
                 <Input

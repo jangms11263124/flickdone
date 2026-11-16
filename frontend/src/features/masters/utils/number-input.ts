@@ -13,20 +13,31 @@ export type NumberRule = {
 };
 
 /**
- * 금액(원) 입력 상한 2,147,483,647.
- * - 재질 단가·후공정 비용: 컬럼이 Postgres `integer`(backend/src/db/schema/master.ts)라서 이보다 큰 값은
- *   서버 검증(`z.int()`, 약 9천조까지 통과)을 지나도 저장 단계에서 500이 난다. 서버 검증이 좁혀지기 전까지 화면이 먼저 막는다.
- * - 단가 정책(최소 주문 금액 등): 값이 jsonb로 저장되고 견적·주문 합계도 bigint라 이 한계 때문에 500이 나지는 않는다.
- *   터무니없는 값을 막는 화면 한도로만 같은 상한을 쓴다.
+ * 금액·장비 칸 상한. 서버 저장 검증(backend/src/policy/policy.schema.ts `POLICY_LIMITS`)과 같다.
+ * DB `integer` 한계(2,147,483,647)는 운영자가 읽기 어려워, 지금 쓰는 값보다 넉넉하면서 말이 되는 범위로 정했다
  */
-export const MAX_KRW = 2_147_483_647;
+export const POLICY_LIMITS = {
+  materialPricePerCm3Krw: 100_000,
+  finishBaseKrw: 1_000_000,
+  finishKrwPerCm2: 10_000,
+  machineHourlyRateKrw: 1_000_000,
+  machineBuildMm: 10_000,
+  machineSetupSeconds: 86_400, // 24시간
+  minimumOrderKrw: 10_000_000,
+  roundingUnitKrw: 10_000,
+  reviewQuoteTotalKrw: 100_000_000,
+} as const;
 
 const NUMBER_TEXT = new Intl.NumberFormat('ko-KR', {
   maximumFractionDigits: 3,
 });
 
+/** 천 단위 쉼표를 넣은 숫자 글자 (100,000) */
+export const formatLimit = (value: number) => NUMBER_TEXT.format(value);
+
 /** 금액 칸 안내 문구 (입력하기 전에 상한을 알 수 있게) */
-export const KRW_HINT = `소수 없이 정수로, 최대 ${NUMBER_TEXT.format(MAX_KRW)}원까지 입력할 수 있어요.`;
+export const krwHint = (max: number) =>
+  `소수 없이 정수로, 최대 ${formatLimit(max)}원까지 입력할 수 있어요.`;
 
 /** 소수 자릿수가 digits 이하인지 (0.1 + 0.2 같은 부동소수 오차는 무시) */
 function withinDecimals(value: number, digits: number): boolean {
@@ -52,7 +63,7 @@ export function numberError(
     return fail(`${rule.moreThan}보다 큰 값을 입력해주세요.`);
   }
   if (rule.max !== undefined && parsed > rule.max) {
-    // 큰 금액은 천 단위로 끊어 읽기 쉽게 보인다 (2,147,483,647)
+    // 큰 금액은 천 단위로 끊어 읽기 쉽게 보인다 (100,000)
     return fail(`${NUMBER_TEXT.format(rule.max)} 이하로 입력해주세요.`);
   }
   if (rule.digits !== undefined && !withinDecimals(parsed, rule.digits)) {

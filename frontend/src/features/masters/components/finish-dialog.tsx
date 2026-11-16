@@ -39,7 +39,12 @@ import {
   type FinishField,
   type FinishForm,
 } from '../utils/finish-form';
-import { CODE_HINT, KRW_HINT, noteError } from '../utils/number-input';
+import {
+  CODE_HINT,
+  krwHint,
+  noteError,
+  POLICY_LIMITS,
+} from '../utils/number-input';
 import { FINISH_SERVER_FIELDS, mapServerIssues } from '../utils/save-error';
 import {
   ChangeNoteField,
@@ -249,7 +254,7 @@ export function FinishDialog({
               </Field>
               <Field
                 label="품목당 비용 (원)"
-                description={`품목당 고정 비용일 때 쓰는 값이에요. ${KRW_HINT}`}
+                description={`품목당 고정 비용일 때 쓰는 값이에요. ${krwHint(POLICY_LIMITS.finishBaseKrw)}`}
                 error={errors.baseKrw}
               >
                 <Input
@@ -263,7 +268,7 @@ export function FinishDialog({
               </Field>
               <Field
                 label="cm²당 비용 (원)"
-                description={`표면적 비례일 때 쓰는 값이에요. ${KRW_HINT}`}
+                description={`표면적 비례일 때 쓰는 값이에요. ${krwHint(POLICY_LIMITS.finishKrwPerCm2)}`}
                 error={errors.krwPerCm2}
               >
                 <Input

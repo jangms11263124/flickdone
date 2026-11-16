@@ -23,6 +23,8 @@ class RolloutTest(unittest.TestCase):
     def test_no_pending_sql_deploys_without_extra_approval(self):
         job = module.rollout('dev', self.plan(), '100')['deploy-app']
         self.assertEqual(job['when'], 'on_success')
+        self.assertFalse(job['allow_failure'])
+        self.assertEqual(job['environment'], {'name': 'dev'})
         self.assertNotIn('a' * 64, job['script'][0])
         self.assertIn('apply 100', job['script'][0])
 
@@ -41,9 +43,38 @@ class RolloutTest(unittest.TestCase):
             child = module.rollout('dev', self.plan(pending), '100')
             worker = child['deploy-cpu-workers']
             self.assertEqual(worker['when'], 'manual')
+            self.assertTrue(worker['allow_failure'])
+            self.assertEqual(worker['environment'], {'name': 'dev/cpu-workers'})
             self.assertEqual(worker['needs'], ['approve-migrations-and-deploy' if pending else 'deploy-app'])
             self.assertEqual(worker['resource_group'], 'dev-deployment')
             self.assertIn('dev 100', worker['script'][0])
+
+    def test_deployment_status_policy(self):
+        # Policy simulation from generated jobs, not the GitLab scheduler.
+        def status(job, result):
+            if result == 'unplayed':
+                self.assertEqual(job['when'], 'manual')
+                return 'success' if job['allow_failure'] else 'blocked'
+            if result == 'failed' and job['allow_failure']:
+                return 'success'
+            return result
+
+        for environment in ['dev', 'qa']:
+            for label, pending, app_result, worker_result, expected in [
+                ('web success, worker unplayed', False, 'success', 'unplayed', 'success'),
+                ('DB approval waiting', True, 'unplayed', 'unplayed', 'blocked'),
+                ('migration failure', True, 'failed', 'unplayed', 'failed'),
+                ('app failure', False, 'failed', 'unplayed', 'failed'),
+                ('optional worker failure', False, 'success', 'failed', 'success'),
+                ('optional worker success', False, 'success', 'success', 'success'),
+            ]:
+                with self.subTest(environment=environment, scenario=label):
+                    child = module.rollout(environment, self.plan(pending), '100')
+                    app = child['approve-migrations-and-deploy' if pending else 'deploy-app']
+                    result = status(app, app_result)
+                    if result == 'success':
+                        result = status(child['deploy-cpu-workers'], worker_result)
+                    self.assertEqual(result, expected)
 
 
 if __name__ == '__main__':

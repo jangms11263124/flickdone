@@ -26,11 +26,12 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
-import { ThemeSelect } from '@/features/theme/theme-select';
+import { ThemeToggle } from '@/features/theme/theme-toggle';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { signOut } from '@/features/auth/stores/session-store';
 import { LOGIN_PATH } from '@/features/auth/utils/login-redirect';
 import { cn } from '@/lib/utils';
+import { FlickdoneLogo } from './flickdone-logo';
 import {
   ROLE_LABEL,
   backofficeNavCurrent,
@@ -55,7 +56,7 @@ const NAV_ICON: Record<BackofficeNavItem['key'], LucideIcon> = {
 
 /**
  * 백오피스 사이드바 (09 ~ 13, Figma 백오피스 Sidebar, docs/screens.md 2장).
- * 로고 · 업무 메뉴 · 관리 메뉴(관리자만) · 계정 영역(이름 · 역할, 이메일) · 로그아웃.
+ * 로고 · 라이트 · 다크 스위치 · 업무 메뉴 · 관리 메뉴(관리자만) · 계정 영역(이름 · 역할, 이메일) · 로그아웃.
  * 넓은 화면(lg 이상)은 왼쪽에 붙어 있고, 좁은 화면은 위쪽 막대의 메뉴 버튼으로 여닫는다. 열린 메뉴는 본문을 아래로 밀어 겹치지 않는다.
  * 동적 경로는 주소가 요청 때 정해져 미리 렌더링할 때는 로고만 있는 사이드바를 둔다 (Cache Components, 고객 헤더와 같은 처리)
  */
@@ -125,11 +126,13 @@ function BackofficeSidebarContent() {
     <aside className={ASIDE_CLASS} onKeyDown={closeMenuOnEscape}>
       <div className={BRAND_ROW_CLASS}>
         <BrandLink />
+        {/* 라이트 · 다크는 고객 머리글과 같은 해 · 달 스위치로 로고 줄 오른쪽에 둔다 (docs/ui-rules.md 3.20) */}
+        <ThemeToggle className="ml-auto" />
         <Button
           ref={menuButtonRef}
           size="icon"
           variant="quiet"
-          className="ml-auto lg:hidden"
+          className="lg:hidden"
           aria-expanded={menuOpen}
           aria-controls={menuId}
           aria-label={menuOpen ? '메뉴 닫기' : '메뉴 열기'}
@@ -139,7 +142,6 @@ function BackofficeSidebarContent() {
         </Button>
       </div>
 
-      <ThemeSelect className="mx-4 mb-3" />
       <div
         id={menuId}
         className={cn(
@@ -239,24 +241,22 @@ function BackofficeSidebarContent() {
   );
 }
 
-/** 로고. 운영자 · 관리자의 첫 화면(09 견적 검토)으로 */
+/**
+ * 로고. 운영자 · 관리자의 첫 화면(09 견적 검토)으로.
+ * 고객 헤더와 같은 기업 로고(테두리 상자 안 'flick / DONE')를 흰 한 색으로 두고 옆에 '백오피스'를 붙인다 (docs/ui-rules.md 3.20).
+ * 그림은 읽지 않고 링크 이름으로 읽힌다
+ */
 function BrandLink() {
   return (
     <Link
       href="/ops/reviews"
       aria-label="flickdone 백오피스 첫 화면"
-      className="flex shrink-0 items-center gap-2"
+      className="flex shrink-0 items-center gap-2.5"
     >
-      <span
-        aria-hidden="true"
-        className="grid size-7 place-items-center rounded-badge bg-primary text-label font-extrabold text-primary-foreground"
-      >
-        f
+      <FlickdoneLogo className="h-9 w-auto text-foreground" />
+      <span className="text-label font-semibold text-muted-foreground">
+        백오피스
       </span>
-      <span className="text-title font-extrabold tracking-tight text-foreground">
-        flickdone
-      </span>
-      <span className="text-caption text-muted-foreground">백오피스</span>
     </Link>
   );
 }

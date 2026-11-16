@@ -4,7 +4,7 @@ import {
   nameError,
   normalizeCode,
   numberError,
-  MAX_KRW,
+  POLICY_LIMITS,
 } from './number-input';
 
 export const MACHINE_LABELS = {
@@ -29,6 +29,15 @@ export const MACHINE_NUMBERS = [
   'setupSeconds',
   'hourlyRateKrw',
 ] as const;
+
+/** 숫자 칸별 상한 (서버 저장 검증과 같다) */
+export const MACHINE_MAX: Record<(typeof MACHINE_NUMBERS)[number], number> = {
+  buildXMm: POLICY_LIMITS.machineBuildMm,
+  buildYMm: POLICY_LIMITS.machineBuildMm,
+  buildZMm: POLICY_LIMITS.machineBuildMm,
+  setupSeconds: POLICY_LIMITS.machineSetupSeconds,
+  hourlyRateKrw: POLICY_LIMITS.machineHourlyRateKrw,
+};
 
 export function machineToForm(machine?: MachineProfile): MachineForm {
   return Object.fromEntries(
@@ -61,10 +70,9 @@ export function validateMachineForm(
   if (nameProblem) errors.name = nameProblem;
   const numbers = {} as Record<(typeof MACHINE_NUMBERS)[number], number>;
   for (const key of MACHINE_NUMBERS) {
-    // integer 컬럼 범위를 넘는 값은 서버 스키마를 통과해도 DB 저장에 실패한다.
     const parsed = numberError(form[key], {
       integer: true,
-      max: MAX_KRW,
+      max: MACHINE_MAX[key],
       ...(key.startsWith('build') ? { moreThan: 0 } : {}),
     });
     if (typeof parsed === 'string') errors[key] = parsed;

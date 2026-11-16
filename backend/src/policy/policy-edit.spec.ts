@@ -8,6 +8,8 @@ import {
   validatePolicy,
 } from './policy-edit';
 import {
+  machinePatchSchema,
+  POLICY_LIMITS,
   policyPatchSchema,
   policySnapshotSchema,
   settingSchemas,
@@ -280,6 +282,73 @@ describe('요청 형식 검증 (zod)', () => {
     expect(
       settingWriteSchemas.REVIEW.safeParse(review(2, { nope: 1 })).success,
     ).toBe(false);
+  });
+
+  it('금액·장비 값은 저장할 때만 운영 상한(POLICY_LIMITS)을 넘으면 거부하고, 옛 스냅샷은 그대로 읽는다', () => {
+    const ok = (patch: object) => policyPatchSchema.safeParse(patch).success;
+    const L = POLICY_LIMITS;
+    const materialAt = (krw: number) =>
+      body([{ code: 'STD_GREY', pricePerCm3Krw: krw }]);
+    expect(ok(materialAt(L.materialPricePerCm3Krw))).toBe(true);
+    expect(ok(materialAt(L.materialPricePerCm3Krw + 1))).toBe(false);
+    const finishAt = (over: object) => ({
+      baseVersion: 'v',
+      finishes: [{ code: 'BASIC', ...over }],
+    });
+    expect(
+      ok(finishAt({ baseKrw: L.finishBaseKrw, krwPerCm2: L.finishKrwPerCm2 })),
+    ).toBe(true);
+    expect(ok(finishAt({ baseKrw: L.finishBaseKrw + 1 }))).toBe(false);
+    expect(ok(finishAt({ krwPerCm2: L.finishKrwPerCm2 + 1 }))).toBe(false);
+    const machineAt = (over: object) => ({
+      baseVersion: 'v',
+      machineProfiles: [{ code: 'SLA_F4', ...over }],
+    });
+    expect(
+      ok(
+        machineAt({
+          buildXMm: L.machineBuildMm,
+          setupSeconds: L.machineSetupSeconds,
+          hourlyRateKrw: L.machineHourlyRateKrw,
+        }),
+      ),
+    ).toBe(true);
+    for (const over of [
+      { buildZMm: L.machineBuildMm + 1 },
+      { setupSeconds: L.machineSetupSeconds + 1 },
+      { hourlyRateKrw: L.machineHourlyRateKrw + 1 },
+    ]) {
+      expect(ok(machineAt(over))).toBe(false);
+      expect(
+        machinePatchSchema.safeParse({ baseVersion: 'v', ...over }).success,
+      ).toBe(false);
+    }
+    const pricing = (over: object) =>
+      settingWriteSchemas.PRICING.safeParse({
+        ...base.settings.PRICING,
+        ...over,
+      }).success;
+    expect(
+      pricing({
+        minimum_order_krw: L.minimumOrderKrw,
+        rounding_unit_krw: L.roundingUnitKrw,
+      }),
+    ).toBe(true);
+    expect(pricing({ minimum_order_krw: L.minimumOrderKrw + 1 })).toBe(false);
+    expect(pricing({ rounding_unit_krw: L.roundingUnitKrw + 1 })).toBe(false);
+    const review = (krw: number) =>
+      settingWriteSchemas.REVIEW.safeParse({
+        ...base.settings.REVIEW,
+        quote_total_krw_gte: krw,
+      }).success;
+    expect(review(L.reviewQuoteTotalKrw)).toBe(true);
+    expect(review(L.reviewQuoteTotalKrw + 1)).toBe(false);
+
+    // 상한보다 큰 값이 저장된 옛 스냅샷도 읽기 형식은 그대로 통과한다 (견적·주문 조회가 깨지지 않게)
+    const old = structuredClone(base);
+    old.materials[0]!.pricePerCm3Krw = 2_147_483_647;
+    old.settings.REVIEW.quote_total_krw_gte = 2_147_483_647;
+    expect(policySnapshotSchema.safeParse(old).success).toBe(true);
   });
 
   it('설정 값은 키별 형식으로 검사한다 (RAG clamp_min ≤ clamp_max)', () => {

@@ -41,10 +41,15 @@ class FakeRecognition {
     null;
   onerror: ((event: { error: string }) => void) | null = null;
   onend: (() => void) | null = null;
+  onstart: (() => void) | null = null;
   start = vi.fn(() => {
     started.push(this);
   });
   abort = vi.fn();
+  /** 마이크가 열림 */
+  open() {
+    act(() => this.onstart?.());
+  }
   hear(...transcripts: string[]) {
     act(() => {
       this.onresult?.({
@@ -80,29 +85,34 @@ function search(value: string) {
 }
 
 describe('ExhibitGuide', () => {
-  it('원화·모델이 등록돼 있어도 기존 작품 안내는 번호·설명·음성만 제공한다', async () => {
-    fakeBackend({
-      [LOOKUP_12]: () =>
-        json(200, {
-          ...exhibit,
-          imageUrl: 'https://storage.test/original.jpg',
-          modelUrl: 'https://storage.test/model.stl',
-          modelFormat: 'STL',
-          orderable: true,
-        }),
-    });
-    render(<ExhibitGuide />);
-    search('12');
-    expect(
-      await screen.findByRole('heading', { level: 2, name: '물레방아' }),
-    ).toBeTruthy();
-    expect(screen.getByLabelText('물레방아 음성 안내')).toBeTruthy();
-    expect(screen.queryByRole('img')).toBeNull();
-    expect(screen.queryByRole('group', { name: '작품 감상 방식' })).toBeNull();
-    expect(
-      screen.queryByRole('link', { name: '로그인하고 견적 받기' }),
-    ).toBeNull();
-  });
+  it.each([false, true])(
+    '작품 안내는 단말형(%s)에서도 번호·설명·음성만 제공한다',
+    async (kiosk) => {
+      fakeBackend({
+        [LOOKUP_12]: () =>
+          json(200, {
+            ...exhibit,
+            imageUrl: 'https://storage.test/original.jpg',
+            modelUrl: 'https://storage.test/model.stl',
+            modelFormat: 'STL',
+            orderable: true,
+          }),
+      });
+      render(<ExhibitGuide kiosk={kiosk} />);
+      search('12');
+      expect(
+        await screen.findByRole('heading', { level: 2, name: '물레방아' }),
+      ).toBeTruthy();
+      expect(screen.getByLabelText('물레방아 음성 안내')).toBeTruthy();
+      expect(screen.queryByRole('img')).toBeNull();
+      expect(
+        screen.queryByRole('group', { name: '작품 감상 방식' }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole('link', { name: '로그인하고 견적 받기' }),
+      ).toBeNull();
+    },
+  );
   it('번호를 넣으면 설명을 보이고 녹음을 바로 재생한다', async () => {
     const calls = fakeBackend({ [LOOKUP_12]: () => json(200, exhibit) });
     render(<ExhibitGuide />);
@@ -184,6 +194,38 @@ describe('ExhibitGuide', () => {
     expect(countCalls(calls, LOOKUP_12)).toBe(2);
   });
 
+  it('단말형은 큰 말하기 버튼이 주 행동이고, 말한 번호로 바로 찾는다', async () => {
+    vi.stubGlobal('webkitSpeechRecognition', FakeRecognition);
+    const calls = fakeBackend({ [LOOKUP_12]: () => json(200, exhibit) });
+    render(<ExhibitGuide kiosk />);
+    expect(
+      screen.getByRole('heading', { level: 1, name: '번호를 말해주세요' }),
+    ).toBeTruthy();
+    const speak = screen.getByRole('button', { name: '말하기' });
+    expect(speak.dataset.variant).toBe('primary');
+    expect(screen.getByRole('button', { name: '듣기' }).dataset.variant).toBe(
+      'secondary',
+    );
+    fireEvent.click(speak);
+    lastRecognition()?.hear('십이 번');
+    expect(
+      await screen.findByRole('heading', { level: 2, name: '물레방아' }),
+    ).toBeTruthy();
+    expect(countCalls(calls, LOOKUP_12)).toBe(1);
+  });
+
+  it('단말형도 음성 인식이 없으면 번호 입력을 주 행동으로 둔다', () => {
+    render(<ExhibitGuide kiosk />);
+    expect(
+      screen.getByRole('heading', { level: 1, name: '번호를 입력해주세요' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '말하기' })).toBeNull();
+    expect(screen.getByRole('button', { name: '듣기' }).dataset.variant).toBe(
+      'primary',
+    );
+    expect(numberInput()).toBeTruthy();
+  });
+
   it('음성 인식을 지원하지 않으면 말하기 버튼이 없다', () => {
     render(<ExhibitGuide />);
     expect(screen.queryByRole('button', { name: '말하기' })).toBeNull();
@@ -203,11 +245,23 @@ describe('ExhibitGuide', () => {
     expect(countCalls(calls, LOOKUP_12)).toBe(1);
   });
 
+  it('마이크가 열리기 전에는 준비 중, 열린 뒤에 듣는 중으로 보인다', () => {
+    vi.stubGlobal('webkitSpeechRecognition', FakeRecognition);
+    fakeBackend({});
+    render(<ExhibitGuide />);
+    fireEvent.click(screen.getByRole('button', { name: '말하기' }));
+    expect(screen.getByRole('button', { name: /준비 중/ })).toBeTruthy();
+    lastRecognition()?.open();
+    expect(screen.getByRole('button', { name: /듣는 중/ })).toBeTruthy();
+    lastRecognition()?.hear('안녕하세요');
+    expect(screen.getByRole('button', { name: '말하기' })).toBeTruthy();
+  });
+
   it.each([
     [
       '알아듣지 못함',
       () => lastRecognition()?.hear('안녕하세요'),
-      '번호를 다시 말해주세요.',
+      '‘7번’처럼 번호 뒤에 ‘번’을 붙여 말해주세요.',
     ],
     [
       '마이크 거부',

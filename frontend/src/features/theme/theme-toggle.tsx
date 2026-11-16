@@ -8,8 +8,9 @@ const SIDE =
   'grid size-7 place-items-center rounded-full transition-colors [&_svg]:size-4';
 
 /**
- * 고객 머리글의 라이트 · 다크 스위치. 로그인 · 내 계정 왼쪽에 해(라이트) · 달(다크) 두 칸을 나란히 보이고,
- * 지금 테마 칸을 칠한다. 어디를 눌러도 반대 테마로 바뀌고 고른 값을 저장한다(시스템 설정은 운영 사이드바 선택 상자에서 고른다)
+ * 라이트 · 다크 스위치. 고객 머리글(로그인 · 내 계정 왼쪽)과 백오피스 사이드바(로고 줄 오른쪽)에 둔다.
+ * 해(라이트) · 달(다크) 두 칸을 나란히 보이고 지금 테마 칸을 칠한다. 어디를 눌러도 반대 테마로 바뀌고 고른 값을 저장한다.
+ * 처음 방문은 시스템 설정을 따른다(백오피스의 '시스템 설정대로' 선택 상자는 이 스위치로 바꿨다, S15P31D110-391)
  */
 export function ThemeToggle({ className }: Readonly<{ className?: string }>) {
   const { resolvedTheme, setPreference } = useTheme();

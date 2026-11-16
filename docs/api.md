@@ -1116,7 +1116,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - `paymentDueDate`·`paymentOverdue` — 입금 기한(KST 날짜)과 기한 지남 여부(고객·직원 상세). 규칙은 [입금 기한](#입금-기한)
 - `remakeCharge: { totalKrw, vatKrw, paidKrw, pending, dueDate }` — 고객 귀책 재제작 청구. `dueDate`는 마지막 고객 귀책 되돌림의 새 예상 납기
 - `items[]` — 제작 지시: 재질, 수량, 레이어 두께, 후공정, 출력 방향, 희망 납기, `remakeCount`, `acknowledgedWarnRules` (단위 mm)
-- `items[].fileId`·`fileName` — 품목 파일(고객·직원 상세). 고객은 주문한 뒤에도 `PATCH /files/{fileId}`로 이름을 바꿀 수 있고, 상세 · 문서는 늘 지금 이름을 읽는다 (4차 QA 8번)
+- `items[].fileId`·`fileName` — 품목 파일(고객·직원 상세. MES에는 없다). 고객은 주문한 뒤에도 `PATCH /files/{fileId}`로 이름을 바꿀 수 있고, 상세 · 문서는 늘 지금 이름을 읽는다 (4차 QA 8번). 운영자 화면은 `GET /files/{fileId}/download-url?purpose=PREVIEW`로 품목 모델을 열어 본다 (S15P31D110-391)
 - 구매한 견적의 `quoteNo`·`revisionNo`, 공급가·부가세·`chargeAmount`, 진행 시각·희망 납기 등은 OpenAPI의 응답 스키마를 따른다. 조회에서 가격을 다시 산정하지 않는다.
 - 고객 이름·이메일·전화번호는 직원 상세의 `customer`에만 제공한다. 고객 본인 응답에는 해당 키가 없으며 MES에는 개인정보·금액·작업자 식별자를 주지 않는다.
 - `shipping: { recipientName, phone, postalCode, address1, address2, note } | null` — 05-3 받는 분·배송지(고객·직원 상세). 주문 때 보내지 않았거나 탈퇴로 지워졌으면 `null`. `phone`은 숫자만 (S15P31D110-287)

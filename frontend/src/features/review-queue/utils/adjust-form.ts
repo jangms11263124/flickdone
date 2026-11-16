@@ -22,7 +22,7 @@ export const ADJUST_ORIENTATIONS: AdjustOrientation[] = [
 /** 서버 검증과 같은 범위 (docs/api.md 6장 adjust, backend review-task.schema.ts) */
 export const ADJUST_LIMITS = {
   quantity: { min: 1, max: 10_000 },
-  unitPrice: { min: 1, max: 2_147_483_647 },
+  unitPrice: { min: 1, max: 100_000_000 },
   leadTimeBusinessDays: { min: 1, max: 365 },
   text: 2_000,
 } as const;
