@@ -7,6 +7,7 @@ import { isApiError } from '@/lib/api';
 import { fetchExhibit, type PublicExhibit } from '../api/exhibits-api';
 import { ExhibitArtwork } from './exhibit-artwork';
 import { ExhibitQuoteButton } from './exhibit-quote-button';
+import { ExhibitQrCard } from './exhibit-qr-card';
 
 type Lookup =
   | { status: 'loading'; number: number }
@@ -146,6 +147,11 @@ export function MuseumGuide({ initialNumber }: { initialNumber: number }) {
           <p className="text-body text-pretty">
             <Sentences text={exhibit.description} />
           </p>
+          <ExhibitQrCard
+            number={exhibit.number}
+            title={exhibit.title}
+            artist={exhibit.artist}
+          />
           {exhibit.orderable ? (
             <ExhibitQuoteButton key={exhibit.number} number={exhibit.number} />
           ) : (
