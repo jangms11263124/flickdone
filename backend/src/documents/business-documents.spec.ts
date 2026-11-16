@@ -9,6 +9,10 @@ import {
 } from './business-documents';
 import PDFDocument from 'pdfkit';
 import { renderPdf } from './pdf-renderer';
+import * as pdfRenderer from './pdf-renderer';
+import { QuoteService } from '../quotes/quote.service';
+import type { Db } from '../db/drizzle.module';
+import * as tables from '../db/schema';
 
 const NOW = new Date('2026-11-05T01:00:00Z');
 const PARTIES = { supplier: {}, recipient: null };
@@ -403,6 +407,60 @@ describe('194 견적서·주문서 PDF 내용', () => {
   });
 });
 
+describe('견적서 받는 분 (5차 QA 리뷰)', () => {
+  it('주문 배송지가 생겨도 같은 견적서의 받는 분은 구매자인 회원 이름이다', async () => {
+    let ordered = false;
+    const db = {
+      select: () => ({
+        from: (table: unknown) => {
+          const rows =
+            table === tables.quotes
+              ? [{ name: '김구매' }]
+              : table === tables.orders && ordered
+                ? [{ recipientName: '박배송', phone: '010-9876-5432' }]
+                : [];
+          return {
+            innerJoin() {
+              return this;
+            },
+            where() {
+              return this;
+            },
+            orderBy() {
+              return this;
+            },
+            limit() {
+              return this;
+            },
+            then(
+              resolve: (value: unknown[]) => unknown,
+              reject?: (error: unknown) => unknown,
+            ) {
+              return Promise.resolve(rows).then(resolve, reject);
+            },
+          };
+        },
+      }),
+    } as unknown as Db;
+    const render = jest
+      .spyOn(pdfRenderer, 'renderPdf')
+      .mockResolvedValue(Buffer.from('pdf-test'));
+    try {
+      const sameQuote = quote();
+      await QuoteService.documentPdf(db, undefined, sameQuote);
+      ordered = true;
+      await QuoteService.documentPdf(db, undefined, sameQuote);
+      expect(render).toHaveBeenCalledTimes(2);
+      for (const [document] of render.mock.calls) {
+        expect(document.meta).toContainEqual(['받는 분', '김구매']);
+        expect(JSON.stringify(document.meta)).not.toContain('박배송');
+      }
+    } finally {
+      render.mockRestore();
+    }
+  });
+});
+
 describe('recipientText (5차 QA 2번)', () => {
   it('주문할 때 적은 받는 분 이름 · 연락처(하이픈 꼴)를 회원 이름보다 먼저 쓴다', () => {
     expect(
@@ -416,7 +474,7 @@ describe('recipientText (5차 QA 2번)', () => {
     ).toBe('박받음 · 02-123-4567');
   });
 
-  it('받는 분 정보가 없으면(주문 전 견적 · 탈퇴로 지움) 회원 이름, 그것도 없으면 null(-)', () => {
+  it('배송 정보가 없으면(예전 주문 · 탈퇴로 지움) 회원 이름, 그것도 없으면 null(-)', () => {
     expect(recipientText(null, '김오리')).toBe('김오리');
     expect(recipientText(undefined, null)).toBeNull();
   });

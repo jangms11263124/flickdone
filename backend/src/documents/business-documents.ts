@@ -136,13 +136,12 @@ export type Supplier = {
   address?: string | undefined;
   sealImage?: string | undefined;
 };
-/** 표 위에 쓰는 양쪽: 공급자와 받는 분(recipientText. 비회원 견적·이름 없음은 `-`) */
+/** 표 위 양쪽: 공급자와 받는 분(견적서는 회원, 주문서는 recipientText). 없으면 `-` */
 export type Parties = { supplier: Supplier; recipient: string | null };
 
 /**
- * 문서의 받는 분. 주문할 때 적은 받는 분 이름 · 연락처가 있으면 그것을 쓴다 (5차 QA 2번:
- * 주문서 · 견적서에 로그인한 회원 이름이 나와 다른 사람에게 보내는 주문과 맞지 않았다).
- * 받는 분 정보가 없으면(주문 전 견적 · 예전 주문 · 탈퇴로 지움) 회원 이름
+ * 주문서의 받는 분. 배송지 이름 · 연락처가 있으면 쓰고, 없으면 회원 이름으로 돌아간다.
+ * 견적서는 구매자인 회원 이름을 유지하므로 이 함수를 사용하지 않는다(5차 QA 리뷰).
  */
 export function recipientText(
   shipping: { recipientName: string; phone: string } | null | undefined,

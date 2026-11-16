@@ -1,15 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import {
-  and,
-  count,
-  desc,
-  eq,
-  inArray,
-  isNotNull,
-  isNull,
-  sql,
-} from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import {
   clearedKeys,
@@ -30,7 +21,6 @@ import {
   loadMasterNames,
   quoteCodes,
   quoteDocument,
-  recipientText,
   supplierFromEnv,
   type ConfigReader,
 } from '../documents/business-documents';
@@ -511,38 +501,19 @@ export class QuoteService {
   ) {
     const codes = quoteCodes(quote);
     const names = await loadMasterNames(db, codes.materials, codes.finishes);
-    // 받는 분 = 이 견적으로 주문할 때 적은 받는 분 · 연락처(가장 최근 주문), 없으면 견적 소유 회원의 이름 (5차 QA 2번).
+    // 견적서 받는 분은 구매자인 회원이다. 주문 여부·배송지로 바꾸지 않는다(5차 QA 리뷰).
     // 비회원 견적은 행이 없다
     const [owner] = await db
       .select({ name: s.users.name })
       .from(s.quotes)
       .innerJoin(s.users, eq(s.users.id, s.quotes.customerId))
       .where(eq(s.quotes.quoteNo, quote.quoteNo));
-    const [ordered] = await db
-      .select({
-        recipientName: s.orders.recipientName,
-        phone: s.orders.recipientPhone,
-      })
-      .from(s.orders)
-      .innerJoin(s.quotes, eq(s.quotes.id, s.orders.quoteId))
-      .where(
-        and(
-          eq(s.quotes.quoteNo, quote.quoteNo),
-          isNotNull(s.orders.recipientName),
-        ),
-      )
-      .orderBy(desc(s.orders.createdAt))
-      .limit(1);
-    const shipping =
-      ordered?.recipientName && ordered.phone
-        ? { recipientName: ordered.recipientName, phone: ordered.phone }
-        : null;
     return {
       fileName: `quote-${quote.quoteNo}-r${quote.revisionNo}.pdf`,
       body: await renderPdf(
         quoteDocument(quote, names, new Date(), {
           supplier: supplierFromEnv(config),
-          recipient: recipientText(shipping, owner?.name ?? null),
+          recipient: owner?.name ?? null,
         }),
       ),
     };
