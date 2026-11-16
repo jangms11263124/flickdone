@@ -100,7 +100,6 @@ export function GenStage({
       <GenResultStage
         versions={versions}
         selected={selected}
-        onSelect={flow.select}
         renderViewer={renderJobViewer}
         unit={unit}
       />

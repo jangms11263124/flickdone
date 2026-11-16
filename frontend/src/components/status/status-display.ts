@@ -1,4 +1,11 @@
-import { Clock, type LucideIcon } from 'lucide-react';
+import {
+  Check,
+  Clock,
+  Info,
+  TriangleAlert,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import type { BadgeTone } from '@/components/ui/badge';
 import type { ApiQuery, ApiResponse } from '@/shared/types/api';
 
@@ -445,4 +452,23 @@ export function dfmCheckDisplay(
     verdict
   ];
   return { label, tone: DFM_CUSTOMER_TONE[verdict], icon: null };
+}
+
+/** 05 검사 목록만 색 바탕과 아이콘을 쓴다(docs/ui-rules.md 4.6). 다른 고객·운영 배지와 구분한다 */
+const DFM_CHECKLIST_LOOK = {
+  PASS: { tone: 'success', icon: Check },
+  NOTICE: { tone: 'info', icon: Info },
+  WARN: { tone: 'warning', icon: TriangleAlert },
+  FAIL: { tone: 'danger', icon: X },
+} satisfies Record<string, Pick<StatusDisplay, 'tone' | 'icon'>>;
+
+export function dfmChecklistDisplay(
+  verdict: DfmVerdict,
+  ackRequired = true,
+): StatusDisplay {
+  const shown = dfmCheckDisplay(verdict, 'customer', ackRequired);
+  // 미등록 값(객체 기본 속성 이름 포함)은 공통 대체 문구·톤을 유지한다
+  if (!isKnown(DFM_TONE, verdict)) return shown;
+  const key = verdict === 'WARN' && !ackRequired ? 'NOTICE' : verdict;
+  return { ...shown, ...DFM_CHECKLIST_LOOK[key] };
 }

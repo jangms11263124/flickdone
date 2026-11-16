@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/lib/api';
 import { fakeBackend, json } from '@/lib/api/test-backend';
@@ -10,8 +11,17 @@ import { GenStage } from './gen-stage';
 
 // 3D 뷰어 대신 무엇을 보이는지만 글로 남긴다
 vi.mock('@/features/model-viewer/components/model-viewer', () => ({
-  ModelViewer: ({ label }: { label?: string }) => (
-    <p data-testid="viewer">{label}</p>
+  ModelViewer: ({
+    model,
+    corner,
+  }: {
+    model: { key: string; label: string };
+    corner?: ReactNode;
+  }) => (
+    <div data-testid="viewer" data-model-key={model.key}>
+      {model.label}
+      {corner}
+    </div>
   ),
 }));
 
@@ -55,9 +65,14 @@ describe('GenStage (5차 QA 6번)', () => {
     '다 만든 모양을 말로 고치다 %s이면 고치기 전 모양을 그대로 보인다',
     async (status) => {
       render(<GenStage flow={flowOf(status, [first, shape])} />);
-      // 고르기(처음 모양 · 수정 1)와 고른 모양(수정 1)의 뷰어가 보인다
-      expect(await screen.findByRole('radio', { name: '수정 1' })).toBeTruthy();
-      expect(screen.getByRole('radio', { name: '처음 모양' })).toBeTruthy();
+      // QA7에서 모양 고르기는 제거했다. 실패·중단 뒤에도 고른 수정 모양의 뷰어와 비교 동작은 유지한다
+      expect(
+        (await screen.findByTestId('viewer')).getAttribute('data-model-key'),
+      ).toBe('mjb_2');
+      expect(
+        screen.getByRole('button', { name: '누르고 있으면 처음 모양' }),
+      ).toBeTruthy();
+      expect(screen.queryByRole('radio')).toBeNull();
       expect(screen.queryByText('모양을 만들지 못했어요')).toBeNull();
       expect(screen.queryByText('그만 만들었어요')).toBeNull();
     },

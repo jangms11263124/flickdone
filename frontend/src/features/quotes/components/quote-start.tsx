@@ -480,7 +480,6 @@ function QuoteStartBody({
       <GenResultStage
         versions={[madeVersion]}
         selected={0}
-        onSelect={() => undefined}
         renderViewer={renderJobViewer}
       />
     ) : (

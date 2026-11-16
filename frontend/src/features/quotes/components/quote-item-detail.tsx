@@ -204,7 +204,7 @@ function DfmChecks({ item }: { item: QuoteSheetItem }) {
                   <DfmCheckBadge
                     verdict={check.verdict}
                     ackRequired={check.ackRequired}
-                    icon={null}
+                    appearance="checklist"
                   />
                   <div className="grid gap-1">
                     <p className="text-label font-semibold">
