@@ -52,6 +52,7 @@
   /* 디자인 시스템 색 이름 (앱 바탕·뷰어·상태 배지·알림) */
   --color-canvas: var(--sf-color-canvas);
   --color-stage: var(--sf-color-stage);
+  --color-stage-border: var(--sf-color-stage-border);
   --color-primary-hover: var(--sf-color-primary-hover);
   --color-primary-active: var(--sf-color-primary-active);
   --color-success: var(--sf-color-success);
