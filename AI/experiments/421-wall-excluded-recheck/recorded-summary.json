@@ -1,0 +1,118 @@
+{
+  "recordedOn": "2026-11-16",
+  "measurementCommit": "902b4c33b195c56b4e747510774eb3b26912f8dd",
+  "source": "Claude 실험 safety_result.json 보존본. 새 재실행 결과 아님.",
+  "privacy": "고객 STL·경로·파일명 제외, 실제 모델 ID만 익명화.",
+  "groups": {
+    "official": {
+      "cases": 100,
+      "before": 1,
+      "rules": {
+        "OR": {
+          "after": 0,
+          "violations": 0,
+          "violationCases": []
+        },
+        "BACK": {
+          "after": 1,
+          "violations": 0,
+          "violationCases": []
+        },
+        "CONE": {
+          "after": 0,
+          "violations": 0,
+          "violationCases": []
+        },
+        "AND": {
+          "after": 1,
+          "violations": 0,
+          "violationCases": []
+        }
+      }
+    },
+    "real": {
+      "cases": 3,
+      "before": 3,
+      "rules": {
+        "OR": {
+          "after": 2,
+          "violations": 0,
+          "violationCases": []
+        },
+        "BACK": {
+          "after": 3,
+          "violations": 0,
+          "violationCases": []
+        },
+        "CONE": {
+          "after": 2,
+          "violations": 0,
+          "violationCases": []
+        },
+        "AND": {
+          "after": 3,
+          "violations": 0,
+          "violationCases": []
+        }
+      }
+    },
+    "synthetic": {
+      "cases": 63,
+      "before": 29,
+      "rules": {
+        "OR": {
+          "after": 3,
+          "violations": 12,
+          "violationCases": [
+            "fin-on-block apex60 base0.3",
+            "fin-on-block apex60 base0.5",
+            "fin-on-block apex65 base0.3",
+            "fin-on-block apex65 base0.5",
+            "fin-on-block apex70 base0.3",
+            "fin-on-block apex70 base0.5",
+            "fin-on-block apex80 base0.3",
+            "fin-on-block apex80 base0.5",
+            "fin-on-block apex70 base0.3 dense",
+            "fin-on-block apex70 base0.5 dense",
+            "fin-on-block apex80 base0.3 dense",
+            "fin-on-block apex80 base0.5 dense"
+          ]
+        },
+        "BACK": {
+          "after": 25,
+          "violations": 2,
+          "violationCases": [
+            "fin-on-block apex80 base0.3",
+            "fin-on-block apex80 base0.5"
+          ]
+        },
+        "CONE": {
+          "after": 3,
+          "violations": 12,
+          "violationCases": [
+            "fin-on-block apex60 base0.3",
+            "fin-on-block apex60 base0.5",
+            "fin-on-block apex65 base0.3",
+            "fin-on-block apex65 base0.5",
+            "fin-on-block apex70 base0.3",
+            "fin-on-block apex70 base0.5",
+            "fin-on-block apex80 base0.3",
+            "fin-on-block apex80 base0.5",
+            "fin-on-block apex70 base0.3 dense",
+            "fin-on-block apex70 base0.5 dense",
+            "fin-on-block apex80 base0.3 dense",
+            "fin-on-block apex80 base0.5 dense"
+          ]
+        },
+        "AND": {
+          "after": 25,
+          "violations": 2,
+          "violationCases": [
+            "fin-on-block apex80 base0.3",
+            "fin-on-block apex80 base0.5"
+          ]
+        }
+      }
+    }
+  }
+}
