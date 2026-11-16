@@ -44,11 +44,11 @@ export function FinalizeStatus({
   className?: string;
 }>) {
   const quiet = finalizeStatusKind(summary, review, checkFailed) === 'quiet';
-  const reasons = [
-    dueDateReview,
-    specReview,
-    (review?.itemNos.size ?? 0) > 0,
-  ].filter(Boolean).length;
+  const itemTags =
+    (review?.itemNos.size ?? 0) > 0
+      ? Math.max(review?.itemReasons?.length ?? 0, 1)
+      : 0;
+  const reasons = [dueDateReview, specReview].filter(Boolean).length + itemTags;
   return (
     <div role="status" className={cn(quiet && 'sr-only', className)}>
       {review ? (
@@ -70,6 +70,7 @@ export function FinalizeStatus({
             dueDateReview={dueDateReview}
             specReview={specReview}
             itemReview={review.itemNos.size > 0}
+            itemReasons={review.itemReasons}
           />
           {/* 서버 설명(reviewNotice)은 확인 창이 같은 말을 하므로 두지 않는다 (2026-11-13 QA 88번) */}
         </div>

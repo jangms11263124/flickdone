@@ -62,6 +62,24 @@ describe('FinalizeStatus', () => {
     );
   });
 
+  it('검토 대상 품목의 제작 검사 실패 항목을 제작 조건 확인 대신 태그로 보인다 (4차 QA 3번)', () => {
+    render(
+      <FinalizeStatus
+        summary={{ allReady: true, hasNote: false, text: '준비된 파일 2 / 2' }}
+        review={{
+          notice: NOTICE,
+          itemNos: new Set([2]),
+          itemReasons: ['파일 형상 확인', '최소 벽 두께 확인'],
+        }}
+        dueDateReview
+      />,
+    );
+    expect(
+      screen.getAllByRole('listitem').map((tag) => tag.textContent),
+    ).toEqual(['빠른 희망 수령일', '파일 형상 확인', '최소 벽 두께 확인']);
+    expect(screen.queryByText('제작 조건 확인')).toBeNull();
+  });
+
   it('붙인 사양서를 운영자가 확인하면 사양서 사유만 보이고 할 일 문구는 두지 않는다 (2차 QA 37번)', () => {
     render(
       <FinalizeStatus
