@@ -64,13 +64,15 @@ export const SHIPPING_MESSAGES = {
   tooLong: (max: number) => `${max}자까지 입력할 수 있어요.`,
 } as const;
 
-/** 로그인한 회원의 이름 · 연락처(받는 분 칸 모양). 둘 다 없으면 null */
+/** 로그인한 회원의 이름 · 연락처 중 값이 있는 칸만. 둘 다 없으면 null */
 export function ownerShipping(
   user: Pick<SessionUser, 'name' | 'phone'> | null,
-): Pick<ShippingValues, 'recipientName' | 'phone'> | null {
+): Partial<Pick<ShippingValues, 'recipientName' | 'phone'>> | null {
   const recipientName = user?.name?.trim() ?? '';
   const phone = phoneDisplay(user?.phone ?? '');
-  return recipientName || phone ? { recipientName, phone } : null;
+  return recipientName || phone
+    ? { ...(recipientName && { recipientName }), ...(phone && { phone }) }
+    : null;
 }
 
 /** 처음 값. 회원 정보의 이름 · 연락처가 있으면 채워 둔다 */

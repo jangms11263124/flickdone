@@ -45,7 +45,9 @@ describe('ownerShipping (5차 QA 2번 내 정보로 채우기)', () => {
     });
     expect(ownerShipping({ name: '김오리', phone: null })).toEqual({
       recipientName: '김오리',
-      phone: '',
+    });
+    expect(ownerShipping({ name: null, phone: '01012345678' })).toEqual({
+      phone: '010-1234-5678',
     });
     expect(ownerShipping({ name: ' ', phone: null })).toBeNull();
     expect(ownerShipping(null)).toBeNull();

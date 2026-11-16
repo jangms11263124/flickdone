@@ -346,6 +346,46 @@ describe('QuoteOrder', () => {
     expect(fill).toHaveProperty('disabled', true);
   });
 
+  it.each([
+    {
+      name: '김오리',
+      phone: null,
+      expectedName: '김오리',
+      expectedPhone: '010-9876-5432',
+    },
+    {
+      name: null,
+      phone: '010-1234-5678',
+      expectedName: '박받음',
+      expectedPhone: '010-1234-5678',
+    },
+  ])(
+    '회원 정보에 없는 칸은 직접 입력한 값을 보존한다 ($name / $phone)',
+    async ({ name, phone, expectedName, expectedPhone }) => {
+      useSessionStore.setState({
+        user: {
+          publicId: 'usr_1',
+          email: 'a@example.com',
+          role: 'CUSTOMER',
+          name,
+          phone,
+        },
+      });
+      backend(quoteSheetFixture());
+      render(<QuoteOrder />);
+      await screen.findByRole('heading', { name: '주문 확정' });
+      const recipient = screen.getByRole('textbox', { name: '받는 분' });
+      const contact = screen.getByRole('textbox', { name: '연락처' });
+      fireEvent.change(recipient, { target: { value: '박받음' } });
+      fireEvent.change(contact, { target: { value: '010-9876-5432' } });
+      const fill = screen.getByRole('button', { name: '내 정보로 채우기' });
+      fireEvent.click(fill);
+      expect(recipient).toHaveProperty('value', expectedName);
+      expect(contact).toHaveProperty('value', expectedPhone);
+      expect(fill).toHaveProperty('disabled', true);
+    },
+  );
+
   it('회원 정보로 받는 분 · 연락처를 채우고, 주소를 고르면 상세 주소로 포커스를 옮긴다', async () => {
     const calls = backend(quoteSheetFixture());
     render(<QuoteOrder />);
