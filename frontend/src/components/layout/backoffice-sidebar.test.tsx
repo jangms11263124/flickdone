@@ -58,6 +58,20 @@ const linkNames = (menu: HTMLElement) =>
     .map((link) => link.textContent);
 
 describe('BackofficeSidebar', () => {
+  it('로고는 고객 헤더와 같은 기업 로고(그림)에 백오피스를 붙이고, 첫 화면(09 견적 검토)으로 간다', () => {
+    renderAs(operator);
+    const home = screen.getByRole('link', {
+      name: 'flickdone 백오피스 첫 화면',
+    });
+
+    expect(home.getAttribute('href')).toBe('/ops/reviews');
+    // 임시 표시('f' 상자 · 'flickdone' 글자) 대신 기업 로고 그림. 그림은 읽지 않는다
+    const logo = home.querySelector('svg');
+    expect(logo?.getAttribute('aria-hidden')).toBe('true');
+    expect(logo?.getAttribute('viewBox')).toBe('0 0 458.125 340.625');
+    expect(home.textContent).toBe('백오피스');
+  });
+
   it('운영자는 업무·정책 조회 메뉴 6개를 보고 사용자 관리는 보지 못한다', () => {
     const menu = renderAs(operator);
     expect(linkNames(menu)).toEqual([

@@ -31,6 +31,7 @@ import { useSession } from '@/features/auth/hooks/use-session';
 import { signOut } from '@/features/auth/stores/session-store';
 import { LOGIN_PATH } from '@/features/auth/utils/login-redirect';
 import { cn } from '@/lib/utils';
+import { FlickdoneLogo } from './flickdone-logo';
 import {
   ROLE_LABEL,
   backofficeNavCurrent,
@@ -239,24 +240,22 @@ function BackofficeSidebarContent() {
   );
 }
 
-/** 로고. 운영자 · 관리자의 첫 화면(09 견적 검토)으로 */
+/**
+ * 로고. 운영자 · 관리자의 첫 화면(09 견적 검토)으로.
+ * 고객 헤더와 같은 기업 로고(테두리 상자 안 'flick / DONE')를 흰 한 색으로 두고 옆에 '백오피스'를 붙인다 (docs/ui-rules.md 3.20).
+ * 그림은 읽지 않고 링크 이름으로 읽힌다
+ */
 function BrandLink() {
   return (
     <Link
       href="/ops/reviews"
       aria-label="flickdone 백오피스 첫 화면"
-      className="flex shrink-0 items-center gap-2"
+      className="flex shrink-0 items-center gap-2.5"
     >
-      <span
-        aria-hidden="true"
-        className="grid size-7 place-items-center rounded-badge bg-primary text-label font-extrabold text-primary-foreground"
-      >
-        f
+      <FlickdoneLogo className="h-9 w-auto text-foreground" />
+      <span className="text-label font-semibold text-muted-foreground">
+        백오피스
       </span>
-      <span className="text-title font-extrabold tracking-tight text-foreground">
-        flickdone
-      </span>
-      <span className="text-caption text-muted-foreground">백오피스</span>
     </Link>
   );
 }
