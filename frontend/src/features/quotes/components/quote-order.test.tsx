@@ -325,6 +325,27 @@ describe('QuoteOrder', () => {
     expect(barTotal.className).not.toContain('lg:invisible');
   });
 
+  it('받는 분을 바꿨다가 내 정보로 채우기로 회원 이름 · 연락처를 다시 넣는다 (5차 QA 2번)', async () => {
+    backend(quoteSheetFixture());
+    render(<QuoteOrder />);
+    await screen.findByRole('heading', { name: '주문 확정' });
+
+    const fill = screen.getByRole('button', { name: '내 정보로 채우기' });
+    // 이미 내 정보면 누를 일이 없어 잠근다
+    expect(fill).toHaveProperty('disabled', true);
+
+    const name = screen.getByRole('textbox', { name: '받는 분' });
+    const phone = screen.getByRole('textbox', { name: '연락처' });
+    fireEvent.change(name, { target: { value: '박받음' } });
+    fireEvent.change(phone, { target: { value: '010-9876-5432' } });
+    expect(fill).toHaveProperty('disabled', false);
+
+    fireEvent.click(fill);
+    expect(name).toHaveProperty('value', '김오리');
+    expect(phone).toHaveProperty('value', '010-1234-5678');
+    expect(fill).toHaveProperty('disabled', true);
+  });
+
   it('회원 정보로 받는 분 · 연락처를 채우고, 주소를 고르면 상세 주소로 포커스를 옮긴다', async () => {
     const calls = backend(quoteSheetFixture());
     render(<QuoteOrder />);

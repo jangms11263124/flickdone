@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   address1Input,
   initialShipping,
+  ownerShipping,
   postalCodeInput,
   shippingBody,
   shippingServerErrors,
@@ -24,7 +25,8 @@ describe('initialShipping', () => {
       initialShipping({ name: ' 김오리 ', phone: '01012345678' }),
     ).toMatchObject({
       recipientName: '김오리',
-      phone: '01012345678',
+      // 하이픈 없이 저장한 연락처도 칸에는 하이픈을 넣어 보인다 (5차 QA 1번)
+      phone: '010-1234-5678',
       postalCode: '',
     });
     expect(initialShipping({ name: null, phone: null })).toMatchObject({
@@ -32,6 +34,21 @@ describe('initialShipping', () => {
       phone: '',
     });
     expect(initialShipping(null).recipientName).toBe('');
+  });
+});
+
+describe('ownerShipping (5차 QA 2번 내 정보로 채우기)', () => {
+  it('회원 이름 · 연락처를 받는 분 칸 모양으로, 둘 다 없으면 null', () => {
+    expect(ownerShipping({ name: ' 김오리 ', phone: '01012345678' })).toEqual({
+      recipientName: '김오리',
+      phone: '010-1234-5678',
+    });
+    expect(ownerShipping({ name: '김오리', phone: null })).toEqual({
+      recipientName: '김오리',
+      phone: '',
+    });
+    expect(ownerShipping({ name: ' ', phone: null })).toBeNull();
+    expect(ownerShipping(null)).toBeNull();
   });
 });
 

@@ -40,6 +40,7 @@ import {
   SHIPPING_FIELDS,
   SHIPPING_PRIVACY_ITEMS,
   initialShipping,
+  ownerShipping,
   shippingBody,
   validateShipping,
   type ServerFieldErrors,
@@ -160,6 +161,7 @@ function OrderForm({
   const [shipping, setShipping] = useState<ShippingValues>(() =>
     initialShipping(useSessionStore.getState().user),
   );
+  const owner = ownerShipping(useSessionStore((state) => state.user));
   const [shippingErrors, setShippingErrors] = useState<
     FieldErrors<ShippingField>
   >({});
@@ -305,7 +307,9 @@ function OrderForm({
             values={shipping}
             errors={shippingErrors}
             disabled={placing || expired}
+            owner={owner}
             onChange={(field, value) => changeShipping({ [field]: value })}
+            onFill={changeShipping}
             onPickAddress={changeShipping}
             manualAddress={manualAddress}
             onManualAddress={startManualAddress}
