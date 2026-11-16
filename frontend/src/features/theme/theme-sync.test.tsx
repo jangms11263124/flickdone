@@ -4,7 +4,7 @@ import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ThemeSync } from './theme-sync';
-import { ThemeSelect } from './theme-select';
+import { ThemeToggle } from './theme-toggle';
 
 const nav = vi.hoisted(() => ({ pathname: '/login' }));
 vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }));
@@ -36,16 +36,21 @@ describe('클라이언트 이동 및 hydration', () => {
     localStorage.setItem('flickdone.theme', 'light');
     document.documentElement.dataset.theme = 'light';
     const container = document.createElement('div');
-    container.innerHTML = renderToString(<ThemeSelect />);
+    container.innerHTML = renderToString(<ThemeToggle />);
     document.body.append(container);
     const onRecoverableError = vi.fn();
     let root: Root | undefined;
     try {
       await act(async () => {
-        root = hydrateRoot(container, <ThemeSelect />, { onRecoverableError });
+        root = hydrateRoot(container, <ThemeToggle />, { onRecoverableError });
       });
       expect(onRecoverableError).not.toHaveBeenCalled();
-      expect(container.querySelector('select')?.value).toBe('light');
+      // 저장한 라이트를 따라 다크 스위치는 꺼져 있다
+      expect(
+        container
+          .querySelector('[role="switch"]')
+          ?.getAttribute('aria-checked'),
+      ).toBe('false');
     } finally {
       await act(async () => root?.unmount());
       container.remove();
