@@ -121,7 +121,7 @@ export function MuseumCollection() {
             {state.items.map((item) => (
               <li key={item.number}>
                 <Link
-                  href={`/exhibits/${item.number}`}
+                  href={`/tactilemuseum/${item.number}`}
                   className="group grid h-full gap-4 rounded-card border border-transparent p-2 text-foreground transition-colors hover:border-border focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
                 >
                   <ExhibitImage

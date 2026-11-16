@@ -15,6 +15,16 @@ const namesIn = (css: string, prefix: string) =>
 const themeNames = (prefix: string) => namesIn(globals, prefix);
 
 describe('cn: 디자인 토큰 클래스', () => {
+  it.each(themeNames('font'))(
+    'font-%s는 글꼴 계열이며 굵기와 별도로 합친다',
+    (name) => {
+      expect(cn('font-mono', `font-${name}`)).toBe(`font-${name}`);
+      expect(cn('font-semibold', `font-${name}`)).toBe(
+        `font-semibold font-${name}`,
+      );
+    },
+  );
+
   it('토큰 이름은 하이픈이 든 이름까지 읽고, 보조 값은 뺀다', () => {
     const css = `
       --text-label: 14px;

@@ -1,3 +1,6 @@
 /* JetBrains Mono Variable (SIL OFL 1.1, @fontsource-variable/jetbrains-mono 5.3.0) — 라틴·라틴 확장 서브셋만 둔다. 한글은 토큰의 Pretendard가 맡는다. */
 @font-face{font-family:"JetBrains Mono Variable";font-style:normal;font-weight:100 800;font-display:swap;src:url("JetBrainsMonoVariable-latin.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:"JetBrains Mono Variable";font-style:normal;font-weight:100 800;font-display:swap;src:url("JetBrainsMonoVariable-latin-ext.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+/* 고정폭 글꼴의 띄어쓰기는 글자 한 칸(0.6em)이라 한글 파일 이름에서 한 칸이 두세 칸처럼 넓어 보인다(5차 QA 4번).
+   띄어쓰기 두 글자만 본문 글꼴 Pretendard의 좁은 띄어쓰기로 바꾼다. 같은 파일이라 더 받지 않는다. 파일 이름 전용 토큰(filename)에만 두고 일반 mono에는 적용하지 않는다. */
+@font-face{font-family:"Pretendard Space";font-style:normal;font-weight:45 920;font-display:swap;src:url("PretendardVariable-latin.woff2") format("woff2");unicode-range:U+0020,U+00A0}

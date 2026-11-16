@@ -2203,6 +2203,20 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 
 **에러**: `400 VALIDATION_FAILED` · `404 NOT_FOUND` (없는 번호와 숨긴 작품은 같은 응답) · `429 RATE_LIMITED` (목록과 같은 IP당 1분 600회. 전시장 관람객은 같은 IP를 나눠 쓴다) · `503 STORAGE_UNAVAILABLE`
 
+### `GET /exhibits/{number}/donation-estimate` — 기본 조건 기부 금액
+
+로그인 없이 작품의 기본 제작 조건(재질·후공정·적층 높이), 수량 1개로 현재 견적 엔진을 계산한다. 일반 견적의 미리보기와 같은 현재 정책·DFM·RAG·반올림·부가세를 사용한다. 견적·주문·기부 접수는 생성하지 않는다.
+
+**응답 200**은 다음 중 하나다.
+
+- `{ status: "READY", amountKrw, quantity: 1, vatIncluded: true, materialName, finishNames, layerHeightMm }`: `amountKrw`는 부가세 포함 합계(원). 원가·파일/개인 견적 식별자·RAG 이력은 공개하지 않는다.
+- `{ status: "PREPARING" }`: 모델 분석 중. 잠시 후 다시 조회한다.
+- `{ status: "UNAVAILABLE", reason }`: `MODEL_MISSING`(모델 없음), `CONDITIONS_UNAVAILABLE`(기본 조건·저작권 확인이 없거나 현재 정책에 맞지 않음), `ANALYSIS_REQUIRED`(분석 준비·재분석 필요), `REVIEW_REQUIRED`(자동으로 금액을 정할 수 없어 검토 필요). 0원으로 대체하지 않는다.
+
+운영자가 작품을 저장해 제작 가능한 상태가 되면, 모델을 운영자 소유의 별도 분석 파일로 복사해 기존 분석 큐에 넣는다. 동일 모델은 한 번만 준비하며 공개 조회는 분석 작업을 만들지 않는다. 기존 작품은 운영 화면에서 정보를 한 번 저장해 준비한다. 모델을 교체하면 새 모델을 분석하며 이전 모델 금액을 재사용하지 않는다.
+
+**에러**: `400 VALIDATION_FAILED` · `404 NOT_FOUND`(없는 번호와 숨긴 작품은 같은 응답) · `429 RATE_LIMITED`(공개 목록·상세와 같은 IP 한도) · `503 POLICY_UNAVAILABLE`
+
 ### `POST /exhibits/{number}/quote` — 주문하기 (회원 고객)
 
 본문 없음. 운영자 기본 조건(재질·후공정·적층 높이, 수량 1)으로 `DRAFT` 견적을 만든다. **응답 201**은 `POST /quotes`와 같다. 다음은 기존 흐름 그대로다: 품목 파일 분석이 끝나면 견적 받기(`POST /quotes/{quoteNo}/finalize`)를 부르고, 고객은 그 전에 `DRAFT` 옵션을 바꿀 수 있다.

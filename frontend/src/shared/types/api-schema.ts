@@ -1299,6 +1299,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/exhibits/{number}/donation-estimate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['PublicExhibitsController_donationEstimate'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/exhibits/{number}/quote': {
     parameters: {
       query?: never;
@@ -14132,6 +14148,121 @@ export interface operations {
       };
     };
   };
+  PublicExhibitsController_donationEstimate: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 기본 제작 조건 1개의 부가세 포함 기부 금액 조회. 로그인·견적 생성 없음 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | {
+                /** @enum {string} */
+                status: 'READY';
+                /** @description 현재 견적 엔진의 부가세 포함 합계(원) */
+                amountKrw: number;
+                /** @enum {number} */
+                quantity: 1;
+                /** @enum {boolean} */
+                vatIncluded: true;
+                materialName: string;
+                finishNames: string[];
+                layerHeightMm: number;
+              }
+            | {
+                /** @enum {string} */
+                status: 'PREPARING';
+              }
+            | {
+                /** @enum {string} */
+                status: 'UNAVAILABLE';
+                /** @enum {string} */
+                reason:
+                  | 'MODEL_MISSING'
+                  | 'CONDITIONS_UNAVAILABLE'
+                  | 'ANALYSIS_REQUIRED'
+                  | 'REVIEW_REQUIRED';
+              };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND (없거나 숨긴 번호) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description RATE_LIMITED */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description POLICY_UNAVAILABLE */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
   PublicExhibitsController_quote: {
     parameters: {
       query?: never;
@@ -14667,8 +14798,25 @@ export interface operations {
           };
         };
       };
-      /** @description EXHIBIT_NUMBER_TAKEN */
+      /** @description EXHIBIT_NUMBER_TAKEN · UPLOAD_NOT_FOUND (금액 계산용 모델 복사 실패) */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description STORAGE_UNAVAILABLE */
+      503: {
         headers: {
           [name: string]: unknown;
         };

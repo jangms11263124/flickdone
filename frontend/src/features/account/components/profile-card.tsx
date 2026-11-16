@@ -25,6 +25,7 @@ import {
   type FieldErrors,
 } from '@/features/auth/utils/auth-validation';
 import { focusField } from '@/features/auth/utils/focus-field';
+import { formatPhoneInput, phoneDisplay } from '@/shared/utils/phone';
 import { profileSaveFailure } from '../utils/account-error-message';
 import {
   NAME_MAX,
@@ -124,7 +125,7 @@ export function ProfileCard({ user }: Readonly<{ user: SessionUser }>) {
           <ProfileRow term="이름">{user.name ?? <EmptyValue />}</ProfileRow>
           <ProfileRow term="연락처">
             {user.phone ? (
-              <span className="tabular-nums">{user.phone}</span>
+              <span className="tabular-nums">{phoneDisplay(user.phone)}</span>
             ) : (
               <EmptyValue />
             )}
@@ -196,8 +197,15 @@ function ProfileForm({
 
   const change =
     (field: ProfileField) => (event: ChangeEvent<HTMLInputElement>) => {
-      const { value } = event.target;
-      setValues((current) => ({ ...current, [field]: value }));
+      const { value, selectionStart } = event.target;
+      // 연락처는 끝에 이어 칠 때 하이픈을 넣는다(가입 · 05-3 받는 분 연락처와 같음, 5차 QA 1번).
+      // 가운데를 고치면 커서가 튀지 않게 그대로 둔다
+      const next =
+        field === 'phone' &&
+        (selectionStart === null || selectionStart === value.length)
+          ? formatPhoneInput(value)
+          : value;
+      setValues((current) => ({ ...current, [field]: next }));
       setErrors((current) => ({ ...current, [field]: undefined }));
       // 고친 입력에는 지난 제출의 실패 알림이 맞지 않는다
       setFormError(null);

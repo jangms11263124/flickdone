@@ -48,9 +48,14 @@ export function nameStem(name: string) {
   return name.replace(/\.(stl|obj)$/i, '');
 }
 
+/** 저장할 이름 줄기: 앞뒤 공백을 지우고 이어진 띄어쓰기는 한 칸으로 줄인다. 서버와 같은 규칙이다 */
+export function cleanStem(stem: string) {
+  return stem.trim().replace(/ {2,}/g, ' ');
+}
+
 /** 고객이 적은 이름의 문제. 없으면 null. 서버와 같은 규칙이다 (PATCH /files/{fileId}) */
 export function renameProblem(stem: string): string | null {
-  const trimmed = stem.trim();
+  const trimmed = cleanStem(stem);
   if (!trimmed) return '이름을 적어주세요.';
   if (trimmed.length > NAME_MAX)
     return `이름은 ${NAME_MAX}자까지 쓸 수 있어요.`;
@@ -197,7 +202,7 @@ function RenameForm({
       inputRef.current?.focus();
       return;
     }
-    const next = stem.trim();
+    const next = cleanStem(stem);
     // 바뀌지 않았으면 보내지 않고 닫는다
     if (next === nameStem(name)) {
       onCancel();
@@ -242,12 +247,12 @@ function RenameForm({
                   setError(undefined);
                   setFailure(null);
                 }}
-                className="font-mono"
+                className="font-filename"
               />
               {/* 확장자는 바꾸지 않는다. 서버가 파일 형식대로 붙인다 */}
               <span
                 aria-hidden="true"
-                className="shrink-0 font-mono text-body text-muted-foreground"
+                className="shrink-0 font-filename text-body text-muted-foreground"
               >
                 {extension}
               </span>

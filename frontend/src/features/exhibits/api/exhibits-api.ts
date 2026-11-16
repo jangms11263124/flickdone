@@ -3,6 +3,23 @@ import type { ApiRequestBody, ApiResponse } from '@/shared/types/api';
 
 export type PublicExhibit = ApiResponse<'/exhibits/{number}', 'get'>;
 export type PublicExhibits = ApiResponse<'/exhibits', 'get'>;
+export type ExhibitDonationEstimate = ApiResponse<
+  '/exhibits/{number}/donation-estimate',
+  'get'
+>;
+
+export function fetchExhibitDonationEstimate(
+  number: number,
+  signal?: AbortSignal,
+) {
+  return apiRequest<ExhibitDonationEstimate>(
+    `/exhibits/${number}/donation-estimate`,
+    {
+      auth: false,
+      signal,
+    },
+  );
+}
 
 export function fetchPublicExhibits(
   signal?: AbortSignal,

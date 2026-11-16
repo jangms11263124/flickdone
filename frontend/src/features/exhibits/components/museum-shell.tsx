@@ -11,7 +11,7 @@ import tokens from '@/styles/tokens.json';
 
 /**
  * 서비스의 라이트·다크 설정을 바꾸지 않는 미술관 전용 베이지·고대비 테마.
- * kiosk: 전시장 단말 화면(/exhibits/guide 레이아웃)은 고대비 버튼만 두고 로고 · 메뉴 · 바닥글을 숨긴다
+ * kiosk: 전시장 단말 화면(/exhibits 레이아웃)은 고대비 버튼만 두고 로고 · 메뉴 · 바닥글을 숨긴다
  */
 export function MuseumShell({
   children,
@@ -34,7 +34,7 @@ export function MuseumShell({
           <div className="mx-auto flex max-w-content flex-wrap items-center justify-between gap-4 py-5">
             {!kiosk && (
               <Link
-                href="/exhibits"
+                href="/tactilemuseum"
                 className="grid min-h-11 content-center gap-1 rounded-field focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
                 aria-label="촉각 미술관 홈"
               >
@@ -58,16 +58,10 @@ export function MuseumShell({
                   className="flex items-center gap-4 text-label"
                 >
                   <Link
-                    href="/exhibits#collection"
+                    href="/tactilemuseum#collection"
                     className="inline-flex min-h-11 items-center rounded-field hover:underline focus-visible:outline-2 focus-visible:outline-primary"
                   >
                     작품 둘러보기
-                  </Link>
-                  <Link
-                    href="/exhibits/guide"
-                    className="inline-flex min-h-11 items-center rounded-field hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-                  >
-                    번호로 찾기
                   </Link>
                 </nav>
               )}

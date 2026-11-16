@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { formatPhoneInput, isPhoneFormat } from './phone';
+import {
+  formatPhoneInput,
+  isPhoneFormat,
+  phoneDigits,
+  phoneDisplay,
+} from './phone';
 
 describe('isPhoneFormat', () => {
   it.each([
@@ -43,5 +48,23 @@ describe('formatPhoneInput', () => {
     for (const value of ['01012345678', '021234567', '0311234567']) {
       expect(isPhoneFormat(formatPhoneInput(value))).toBe(true);
     }
+  });
+});
+
+describe('phoneDisplay (5차 QA 1번)', () => {
+  it.each([
+    ['01012345678', '010-1234-5678'],
+    ['010-1234-5678', '010-1234-5678'],
+    ['0212345678', '02-1234-5678'],
+    ['0311234567', '031-123-4567'],
+    [' 07012345678 ', '070-1234-5678'],
+    ['12345', '12345'],
+    ['', ''],
+  ])('"%s"는 "%s"로 보인다', (value, expected) => {
+    expect(phoneDisplay(value)).toBe(expected);
+  });
+
+  it('phoneDigits는 하이픈 · 공백을 뺀 숫자만 남긴다', () => {
+    expect(phoneDigits(' 010-1234 5678 ')).toBe('01012345678');
   });
 });

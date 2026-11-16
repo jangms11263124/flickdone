@@ -73,6 +73,13 @@ describe('fileRenameRequestSchema', () => {
     expect(nameOf('v1.2 part.png')).toBe('v1.2 part.png');
   });
 
+  it('이어진 띄어쓰기는 한 칸으로 줄인다', () => {
+    expect(nameOf('내   고양이')).toBe('내 고양이');
+    expect(nameOf('a  b   c.stl')).toBe('a b c');
+    expect(nameOf('bracket  .stl')).toBe('bracket');
+    rejects({ name: 'a\t\tb' });
+  });
+
   it('줄기는 1~100자: 비었거나 확장자뿐이면 거절, 100자 + .stl은 통과', () => {
     for (const name of ['', '   ', '.stl', ' .OBJ ', 'a'.repeat(101)])
       rejects({ name });

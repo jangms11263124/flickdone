@@ -9,6 +9,7 @@ import {
   adminExhibitsResponseSchema,
   audioUrlResponseSchema,
   EXHIBIT_ASSETS,
+  exhibitDonationEstimateSchema,
   publicExhibitResponseSchema,
   publicExhibitsResponseSchema,
 } from '../src/exhibits/exhibits.schema';
@@ -20,6 +21,9 @@ import {
   type OrderAuthHarness,
 } from './support/order-auth.fixture';
 import { samplePricingPolicy } from './support/pricing-policy.sample';
+import { measured } from './support/quote-calculation.fixture';
+import { wallStatus } from './support/dfm-measurement-status.fixture';
+import { estimateResponseSchema } from '../src/quotes/quote.schema';
 
 /** docs/api.md 15장 작품 사진·3D 모델·주문하기 (-359 동작표 1~15) */
 const describeIfDb = process.env.DATABASE_URL ? describe : describe.skip;
@@ -394,6 +398,179 @@ describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
       const files = await customerFiles();
       expect(files).toHaveLength(before + 1);
       expect(files.find((f) => f.uploadKey === next)?.format).toBe('OBJ');
+    });
+  });
+
+  describe('공개 기부 금액', () => {
+    const estimate = (number: number) =>
+      http().get(`/api/v1/exhibits/${number}/donation-estimate`);
+    async function source(modelKey: string) {
+      const [file] = await harness.db
+        .select()
+        .from(s.uploadedFiles)
+        .where(eq(s.uploadedFiles.uploadKey, `exhibit-estimate:${modelKey}`));
+      if (!file) throw new Error('작품 분석용 복사본이 없습니다');
+      return file;
+    }
+    async function analyzed(file: typeof s.uploadedFiles.$inferSelect) {
+      // 실제 워커가 하듯 대기 작업을 종료한 뒤 현재 버전의 측정 결과를 준비한다.
+      await harness.db
+        .update(s.analysisJobs)
+        .set({ status: 'FAILED', finishedAt: new Date() })
+        .where(
+          and(
+            eq(s.analysisJobs.fileId, file.id),
+            eq(s.analysisJobs.status, 'QUEUED'),
+          ),
+        );
+      return measured(harness, file, {
+        wallLocalMinMm: '2',
+        measurementStatus: wallStatus('PROBED'),
+      });
+    }
+
+    it('모델이 없으면 0원 대신 금액 없음, 없는·숨긴 작품은 같은 404', async () => {
+      const item = await exhibit(91);
+      expect((await estimate(91).expect(200)).body).toEqual({
+        status: 'UNAVAILABLE',
+        reason: 'MODEL_MISSING',
+      });
+      await patch(item.exhibitId, { hidden: true }).expect(200);
+      expect((await estimate(91).expect(404)).body).toEqual(
+        (await estimate(92).expect(404)).body,
+      );
+    });
+
+    it('운영자 저장이 분석을 한 번만 요청하고 공개 조회는 파일·견적·작업을 만들지 않는다', async () => {
+      const item = await orderableExhibit(91);
+      const file = await source(item.modelKey);
+      expect(file.ownerId).not.toBe(customerId);
+      const beforeFiles = await harness.db.select().from(s.uploadedFiles);
+      const beforeJobs = await harness.db.select().from(s.analysisJobs);
+      const beforeQuotes = await harness.db.select().from(s.quotes);
+      expect((await estimate(91).expect(200)).body).toEqual({
+        status: 'PREPARING',
+      });
+      await estimate(91).expect(200);
+      await Promise.all([
+        patch(item.exhibitId, { description: '설명 수정' }).expect(200),
+        patch(item.exhibitId, { quoteDefaults: defaults }).expect(200),
+      ]);
+      expect(await harness.db.select().from(s.uploadedFiles)).toHaveLength(
+        beforeFiles.length,
+      );
+      expect(await harness.db.select().from(s.analysisJobs)).toHaveLength(
+        beforeJobs.length,
+      );
+      expect(await harness.db.select().from(s.quotes)).toHaveLength(
+        beforeQuotes.length,
+      );
+    });
+
+    it('일반 견적의 같은 기본 조건 1개와 부가세 포함 금액이 같으며 내부 정보는 공개하지 않는다', async () => {
+      const item = await orderableExhibit(91);
+      await analyzed(await source(item.modelKey));
+      const result = exhibitDonationEstimateSchema.parse(
+        (await estimate(91).expect(200)).body,
+      );
+      expect(result.status).toBe('READY');
+      if (result.status !== 'READY') throw new Error('금액 계산 실패');
+      const quote = quoteResponseSchema.parse(
+        (await order(91).expect(201)).body,
+      );
+      const file = (await customerFiles()).find(
+        (entry) => entry.uploadKey === item.modelKey,
+      )!;
+      await analyzed(file);
+      const normal = estimateResponseSchema.parse(
+        (
+          await http()
+            .post(`/api/v1/quotes/${quote.quoteNo}/estimate`)
+            .set('Authorization', customer)
+            .send({})
+            .expect(200)
+        ).body,
+      );
+      expect(result.amountKrw).toBe(normal.summary.totalWithVat);
+      expect(Object.keys(result).sort()).toEqual(
+        [
+          'status',
+          'amountKrw',
+          'quantity',
+          'vatIncluded',
+          'materialName',
+          'finishNames',
+          'layerHeightMm',
+        ].sort(),
+      );
+      expect(result).toMatchObject({
+        quantity: 1,
+        vatIncluded: true,
+        layerHeightMm: 0.05,
+      });
+    });
+
+    it('기본 후공정과 현재 단가 정책 변경을 다시 계산하고 모델 교체 뒤에는 옛 금액을 쓰지 않는다', async () => {
+      const item = await orderableExhibit(91);
+      await analyzed(await source(item.modelKey));
+      const first = (await estimate(91).expect(200)).body as {
+        amountKrw: number;
+      };
+      await patch(item.exhibitId, {
+        quoteDefaults: { ...defaults, finishCodes: [] },
+      }).expect(200);
+      const second = (await estimate(91).expect(200)).body as {
+        amountKrw: number;
+      };
+      expect(second.amountKrw).toBeLessThan(first.amountKrw);
+      const changed = structuredClone(samplePricingPolicy);
+      changed.settings.PRICING.margin_rate += 1;
+      await harness.db
+        .update(s.pricingPolicies)
+        .set({ snapshot: changed })
+        .where(eq(s.pricingPolicies.status, 'ACTIVE'));
+      try {
+        expect(
+          (
+            exhibitDonationEstimateSchema.parse(
+              (await estimate(91).expect(200)).body,
+            ) as { amountKrw: number }
+          ).amountKrw,
+        ).toBeGreaterThan(second.amountKrw);
+      } finally {
+        await harness.db
+          .update(s.pricingPolicies)
+          .set({ snapshot: samplePricingPolicy })
+          .where(eq(s.pricingPolicies.status, 'ACTIVE'));
+      }
+      await upload(item.exhibitId, 'model', 'model/obj');
+      expect((await estimate(91).expect(200)).body).toEqual({
+        status: 'PREPARING',
+      });
+      await patch(item.exhibitId, { rightsNote: null }).expect(200);
+      expect((await estimate(91).expect(200)).body).toEqual({
+        status: 'UNAVAILABLE',
+        reason: 'CONDITIONS_UNAVAILABLE',
+      });
+    });
+
+    it('분석 실패와 검토가 필요한 결과에는 금액을 확정해 보여주지 않는다', async () => {
+      const item = await orderableExhibit(91);
+      const file = await source(item.modelKey);
+      await harness.db
+        .update(s.analysisJobs)
+        .set({ status: 'FAILED', finishedAt: new Date() })
+        .where(eq(s.analysisJobs.fileId, file.id));
+      expect((await estimate(91).expect(200)).body).toEqual({
+        status: 'UNAVAILABLE',
+        reason: 'ANALYSIS_REQUIRED',
+      });
+      await measured(harness, file, { isWatertight: false });
+      expect(
+        exhibitDonationEstimateSchema.parse(
+          (await estimate(91).expect(200)).body,
+        ).status,
+      ).toBe('UNAVAILABLE');
     });
   });
 });

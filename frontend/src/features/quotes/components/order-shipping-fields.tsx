@@ -6,7 +6,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import type { FieldErrors } from '@/features/auth/utils/auth-validation';
-import { formatPhoneInput } from '@/shared/utils/phone';
+import { formatPhoneInput, phoneDigits } from '@/shared/utils/phone';
 import {
   SHIPPING_MAX,
   address1Input,
@@ -29,7 +29,9 @@ export function OrderShippingFields({
   errors,
   disabled,
   manualAddress,
+  owner,
   onChange,
+  onFill,
   onPickAddress,
   onManualAddress,
 }: Readonly<{
@@ -38,7 +40,11 @@ export function OrderShippingFields({
   disabled: boolean;
   /** 우편번호 · 주소를 직접 입력하는 중. 한 번 켜면 이 화면에 있는 동안 그대로다(주소 찾기로 다시 골라도 고칠 수 있다) */
   manualAddress: boolean;
+  /** 값이 있는 회원 정보만 채운다. 없는 칸은 고객이 입력한 값을 유지한다 */
+  owner?: Partial<Pick<ShippingValues, 'recipientName' | 'phone'>> | null;
   onChange: (field: ShippingField, value: string) => void;
+  /** 여러 칸을 한 번에 바꾼다 (내 정보로 채우기) */
+  onFill?: (patch: Partial<ShippingValues>) => void;
   onPickAddress: (address: PickedAddress) => void;
   onManualAddress: () => void;
 }>) {
@@ -68,14 +74,34 @@ export function OrderShippingFields({
     );
   };
 
+  const sameAsOwner =
+    owner != null &&
+    (!owner.recipientName ||
+      values.recipientName.trim() === owner.recipientName) &&
+    (!owner.phone || phoneDigits(values.phone) === phoneDigits(owner.phone));
+
   return (
     <fieldset
       disabled={disabled}
-      className="grid gap-4 rounded-card border border-border bg-card p-4"
+      className="relative grid gap-4 rounded-card border border-border bg-card p-4"
     >
       <legend className="float-left text-title font-semibold">
         받는 분 · 배송
       </legend>
+      {/* 다른 분께 보내려고 받는 분을 바꿨다가 다시 내게 보낼 때 (5차 QA 2번). 제목 줄 오른쪽에 둔다.
+          카드 안 보조 행동이라 옅은 파랑 soft + sm (docs/ui-rules.md 2.3). 이미 내 정보면 잠근다 */}
+      {owner && onFill && (
+        <Button
+          type="button"
+          variant="soft"
+          size="sm"
+          disabled={sameAsOwner}
+          onClick={() => onFill(owner)}
+          className="absolute top-3 right-4"
+        >
+          내 정보로 채우기
+        </Button>
+      )}
       <div className="grid items-start gap-4 md:grid-cols-2">
         <Field label="받는 분" error={errors.recipientName}>
           <Input

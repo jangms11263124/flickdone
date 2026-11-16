@@ -10,7 +10,12 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/lib/api';
 import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
-import { RenameButton, RenameFileButton, renameProblem } from './rename-file';
+import {
+  cleanStem,
+  RenameButton,
+  RenameFileButton,
+  renameProblem,
+} from './rename-file';
 
 beforeEach(() => setAccessToken('token'));
 afterEach(() => {
@@ -31,6 +36,13 @@ describe('renameProblem (서버와 같은 규칙)', () => {
     );
     expect(renameProblem('a/b')).toContain('쓸 수 없어요');
     expect(renameProblem('우리 집 고양이')).toBeNull();
+  });
+});
+
+describe('cleanStem (5차 QA 4번)', () => {
+  it('앞뒤 공백을 지우고 이어진 띄어쓰기를 한 칸으로 줄인다', () => {
+    expect(cleanStem('  우리   집  고양이 ')).toBe('우리 집 고양이');
+    expect(cleanStem('cover')).toBe('cover');
   });
 });
 
@@ -63,6 +75,23 @@ describe('RenameFileButton (4차 QA 8번)', () => {
     await waitFor(() => expect(onRenamed).toHaveBeenCalledWith('cover_v2.stl'));
     expect(calls[0]?.body).toEqual({ name: 'cover_v2' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('띄어쓰기를 여러 칸 적어도 한 칸으로 줄여 보낸다 (5차 QA 4번)', async () => {
+    const calls = fakeBackend({
+      'PATCH /api/v1/files/fil_1': () =>
+        json(200, { fileId: 'fil_1', fileName: '우리 집 고양이.stl' }),
+    });
+    render(
+      <RenameFileButton name="cover.stl" fileId="fil_1" onRenamed={vi.fn()} />,
+    );
+    open('cover.stl');
+    const dialog = await screen.findByRole('dialog', { name: '이름 바꾸기' });
+    fireEvent.change(nameInput(), { target: { value: '우리   집    고양이' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '바꾸기' }));
+    await waitFor(() =>
+      expect(calls[0]?.body).toEqual({ name: '우리 집 고양이' }),
+    );
   });
 
   it('쓸 수 없는 이름은 보내지 않고 칸 아래에 알린다', async () => {

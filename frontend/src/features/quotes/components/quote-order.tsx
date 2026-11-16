@@ -40,6 +40,7 @@ import {
   SHIPPING_FIELDS,
   SHIPPING_PRIVACY_ITEMS,
   initialShipping,
+  ownerShipping,
   shippingBody,
   validateShipping,
   type ServerFieldErrors,
@@ -160,6 +161,7 @@ function OrderForm({
   const [shipping, setShipping] = useState<ShippingValues>(() =>
     initialShipping(useSessionStore.getState().user),
   );
+  const owner = ownerShipping(useSessionStore((state) => state.user));
   const [shippingErrors, setShippingErrors] = useState<
     FieldErrors<ShippingField>
   >({});
@@ -305,7 +307,9 @@ function OrderForm({
             values={shipping}
             errors={shippingErrors}
             disabled={placing || expired}
+            owner={owner}
             onChange={(field, value) => changeShipping({ [field]: value })}
+            onFill={changeShipping}
             onPickAddress={changeShipping}
             manualAddress={manualAddress}
             onManualAddress={startManualAddress}
@@ -520,7 +524,7 @@ function OrderItems({
               <div className="flex items-baseline justify-between gap-3">
                 {/* 나눌 곳(_ · - · .)이 없는 긴 이름은 칸 끝에서 끊어 가로로 넘치지 않게 */}
                 <p className="min-w-0 text-body [overflow-wrap:break-word]">
-                  <span className="font-mono font-semibold">
+                  <span className="font-filename font-semibold">
                     <BreakableName name={itemTitle(item)} />
                   </span>
                   <RenameFileButton

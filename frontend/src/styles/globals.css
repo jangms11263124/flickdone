@@ -20,6 +20,7 @@
   --font-sans: var(--sf-font-body);
   --font-heading: var(--sf-font-body);
   --font-mono: var(--sf-font-mono);
+  --font-filename: var(--sf-font-filename);
 
   /* shadcn/ui 색 이름 */
   --color-background: var(--sf-color-surface);
@@ -139,6 +140,18 @@
   }
   html[data-theme='dark'] {
     color-scheme: dark;
+  }
+  /* 미술관의 내부 테마와 문서 스크롤바를 맞추되 서비스의 저장된 테마는 바꾸지 않는다. */
+  html:has([data-theme='museum']) {
+    color-scheme: light;
+  }
+  html:has([data-theme='museum-contrast']) {
+    color-scheme: dark;
+  }
+  /* 미술관 대화상자 등 내부 스크롤 영역은 해당 테마 토큰을 사용한다. */
+  [data-theme='museum'],
+  [data-theme='museum-contrast'] {
+    scrollbar-color: var(--sf-color-control-border) var(--sf-color-surface);
   }
   /*
    * 08은 스크롤바 자리를 늘 비워 두어 탭 전환 · 상태 칸 · 달력 · 대화상자를 열어도 화면 폭이 그대로다.

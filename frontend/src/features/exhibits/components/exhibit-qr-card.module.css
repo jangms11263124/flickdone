@@ -1,0 +1,50 @@
+@media print {
+  /* QR 카드가 있는 상세 화면에만 적용한다. 다른 화면의 인쇄는 바꾸지 않는다. */
+  :global(body:has([data-artwork-qr])) {
+    display: block !important;
+    min-height: 0 !important;
+    background: white !important;
+    color: black !important;
+  }
+
+  /* 카드와 그 조상만 남겨 숨긴 내용 때문에 빈 페이지가 생기지 않게 한다. */
+  :global(
+    body:has([data-artwork-qr])
+      *:not(:has([data-artwork-qr])):not([data-artwork-qr], [data-artwork-qr] *)
+  ) {
+    display: none !important;
+  }
+
+  :global(body:has([data-artwork-qr]) *:has([data-artwork-qr])) {
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: white !important;
+  }
+
+  .card {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 5mm !important;
+    max-width: 100mm;
+    margin: 10mm auto !important;
+    padding: 8mm !important;
+    break-inside: avoid;
+    border: 1px solid black !important;
+    background: white !important;
+    text-align: center;
+  }
+
+  .card * {
+    color: black !important;
+  }
+
+  .card svg {
+    width: 45mm;
+    height: 45mm;
+  }
+}

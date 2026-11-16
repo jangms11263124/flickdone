@@ -501,7 +501,8 @@ export class QuoteService {
   ) {
     const codes = quoteCodes(quote);
     const names = await loadMasterNames(db, codes.materials, codes.finishes);
-    // 받는 분 = 견적 소유 회원의 이름. 비회원 견적은 행이 없다
+    // 견적서 받는 분은 구매자인 회원이다. 주문 여부·배송지로 바꾸지 않는다(5차 QA 리뷰).
+    // 비회원 견적은 행이 없다
     const [owner] = await db
       .select({ name: s.users.name })
       .from(s.quotes)

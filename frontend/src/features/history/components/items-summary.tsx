@@ -16,7 +16,7 @@ export function ItemsSummaryText({
   return (
     <span className="flex min-w-0 items-baseline">
       {fileName && (
-        <span title={fileName} className="min-w-0 truncate font-mono">
+        <span title={fileName} className="min-w-0 truncate font-filename">
           {fileName}
         </span>
       )}
