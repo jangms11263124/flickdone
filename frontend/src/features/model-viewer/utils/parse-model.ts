@@ -1,4 +1,11 @@
-import { BufferGeometry, Material, Mesh, Texture, Vector3 } from 'three';
+import {
+  BufferGeometry,
+  Material,
+  Matrix4,
+  Mesh,
+  Texture,
+  Vector3,
+} from 'three';
 import type { Object3D } from 'three';
 import {
   mergeGeometries,
@@ -10,6 +17,8 @@ export type PreviewGeometry = {
   geometry: BufferGeometry;
   /** 정규화 전 파일 좌표의 크기(파일 단위). 서버 치수가 없을 때 고른 단위로 바닥 눈금을 깐다 (S15P31D110-370) */
   sourceSize: { x: number; y: number; z: number };
+  /** 정규화 전 파일 좌표를 그린 모양의 좌표로 바꾸는 행렬 (모델 위 점 표시용, S15P31D110-427) */
+  sourceToScene: Matrix4;
 };
 const MAX_VERTICES = 6_000_000;
 
@@ -101,8 +110,16 @@ export async function parseModel(
     const longest = Math.max(size.x, size.y, size.z);
     if (!Number.isFinite(longest) || longest <= 0)
       throw new Error('INVALID_MODEL');
+    const center = geometry.boundingBox!.getCenter(new Vector3());
+    const scale = 3 / longest;
     geometry.center();
-    geometry.scale(3 / longest, 3 / longest, 3 / longest);
+    geometry.scale(scale, scale, scale);
+    // 파일 좌표 → 화면 좌표. 모양과 같은 회전 · 중심 이동 · 축소를 점(ViewerMarker)에도 적용한다
+    const sourceToScene = new Matrix4()
+      .makeScale(scale, scale, scale)
+      .multiply(new Matrix4().makeTranslation(-center.x, -center.y, -center.z));
+    if (upAxis === 'Z')
+      sourceToScene.multiply(new Matrix4().makeRotationX(-Math.PI / 2));
     // OBJ·컬러 STL의 원래 색과 텍스처는 사용하지 않고 회색 레진 한 색으로 보입니다.
     for (const attribute of Object.keys(geometry.attributes)) {
       if (attribute !== 'position') geometry.deleteAttribute(attribute);
@@ -115,7 +132,11 @@ export async function parseModel(
     }
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
-    return { geometry, sourceSize: { x: size.x, y: size.y, z: size.z } };
+    return {
+      geometry,
+      sourceSize: { x: size.x, y: size.y, z: size.z },
+      sourceToScene,
+    };
   } catch (error) {
     geometry.dispose();
     throw error;

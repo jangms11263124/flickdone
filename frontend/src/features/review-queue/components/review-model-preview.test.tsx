@@ -8,7 +8,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { BufferGeometry } from 'three';
+import { BufferGeometry, Matrix4 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useSessionStore } from '@/features/auth/stores/session-store';
 import type { UserRole } from '@/features/auth/types/session';
@@ -28,12 +28,26 @@ import {
 import { ReviewTaskSelection } from './review-task-selection';
 
 vi.mock('@/features/model-viewer/utils/parse-model', () => ({
-  parseModel: async () => ({ geometry: new BufferGeometry() }),
+  // 파일 좌표 그대로 그린다고 두어, 점 좌표에 단위 변환만 남게 한다
+  parseModel: async () => ({
+    geometry: new BufferGeometry(),
+    sourceToScene: new Matrix4(),
+  }),
 }));
 vi.mock('next/dynamic', () => ({
   default: () =>
-    function Scene({ label }: { label: string }) {
-      return <div>{label} 미리보기</div>;
+    function Scene({
+      label,
+      markers,
+    }: {
+      label: string;
+      markers?: { key: string; point: number[] }[];
+    }) {
+      return (
+        <div data-testid="scene" data-markers={JSON.stringify(markers ?? [])}>
+          {label} 미리보기
+        </div>
+      );
     },
 }));
 
@@ -44,7 +58,20 @@ afterEach(() => {
   useSessionStore.setState({ status: 'guest', user: null });
 });
 
-function setup(role: UserRole) {
+const excludedItem = () =>
+  pricedItem({
+    wallExcludedObservation: {
+      minimumMm: 0.072,
+      pointMm: [25.4, 50.8, 12.7],
+      hitPointMm: [25.4, 50.8, 12.628],
+    },
+  });
+
+function setup(
+  role: UserRole,
+  items = [pricedItem(), unpricedItem(), manualDeletedItem()],
+  reasons = richDetail().reasons,
+) {
   setAccessToken('staff-test-token');
   useSessionStore.setState({
     status: 'authenticated',
@@ -60,9 +87,7 @@ function setup(role: UserRole) {
     <ReviewTaskSelection
       state={{
         status: 'ready',
-        data: richDetail({
-          items: [pricedItem(), unpricedItem(), manualDeletedItem()],
-        }),
+        data: richDetail({ items, reasons }),
         loadedAt: 0,
         refreshing: false,
         stale: false,
@@ -74,14 +99,14 @@ function setup(role: UserRole) {
   );
 }
 
-function routes(fileId: string) {
+function routes(fileId: string, source: 'PREVIEW' | 'ORIGINAL' = 'PREVIEW') {
   const path = `/api/v1/files/${fileId}`;
   return {
     [`GET ${path}`]: () => json(200, { ...previewFile, fileId }),
     [`GET ${path}/analysis`]: () => json(200, previewAnalysis),
     [`GET ${path}/download-url`]: () =>
       json(200, {
-        ...previewDownload(),
+        ...previewDownload(source),
         url: `https://storage.example.test/${fileId}`,
       }),
     [`GET /${fileId}`]: () => new Response(new Uint8Array([1, 2, 3])),
@@ -178,5 +203,102 @@ describe('검토 품목 3D 모델', () => {
     expect(
       calls.some(({ path }) => path === '/file-1' || path.includes('file-3')),
     ).toBe(false);
+  });
+});
+
+/** 벽 두께 판정 불확실 근거 (S15P31D110-427). 판정은 바꾸지 않고 표시만 한다 */
+describe('벽 두께 제외 관측', () => {
+  const markers = () =>
+    JSON.parse(
+      screen.getByTestId('scene').getAttribute('data-markers') ?? '[]',
+    ) as { key: string; point: number[]; to?: number[] }[];
+  const uncertain = [{ code: 'MIN_WALL_UNCERTAIN', itemNo: 1 }];
+  const dfm = () => {
+    const region = within(
+      screen.getByRole('listitem', { name: '품목 1' }),
+    ).getByRole('region', { name: 'DFM 규칙별 결과' });
+    return {
+      open: region.querySelector('details')!.open,
+      summary: region.querySelector('summary')!.textContent ?? '',
+    };
+  };
+
+  it('판정 불확실 품목은 펼쳐 두고 접힌 줄과 카드에 제외 관측을 적는다', () => {
+    setup('OPERATOR', [excludedItem()], uncertain);
+    const item = within(screen.getByRole('listitem', { name: '품목 1' }));
+    expect(dfm().open).toBe(true);
+    expect(dfm().summary).toContain('제외 관측 0.072 mm');
+    expect(item.getByText('측정 1.2 mm · 기준 0.8 mm')).toBeTruthy();
+    expect(
+      item.getByText(
+        /판정에는 넣지 않았어요\. 이 거리를 넣으면 판정이 나빠져서 검토로 왔어요\. 위치는 3D 모델 보기/,
+      ),
+    ).toBeTruthy();
+  });
+
+  it('판정에 영향이 없으면 접힌 줄에는 올리지 않고 카드에만 적는다', () => {
+    const base = excludedItem();
+    const passOnly = {
+      ...base,
+      dfm: {
+        verdict: 'PASS' as const,
+        checks: base.dfm.checks.filter(
+          ({ ruleCode }) => ruleCode === 'MIN_WALL',
+        ),
+      },
+    };
+    setup('OPERATOR', [passOnly], [{ code: 'HIGH_AMOUNT' }]);
+    expect(dfm().open).toBe(false);
+    expect(dfm().summary).not.toContain('제외 관측');
+    const item = within(screen.getByRole('listitem', { name: '품목 1' }));
+    expect(item.getByText('제외 관측 0.072 mm')).toBeTruthy();
+    expect(item.queryByText(/검토로 왔어요/)).toBeNull();
+  });
+
+  it('없으면 카드에 적지 않고 3D에도 점을 찍지 않는다', async () => {
+    fakeBackend(routes('file-1'));
+    setup('OPERATOR', [pricedItem()], uncertain);
+    expect(screen.queryByText(/제외 관측/)).toBeNull();
+    fireEvent.click(modelButton(1));
+    await screen.findByTestId('scene');
+    expect(markers()).toEqual([]);
+    expect(screen.queryByText(/빨간 점/)).toBeNull();
+  });
+
+  it('PREVIEW 메시(mm)에는 mm 좌표 그대로 두 점을 찍어 잇고 무엇인지 적는다', async () => {
+    fakeBackend(routes('file-1', 'PREVIEW'));
+    setup('OPERATOR', [excludedItem()]);
+    fireEvent.click(modelButton(1));
+    const dialog = within(
+      screen.getByRole('dialog', { name: '품목 1 3D 모델' }),
+    );
+    await dialog.findByTestId('scene');
+    expect(markers()).toEqual([
+      {
+        key: 'wall-excluded',
+        point: [25.4, 50.8, 12.7],
+        to: [25.4, 50.8, 12.628],
+      },
+    ]);
+    expect(
+      dialog.getByText(
+        /빨간 점에서 작은 점까지: 벽 두께 제외 관측 0\.072 mm\./,
+      ),
+    ).toBeTruthy();
+  });
+
+  it('원본(inch 파일)에는 두 점 모두 inch로 바꿔 찍는다', async () => {
+    fakeBackend(routes('file-1', 'ORIGINAL'));
+    setup('OPERATOR', [excludedItem()]);
+    fireEvent.click(modelButton(1));
+    await screen.findByTestId('scene');
+    const [marker] = markers();
+    expect(marker.key).toBe('wall-excluded');
+    [1, 2, 0.5].forEach((value, index) =>
+      expect(marker.point[index]).toBeCloseTo(value, 9),
+    );
+    [1, 2, 12.628 / 25.4].forEach((value, index) =>
+      expect(marker.to?.[index]).toBeCloseTo(value, 9),
+    );
   });
 });

@@ -177,6 +177,11 @@ export function ReviewTaskSelection({
                   task.status === 'OPEN' ? source?.reanalyze : undefined
                 }
                 refresh={refresh}
+                wallUncertain={task.reasons.some(
+                  (reason) =>
+                    reason.code === 'MIN_WALL_UNCERTAIN' &&
+                    reason.itemNo === item.itemNo,
+                )}
               />
             ))}
           </ul>

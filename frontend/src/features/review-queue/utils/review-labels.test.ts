@@ -4,6 +4,7 @@ import {
   aiCallKindLabel,
   analysisFailureLabel,
   analysisStatusLabel,
+  excludedWallText,
   fileStatusLabel,
   formatFactor,
   formatPercent,
@@ -55,6 +56,7 @@ const item = (itemNo: number, patch: Partial<Item> = {}): Item => ({
   leadTimeBusinessDays: 5,
   dfm: { verdict: 'PASS', checks: [] },
   ragMatches: [],
+  wallExcludedObservation: null,
   ...patch,
 });
 
@@ -88,6 +90,12 @@ describe('숫자 표시', () => {
     expect(formatFactor(1)).toBe('×1');
     expect(formatRatio(0.87314)).toBe('0.8731');
     expect(formatRatio(1)).toBe('1');
+  });
+
+  it('벽 두께 제외 관측은 소수 셋째 자리까지 보인다 (S15P31D110-427)', () => {
+    expect(excludedWallText(0.072)).toBe('제외 관측 0.072 mm');
+    expect(excludedWallText(0.0724)).toBe('제외 관측 0.072 mm');
+    expect(excludedWallText(1.5)).toBe('제외 관측 1.5 mm');
   });
 });
 

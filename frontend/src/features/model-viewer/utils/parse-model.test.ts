@@ -184,3 +184,31 @@ describe('실제 샘플 모델 파싱', () => {
     expect(dispose).toHaveBeenCalled();
   });
 });
+
+describe('파일 좌표 → 화면 좌표 (모델 위 점 표시, S15P31D110-427)', () => {
+  const stl = encode(
+    'solid offset\nfacet normal 0 0 1\nouter loop\nvertex 100 50 10\nvertex 140 50 10\nvertex 100 70 30\nendloop\nendfacet\nendsolid offset',
+  );
+  const vertex = (geometry: BufferGeometry, index: number) =>
+    new Vector3().fromBufferAttribute(geometry.getAttribute('position'), index);
+
+  it.each([[undefined], ['Z' as const]])(
+    '위쪽 축 %s: 파일 꼭짓점이 그린 모양의 같은 꼭짓점으로 옮겨진다',
+    async (upAxis) => {
+      const parsed = await parseModel(stl, 'stl', upAxis);
+      owned.push(parsed.geometry);
+      const sources = [
+        [100, 50, 10],
+        [140, 50, 10],
+        [100, 70, 30],
+      ] as const;
+      const drawn = [0, 1, 2].map((index) => vertex(parsed.geometry, index));
+      for (const source of sources) {
+        const scene = new Vector3(...source).applyMatrix4(parsed.sourceToScene);
+        expect(drawn.some((point) => point.distanceTo(scene) < 1e-5)).toBe(
+          true,
+        );
+      }
+    },
+  );
+});

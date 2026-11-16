@@ -79,6 +79,7 @@ export const pricedItem = (patch: Partial<Item> = {}): Item => ({
       excluded: true,
     },
   ],
+  wallExcludedObservation: null,
   ...patch,
 });
 

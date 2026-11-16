@@ -6,6 +6,7 @@ import {
 import { samplePricingPolicy } from '../../test/support/pricing-policy.sample';
 import type { DfmMeasurements } from './dfm.schema';
 import { evaluateDfm } from './evaluate-dfm';
+import { readWallExcludedObservation } from './wall-local-measurement';
 
 function run(
   measurementStatus: unknown,
@@ -319,5 +320,26 @@ describe('v2 상태 JSON strict 형식', () => {
     if (many.wallLocalMinMm.state === 'PROBED')
       many.wallLocalMinMm.witness.hitFaceIds = [1, 2, 3];
     expect(run(many, 1).complete).toBe(true);
+  });
+});
+
+/** 운영자 검토 화면용 제외 관측 (S15P31D110-427). 판정과 무관하게 저장된 근거만 읽는다 */
+describe('readWallExcludedObservation', () => {
+  it('PROBED·미측정 모두 제외 관측과 위치를 그대로 돌려준다', () => {
+    for (const state of ['PROBED', 'NOT_RUN', 'FAILED'] as const)
+      expect(readWallExcludedObservation(wallStatus(state, 0.072))).toEqual({
+        minimumMm: 0.072,
+        pointMm: [0, 0, 1],
+        hitPointMm: [0, 0, 0.8],
+      });
+  });
+
+  it.each([
+    ['상태 없음', null],
+    ['제외 관측 없음', wallStatus('PROBED')],
+    ['v1 상태', featureStatus('MEASURED')],
+    ['형식 오류', { schemaVersion: 2 }],
+  ])('%s → null', (_, metadata) => {
+    expect(readWallExcludedObservation(metadata)).toBeNull();
   });
 });

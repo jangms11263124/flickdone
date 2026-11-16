@@ -13,6 +13,7 @@ import {
   dfmResults,
   finishes,
   materials,
+  meshAnalyses,
   notifications,
   quoteItems,
   quoteRevisionItems,
@@ -22,6 +23,7 @@ import {
   uploadedFiles,
   users,
 } from '../db/schema';
+import { readWallExcludedObservation } from '../dfm/wall-local-measurement';
 import {
   resolveQuoteAnalysis,
   type AnalysisCandidate,
@@ -203,12 +205,18 @@ export class ReviewTaskService {
         item: quoteRevisionItems,
         file: uploadedFiles,
         job: analysisJobs,
+        measurementStatus: meshAnalyses.measurementStatus,
       })
       .from(quoteRevisionItems)
       .innerJoin(uploadedFiles, eq(uploadedFiles.id, quoteRevisionItems.fileId))
       .leftJoin(
         analysisJobs,
         eq(analysisJobs.id, uploadedFiles.currentAnalysisJobId),
+      )
+      // 계산에 쓴 분석 결과의 측정 근거. 판정에 쓰지 않는 표시용 (S15P31D110-427)
+      .leftJoin(
+        meshAnalyses,
+        eq(meshAnalyses.id, quoteRevisionItems.meshAnalysisId),
       )
       .where(eq(quoteRevisionItems.quoteRevisionId, revision.id))
       .orderBy(asc(quoteRevisionItems.itemNo));
@@ -264,7 +272,7 @@ export class ReviewTaskService {
         requestedDueDate:
           revision.requestedDueDate?.toISOString().slice(0, 10) ?? null,
       },
-      items: items.map(({ item: i, file, job }) => ({
+      items: items.map(({ item: i, file, job, measurementStatus }) => ({
         itemNo: i.itemNo,
         file: {
           fileId: file.publicId,
@@ -325,6 +333,7 @@ export class ReviewTaskService {
             })),
         },
         ragMatches: matches.get(i.id) ?? [],
+        wallExcludedObservation: readWallExcludedObservation(measurementStatus),
       })),
       summary: {
         itemsTotal: revision.itemsTotalKrw,

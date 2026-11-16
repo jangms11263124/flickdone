@@ -13,6 +13,7 @@ import {
   useFilePreview,
   type PreviewProblem,
 } from '../hooks/use-file-preview';
+import type { ViewerMarker } from '../types';
 import { ModelViewer } from './model-viewer';
 import { useViewerGestures } from './viewer-gestures';
 
@@ -46,6 +47,17 @@ type Props = {
    * 칩의 ✕ → 확인 → '추가' → 파일 고르기를 고객이 스스로 찾지 않게 한다 (S15P31D110-345)
    */
   replace?: { onReplace: () => void; disabled?: boolean };
+  /**
+   * 모델 위에 찍을 점. 좌표는 분석 메시 mm 기준이고, 미리보기 파일 단위(inch면 25.4로 나눔)로 바꿔 넘긴다.
+   * 운영자 검토의 벽 두께 제외 관측 위치 (S15P31D110-427)
+   */
+  markersMm?: readonly MarkerMm[];
+};
+export type MarkerMm = {
+  key: string;
+  pointMm: readonly number[];
+  /** 있으면 pointMm과 선으로 잇는 끝점 */
+  toMm?: readonly number[];
 };
 const PROBLEMS: Record<PreviewProblem, string> = {
   waiting: '파일이 준비되면 미리보기를 보여드릴게요.',
@@ -186,11 +198,13 @@ function FilePreviewSession({
   analysis,
   reanalyze,
   compactPhone = false,
+  markersMm,
 }: {
   file: NonNullable<Props['file']>;
   analysis?: FileAnalysis;
   reanalyze?: ReanalyzeControl;
   compactPhone?: boolean;
+  markersMm?: Props['markersMm'];
 }) {
   const preview = useFilePreview(
     file.fileId,
@@ -200,6 +214,10 @@ function FilePreviewSession({
   const waiting = preview.problem === 'waiting';
   let unit: 'mm' | 'inch' | undefined;
   if (preview.file) unit = preview.file.unit === 'INCH' ? 'inch' : 'mm';
+  const markers = markersInFileUnit(
+    markersMm,
+    markerUnitMm(preview.source, unit),
+  );
   return (
     <>
       {preview.problem ? (
@@ -223,6 +241,7 @@ function FilePreviewSession({
           fillDesktop
           onLoadError={preview.onLoadError}
           onRetry={preview.retry}
+          markers={markers}
           corner={
             compactPhone &&
             unit && (
@@ -255,6 +274,7 @@ function PreviewContent({
   scopeKey,
   compactPhone,
   replace,
+  markersMm,
 }: Readonly<Props>) {
   if (!file) return <ModelViewer model={null} fillDesktop />;
   if (!enabled)
@@ -316,8 +336,42 @@ function PreviewContent({
       analysis={analysis}
       reanalyze={reanalyze}
       compactPhone={compactPhone}
+      markersMm={markersMm}
     />
   );
+}
+
+/**
+ * 받은 미리보기 파일 1단위가 몇 mm인지. PREVIEW 메시는 분석 메시(mm)를 그대로 쓰고, 원본은 파일 단위다.
+ * 모르면(주소 · 파일 정보를 받기 전) null이라 점을 찍지 않는다. 엉뚱한 자리에 찍히는 것보다 낫다
+ */
+function markerUnitMm(
+  source: 'PREVIEW' | 'ORIGINAL' | null,
+  unit: 'mm' | 'inch' | undefined,
+): number | null {
+  if (source === 'PREVIEW') return 1;
+  if (source === 'ORIGINAL' && unit) return unit === 'inch' ? 25.4 : 1;
+  return null;
+}
+
+/** mm 좌표를 미리보기 파일 단위로. 세 값이 모두 유한한 점만 남긴다 */
+function markersInFileUnit(
+  markersMm: Props['markersMm'],
+  unitMm: number | null,
+): ViewerMarker[] | undefined {
+  if (unitMm === null) return undefined;
+  const toFile = (mm: readonly number[] | undefined) => {
+    if (mm?.length !== 3 || !mm.every(Number.isFinite)) return null;
+    const [x, y, z] = mm;
+    return [x / unitMm, y / unitMm, z / unitMm] satisfies ViewerMarker['point'];
+  };
+  const markers = (markersMm ?? []).flatMap(({ key, pointMm, toMm }) => {
+    const point = toFile(pointMm);
+    if (!point) return [];
+    const to = toFile(toMm);
+    return [{ key, point, ...(to && { to }) }] satisfies ViewerMarker[];
+  });
+  return markers.length > 0 ? markers : undefined;
 }
 
 /** 분석 조회는 주변 견적 화면에서 재사용하고 선택한 파일의 주소만 요청합니다. */
