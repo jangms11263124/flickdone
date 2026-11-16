@@ -11,6 +11,7 @@ const checks = createRequire(path.resolve('packages/ci-checks/package.json'));
 const yaml = checks('js-yaml');
 const minimatch = checks('minimatch');
 const ci = yaml.load(fs.readFileSync('.gitlab-ci.yml', 'utf8'));
+const devDeployment = yaml.load(fs.readFileSync('infra/ci/dev-deploy.yml', 'utf8'));
 const jobs = [
   'backend-build',
   'frontend-build',
@@ -101,6 +102,7 @@ assert.equal(infra.rules[1].if, '$CI_COMMIT_REF_PROTECTED == "true"');
 for (const file of [
   '.gitlab-ci.yml',
   'infra/scripts/deploy-release.sh',
+  'infra/ci/dev-deploy.yml',
   'infra/scripts/test-create-rollout.py',
   'infra/compose.worker.yml',
   'backend/Dockerfile',
@@ -143,29 +145,47 @@ for (const [file, expected] of [
     expected,
   );
 }
+// Unplayed optional manual jobs skip their needs dependants (GitLab >=13.12).
+assert.equal(ci['dev-deploy'].environment, undefined);
+assert.equal(ci['dev-deploy'].script.length, 1);
+assert.ok(ci['dev-deploy'].script[0].startsWith('echo '));
+assert.deepEqual(ci['dev-rollout'].needs, ['dev-deploy']);
+assert.equal(ci['dev-rollout'].allow_failure, false);
+assert.equal(ci['dev-rollout'].resource_group, undefined);
+assert.equal(devDeployment.rollout.resource_group, undefined);
+assert.equal(ci['dev-rollout'].trigger.strategy, 'mirror');
+assert.equal(ci['dev-rollout'].variables.RELEASE_PIPELINE_ID, '$CI_PIPELINE_ID');
+assert.deepEqual(ci['dev-rollout'].trigger.include, [{ local: 'infra/ci/dev-deploy.yml' }]);
+assert.ok(devDeployment.workflow.rules[0].if.includes('$CI_PIPELINE_SOURCE == "parent_pipeline"'));
+assert.ok(devDeployment.workflow.rules[0].if.includes('$CI_COMMIT_REF_PROTECTED == "true"'));
+assert.equal(devDeployment['prepare-deployment'].allow_failure, false);
 for (const name of ['dev-deploy', 'qa-deploy']) {
-  assert.deepEqual(ci[name].artifacts.paths, [
-    'deployment-child.yml',
-    'deployment-plan.json',
-    'migration-review.md',
+  assert.ok(ci[name].rules.every((rule) =>
+    rule.if.includes('$CI_COMMIT_REF_PROTECTED == "true"') &&
+    !rule.if.includes('merge_request_event')));
+}
+for (const [environment, prepare, child, name] of [
+  ['dev', devDeployment['prepare-deployment'], devDeployment.rollout, 'prepare-deployment'],
+  ['qa', ci['qa-deploy'], ci['qa-rollout'], 'qa-deploy'],
+]) {
+  assert.deepEqual(prepare.artifacts.paths, [
+    'deployment-child.yml', 'deployment-plan.json', 'migration-review.md',
   ]);
-  const child = ci[name.replace('-deploy', '-rollout')];
+  assert.equal(prepare.environment.name, environment);
+  assert.equal(prepare.environment.action, 'prepare');
+  assert.notEqual(prepare.allow_failure, true);
   assert.deepEqual(child.needs, [name]);
+  assert.notEqual(child.allow_failure, true);
   assert.equal(child.trigger.include[0].job, name);
-  assert.equal(child.trigger.strategy, 'depend');
-  const environment = name === 'dev-deploy' ? 'dev' : 'qa';
-  assert.equal(ci[name].script[0], `bash infra/scripts/check-deploy-from-runner.sh ${environment}`);
-  assert.equal(ci[name].script[1], 'bash infra/scripts/build-release.sh');
-  assert.equal(ci[name].script[2], `bash infra/scripts/deploy-from-runner.sh ${environment}`);
-  assert.deepEqual(ci[name].after_script, [`${maintenance} --prune-archives`]);
-  assert.ok(
-    ci[name].rules.every((rule) =>
-      rule.if.includes('$CI_COMMIT_REF_PROTECTED == "true"'),
-    ),
-  );
-  assert.ok(
-    ci[name].rules.every((rule) => !rule.if.includes('merge_request_event')),
-  );
+  assert.equal(child.trigger.strategy, 'mirror');
+  assert.equal(prepare.script[0], `bash infra/scripts/check-deploy-from-runner.sh ${environment}`);
+  assert.equal(prepare.script[1], environment === 'dev'
+    ? 'bash infra/scripts/build-release.sh "$RELEASE_PIPELINE_ID"'
+    : 'bash infra/scripts/build-release.sh');
+  assert.equal(prepare.script[2], environment === 'dev'
+    ? 'bash infra/scripts/deploy-from-runner.sh dev prepare "$RELEASE_PIPELINE_ID"'
+    : 'bash infra/scripts/deploy-from-runner.sh qa');
+  assert.deepEqual(prepare.after_script, [`${maintenance} --prune-archives`]);
 }
 for (const dockerfile of ['backend/Dockerfile', 'frontend/Dockerfile']) {
   const contents = fs.readFileSync(dockerfile, 'utf8');
@@ -270,6 +290,32 @@ try {
       assert.equal(failedContainer.status, 43, failedContainer.stderr);
     }
   }
+  // Execute the configured preparation commands with isolated stubs, never SSH or Docker.
+  for (const [environment, prepare] of [
+    ['dev', devDeployment['prepare-deployment']], ['qa', ci['qa-deploy']],
+  ]) {
+    for (const failAt of [-1, 0, 1, 2]) {
+      const work = path.join(temporary, `prepare-${environment}-${failAt}`);
+      fs.mkdirSync(path.join(work, 'infra/scripts'), { recursive: true });
+      for (const [index, command] of prepare.script.entries()) {
+        const file = command.split(' ')[1];
+        fs.writeFileSync(path.join(work, file),
+          `printf '%s\\n' '${index}' >> steps.log\nprintf '%s\\n' "$*" >> arguments.log\nexit ${index === failAt ? 42 : 0}\n`);
+      }
+      const script = path.join(work, 'run.sh');
+      fs.writeFileSync(script, `set -eu\n${prepare.script.join('\n')}\n`);
+      const result = spawnSync(bash, ['--noprofile', '--norc', posix(script)], {
+        cwd: work, encoding: 'utf8', timeout: 15000,
+        env: { ...process.env, CI_PIPELINE_ID: '200', RELEASE_PIPELINE_ID: '100' },
+      });
+      assert.equal(result.status, failAt < 0 ? 0 : 42, result.stderr);
+      assert.equal(fs.readFileSync(path.join(work, 'steps.log'), 'utf8').trim().split('\n').length,
+        failAt < 0 ? 3 : failAt + 1);
+      if (failAt < 0 && environment === 'dev') {
+        assert.equal(fs.readFileSync(path.join(work, 'arguments.log'), 'utf8'), 'dev\n100\ndev prepare 100\n');
+      }
+    }
+  }
   for (const name of jobs) {
     for (const exitCode of [0, 42]) {
       const work = path.join(temporary, `${name}-${exitCode}`);
@@ -346,8 +392,9 @@ try {
       assert.ok(!fs.readdirSync(work).some((file) => file.endsWith('.tar.gz')));
     }
   }
-  for (const [saveExit, runExit, archiveExit, maintenanceExit] of [
+  for (const [saveExit, runExit, archiveExit, maintenanceExit, releasePipeline] of [
     [0, 0, 0, 0],
+    [0, 0, 0, 0, '100'],
     [42, 0, 0, 0],
     [0, 43, 0, 0],
     [0, 0, 44, 0],
@@ -355,7 +402,7 @@ try {
   ]) {
     const work = path.join(
       temporary,
-      `release-${saveExit}-${runExit}-${archiveExit}-${maintenanceExit}`,
+      `release-${saveExit}-${runExit}-${archiveExit}-${maintenanceExit}-${releasePipeline || 'default'}`,
     );
     fs.mkdirSync(work);
     const storage = path.join(work, 'images');
@@ -364,7 +411,8 @@ try {
       .readFileSync('infra/scripts/build-release.sh', 'utf8')
       .replace('$HOME/d110-images', posix(storage));
     fs.writeFileSync(script, `export PATH="${posix(bin)}:$PATH"\n${contents}`);
-    const result = spawnSync(bash, ['--noprofile', '--norc', posix(script)], {
+    const result = spawnSync(bash, ['--noprofile', '--norc', posix(script),
+      ...(releasePipeline ? [releasePipeline] : [])], {
       cwd: work,
       encoding: 'utf8',
       timeout: 15000,
@@ -375,7 +423,7 @@ try {
         CI_COMMIT_TAG: '',
         CI_COMMIT_SHA: 'a'.repeat(40),
         CI_COMMIT_SHORT_SHA: 'aaaaaaaa',
-        CI_PIPELINE_ID: '100',
+        CI_PIPELINE_ID: releasePipeline ? '200' : '100',
         MOCK_BUILD_EXIT: '0',
         MOCK_SAVE_EXIT: String(saveExit),
         MOCK_RUN_EXIT: String(runExit),
@@ -388,7 +436,17 @@ try {
       maintenanceExit || runExit || saveExit || archiveExit,
       result.stderr || result.error?.message,
     );
+    if (releasePipeline) {
+      for (const invalid of ['', '../200']) {
+        const rejected = spawnSync(bash, ['--noprofile', '--norc', posix(script), invalid], {
+          cwd: work, encoding: 'utf8', timeout: 15000,
+          env: { ...process.env, CI_PIPELINE_ID: '200' },
+        });
+        assert.equal(rejected.status, 2, rejected.stderr);
+      }
+    }
     const directory = path.join(storage, 'a'.repeat(40), '100');
+    assert.ok(!fs.existsSync(path.join(storage, 'a'.repeat(40), '200')));
     if (maintenanceExit) {
       assert.ok(!fs.existsSync(path.join(work, 'docker.log')));
       continue;
@@ -453,7 +511,7 @@ try {
     assert.ok(builds[1].includes('--target migration'));
   }
   console.log(
-    'PASS: MR rules and eight mock builds with isolated image cleanup; release archives, checksums, cache isolation and save failure handling',
+    'PASS: optional Dev request, required mirror chain, preparation environment; eight preparation and eight MR mock builds; release archive failure handling',
   );
 } finally {
   fs.rmSync(temporary, { recursive: true, force: true });

@@ -97,6 +97,14 @@ if [[ " $* " == *" up "* && " $* " == *" nginx "* && -f "$TEST_ROOT/fail-nginx-u
         self.assertEqual((self.root / 'infra/certbot/conf/fixture.pem').read_text(), 'fixture-certificate\n')
         self.assertIn('--force-recreate --wait --wait-timeout 30 nginx', log)
 
+    def test_late_child_cannot_deploy_an_older_parent_release(self):
+        (self.root / '.deployed-pipeline').write_text('150\n')
+        result = self.run_deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Refusing an older pipeline deployment.', result.stderr)
+        self.assertFalse((self.root / 'docker.log').exists())
+        self.assertEqual((self.root / '.deployed-pipeline').read_text(), '150\n')
+
     def test_health_failure_restores_previous_images(self):
         (self.root / 'fail-next-up').touch()
         result = self.run_deploy()

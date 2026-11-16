@@ -2,6 +2,9 @@
 set -euo pipefail
 umask 027
 
+[[ $# -le 1 ]] || exit 2
+release_pipeline=${1-${CI_PIPELINE_ID:-}}
+[[ $release_pipeline =~ ^[0-9]{1,18}$ ]] || exit 2
 [[ ${CI_COMMIT_REF_PROTECTED:-} == true ]] || exit 2
 [[ ${CI_COMMIT_SHA:-} =~ ^[0-9a-f]{40}$ && ${CI_PIPELINE_ID:-} =~ ^[0-9]+$ ]] || exit 2
 if [[ -n ${CI_COMMIT_TAG:-} ]]; then
@@ -15,7 +18,7 @@ image_tag=${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}
 image_tag=${image_tag#v}
 [[ $image_tag =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]] || exit 2
 python3 infra/scripts/maintain-runner-storage.py --require-free
-image_dir="$HOME/d110-images/$CI_COMMIT_SHA/$CI_PIPELINE_ID"
+image_dir="$HOME/d110-images/$CI_COMMIT_SHA/$release_pipeline"
 install -d -m 2750 "$image_dir"
 for image in backend backend-migration frontend; do
   dockerfile=backend/Dockerfile
