@@ -92,18 +92,20 @@ describe('후공정 입력 검증', () => {
     expect(errorsOf({ ...valid, code: '' }).code).toBeTruthy();
   });
 
-  it('품목당·cm²당 비용은 DB 정수 컬럼 한계(2,147,483,647)까지만 받는다', () => {
+  it('품목당 비용은 1,000,000원, cm²당 비용은 10,000원까지만 받는다', () => {
     expect(
       validateFinishForm(
-        { ...valid, baseKrw: '2147483647', krwPerCm2: '2147483647' },
+        { ...valid, baseKrw: '1000000', krwPerCm2: '10000' },
         create,
       ).ok,
     ).toBe(true);
-    for (const text of ['2147483648', '99999999999999999999']) {
-      const errors = errorsOf({ ...valid, baseKrw: text, krwPerCm2: text });
-      expect(errors.baseKrw).toBe('2,147,483,647 이하로 입력해주세요.');
-      expect(errors.krwPerCm2).toBe('2,147,483,647 이하로 입력해주세요.');
-    }
+    const errors = errorsOf({
+      ...valid,
+      baseKrw: '1000001',
+      krwPerCm2: '10001',
+    });
+    expect(errors.baseKrw).toBe('1,000,000 이하로 입력해주세요.');
+    expect(errors.krwPerCm2).toBe('10,000 이하로 입력해주세요.');
   });
 
   it('필수 후공정은 비활성화할 수 없다', () => {

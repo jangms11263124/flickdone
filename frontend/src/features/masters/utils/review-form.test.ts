@@ -97,9 +97,10 @@ describe('검토 조건 폼', () => {
     expect(errorsOf({ quoteTotalKrw: '1.5' })).toEqual({
       quoteTotalKrw: '소수 없이 정수로 입력해주세요.',
     });
-    expect(errorsOf({ quoteTotalKrw: '2147483648' })).toEqual({
-      quoteTotalKrw: '2,147,483,647 이하로 입력해주세요.',
+    expect(errorsOf({ quoteTotalKrw: '100000001' })).toEqual({
+      quoteTotalKrw: '100,000,000 이하로 입력해주세요.',
     });
+    expect(errorsOf({ quoteTotalKrw: '100000000' })).toBeNull();
     expect(errorsOf({ quoteTotalKrw: '0' })).toBeNull();
     expect(errorsOf({ itemQuantity: '0' })).toEqual({
       itemQuantity: '0보다 큰 값을 입력해주세요.',

@@ -6,7 +6,7 @@ import type {
 } from '../api/masters-api';
 import {
   codeError,
-  MAX_KRW,
+  POLICY_LIMITS,
   nameError,
   normalizeCode,
   numberError,
@@ -94,7 +94,14 @@ type ValidationContext = {
 export type FinishValidation =
   { ok: true; value: Finish } | { ok: false; errors: FinishErrors };
 
-const KRW: NumberRule = { integer: true, max: MAX_KRW };
+const BASE_KRW: NumberRule = {
+  integer: true,
+  max: POLICY_LIMITS.finishBaseKrw,
+};
+const KRW_PER_CM2: NumberRule = {
+  integer: true,
+  max: POLICY_LIMITS.finishKrwPerCm2,
+};
 const OVERHANG: NumberRule = { max: 99.99, digits: 2 };
 const LEAD_DAYS: NumberRule = { integer: true, max: 365 };
 
@@ -121,8 +128,8 @@ export function validateFinishForm(
   const nameMessage = nameError(form.name);
   if (nameMessage) errors.name = nameMessage;
 
-  const baseKrw = read('baseKrw', form.baseKrw, KRW);
-  const krwPerCm2 = read('krwPerCm2', form.krwPerCm2, KRW);
+  const baseKrw = read('baseKrw', form.baseKrw, BASE_KRW);
+  const krwPerCm2 = read('krwPerCm2', form.krwPerCm2, KRW_PER_CM2);
   const overhangMultiplier = read(
     'overhangMultiplier',
     form.overhangMultiplier,

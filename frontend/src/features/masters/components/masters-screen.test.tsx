@@ -244,7 +244,7 @@ describe('재질 추가 · 편집', () => {
     expect(within(dialog).getByText('코드를 입력해주세요.')).toBeTruthy();
     // 금액 칸은 입력하기 전에 상한을 안내한다
     expect(
-      within(dialog).getByText(/최대 2,147,483,647원까지 입력할 수 있어요/),
+      within(dialog).getByText(/최대 100,000원까지 입력할 수 있어요/),
     ).toBeTruthy();
     expect(within(dialog).getByText('이름을 입력해주세요.')).toBeTruthy();
     expect(

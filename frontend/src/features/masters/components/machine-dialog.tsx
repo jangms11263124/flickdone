@@ -31,7 +31,13 @@ import {
   type MachineErrors,
   type MachineField,
 } from '../utils/machine-form';
-import { CODE_HINT, KRW_HINT, noteError } from '../utils/number-input';
+import {
+  CODE_HINT,
+  formatLimit,
+  krwHint,
+  noteError,
+  POLICY_LIMITS,
+} from '../utils/number-input';
 import { ChangeNoteField, ChangeSummary, SaveFailureAlert } from './form-parts';
 
 export function MachineDialog({
@@ -106,13 +112,14 @@ export function MachineDialog({
       showErrors(fields);
     }
   };
+  const buildHint = `1~${formatLimit(POLICY_LIMITS.machineBuildMm)} 정수`;
   const hints: Partial<Record<MachineField, string>> = {
     code: `${CODE_HINT}. 저장 후 변경할 수 없어요.`,
-    buildXMm: '1~2,147,483,647 정수',
-    buildYMm: '1~2,147,483,647 정수',
-    buildZMm: '1~2,147,483,647 정수',
-    setupSeconds: '0~2,147,483,647 정수',
-    hourlyRateKrw: KRW_HINT,
+    buildXMm: buildHint,
+    buildYMm: buildHint,
+    buildZMm: buildHint,
+    setupSeconds: `0~${formatLimit(POLICY_LIMITS.machineSetupSeconds)} 정수 (24시간)`,
+    hourlyRateKrw: krwHint(POLICY_LIMITS.machineHourlyRateKrw),
     layerHeightsMm:
       '쉼표로 구분해주세요. 예: 0.05, 0.10. 0보다 크고 9.99 이하, 소수 2자리까지',
     defaultLayerHeightMm: '지원 레이어 두께 중 하나를 입력해주세요.',

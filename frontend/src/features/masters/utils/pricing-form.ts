@@ -1,6 +1,6 @@
 import type { MachineProfile, PricingSetting } from '../api/masters-api';
 import {
-  MAX_KRW,
+  POLICY_LIMITS,
   numberError,
   percentText,
   ratioFromPercent,
@@ -56,7 +56,15 @@ export const PRICING_LIMITS = {
   percentDigits: 4,
 } as const;
 
-const KRW: NumberRule = { integer: true, max: MAX_KRW };
+const MINIMUM_ORDER_KRW: NumberRule = {
+  integer: true,
+  max: POLICY_LIMITS.minimumOrderKrw,
+};
+const ROUNDING_UNIT_KRW: NumberRule = {
+  integer: true,
+  moreThan: 0,
+  max: POLICY_LIMITS.roundingUnitKrw,
+};
 const PERCENT = (max: number): NumberRule => ({
   max,
   digits: PRICING_LIMITS.percentDigits,
@@ -134,12 +142,13 @@ export function validatePricingForm(
   const minimumOrderKrw = read(
     'minimumOrderKrw',
     initial.minimum_order_krw,
-    KRW,
+    MINIMUM_ORDER_KRW,
   );
-  const roundingUnitKrw = read('roundingUnitKrw', initial.rounding_unit_krw, {
-    ...KRW,
-    moreThan: 0,
-  });
+  const roundingUnitKrw = read(
+    'roundingUnitKrw',
+    initial.rounding_unit_krw,
+    ROUNDING_UNIT_KRW,
+  );
   const quoteValidityDays = read(
     'quoteValidityDays',
     initial.quote_validity_days,

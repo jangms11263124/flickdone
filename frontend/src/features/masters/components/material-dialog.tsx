@@ -35,7 +35,12 @@ import {
   type MaterialField,
   type MaterialForm,
 } from '../utils/material-form';
-import { CODE_HINT, KRW_HINT, noteError } from '../utils/number-input';
+import {
+  CODE_HINT,
+  krwHint,
+  noteError,
+  POLICY_LIMITS,
+} from '../utils/number-input';
 import { MATERIAL_SERVER_FIELDS, mapServerIssues } from '../utils/save-error';
 import {
   ChangeNoteField,
@@ -230,7 +235,7 @@ export function MaterialDialog({
               </Field>
               <Field
                 label="cm³당 단가 (원)"
-                description={KRW_HINT}
+                description={krwHint(POLICY_LIMITS.materialPricePerCm3Krw)}
                 error={errors.pricePerCm3Krw}
               >
                 <Input

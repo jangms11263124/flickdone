@@ -3,7 +3,7 @@
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import type { Policy } from '../api/masters-api';
-import { KRW_HINT } from '../utils/number-input';
+import { krwHint, POLICY_LIMITS } from '../utils/number-input';
 import {
   changedReviewFormFields,
   REVIEW_FIELD_LABEL,
@@ -68,7 +68,7 @@ export function ReviewDialog({
           <div className="grid items-start gap-5 sm:grid-cols-2">
             <Field
               label="검토 금액 기준 (원)"
-              description={`견적서 합계(공급가, 부가세 별도)가 이 금액 이상이면 운영자가 검토해요. ${KRW_HINT}`}
+              description={`견적서 합계(공급가, 부가세 별도)가 이 금액 이상이면 운영자가 검토해요. ${krwHint(POLICY_LIMITS.reviewQuoteTotalKrw)}`}
               error={errors.quoteTotalKrw}
             >
               <Input

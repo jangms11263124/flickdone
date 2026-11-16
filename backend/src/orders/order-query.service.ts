@@ -180,7 +180,8 @@ const productionItems = {
 };
 const memberItems = {
   ...productionItems,
-  // 고객이 주문 상세에서 파일 이름을 바꿀 때 쓴다 (PATCH /files/{fileId}, 4차 QA 8번)
+  // 고객이 주문 상세에서 파일 이름을 바꿀 때(PATCH /files/{fileId}, 4차 QA 8번),
+  // 운영자 화면이 3D 미리보기(GET /files/{fileId}/download-url)를 열 때 쓴다. MES에는 파일 정보를 주지 않는다
   fileId: uploadedFiles.publicId,
   fileName: uploadedFiles.originalName,
   unitPrice: orderItems.unitPriceKrw,

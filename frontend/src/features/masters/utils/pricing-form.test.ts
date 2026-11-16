@@ -126,10 +126,19 @@ describe('단가 정책 입력 검증', () => {
     );
   });
 
-  it('금액은 화면 한도(2,147,483,647)까지만 받는다', () => {
+  it('최소 주문 금액은 10,000,000원, 반올림 단위는 10,000원까지만 받는다', () => {
+    const errors = errorsOf(
+      { ...form, minimumOrderKrw: '10000001', roundingUnitKrw: '10001' },
+      ctx,
+    );
+    expect(errors.minimumOrderKrw).toBe('10,000,000 이하로 입력해주세요.');
+    expect(errors.roundingUnitKrw).toBe('10,000 이하로 입력해주세요.');
     expect(
-      errorsOf({ ...form, minimumOrderKrw: '2147483648' }, ctx).minimumOrderKrw,
-    ).toBe('2,147,483,647 이하로 입력해주세요.');
+      validatePricingForm(
+        { ...form, minimumOrderKrw: '10000000', roundingUnitKrw: '10000' },
+        ctx,
+      ).ok,
+    ).toBe(true);
   });
 
   it('마진율은 1000%, 부가세율 · 할인율은 100%까지만 받는다', () => {
