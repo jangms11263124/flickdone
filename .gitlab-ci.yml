@@ -256,6 +256,8 @@ dev-rollout:
   stage: rollout
   needs: [dev-deploy]
   allow_failure: false
+  variables:
+    RELEASE_PIPELINE_ID: $CI_PIPELINE_ID
   rules:
     - if: '$CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_REF_PROTECTED == "true"'
   trigger:

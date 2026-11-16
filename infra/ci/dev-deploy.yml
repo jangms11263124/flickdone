@@ -18,8 +18,8 @@ prepare-deployment:
     DEPLOY_SSH_KEY: $DEV_DEPLOY_SSH_KEY
   script:
     - bash infra/scripts/check-deploy-from-runner.sh dev
-    - bash infra/scripts/build-release.sh
-    - bash infra/scripts/deploy-from-runner.sh dev
+    - bash infra/scripts/build-release.sh "$RELEASE_PIPELINE_ID"
+    - bash infra/scripts/deploy-from-runner.sh dev prepare "$RELEASE_PIPELINE_ID"
   after_script:
     - python3 infra/scripts/maintain-runner-storage.py --prune-archives
   artifacts:
