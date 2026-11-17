@@ -44,6 +44,7 @@ export function MuseumGuide({
     number: initialNumber,
   });
   const [playBlocked, setPlayBlocked] = useState(false);
+  const [playFailed, setPlayFailed] = useState(false);
   const audio = useRef<HTMLAudioElement>(null);
   const request = useRef<AbortController | null>(null);
   // 만료된 재생 주소는 한 번만 새로 받는다 (5분 주소, docs/api.md 15장)
@@ -55,6 +56,7 @@ export function MuseumGuide({
     request.current = controller;
     refreshed.current = refresh;
     setPlayBlocked(false);
+    setPlayFailed(false);
     setLookup({ status: 'loading', number });
     try {
       const exhibit = await fetchExhibit(number, controller.signal);
@@ -83,16 +85,27 @@ export function MuseumGuide({
   useEffect(() => {
     if (!exhibit?.audioUrl) return;
     // QR로 막 연 화면은 누른 적이 없어 휴대폰 브라우저가 소리 재생을 막는다 → 화면 전체 덮개를 한 번 눌러 듣게 한다
-    audio.current?.play().catch(() => setPlayBlocked(true));
+    // 파일 오류(NotSupportedError) 등은 눌러도 재생되지 않으므로 덮개를 띄우지 않고 onError가 안내한다
+    audio.current?.play().catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === 'NotAllowedError')
+        setPlayBlocked(true);
+    });
   }, [exhibit]);
+  const showPlayFailure = () => {
+    setPlayBlocked(false);
+    setPlayFailed(true);
+  };
   const playButton = useRef<HTMLButtonElement>(null);
   // 화면 읽기 사용자가 바로 두 번 탭해 들을 수 있게 버튼으로 포커스를 옮긴다
   useEffect(() => {
     if (playBlocked) playButton.current?.focus();
   }, [playBlocked]);
   const playNow = () => {
-    // 재생되면 버튼이 사라지므로 포커스를 플레이어로 옮긴다 (docs/ui-rules.md 포커스)
-    void audio.current?.play().then(() => audio.current?.focus(), () => {});
+    // 덮개는 성공해도 실패해도 사라지므로 포커스를 플레이어로 옮긴다 (docs/ui-rules.md 포커스)
+    void audio.current
+      ?.play()
+      .catch(showPlayFailure)
+      .finally(() => audio.current?.focus());
   };
 
   return (
@@ -157,9 +170,15 @@ export function MuseumGuide({
                 aria-label={`${exhibit.title} 음성 안내`}
                 onPlay={() => setPlayBlocked(false)}
                 onError={() => {
-                  if (!refreshed.current) void load(exhibit.number, true);
+                  if (refreshed.current) showPlayFailure();
+                  else void load(exhibit.number, true);
                 }}
               />
+              {playFailed && (
+                <p role="alert" className="text-label text-danger">
+                  음성 안내를 재생하지 못했어요. 설명을 읽어주세요.
+                </p>
+              )}
             </>
           ) : (
             <p className="text-label text-muted-foreground">
