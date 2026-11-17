@@ -683,7 +683,7 @@
         {
           "refId": "A",
           "expr": "min(node_filesystem_avail_bytes{environment=\"$environment\",server=~\"$server\",mountpoint=\"/\",fstype!~\"tmpfs|overlay|squashfs\"}) / 1024^3",
-          "legendFormat": "선택 서버 중 최대",
+          "legendFormat": "선택 서버 중 최소",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -713,8 +713,7 @@
             ]
           },
           "decimals": 2,
-          "min": 0,
-          "max": 100
+          "min": 0
         },
         "overrides": []
       },

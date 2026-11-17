@@ -44,6 +44,8 @@ class OverviewTests(unittest.TestCase):
         self.assertIn("/ 1024^3", disk["targets"][0]["expr"])
         self.assertEqual(disk["fieldConfig"]["defaults"]["unit"], "gbytes")
         self.assertEqual(disk["fieldConfig"]["defaults"]["decimals"], 2)
+        self.assertEqual(disk["targets"][0]["legendFormat"], "선택 서버 중 최소")
+        self.assertNotIn("max", disk["fieldConfig"]["defaults"])
         self.assertEqual(disk["fieldConfig"]["defaults"]["thresholds"]["steps"],
                          [{"value": None, "color": "red"}, {"value": 7, "color": "green"}])
 
