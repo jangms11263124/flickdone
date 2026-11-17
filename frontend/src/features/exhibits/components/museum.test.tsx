@@ -207,6 +207,83 @@ describe('미술관 목록과 감상', () => {
     expect(screen.queryByLabelText('작품 번호')).toBeNull();
     expect(screen.queryByRole('button', { name: '말하기' })).toBeNull();
   });
+  it('브라우저가 자동 재생을 막으면 화면 전체 듣기 덮개에 포커스를 두고 누르면 재생한다', async () => {
+    const play = vi
+      .spyOn(HTMLMediaElement.prototype, 'play')
+      .mockRejectedValueOnce(new DOMException('blocked', 'NotAllowedError'))
+      .mockResolvedValue(undefined);
+    fakeBackend({
+      [detailRoute]: () =>
+        json(200, { ...exhibit, audioUrl: 'https://storage.test/a.mp3' }),
+    });
+    render(<MuseumGuide initialNumber={12} />);
+    const button = await screen.findByRole('button', {
+      name: '밤하늘 화면을 눌러 음성 안내 듣기',
+    });
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    expect(play).toHaveBeenCalledTimes(2);
+    fireEvent.play(screen.getByLabelText('밤하늘 음성 안내'));
+    expect(screen.queryByRole('button', { name: /음성 안내 듣기/ })).toBeNull();
+  });
+  it('파일 오류로 재생이 실패하면 덮개를 띄우지 않는다', async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValue(
+      new DOMException('bad file', 'NotSupportedError'),
+    );
+    fakeBackend({
+      [detailRoute]: () =>
+        json(200, { ...exhibit, audioUrl: 'https://storage.test/a.mp3' }),
+    });
+    render(<MuseumGuide initialNumber={12} />);
+    expect(await screen.findByRole('heading', { name: '밤하늘' })).toBeTruthy();
+    await act(async () => {});
+    expect(screen.queryByRole('button', { name: /음성 안내 듣기/ })).toBeNull();
+  });
+  it('덮개를 눌러도 재생이 실패하면 덮개를 닫고 실패를 안내한다', async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play')
+      .mockRejectedValueOnce(new DOMException('blocked', 'NotAllowedError'))
+      .mockRejectedValue(new DOMException('bad file', 'NotSupportedError'));
+    fakeBackend({
+      [detailRoute]: () =>
+        json(200, { ...exhibit, audioUrl: 'https://storage.test/a.mp3' }),
+    });
+    render(<MuseumGuide initialNumber={12} />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: /음성 안내 듣기/ }),
+    );
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      '음성 안내를 재생하지 못했어요',
+    );
+    expect(screen.queryByRole('button', { name: /음성 안내 듣기/ })).toBeNull();
+  });
+  it('주소를 새로 받아도 파일을 못 읽으면 덮개를 닫고 실패를 안내한다', async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValue(
+      new DOMException('blocked', 'NotAllowedError'),
+    );
+    const calls = fakeBackend({
+      [detailRoute]: () =>
+        json(200, { ...exhibit, audioUrl: 'https://storage.test/a.mp3' }),
+    });
+    render(<MuseumGuide initialNumber={12} />);
+    await screen.findByRole('button', { name: /음성 안내 듣기/ });
+    fireEvent.error(screen.getByLabelText('밤하늘 음성 안내'));
+    await waitFor(() => expect(countCalls(calls, detailRoute)).toBe(2));
+    fireEvent.error(await screen.findByLabelText('밤하늘 음성 안내'));
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      '음성 안내를 재생하지 못했어요',
+    );
+    expect(screen.queryByRole('button', { name: /음성 안내 듣기/ })).toBeNull();
+  });
+  it('자동 재생이 되면 듣기 덮개를 보이지 않는다', async () => {
+    fakeBackend({
+      [detailRoute]: () =>
+        json(200, { ...exhibit, audioUrl: 'https://storage.test/a.mp3' }),
+    });
+    render(<MuseumGuide initialNumber={12} />);
+    expect(await screen.findByRole('heading', { name: '밤하늘' })).toBeTruthy();
+    await act(async () => {});
+    expect(screen.queryByRole('button', { name: /음성 안내 듣기/ })).toBeNull();
+  });
   it.each(['STL', 'OBJ'] as const)(
     '%s 모델은 감상 방식을 선택한 뒤에만 불러온다',
     (format) => {
