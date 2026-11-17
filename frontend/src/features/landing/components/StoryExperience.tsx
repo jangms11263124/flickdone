@@ -665,14 +665,12 @@ export function StoryExperience() {
                   </a>
                 </li>
               ))}
-              {/* 같은 서비스 안의 공개 촉각 미술관. 다른 사이트가 아니라 ↗를 붙이지 않는다 */}
-              <li>
-                <Link href={MUSEUM}>
-                  <Landmark size={16} aria-hidden="true" />
-                  촉각 미술관
-                </Link>
-              </li>
             </ul>
+            {/* 같은 서비스 안의 공개 촉각 미술관. 회사 채널과 성격이 달라 따로 두고 미술관 베이지로 칠한다 */}
+            <Link className={styles.museumLink} href={MUSEUM}>
+              <Landmark size={16} aria-hidden="true" />
+              촉각 미술관
+            </Link>
           </div>
           <section
             className={styles.footerVisit}

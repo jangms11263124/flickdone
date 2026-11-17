@@ -793,6 +793,7 @@ html:has(.page) {
   }
   .primary,
   .quoteButton,
+  .footer .museumLink,
   .sceneNav button {
     transition: none;
   }
@@ -1169,6 +1170,30 @@ html:has(.page) {
 .footerLinks svg {
   flex: none;
   margin-right: 2px;
+}
+/* 촉각 미술관 바로가기. 미술관 기본 테마(tokens.json museum)의 바탕 · 글자 · 선택 색을 쓴 알약 버튼.
+   .footer a(흰 글자 · 밑줄)보다 앞서도록 .footer 아래로 고른다 */
+.footer .museumLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: #efede4;
+  color: #222820;
+  font-size: 13px;
+  font-weight: 600;
+  transition:
+    background 0.2s,
+    transform 0.2s;
+}
+.footer .museumLink:hover {
+  background: #e4decf;
+  color: #222820;
+  text-decoration: none;
+  transform: translateY(-2px);
 }
 .footer h2 {
   margin-bottom: 12px;
