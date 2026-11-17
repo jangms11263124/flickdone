@@ -66,6 +66,16 @@ afterEach(() => {
 });
 
 describe('실제 샘플 모델 파싱', () => {
+  it('완만하게 이어지는 면은 부드러운 법선을 공유한다', async () => {
+    const model = encode(
+      'v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 -1 0.1\nf 1 2 3\nf 2 1 4',
+    );
+    const { geometry } = await parseModel(model, 'obj');
+    owned.push(geometry);
+    expect(geometry.getAttribute('position').count).toBe(4);
+    expect(geometry.getIndex()!.count).toBe(6);
+  });
+
   it.each(['stl', 'obj'] as const)(
     '%s의 비율·중심을 유지하고 최대 길이만 3으로 맞춘다',
     async (format) => {
@@ -95,6 +105,12 @@ describe('실제 샘플 모델 파싱', () => {
         geometry.getAttribute('position').count,
       );
       expect(geometry.getAttribute('color')).toBeUndefined();
+      // 직육면체의 모서리에서 이웃한 면의 법선을 섞지 않는다.
+      const normals = geometry.getAttribute('normal');
+      for (let i = 0; i < normals.count; i++) {
+        const normal = new Vector3().fromBufferAttribute(normals, i);
+        expect(Math.max(...normal.toArray().map(Math.abs))).toBeCloseTo(1);
+      }
     },
   );
 

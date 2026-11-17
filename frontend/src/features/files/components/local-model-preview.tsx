@@ -88,7 +88,7 @@ export function LocalModelPreview({
       // 칩 줄에서 어느 파일을 보는지 미리보기 안에서도 알 수 있게 왼쪽 위에 이름을 둔다 (S15P31D110-344)
       corner={
         <p className="max-w-48 font-filename text-caption text-muted-foreground">
-          <MiddleTruncate text={modelDisplayName(name)} />
+          <MiddleTruncate text={modelDisplayName(name)} ellipsis="end" />
         </p>
       }
       // 빈 칸과 같은 바탕에 칸 끝까지 그린다(안쪽에 다른 색 상자가 보이지 않게, S15P31D110-370)

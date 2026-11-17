@@ -458,10 +458,10 @@ function QuoteStartBody({
     overlay = (
       <div className="grid gap-1.5">
         <p className="text-body font-semibold">
-          대화로 만든 모델은 견적에 1개만 넣을 수 있어요
+          자연어로 만든 모델은 견적당 1개씩 가능해요
         </p>
         <p className="text-label text-muted-foreground">
-          다른 모양을 만들려면 확정한 모델을 빼주세요
+          자연어로 모델을 다시 만들려면 확정한 모델을 삭제해주세요
         </p>
       </div>
     );

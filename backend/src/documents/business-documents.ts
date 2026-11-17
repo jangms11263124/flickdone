@@ -136,19 +136,28 @@ export type Supplier = {
   address?: string | undefined;
   sealImage?: string | undefined;
 };
-/** 표 위 양쪽: 공급자와 받는 분(견적서는 회원, 주문서는 recipientText). 없으면 `-` */
-export type Parties = { supplier: Supplier; recipient: string | null };
+/** 표 위 공급자·받는 분과 주문서 구매자. 정보가 없으면 `-` */
+export type Parties = {
+  supplier: Supplier;
+  recipient: string | null;
+  buyer?: string | null;
+};
 
 /**
- * 주문서의 받는 분. 배송지 이름 · 연락처가 있으면 쓰고, 없으면 회원 이름으로 돌아간다.
- * 견적서는 구매자인 회원 이름을 유지하므로 이 함수를 사용하지 않는다(5차 QA 리뷰).
+ * 문서에 표시할 사람의 이름 · 연락처 서식.
+ * 연락처가 없는 예전 회원·주문은 이름만 표시한다.
  */
 export function recipientText(
-  shipping: { recipientName: string; phone: string } | null | undefined,
+  contact:
+    { recipientName: string | null; phone: string | null } | null | undefined,
   memberName: string | null,
 ): string | null {
-  if (!shipping) return memberName;
-  return `${shipping.recipientName} · ${phoneText(shipping.phone)}`;
+  if (!contact) return memberName;
+  return (
+    [contact.recipientName, contact.phone && phoneText(contact.phone)]
+      .filter(Boolean)
+      .join(' · ') || null
+  );
 }
 
 /** 타입을 붙인 ConfigService<Env, true>(알림 발송기)와 붙이지 않은 것을 함께 받는다 */
@@ -168,7 +177,10 @@ export function supplierFromEnv(config?: ConfigReader): Supplier {
   };
 }
 
-function partyMeta({ supplier, recipient }: Parties): [string, string][] {
+function partyMeta(
+  { supplier, recipient }: Parties,
+  buyer?: string | null,
+): [string, string][] {
   const line = [
     supplier.name,
     supplier.businessNumber && `사업자번호 ${supplier.businessNumber}`,
@@ -178,6 +190,9 @@ function partyMeta({ supplier, recipient }: Parties): [string, string][] {
     .join(' · ');
   return [
     ...(line ? [['공급자', line] as [string, string]] : []),
+    ...(buyer !== undefined
+      ? [['구매자', buyer ?? '-'] as [string, string]]
+      : []),
     ['받는 분', recipient ?? '-'],
   ];
 }
@@ -298,7 +313,7 @@ export function orderDocument(
     number: order.orderNo,
     seal: parties.supplier.sealImage,
     meta: [
-      ...partyMeta(parties),
+      ...partyMeta(parties, parties.buyer ?? null),
       ['상태', ORDER_STATUS[order.status]],
       [
         '결제',

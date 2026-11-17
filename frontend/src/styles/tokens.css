@@ -33,6 +33,7 @@
   --sf-color-stage: #dee5ef;
   --sf-color-stage-border: #9aa7bb;
   --sf-color-viewer-model: #65748b;
+  --sf-color-viewer-edge: #505864;
   --sf-color-viewer-grid-major: #64748b;
   --sf-color-viewer-grid-minor: #adb7c8;
   --sf-color-scrim: #19244880;
@@ -142,6 +143,7 @@
   --sf-color-glass-hover: #33445f;
   --sf-color-stage: #121826;
   --sf-color-viewer-model: #adb6c6;
+  --sf-color-viewer-edge: #d8dde4;
   --sf-color-viewer-grid-major: #4d6a99;
   --sf-color-viewer-grid-minor: #2b3a55;
   --sf-color-scrim: #05080fb3;
@@ -276,6 +278,7 @@
     --sf-color-stage: #dee5ef;
     --sf-color-stage-border: #9aa7bb;
     --sf-color-viewer-model: #65748b;
+    --sf-color-viewer-edge: #505864;
     --sf-color-viewer-grid-major: #64748b;
     --sf-color-viewer-grid-minor: #adb7c8;
     --sf-color-scrim: #19244880;
