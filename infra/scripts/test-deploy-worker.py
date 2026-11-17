@@ -83,6 +83,7 @@ if [[ " $* " == *" ps "* ]]; then printf 'analysis-worker\\nnl3d-worker\\n'; fi
 set -eu
 cp "$2" "$TEST_ROOT/ssh-config"
 printf '%s\\n' "$*" >> "$TEST_ROOT/ssh.log"
+if [[ $* == *"python3 - worker 'aaaaaaaa' '100'"* ]]; then exit "${MOCK_CLEANUP_EXIT:-0}"; fi
 exit "${MOCK_SSH_EXIT:-0}"
 ''')
         ssh.chmod(0o700)
@@ -109,22 +110,24 @@ exit "${MOCK_MAINT_EXIT:-0}"
                        'WORKER_DEPLOY_SSH_KEY': str(self.root / 'worker-key'),
                        'SSH_KNOWN_HOSTS': str(self.root / 'known-hosts')}
         script = pathlib.Path(__file__).with_name('deploy-worker-from-runner.sh')
-        for code, save_code, checksum_code, maintenance_code in [
-                (0, 0, 0, 0), (42, 0, 0, 0), (0, 43, 0, 0), (0, 0, 44, 0), (0, 0, 0, 45)]:
+        for code, save_code, checksum_code, maintenance_code, cleanup_code in [
+                (0, 0, 0, 0, 0), (42, 0, 0, 0, 0), (0, 43, 0, 0, 0),
+                (0, 0, 44, 0, 0), (0, 0, 0, 45, 0), (0, 0, 0, 0, 46)]:
             (self.root / 'docker.log').unlink(missing_ok=True)
             (self.root / 'maintenance.log').unlink(missing_ok=True)
             result = subprocess.run(['bash', str(script), 'dev', '100'], capture_output=True, text=True,
                                     env={**environment, 'MOCK_SSH_EXIT': str(code),
                                          'MOCK_SAVE_EXIT': str(save_code),
                                          'MOCK_ARCHIVE_EXIT': str(checksum_code),
+                                         'MOCK_CLEANUP_EXIT': str(cleanup_code),
                                          'MOCK_MAINT_EXIT': str(maintenance_code)}, timeout=20)
-            self.assertEqual(result.returncode, code or maintenance_code or save_code or checksum_code, result.stderr)
-            if not code and not maintenance_code:
+            self.assertEqual(result.returncode, code or cleanup_code or maintenance_code or save_code or checksum_code, result.stderr)
+            if not code and not cleanup_code and not maintenance_code:
                 self.assertTrue((self.root / 'maintenance.log').read_text().rstrip().endswith('--prune-archives'))
             config = (self.root / 'ssh-config').read_text()
             self.assertIn('ProxyJump jump', config)
             self.assertIn('StrictHostKeyChecking yes', config)
-            if code or maintenance_code:
+            if code or cleanup_code or maintenance_code:
                 self.assertFalse((self.root / 'docker.log').exists())
             elif save_code or checksum_code:
                 self.assertNotIn('image rm ', (self.root / 'docker.log').read_text())
@@ -137,6 +140,8 @@ exit "${MOCK_MAINT_EXIT:-0}"
                 log = (self.root / 'ssh.log').read_text()
                 self.assertIn('cat d110-deploy/.deployed-pipeline', log)
                 self.assertIn("python3 - worker 'dev'", log)
+                cleanup_command = "python3 - worker 'aaaaaaaa' '100'"
+                self.assertLess(log.index(cleanup_command), log.index("python3 - worker 'dev'"))
                 self.assertIn('deploy-worker-release.sh', log)
 
 

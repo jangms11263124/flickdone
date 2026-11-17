@@ -488,6 +488,18 @@ GitLab에는 대용량 파일을 업로드하지 않는다.
 
 #### 이미지 빌드 전 배포 서버 검사
 
+Dev 웹 배포는 `cleanup-deploy-images.py`를 서버에 표준입력으로 전달해 7GiB 검사 전에
+오래된 D110 이미지 태그를 정리한다. 프론트·백엔드는 같은 웹 서버에서 정리한다.
+대상은 `d110-frontend`, `d110-backend`, `d110-backend-migration`의 과거 버전이다.
+배포 예정 태그와 현재 Compose가 지정한 이미지, 현재 백엔드와 같은 태그의 마이그레이션 이미지를 보존한다.
+모든 실행·중지 컨테이너가 참조하는 이미지 ID와 그 별칭도 보존한다. 배포 완료 후 일반적으로 새 버전과 직전 버전이 남는다.
+Nginx·Certbot·로그 수집기 같은 공용 이미지와 Docker 볼륨은 정리 대상에 넣지 않는다.
+
+정리는 기존 `.deploy.lock`을 잡고 수행하며, `.deployed-pipeline`보다 오래된 요청은 삭제 전에 거부한다.
+컨테이너·이미지 조회나 삭제가 실패하면 준비 작업이 실패하고 이미지 빌드를 시작하지 않는다.
+성공 로그는 `IMAGE_RETENTION_OK`, 실패 로그는 `IMAGE_RETENTION_FAILED`로 확인한다.
+서버의 `releases/` 압축파일은 이미지 태그와 별도 보관물이므로 용량을 함께 확인한다.
+
 Dev 하위 파이프라인의 `prepare-deployment`와 QA의 `qa-deploy`는
 `check-deploy-from-runner.sh`로 대상 웹 서버를 먼저 검사한다.
 SSH 서버 호스트키를 검증한 뒤 실제 `deploy` 계정으로 `check-deploy-target.py`를 실행한다.

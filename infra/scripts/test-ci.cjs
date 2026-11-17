@@ -230,6 +230,36 @@ try {
     '#!/usr/bin/env bash\nif [[ $1 == -t && ${MOCK_ARCHIVE_EXIT:-0} != 0 ]]; then exit "$MOCK_ARCHIVE_EXIT"; fi\ncommand -p gzip "$@"\n',
     { mode: 0o700 },
   );
+  // Execute the real SSH wrapper with fake SSH to catch cleanup/preflight ordering regressions.
+  for (const [environment, cleanupExit, preflightExit, expectedCalls] of [
+    ['dev', 0, 0, 2], ['dev', 42, 0, 1], ['dev', 0, 43, 2], ['qa', 0, 0, 1],
+  ]) {
+    const work = path.join(temporary, `target-${environment}-${cleanupExit}-${preflightExit}`);
+    const scripts = path.join(work, 'infra/scripts');
+    const mockBin = path.join(work, 'bin');
+    fs.mkdirSync(scripts, { recursive: true });
+    fs.mkdirSync(mockBin);
+    for (const file of ['check-deploy-from-runner.sh', 'check-deploy-target.py', 'cleanup-deploy-images.py']) {
+      fs.copyFileSync(`infra/scripts/${file}`, path.join(scripts, file));
+    }
+    for (const file of ['key', 'known-hosts']) fs.writeFileSync(path.join(work, file), 'fixture');
+    fs.writeFileSync(path.join(mockBin, 'ssh'),
+      '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> ssh.log\nif [[ $* == *aaaaaaaa* ]]; then exit "${MOCK_CLEANUP_EXIT:-0}"; fi\nexit "${MOCK_PREFLIGHT_EXIT:-0}"\n',
+      { mode: 0o700 });
+    const result = spawnSync(bash, ['--noprofile', '--norc', '-c',
+      `export PATH="${posix(mockBin)}:$PATH"; bash infra/scripts/check-deploy-from-runner.sh ${environment}`], {
+      cwd: work, encoding: 'utf8', timeout: 15000,
+      env: { ...process.env, CI_COMMIT_REF_PROTECTED: 'true', CI_COMMIT_SHORT_SHA: 'aaaaaaaa',
+        CI_PIPELINE_ID: '200', RELEASE_PIPELINE_ID: '100', DEPLOY_HOST: 'fixture.invalid',
+        DEPLOY_SSH_KEY: posix(path.join(work, 'key')), SSH_KNOWN_HOSTS: posix(path.join(work, 'known-hosts')),
+        MOCK_CLEANUP_EXIT: String(cleanupExit), MOCK_PREFLIGHT_EXIT: String(preflightExit) },
+    });
+    assert.equal(result.status, cleanupExit || preflightExit, result.stderr);
+    const log = fs.readFileSync(path.join(work, 'ssh.log'), 'utf8').trim().split('\n');
+    assert.equal(log.length, expectedCalls);
+    assert.ok(log[0].includes(environment === 'dev' ? "python3 - web 'aaaaaaaa' '100'" : "python3 - web 'qa'"));
+    if (environment === 'dev' && expectedCalls === 2) assert.ok(log[1].includes("python3 - web 'dev'"));
+  }
   for (const [name, syntax, expected] of [
     ['valid', 'true\n', 0],
     ['invalid', 'if then\n', 2],

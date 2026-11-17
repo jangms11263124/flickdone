@@ -144,7 +144,7 @@ class RunnerPreflightTest(unittest.TestCase):
             root = pathlib.Path(temporary)
             scripts = root / 'infra/scripts'
             scripts.mkdir(parents=True)
-            for name in ['check-deploy-from-runner.sh', 'check-deploy-target.py']:
+            for name in ['check-deploy-from-runner.sh', 'check-deploy-target.py', 'cleanup-deploy-images.py']:
                 shutil.copyfile(source / name, scripts / name)
             (scripts / 'build-release.sh').write_text('touch build-started\n')
             for name in ['key', 'known-hosts']:
@@ -155,7 +155,7 @@ class RunnerPreflightTest(unittest.TestCase):
             ssh.write_text('#!/usr/bin/env bash\nexit 42\n')
             ssh.chmod(0o700)
             result = subprocess.run(['bash', '-e', '-c', 'bash infra/scripts/check-deploy-from-runner.sh dev\nbash infra/scripts/build-release.sh'], cwd=root, capture_output=True, text=True, timeout=10,
-                                    env={**os.environ, 'PATH': f'{binary}:{os.environ["PATH"]}', 'CI_COMMIT_REF_PROTECTED': 'true', 'DEPLOY_HOST': 'fixture.invalid', 'DEPLOY_SSH_KEY': str(root / 'key'), 'SSH_KNOWN_HOSTS': str(root / 'known-hosts')})
+                                    env={**os.environ, 'PATH': f'{binary}:{os.environ["PATH"]}', 'CI_COMMIT_REF_PROTECTED': 'true', 'CI_COMMIT_SHORT_SHA': 'aaaaaaaa', 'CI_PIPELINE_ID': '100', 'DEPLOY_HOST': 'fixture.invalid', 'DEPLOY_SSH_KEY': str(root / 'key'), 'SSH_KNOWN_HOSTS': str(root / 'known-hosts')})
             self.assertEqual(result.returncode, 42, result.stderr)
             self.assertFalse((root / 'build-started').exists())
 

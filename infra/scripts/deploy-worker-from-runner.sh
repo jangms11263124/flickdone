@@ -42,6 +42,10 @@ Host *
 EOF
 # The app job verified/applied the matching schema before this optional worker job.
 ssh -F "$ssh_config" jump "test \"\$(cat d110-deploy/.deployed-pipeline)\" = '$release_pipeline'"
+if [[ $environment == dev ]]; then
+  ssh -F "$ssh_config" worker "python3 - worker '$image_tag' '$release_pipeline'" \
+    < "$(dirname -- "${BASH_SOURCE[0]}")/cleanup-deploy-images.py"
+fi
 ssh -F "$ssh_config" worker "python3 - worker '$environment'" \
   < "$(dirname -- "${BASH_SOURCE[0]}")/check-deploy-target.py"
 image_dir="$HOME/d110-images/$CI_COMMIT_SHA/$release_pipeline/worker"
