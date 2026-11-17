@@ -24,7 +24,7 @@ from .wall_settings import WALL_VERSION, WallSettings
 from .wall_thickness import measure_verified_wall
 
 # Keep BE's request constant and WORKER_ANALYZER_VERSION aligned at deployment.
-ANALYZER_VERSION = "0.2.4"
+ANALYZER_VERSION = "0.2.5"
 REQUEST_KEYS = {"repair", "wallPercentile", "overhangAngleDeg"}
 
 

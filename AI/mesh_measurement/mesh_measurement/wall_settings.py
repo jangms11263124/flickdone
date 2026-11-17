@@ -9,7 +9,7 @@ from .measurement import MAX_BINARY_TRIANGLES
 
 PIN_SPLIT_METHOD = "cross-section-chord-pin-split-v1"
 
-WALL_VERSION = "wall-0.5.0"
+WALL_VERSION = "wall-0.5.1"
 LOCAL_WALL_RESOURCE_TIMEOUT_SECONDS = 120.0
 WALL_METHOD = "area-stratified-inward-normal-ray-f64-refinement-v1"
 LOCAL_WALL_METHOD = "all-faces-seven-opposing-refined-targets-provisional-v2"

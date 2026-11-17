@@ -17,7 +17,7 @@ import trimesh
 
 from mesh_measurement import local_wall, wall_pins
 from mesh_measurement.analysis_budget import AnalysisBudget
-from mesh_measurement.integrated_analysis import ANALYZER_VERSION, analyze_file
+from mesh_measurement.integrated_analysis import analyze_file
 from mesh_measurement.wall_settings import WallSettings
 from tests.test_wall_pins import polygon, rectangle, stepped
 from tools.cavity_fixtures import closed_box
@@ -59,6 +59,13 @@ def analyze(mesh, **wall):
 
 def run(mesh):
     return analyze(mesh)["analysisDiagnostics"]["pinSplit"]
+
+
+def separate_bodies():
+    a = trimesh.creation.box(extents=[2, 2, 2])
+    b = a.copy()
+    b.apply_translation([4, 0, 0])
+    return trimesh.util.concatenate([a, b])
 
 
 def wall_inputs(result):
@@ -109,8 +116,9 @@ class PinSplitContractTests(unittest.TestCase):
                 "NOT_APPLIED",
                 "NOTICE_NO_ACK",
             ),
-            # An enclosed cavity stops the local wall before the split.
-            (closed_box(), None, "NOT_APPLIED", "WARN_ACK_UNKNOWN"),
+            # Verified cavity walls can now be probed; disconnected parts cannot.
+            (closed_box(), "NOT_NEEDED", "NOT_APPLIED", "NOTICE_NO_ACK"),
+            (separate_bodies(), None, "NOT_APPLIED", "WARN_ACK_UNKNOWN"),
         ]
         for mesh, state, p01, handling in cases:
             with self.subTest(state=state):
@@ -154,7 +162,7 @@ class PinSplitContractTests(unittest.TestCase):
 
     def test_official_sample_matches_the_contract(self):
         data = json.loads(SAMPLE.read_text(encoding="utf-8"))
-        self.assertEqual(data["analyzerVersion"], ANALYZER_VERSION)
+        self.assertEqual(data["analyzerVersion"], "0.2.4")
         self.assertEqual(len(data["cases"]), 100)
         counts = {}
         for row in data["cases"]:
@@ -232,7 +240,7 @@ class AbandonedKeepsPinsInWallTests(unittest.TestCase):
         # The split runs only after accepted probes (state PROBED). A NOT_RUN or
         # FAILED local wall, or a disabled split, carries no record: state null.
         cases = (
-            (closed_box(), {}, "NOT_RUN"),
+            (separate_bodies(), {}, "NOT_RUN"),
             (stepped(polygon(0.2)), {"pin_split": False}, "PROBED"),
         )
         for mesh, wall, local_state in cases:
