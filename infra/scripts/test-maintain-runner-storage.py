@@ -94,7 +94,7 @@ class MaintenanceTest(unittest.TestCase):
                 module.main(require_free=True)
                 self.assertEqual(run.call_count, int(free < 12 * 1024**3))
                 if run.called:
-                    self.assertEqual(run.call_args.args[0], ['docker', 'buildx', 'prune', '--all', '--force', '--max-used-space', '3GB', '--min-free-space', str(12 * 1024**3)])
+                    self.assertEqual(run.call_args.args[0], ['docker', 'buildx', 'prune', '--all', '--force', '--filter', 'type!=exec.cachemount', '--max-used-space', '3GB', '--min-free-space', str(12 * 1024**3)])
 
     def test_unreachable_cleanup_target_does_not_raise_when_build_minimum_is_met(self):
         for free in [7 * 1024**3, 7 * 1024**3 + 1, 8186 * 1024**2]:
@@ -104,6 +104,26 @@ class MaintenanceTest(unittest.TestCase):
                 usage.return_value.free = free
                 module.main(require_free=True)
                 run.assert_called_once()
+                self.assertIn('type!=exec.cachemount', run.call_args.args[0])
+
+    def test_emergency_cleanup_only_when_selective_cleanup_is_below_minimum(self):
+        with patch.dict(os.environ, {'CI': 'true'}), patch.object(module.pathlib.Path, 'home', return_value=self.home), \
+                patch.object(module.shutil, 'disk_usage') as usage, patch.object(module.subprocess, 'run') as run:
+            usage.side_effect = [SimpleNamespace(free=n * 1024**3) for n in [9, 6, 8]]
+            module.main(require_free=True)
+        self.assertEqual(run.call_count, 2)
+        self.assertIn('type!=exec.cachemount', run.call_args_list[0].args[0])
+        self.assertEqual(run.call_args_list[1].args[0],
+                         ['docker', 'buildx', 'prune', '--all', '--force', '--max-used-space', '3GB', '--min-free-space', str(12 * 1024**3)])
+
+    def test_emergency_cleanup_failure_is_propagated(self):
+        with patch.dict(os.environ, {'CI': 'true'}), patch.object(module.pathlib.Path, 'home', return_value=self.home), \
+                patch.object(module.shutil, 'disk_usage') as usage, patch.object(module.subprocess, 'run') as run:
+            usage.return_value.free = 6 * 1024**3
+            run.side_effect = [None, module.subprocess.CalledProcessError(1, 'docker')]
+            with self.assertRaises(module.subprocess.CalledProcessError):
+                module.main(require_free=True)
+        self.assertEqual(run.call_count, 2)
 
     def test_cache_cleanup_failure_is_not_ignored(self):
         with patch.dict(os.environ, {'CI': 'true'}), patch.object(module.pathlib.Path, 'home', return_value=self.home), \
@@ -119,7 +139,7 @@ class MaintenanceTest(unittest.TestCase):
             usage.return_value.free = 7 * 1024**3 - 1
             with self.assertRaisesRegex(RuntimeError, '7 GiB'):
                 module.main(require_free=True)
-            run.assert_called_once()
+            self.assertEqual(run.call_count, 2)
 
     def test_report_only_does_not_clean_or_fail_when_space_is_low(self):
         for number in range(1, 6):
