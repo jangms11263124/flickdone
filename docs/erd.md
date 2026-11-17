@@ -299,6 +299,7 @@ erDiagram
 | `measurement_status` | jsonb nullable | DFM-02: 측정 상태·근거 보관. 기존 행은 NULL 유지하며 부재 확인으로 추정하지 않음 |
 | `features` | jsonb | RAG용 특징값 원본 |
 | `pin_split` | jsonb nullable | 핀 분리 요약 `{ state, p01State, minimumPinWidthMm }` (AI [318](ai/318-pinsplit-contract.md)). 워커가 그대로 저장, 모양이 다르면 null. 저장 전 분석은 null (`0026`, 결정 DFM-11) |
+| `mesh_errors` | jsonb nullable | 메시 오류 개수 `{ boundaryEdgeCount, holeCount, nonManifoldEdgeCount, nonManifoldVertexCount, selfIntersection, selfIntersectionPair, selfIntersectionPointMm }` (AI [422](ai/422-mesh-error-counts.md)). 판정에 쓰지 않는 운영자 확인용. 모양이 다르면 null, 저장 전 분석은 null이고 재사용 때 한 번 다시 분석해 채운다 (`0031`, S15P31D110-435) |
 | `embedding` | vector | 특징 벡터 (활성 버전으로 생성). **미정**: 차원·구성 (AI 담당 확인) |
 | `embedding_version` | varchar | `embedding`을 만든 버전. 활성 버전과 다르면 다시 생성 |
 | `preview_storage_key` | varchar | 원본이 10MiB를 넘으면 간략화한 미리보기 메시. 아니면 null |

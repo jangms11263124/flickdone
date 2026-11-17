@@ -137,6 +137,24 @@ def with_pin_split(value, state="NOT_NEEDED"):
     return value
 
 
+MESH_ERRORS = {
+    "boundaryEdgeCount": 8,
+    "holeCount": 2,
+    "nonManifoldEdgeCount": 1,
+    "nonManifoldVertexCount": 0,
+    "selfIntersection": "NONE",
+    "selfIntersectionPair": None,
+    "selfIntersectionPointMm": None,
+}
+
+
+def with_mesh_errors(value, errors=MESH_ERRORS):
+    """통합 분석이 내는 메시 오류 개수 진단값을 붙인다 (docs/ai/422)"""
+    diagnostics = value.setdefault("analysisDiagnostics", {})
+    diagnostics["meshErrors"] = dict(errors)
+    return value
+
+
 def witness():
     return {
         "sourceFaceId": 12,

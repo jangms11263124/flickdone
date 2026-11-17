@@ -13,6 +13,7 @@ from .process import ANALYZER_RESERVE_SECONDS, MIN_ANALYZER_SECONDS, run_analyze
 from .results import (
     PIN_DEPENDENT_FIELDS,
     artifact_path,
+    mesh_errors,
     pin_split,
     row_measurements,
     validate_measurements,
@@ -154,8 +155,10 @@ class AnalysisWorker:
             previous = self.repository.reusable(key)
             if previous is not None:
                 with log.stage("reuse"):
-                    if previous["pin_split"] is None:
-                        self._fill_pin_split(claim, previous, source, directory, lease)
+                    if previous["pin_split"] is None or previous["mesh_errors"] is None:
+                        self._fill_diagnostics(
+                            claim, previous, source, directory, lease
+                        )
                     measurements = self._reuse(claim, key, previous, lease)
                 return "REUSED", measurements
             # 자식을 띄우기 전에 한 번, 자식이 측정 함수를 부르기 직전에 다시 확인한다 (child.py)
@@ -179,11 +182,12 @@ class AnalysisWorker:
             self.repository.succeed(claim, key, measurements)
             return "SUCCEEDED", measurements
 
-    def _fill_pin_split(self, claim, previous, source, directory, lease):
-        """저장 전 분석의 빈 pin_split만 다시 분석해 채운다 (S15P31D110-331).
+    def _fill_diagnostics(self, claim, previous, source, directory, lease):
+        """저장 전 분석의 빈 진단값(pin_split · mesh_errors)만 한 번 다시 분석해 채운다 (S15P31D110-331 · 435).
 
-        같은 분석기·설정이라도 핀 분리는 기한 때문에 결과가 달라질 수 있다. 저장된 벽·미세 피처 값과
-        같을 때만 채운다(다르면 null로 두어 BE가 지금처럼 동의받음). 실패해도 재사용은 그대로 한다.
+        같은 분석기·설정이라도 핀 분리는 기한 때문에 결과가 달라질 수 있다. pin_split은 저장된 벽·미세 피처 값과
+        같을 때만 채운다(다르면 null로 두어 BE가 지금처럼 동의받음). mesh_errors는 판정에 쓰지 않는 개수라
+        같은 분석기 결과면 채운다. 실패해도 재사용은 그대로 한다.
         """
         if lease.remaining() - ANALYZER_RESERVE_SECONDS < MIN_ANALYZER_SECONDS:
             return
@@ -203,6 +207,11 @@ class AnalysisWorker:
             raise
         except Exception:
             logger.warning("PIN_SPLIT_FILL_SKIPPED")
+            return
+        errors = mesh_errors(measurements)
+        if previous["mesh_errors"] is None and errors is not None:
+            self.repository.fill_mesh_errors(claim, previous["id"], errors)
+        if previous["pin_split"] is not None:
             return
         value = pin_split(measurements)
         if value is None:

@@ -266,6 +266,55 @@ def pin_split(value: dict) -> dict | None:
     return {"state": state, "p01State": p01, "minimumPinWidthMm": width}
 
 
+MESH_ERROR_COUNTS = (
+    "boundaryEdgeCount",
+    "holeCount",
+    "nonManifoldEdgeCount",
+    "nonManifoldVertexCount",
+)
+SELF_INTERSECTION_STATES = ("FOUND", "NONE", "NOT_CHECKED")
+
+
+def mesh_errors(value: dict) -> dict | None:
+    """운영자 MESH_ERROR 세부에 쓰는 메시 오류 개수 (docs/ai/422, S15P31D110-435).
+
+    진단값이라 모양이 다르면 분석을 실패시키지 않고 null로 둔다(BE는 개수 없이 지금처럼 보인다).
+    교차 면 한 쌍·위치는 FOUND일 때만 남긴다.
+    """
+    diagnostics = value.get("analysisDiagnostics")
+    errors = diagnostics.get("meshErrors") if isinstance(diagnostics, dict) else None
+    if not isinstance(errors, dict):
+        return None
+    counts = {key: errors.get(key) for key in MESH_ERROR_COUNTS}
+    if any(type(n) is not int or n < 0 for n in counts.values()):
+        return None
+    state = errors.get("selfIntersection")
+    if state not in SELF_INTERSECTION_STATES:
+        return None
+    pair, point = (
+        errors.get("selfIntersectionPair"),
+        errors.get("selfIntersectionPointMm"),
+    )
+    if state == "FOUND":
+        if not (
+            isinstance(pair, list)
+            and len(pair) == 2
+            and all(type(i) is int and i >= 0 for i in pair)
+            and isinstance(point, list)
+            and len(point) == 3
+            and all(finite_number(x, minimum=-math.inf) for x in point)
+        ):
+            return None
+    else:
+        pair, point = None, None
+    return {
+        **counts,
+        "selfIntersection": state,
+        "selfIntersectionPair": pair,
+        "selfIntersectionPointMm": point,
+    }
+
+
 def validate_measurements(value: object) -> dict:
     if not isinstance(value, dict) or not REQUIRED.issubset(value):
         raise WorkerError("INCOMPLETE_MEASUREMENTS")

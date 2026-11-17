@@ -11,6 +11,8 @@ from analysis_worker.models import AnalysisRequest, WorkerError
 from analysis_worker.service import AnalysisWorker
 from tests.database import TestDatabase
 from tests.fixtures import (
+    MESH_ERRORS,
+    with_mesh_errors,
     ANALYZER_VERSION,
     FakeStorage,
     measurement,
@@ -251,6 +253,51 @@ class LocalSubscriptionTests(unittest.TestCase):
                 self.database.reset()
                 self.reuse_old_row(execute)
                 self.assertIsNone(self.stored_pin_split())
+
+    def stored_mesh_errors(self):
+        return self.sql("SELECT mesh_errors FROM mesh_analyses").fetchone()[
+            "mesh_errors"
+        ]
+
+    def test_mesh_errors_are_stored_and_bad_diagnostics_stay_null(self):
+        """메시 오류 개수는 저장하고, 모양이 다르면 분석은 성공시키고 칸만 비운다 (S15P31D110-435)"""
+        self.database.fixture()
+        result = with_mesh_errors(with_pin_split(unmeasured_feature()))
+        worker = self.worker(execute=lambda *_: result)
+        self.assertEqual(worker.handle(self.queue.pull()[0]), "SUCCEEDED")
+        self.assertEqual(self.stored_mesh_errors(), MESH_ERRORS)
+        self.database.reset()
+        self.database.fixture()
+        broken = with_mesh_errors(
+            with_pin_split(unmeasured_feature()), {**MESH_ERRORS, "holeCount": -1}
+        )
+        worker = self.worker(execute=lambda *_: broken)
+        self.assertEqual(worker.handle(self.queue.pull()[0]), "SUCCEEDED")
+        self.assertIsNone(self.stored_mesh_errors())
+
+    def test_reuse_fills_missing_mesh_errors_and_keeps_pin_split(self):
+        """핀 분리는 있고 메시 오류 개수만 없는 옛 행도 한 번 다시 분석해 채운다"""
+        self.database.fixture()
+        old = self.worker(execute=lambda *_: with_pin_split(unmeasured_feature()))
+        self.assertEqual(old.handle(self.queue.pull()[0]), "SUCCEEDED")
+        pin = self.stored_pin_split()
+        self.assertIsNotNone(pin)
+        self.assertIsNone(self.stored_mesh_errors())
+        again = self.database.fixture()
+        worker = self.worker(
+            execute=lambda *_: with_mesh_errors(
+                with_pin_split(unmeasured_feature(), "ABANDONED")
+            )
+        )
+        self.assertEqual(worker.handle(self.queue.pull()[0]), "REUSED")
+        self.assertEqual(self.database.row(again["jobId"])["status"], "SUCCEEDED")
+        self.assertEqual(self.stored_mesh_errors(), MESH_ERRORS)
+        # 이미 채운 핀 분리는 다시 분석한 값으로 덮지 않는다
+        self.assertEqual(self.stored_pin_split(), pin)
+        # 다 채운 행은 다시 분석하지 않는다
+        self.database.fixture()
+        worker = self.worker(execute=lambda *_: self.fail("다시 분석하면 안 됨"))
+        self.assertEqual(worker.handle(self.queue.pull()[0]), "REUSED")
 
     def test_unmeasured_feature_with_copied_number_is_retried(self):
         value = self.database.fixture()
