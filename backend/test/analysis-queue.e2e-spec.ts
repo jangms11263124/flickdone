@@ -107,8 +107,16 @@ describeIfDb('분석 요청 발행기·감시기 (e2e)', () => {
     return notified;
   }
 
-  /** 업로드 완료와 같은 경로로 작업·발행 행을 만들고, change로 시각·상태를 옮긴다 */
+  /**
+   * 업로드 완료와 같은 경로로 작업·발행 행을 만들고, change로 시각·상태를 옮긴다.
+   * 새 작업은 최대 1번만 시도하지만(ANALYSIS_MAX_ATTEMPTS), 감시기의 재발행은 워커가 시도를 늘린 작업
+   * (동시 실행 메모리 초과 뒤 단독 재실행)에 그대로 쓰인다. 재발행 동작표는 시도가 남은 작업(3번)으로 본다
+   */
   async function job(change: JobChange = {}) {
+    return enqueued({ maxAttempts: 3, ...change });
+  }
+
+  async function enqueued(change: JobChange = {}) {
     const [file] = await harness.db
       .insert(s.uploadedFiles)
       .values({
@@ -369,6 +377,22 @@ describeIfDb('분석 요청 발행기·감시기 (e2e)', () => {
         status: 'FAILED',
         failureReason: 'WORKER_ERROR',
         lastError: '점유 만료(시도 3)',
+      });
+      expect(await received()).toEqual([id]);
+    });
+
+    it('새 작업은 최대 1번: 첫 시도의 점유가 만료되면 다시 보내지 않고 WORKER_ERROR', async () => {
+      const { id } = await enqueued();
+      expect(await jobRow(id)).toMatchObject({ maxAttempts: 1, attempts: 0 });
+      await harness.db
+        .update(s.analysisJobs)
+        .set({ status: 'RUNNING', attempts: 1, leaseUntil: ago('1 second') })
+        .where(eq(s.analysisJobs.id, id));
+      expect(await watcher.runOnce()).toEqual({ failed: 1, republished: 0 });
+      expect(await jobRow(id)).toMatchObject({
+        status: 'FAILED',
+        failureReason: 'WORKER_ERROR',
+        lastError: '점유 만료(시도 1)',
       });
       expect(await received()).toEqual([id]);
     });

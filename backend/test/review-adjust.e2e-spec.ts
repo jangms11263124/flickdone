@@ -594,7 +594,7 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
     });
   });
 
-  it('측정 미완료로 계산하지 못한 INCH 품목도 그 결과의 mm 파일로 조정된다 (ERD 4.10)', async () => {
+  it('측정 미완료 INCH 품목도 그 결과로 가격을 내고 mm 파일로 조정된다 (ERD 4.10)', async () => {
     const f = await inReview({ count: 2, failed: [2] });
     const second = f.files[1]!;
     await context.db
@@ -624,10 +624,11 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
       reason,
     }).expect(200);
     const [, item] = await revisionItems(f.quote.id, 2);
+    // 제작 검사 측정만 빠지면 가격은 먼저 내고 운영자 확인으로 보낸다 (2026-11-17)
     expect(item).toMatchObject({
-      calcStatus: 'NOT_COMPUTED',
+      calcStatus: 'COMPUTED',
       pricingSource: 'MANUAL',
-      meshAnalysisId: null,
+      meshAnalysisId: analysis.id,
       outputMeshAnalysisId: analysis.id,
     });
   });

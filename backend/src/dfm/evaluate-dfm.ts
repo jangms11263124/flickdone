@@ -232,9 +232,27 @@ function aggregate(checks: DfmCheck[], complete: boolean): DfmVerdict | null {
   return checks.some((c) => c.verdict === 'WARN') ? 'WARN' : 'PASS';
 }
 
-function pricingGeometry(a: Analysis, complete: boolean) {
+/** 제작 검사 측정이 빠진 것뿐인지(가격 형상은 온전함). 형상·출력 파일·방향 누락은 가격도 막는다 */
+const INSPECTION_MEASUREMENTS = new Set([
+  'wallThicknessP01Mm',
+  'minFeatureMm',
+  'hasEnclosedCavity',
+]);
+function inspectionOnly(name: string, a: Analysis) {
+  if (INSPECTION_MEASUREMENTS.has(name)) return true;
+  if (name.startsWith('measurementStatus.')) return true;
+  // 닫힌 다양체인데 자기 교차 검사만 끝내지 못한 경우: 부피는 쓰고 운영자가 확인한다
+  return (
+    (name === 'hasSelfIntersection' || name === 'meshRepairVerification') &&
+    a.isWatertight === true &&
+    a.isManifold === true &&
+    a.hasSelfIntersection === null
+  );
+}
+
+function pricingGeometry(a: Analysis, ready: boolean) {
   if (
-    !complete ||
+    !ready ||
     !a.bboxMm ||
     !a.volumeMm3 ||
     !a.surfaceAreaMm2 ||
@@ -369,6 +387,12 @@ export function evaluateDfm(
     missing.size === 0 &&
     checks.length === 6 &&
     analysis?.repairStatus !== 'FAILED';
+  // 가격은 형상(부피·크기·면적·방향)만 있으면 계산한다. 벽 두께·미세 형상·내부 빈 공간처럼 제작 검사 측정이
+  // 빠진 품목은 판정 없이(verdict null) 운영자 확인(ANALYSIS_FAILED)으로 보내되 금액은 먼저 보인다
+  const pricingReady =
+    analysis !== null &&
+    analysis.repairStatus !== 'FAILED' &&
+    [...missing].every((name) => inspectionOnly(name, analysis));
   const verdict = aggregate(checks, complete);
   const uncertain = excludedImprovesVerdict(
     checks,
@@ -419,6 +443,6 @@ export function evaluateDfm(
           overhangRatio: selection.overhangRatio,
         }
       : null,
-    geometry: analysis ? pricingGeometry(analysis, complete) : null,
+    geometry: analysis ? pricingGeometry(analysis, pricingReady) : null,
   };
 }

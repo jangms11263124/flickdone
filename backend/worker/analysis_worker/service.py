@@ -117,11 +117,33 @@ class AnalysisWorker:
             target=measurements["measuredTarget"],
             repair=measurements["repairStatus"],
         )
+        review = review_items(measurements)
+        if review:
+            # 실패가 아니다: 저장했고 가격도 나간다. 빠진 제작 검사는 BE가 운영자 확인으로 보낸다
+            log.info(
+                "JOB_NEEDS_REVIEW",
+                # 한 줄의 값은 64자로 잘리므로 단계마다 따로 남긴다(missing_p01=사유)
+                **{f"missing_{stage}": reason for stage, reason in review},
+                context={"review": review},
+            )
         return outcome
 
+    def _memory_fallback(self, claim, code):
+        """동시 실행(2GiB 상한)에서 메모리를 넘은 시도인지. 단독(5GiB)으로 한 번 더 돌릴 수 있다."""
+        return (
+            code == "ANALYZER_MEMORY_LIMIT"
+            and self.capacity is not None
+            and not self.capacity.needs_exclusive(
+                claim.size_bytes, (claim.attempt or 1) - 1
+            )
+        )
+
     def _fail(self, claim, code, log, started, exc, *, parse_error=False):
+        fallback = self._memory_fallback(claim, code)
         try:
-            status = self.repository.fail(claim, code, parse_error=parse_error)
+            status = self.repository.fail(
+                claim, code, parse_error=parse_error, extra_attempt=fallback
+            )
         except LeaseLost:
             log.warning("JOB_FENCED", reason="LEASE_LOST", seconds=since(started))
             return "LEASE_LOST"
@@ -138,7 +160,9 @@ class AnalysisWorker:
             log.error("JOB_FAILED", **fields)
         else:
             # 재시도는 단독 실행이다(capacity.needs_exclusive: 이전 시도가 있으면 단독)
-            context = {"exclusive_next": self.capacity is not None}
+            if fallback and claim.attempt is not None:
+                fields["max_attempts"] = claim.attempt + 1
+            context = {"exclusive_next": fallback}
             log.warning("JOB_RETRY", context=context, **fields)
         return status
 
@@ -273,6 +297,28 @@ class AnalysisWorker:
                 )
                 self.storage.upload(storage_key, path, lease.check)
                 measurements[field] = storage_key
+
+
+def review_items(measurements):
+    """저장했지만 운영자 확인이 필요한 제작 검사 (단계, 사유 코드). BE ANALYSIS_FAILED 검토와 같은 기준이다."""
+    diagnostics = measurements.get("analysisDiagnostics") or {}
+    status = measurements.get("measurementStatus") or {}
+    items = []
+    if measurements.get("wallThicknessP01Mm") is None:
+        items.append(("p01", diagnostics.get("p01Reason")))
+    local = status.get("wallLocalMinMm")
+    if isinstance(local, dict) and local.get("state") in {"NOT_RUN", "FAILED"}:
+        items.append(("localWall", local.get("reasonCode")))
+    feature = status.get("minFeatureMm")
+    if isinstance(feature, dict) and feature.get("state") == "FAILED":
+        items.append(("feature", feature.get("reasonCode")))
+    if measurements.get("hasEnclosedCavity") is None:
+        items.append(("cavity", diagnostics.get("cavityReason")))
+    if measurements.get("hasSelfIntersection") is None:
+        items.append(("inspection", "SELF_INTERSECTION_UNVERIFIED"))
+    return [
+        (stage, reason if isinstance(reason, str) else None) for stage, reason in items
+    ]
 
 
 def failure_fields(exc):

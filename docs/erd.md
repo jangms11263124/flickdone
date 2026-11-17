@@ -248,7 +248,7 @@ erDiagram
 | `status` | analysis_job_status | `QUEUED` `RUNNING` `SUCCEEDED` `FAILED` |
 | `failure_reason` | analysis_failure_reason | `PARSE_ERROR` `WORKER_ERROR` `QUEUE_TIMEOUT` |
 | `attempts` | int | |
-| `max_attempts` | int | 기본 3 |
+| `max_attempts` | int | 기본 3. 분석 요청(`enqueueAnalysis`)은 1로 만든다. 동시 실행 메모리 초과면 워커가 이번 시도 + 1로 늘린다 |
 | `attempt_id` | uuid | 현재 점유한 실행의 시도 식별자 |
 | `lease_until` | timestamptz | 점유 만료 시각 |
 | `attempt_started_at` | timestamptz | 이번 시도 시작 |

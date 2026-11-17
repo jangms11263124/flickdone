@@ -192,22 +192,42 @@ describe('F2-03 DFM 정책·측정 계약', () => {
     'volumeMm3',
     'surfaceAreaMm2',
     'overhangRatio',
+    'isWatertight',
+    'isManifold',
+  ] as const)(
+    '%s 미측정은 0·false·PASS로 대체하지 않고 가격도 막는다',
+    (field) => {
+      const result = run({ [field]: null });
+      expect(result).toMatchObject({
+        verdict: null,
+        canCalculate: false,
+        geometry: null,
+        reviewReasons: ['ANALYSIS_FAILED'],
+      });
+      expect(result.incompleteMeasurements).toContain(field);
+    },
+  );
+
+  it.each([
     'wallThicknessP01Mm',
     'minFeatureMm',
     'hasEnclosedCavity',
-    'isWatertight',
-    'isManifold',
     'hasSelfIntersection',
-  ] as const)('%s 미측정은 0·false·PASS로 대체하지 않는다', (field) => {
-    const result = run({ [field]: null });
-    expect(result).toMatchObject({
-      verdict: null,
-      canCalculate: false,
-      geometry: null,
-      reviewReasons: ['ANALYSIS_FAILED'],
-    });
-    expect(result.incompleteMeasurements).toContain(field);
-  });
+  ] as const)(
+    '제작 검사 측정 %s 미측정은 판정 없이 운영자 확인으로 보내되 가격 형상은 넘긴다',
+    (field) => {
+      const result = run({ [field]: null });
+      expect(result).toMatchObject({
+        verdict: null,
+        complete: false,
+        autoQuoteAllowed: false,
+        canCalculate: false,
+        reviewReasons: ['ANALYSIS_FAILED'],
+      });
+      expect(result.geometry).toMatchObject({ volumeMm3: '1000' });
+      expect(result.incompleteMeasurements).toContain(field);
+    },
+  );
   it('분석·출처 누락과 부분 FAIL을 구분한다', () => {
     expect(
       evaluateDfm(policy, { ...dfmInput(null), source: null }),

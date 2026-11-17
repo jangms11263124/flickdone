@@ -43,13 +43,14 @@ describe('DFM-01~05 측정 상태 소비·모순 검증', () => {
     '신규 MEASURED의 비정상 수치 %s는 예외 대신 보류한다',
     (value) => {
       const result = run(featureStatus('MEASURED'), value);
+      // 측정값만 보류하고 가격 형상은 넘긴다(운영자 확인)
       expect(result).toMatchObject({
         complete: false,
         canCalculate: false,
         autoQuoteAllowed: false,
-        geometry: null,
         measurementIssues: [{ code: 'INVALID_MEASURED_VALUE' }],
       });
+      expect(result.geometry).not.toBeNull();
     },
   );
 

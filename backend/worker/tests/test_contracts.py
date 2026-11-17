@@ -162,6 +162,37 @@ class MeasurementTests(unittest.TestCase):
         with self.assertRaises(WorkerError):
             validate_measurements(value)
 
+    def test_explained_missing_inspection_measurements_are_saved(self):
+        # 불확실한 제작 검사는 운영자 확인으로 넘긴다: 사유가 있으면 저장하고 BE가 가격을 먼저 낸다 (2026-11-17)
+        value = measurement_v2("NOT_RUN")
+        value["measurementStatus"]["wallLocalMinMm"]["reasonCode"] = (
+            "NO_OPPOSING_WALL_OBSERVATION"
+        )
+        value.update(
+            wallThicknessP01Mm=None,
+            hasEnclosedCavity=None,
+            hasSelfIntersection=None,
+            analysisDiagnostics={
+                "p01Reason": "WALL_BELOW_NUMERIC_RESOLUTION",
+                "cavityReason": "CAVITY_TIMEOUT",
+            },
+        )
+        self.assertIs(validate_measurements(value), value)
+
+    def test_missing_inspection_measurement_without_reason_or_closed_mesh_fails(self):
+        base = measurement_v2("NOT_RUN")
+        base["analysisDiagnostics"] = {"p01Reason": "MULTIPLE_SHELLS_UNSUPPORTED"}
+        for change in (
+            {"hasEnclosedCavity": None},  # cavityReason 없음
+            {"hasSelfIntersection": None, "isWatertight": False},  # 부피를 믿을 수 없음
+            {"wallThicknessP01Mm": None, "analysisDiagnostics": {}},
+            {"wallThicknessP01Mm": None, "analysisDiagnostics": {"p01Reason": ""}},
+        ):
+            with self.subTest(change=change), self.assertRaises(WorkerError):
+                validate_measurements(copy.deepcopy(base) | change)
+        base["wallThicknessP01Mm"] = None
+        self.assertIs(validate_measurements(base), base)
+
     def test_confirmed_absence_feature(self):
         value = measurement()
         value["minFeatureMm"] = None

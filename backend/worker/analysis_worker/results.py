@@ -334,8 +334,23 @@ def validate_measurements(value: object) -> dict:
     return value
 
 
+# 제작 검사 측정이라 사유가 있으면 비어 있어도 저장한다. BE가 판정 없이 운영자 확인으로 보내고 가격은 먼저 낸다
+# (불확실한 DFM은 운영자 확인, 2026-11-17). 형상·가격 값(크기·부피·면적·방향·닫힘·다양체)은 그대로 필수다
+OPTIONAL_INSPECTION_BOOLEANS = ("hasSelfIntersection", "hasEnclosedCavity")
+
+
 def _require_complete(value):
-    if not _bbox(value["bboxMm"]) or any(value[k] is None for k in BOOLEAN_FIELDS):
+    required = [k for k in BOOLEAN_FIELDS if k not in OPTIONAL_INSPECTION_BOOLEANS]
+    if not _bbox(value["bboxMm"]) or any(value[k] is None for k in required):
+        raise WorkerError("INCOMPLETE_MEASUREMENTS")
+    if value["hasEnclosedCavity"] is None and not _diagnostic_reason(
+        value, "cavityReason"
+    ):
+        raise WorkerError("INCOMPLETE_MEASUREMENTS")
+    # 자기 교차를 모르면 닫힌 다양체일 때만(부피를 믿을 수 있을 때만) 저장한다
+    if value["hasSelfIntersection"] is None and not (
+        value["isWatertight"] is True and value["isManifold"] is True
+    ):
         raise WorkerError("INCOMPLETE_MEASUREMENTS")
     if (
         any(
@@ -349,17 +364,24 @@ def _require_complete(value):
         raise WorkerError("INCOMPLETE_MEASUREMENTS")
 
 
+def _diagnostic_reason(value, key):
+    diagnostics = value.get("analysisDiagnostics")
+    reason = diagnostics.get(key) if isinstance(diagnostics, dict) else None
+    return isinstance(reason, str) and 0 < len(reason) <= 64
+
+
 def _p01_complete(value):
     p01 = value["wallThicknessP01Mm"]
     if p01 is not None:
         return p01 > 0
-    # P01·국소 벽의 공통 정밀도 한계는 재시도로 바뀌지 않는다. 사유를 저장해 DFM 검토로 보낸다.
+    # 사유가 있는 P01 미측정(여러 덩어리·계산 정밀도·마주 보는 벽 없음 등)은 재시도해도 같다.
+    # 사유를 저장하고 BE가 판정 없이 운영자 확인으로 보낸다(가격은 먼저 낸다)
     status = value["measurementStatus"]
     local = status.get("wallLocalMinMm")
-    return (
-        status["schemaVersion"] == 2
-        and isinstance(local, dict)
-        and local.get("state") == "FAILED"
+    if not (status["schemaVersion"] == 2 and isinstance(local, dict)):
+        return False
+    return _diagnostic_reason(value, "p01Reason") or (
+        local.get("state") == "FAILED"
         and local.get("reasonCode") == "NUMERIC_RANGE_UNSUPPORTED"
     )
 
