@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { Contrast } from 'lucide-react';
+import { ArrowUpRight, Contrast } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { FlickdoneLogo } from '@/components/layout/flickdone-logo';
 import { SkipLink } from '@/components/layout/skip-link';
 import { Button } from '@/components/ui/button';
 import { ViewerPaletteContext } from '@/features/model-viewer/components/viewer-palette';
@@ -78,13 +79,15 @@ export function MuseumShell({
         {children}
         {!kiosk && (
           <footer className="border-t border-border px-4 py-8 md:px-8">
-            <div className="mx-auto flex max-w-content flex-wrap justify-between gap-4 text-caption text-muted-foreground">
+            <div className="mx-auto flex max-w-content flex-wrap items-center justify-between gap-4 text-caption text-muted-foreground">
               <p>같은 그림, 새로운 감각. 모두를 위한 촉각 미술관.</p>
               <Link
                 href="/"
-                className="inline-flex min-h-11 items-center rounded-field hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                aria-label="flickdone 서비스 홈"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-field transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
               >
-                flickdone 서비스 홈
+                <FlickdoneLogo className="h-7 w-auto" />
+                <ArrowUpRight aria-hidden="true" className="size-4" />
               </Link>
             </div>
           </footer>
