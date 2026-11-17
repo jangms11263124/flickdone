@@ -170,7 +170,8 @@ export function calculateQuoteResult(
       reasons.push({ code: 'ANALYSIS_FAILED', itemNo: item.itemNo });
     if (!options || unknown || item.quantity === null || !dfm?.geometry)
       continue;
-    if (!entry.rag.available)
+    // 제작 검사가 덜 끝난 품목은 가격만 먼저 내고 출력 이력 검색은 하지 않는다(이미 ANALYSIS_FAILED로 검토)
+    if (!entry.rag.available && entry.analysisComplete)
       reasons.push({ code: 'RAG_UNAVAILABLE', itemNo: item.itemNo });
     inputs.push({
       itemNo: item.itemNo,

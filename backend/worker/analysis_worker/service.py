@@ -8,18 +8,22 @@ import time
 
 from .joblog import JobLog, error_fields, since
 from .lease import Lease
-from .models import LeaseLost, ParseFailure, WorkerError, analysis_key
+from .models import LeaseLost, ParseFailure, WorkerError, analysis_key, job_only_key
 from .process import ANALYZER_RESERVE_SECONDS, MIN_ANALYZER_SECONDS, run_analyzer
 from .results import (
     PIN_DEPENDENT_FIELDS,
     artifact_path,
     mesh_errors,
     pin_split,
+    reusable_result,
     row_measurements,
     validate_measurements,
 )
 
 logger = logging.getLogger(__name__)
+
+# 같은 파일이어도 다시 하면 될 수 있는 실패. 첫 시도에서만 한 번 더 돌린다 (MR !442 리뷰)
+TRANSIENT_ERRORS = ("STORAGE_UNAVAILABLE", "ANALYZER_RESOURCE_CHECK_FAILED")
 
 
 class AnalysisWorker:
@@ -117,11 +121,43 @@ class AnalysisWorker:
             target=measurements["measuredTarget"],
             repair=measurements["repairStatus"],
         )
+        review = review_items(measurements)
+        if review:
+            # 실패가 아니다: 저장했고 가격도 나간다. 빠진 제작 검사는 BE가 운영자 확인으로 보낸다
+            log.info(
+                "JOB_NEEDS_REVIEW",
+                # 한 줄의 값은 64자로 잘리므로 단계마다 따로 남긴다(missing_p01=사유)
+                **{f"missing_{stage}": reason for stage, reason in review},
+                context={"review": review},
+            )
         return outcome
 
+    def _memory_fallback(self, claim, code):
+        """동시 실행(2GiB 상한)에서 메모리를 넘은 시도인지. 단독(5GiB)으로 한 번 더 돌릴 수 있다."""
+        return (
+            code == "ANALYZER_MEMORY_LIMIT"
+            and self.capacity is not None
+            and not self.capacity.needs_exclusive(
+                claim.size_bytes, (claim.attempt or 1) - 1
+            )
+        )
+
+    def _extra_attempt(self, claim, code):
+        """시도가 1번이어도 한 번 더 돌릴 실패인지 (MR !442 리뷰).
+
+        - 동시 실행 메모리 초과: 단독 실행으로 한 번 더(단독 실행은 다시 넘어도 끝난다)
+        - 다시 하면 될 일시 오류(저장소 연결·메모리 확인 실패): 첫 시도에서만 한 번 더(장애가 이어져도 끝없이 돌지 않는다)
+        """
+        if self._memory_fallback(claim, code):
+            return True
+        return code in TRANSIENT_ERRORS and (claim.attempt or 1) == 1
+
     def _fail(self, claim, code, log, started, exc, *, parse_error=False):
+        extra = self._extra_attempt(claim, code)
         try:
-            status = self.repository.fail(claim, code, parse_error=parse_error)
+            status = self.repository.fail(
+                claim, code, parse_error=parse_error, extra_attempt=extra
+            )
         except LeaseLost:
             log.warning("JOB_FENCED", reason="LEASE_LOST", seconds=since(started))
             return "LEASE_LOST"
@@ -138,6 +174,8 @@ class AnalysisWorker:
             log.error("JOB_FAILED", **fields)
         else:
             # 재시도는 단독 실행이다(capacity.needs_exclusive: 이전 시도가 있으면 단독)
+            if extra and claim.attempt is not None:
+                fields["max_attempts"] = claim.attempt + 1
             context = {"exclusive_next": self.capacity is not None}
             log.warning("JOB_RETRY", context=context, **fields)
         return status
@@ -176,6 +214,10 @@ class AnalysisWorker:
             if result.get("analyzerVersion") != self.analyzer_version:
                 raise WorkerError("ANALYZER_VERSION_MISMATCH")
             measurements = dict(validate_measurements(result))
+            if not reusable_result(measurements):
+                # 시간 상한 등으로 빠진 측정은 다시 분석하면 채워질 수 있어 이 작업만의 키로 저장한다.
+                # 출력 파일 경로·작업의 analysis_key도 이 키를 쓴다(BE는 작업과 결과의 키가 같아야 가격을 낸다)
+                key = job_only_key(key, claim.request)
             with log.stage("upload"):
                 self._artifacts(claim, key, directory, measurements, lease)
             lease.check()
@@ -273,6 +315,28 @@ class AnalysisWorker:
                 )
                 self.storage.upload(storage_key, path, lease.check)
                 measurements[field] = storage_key
+
+
+def review_items(measurements):
+    """저장했지만 운영자 확인이 필요한 제작 검사 (단계, 사유 코드). BE ANALYSIS_FAILED 검토와 같은 기준이다."""
+    diagnostics = measurements.get("analysisDiagnostics") or {}
+    status = measurements.get("measurementStatus") or {}
+    items = []
+    if measurements.get("wallThicknessP01Mm") is None:
+        items.append(("p01", diagnostics.get("p01Reason")))
+    local = status.get("wallLocalMinMm")
+    if isinstance(local, dict) and local.get("state") in {"NOT_RUN", "FAILED"}:
+        items.append(("localWall", local.get("reasonCode")))
+    feature = status.get("minFeatureMm")
+    if isinstance(feature, dict) and feature.get("state") == "FAILED":
+        items.append(("feature", feature.get("reasonCode")))
+    if measurements.get("hasEnclosedCavity") is None:
+        items.append(("cavity", diagnostics.get("cavityReason")))
+    if measurements.get("hasSelfIntersection") is None:
+        items.append(("inspection", "SELF_INTERSECTION_UNVERIFIED"))
+    return [
+        (stage, reason if isinstance(reason, str) else None) for stage, reason in items
+    ]
 
 
 def failure_fields(exc):

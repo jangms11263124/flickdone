@@ -8,12 +8,19 @@ import { analysisJobs, outboxEvents, uploadedFiles } from '../db/schema';
  * 분석 요청에 담는 분석기 버전·설정 (docs/api.md 12.1). 같은 값이면 워커가 기존 결과를 재사용한다 (ERD 3.7).
  * AI112 통합 분석기·WORKER_ANALYZER_VERSION과 함께 배포한다.
  */
-export const ANALYZER_VERSION = '0.2.6';
+export const ANALYZER_VERSION = '0.2.7';
 export const ANALYSIS_SETTINGS = {
   repair: true,
   wallPercentile: 1,
   overhangAngleDeg: 45,
 } as const;
+/**
+ * 분석 작업의 최대 시도 수. 형상 분석 실패는 대부분 같은 파일이면 매번 같은 결과라(진단 미완료·필수 측정 누락·
+ * 단독 실행 메모리 초과) 다시 돌려도 기다리는 시간만 늘어 1번으로 끝낸다. 점유가 끊긴 시도(워커 중단·시도 15분 초과)도
+ * 다시 보내지 않는다. 동시 실행 메모리 상한을 넘은 작은 파일만 워커가 단독 실행으로 한 번 더 돌린다.
+ * DB 기본값(3)은 그대로 두고 새 작업에만 적용한다
+ */
+export const ANALYSIS_MAX_ATTEMPTS = 1;
 export const SETTINGS_HASH = createHash('sha256')
   .update(JSON.stringify(ANALYSIS_SETTINGS))
   .digest('hex');
@@ -76,6 +83,7 @@ export async function enqueueAnalysis(
       fileId: file.id,
       trigger,
       analyzerVersion: ANALYZER_VERSION,
+      maxAttempts: ANALYSIS_MAX_ATTEMPTS,
       queuedAt,
       queueDeadlineAt: sql`${queuedAt} + interval '30 minutes'`,
       jobDeadlineAt: sql`${queuedAt} + interval '90 minutes'`,

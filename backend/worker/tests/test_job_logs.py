@@ -26,6 +26,7 @@ from tests.fixtures import (
     FakeStorage,
     claim,
     measurement,
+    measurement_v2,
     message,
 )
 
@@ -441,6 +442,46 @@ class KoreanLineTests(unittest.TestCase):
             self.formatted(logs)[0].startswith("INFO [메시 검사·수리 완료 · 수리 실패]")
         )
 
+    def test_saved_with_missing_inspection_is_logged_apart_from_failure(self):
+        # 실패가 아니라 '확인 필요 → 운영자 검토'로 따로 남긴다 (2026-11-17)
+        value = measurement_v2("NOT_RUN")
+        value["measurementStatus"]["wallLocalMinMm"]["reasonCode"] = (
+            "NO_OPPOSING_WALL_OBSERVATION"
+        )
+        value.update(
+            wallThicknessP01Mm=None,
+            analysisDiagnostics={"p01Reason": "WALL_BELOW_NUMERIC_RESOLUTION"},
+        )
+        repository = Mock()
+        work = replace(claim(), attempt=1, max_attempts=1)
+        repository.claim.return_value = work
+        repository.reusable.return_value = None
+        worker = AnalysisWorker(
+            repository,
+            FakeQueue(),
+            FakeStorage(),
+            "tests.fixtures:analyze",
+            ANALYZER_VERSION,
+            execute=lambda *_: value,
+        )
+        with self.assertLogs("worker.job", "INFO") as logs:
+            self.assertEqual(
+                worker.handle(message(work.request.payload())), "SUCCEEDED"
+            )
+        review = event(logs, "JOB_NEEDS_REVIEW")
+        self.assertEqual(review.levelname, "INFO")
+        self.assertIn(
+            "missing_p01=WALL_BELOW_NUMERIC_RESOLUTION "
+            "missing_localWall=NO_OPPOSING_WALL_OBSERVATION",
+            review.getMessage(),
+        )
+        self.assertEqual(
+            JobLineFormatter().format(review).split("] ")[0],
+            "INFO [제작 검사 확인 필요 · 벽 두께(벽이 계산 정밀도보다 얇음) · "
+            "국소 벽 두께(마주 보는 벽을 찾지 못함) · 운영자 검토로 넘김(가격은 계산)",
+        )
+        self.assertFalse(any("JOB_FAILED" in line for line in lines(logs)))
+
     def test_other_workers_and_unknown_events_have_no_prefix(self):
         with self.assertLogs("worker.job", "INFO") as logs:
             JobLog(worker="nl3d", job="mjb_1").info("JOB_RECEIVED")
@@ -485,5 +526,5 @@ class KoreanLineTests(unittest.TestCase):
         )
         # DB에는 지금처럼 워커 코드만 저장한다
         repository.fail.assert_called_once_with(
-            work, "ANALYZER_EXECUTION_FAILED", parse_error=False
+            work, "ANALYZER_EXECUTION_FAILED", parse_error=False, extra_attempt=False
         )

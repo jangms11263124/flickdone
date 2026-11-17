@@ -248,7 +248,7 @@ erDiagram
 | `status` | analysis_job_status | `QUEUED` `RUNNING` `SUCCEEDED` `FAILED` |
 | `failure_reason` | analysis_failure_reason | `PARSE_ERROR` `WORKER_ERROR` `QUEUE_TIMEOUT` |
 | `attempts` | int | |
-| `max_attempts` | int | 기본 3 |
+| `max_attempts` | int | 기본 3. 분석 요청(`enqueueAnalysis`)은 1로 만든다. 동시 실행 메모리 초과면 워커가 이번 시도 + 1로 늘린다 |
 | `attempt_id` | uuid | 현재 점유한 실행의 시도 식별자 |
 | `lease_until` | timestamptz | 점유 만료 시각 |
 | `attempt_started_at` | timestamptz | 이번 시도 시작 |
@@ -443,6 +443,9 @@ RAG 보정의 비교 대상.
 **재사용**
 - 워커가 불변 키를 읽으며 sha256을 계산해 `uploaded_files.sha256`·`analysis_jobs.analysis_key`를 채운다
 - 같은 `analysis_key`의 성공 결과가 있으면 측정을 건너뛰고 연결한다 (`reused = true`)
+- 다시 쓰면 안 되는 결과는 이 작업만의 키(`sha256([analysis_key, 작업 id])`)로 저장하고 작업의 `analysis_key`도 그 키로 바꾼다. 다음 작업은 같은 파일이어도 새로 분석한다 (S15P31D110-442)
+  - 시간·메모리 상한으로 빠진 측정(`*_TIME_LIMIT`·`*_TIMEOUT`·`*_MEMORY_LIMIT`·`ANALYSIS_DEADLINE_EXCEEDED`)이 있는 결과: 다시 분석하면 측정될 수 있다
+  - 벽 두께 P01·내부 빈 공간·자기 교차가 빈 결과(P01은 국소 벽 `NUMERIC_RANGE_UNSUPPORTED` 제외): 빈 사유가 DB 행에 남지 않아 재사용할 때 다시 검증할 수 없다
 - 클라이언트가 보낸 해시는 신뢰하지 않는다
 - `reused`는 운영자·관리자에게만 노출한다
 

@@ -1,3 +1,4 @@
+import copy
 import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -16,6 +17,7 @@ from tests.fixtures import (
     ANALYZER_VERSION,
     FakeStorage,
     measurement,
+    measurement_v2,
     unmeasured_feature,
     with_pin_split,
 )
@@ -175,6 +177,66 @@ class LocalSubscriptionTests(unittest.TestCase):
         worker = self.worker(execute=lambda *_: self.fail("측정을 다시 하면 안 됨"))
         self.assertEqual(worker.handle(self.queue.pull()[0]), "REUSED")
         self.assertEqual(self.database.row(again["jobId"])["status"], "SUCCEEDED")
+
+    def handle_twice(self, result):
+        """같은 파일을 두 번 분석한다. 두 번째 작업이 다시 분석했는지(분석 횟수)를 돌려준다"""
+        runs = []
+
+        def execute(*_):
+            runs.append(1)
+            return copy.deepcopy(result)
+
+        first = self.database.fixture()
+        self.assertEqual(
+            self.worker(execute=execute).handle(self.queue.pull()[0]), "SUCCEEDED"
+        )
+        second = self.database.fixture()
+        outcome = self.worker(execute=execute).handle(self.queue.pull()[0])
+        for value in (first, second):
+            job = self.database.row(value["jobId"])
+            self.assertEqual(job["status"], "SUCCEEDED")
+            stored = self.sql(
+                "SELECT analysis_key FROM mesh_analyses WHERE id = %s",
+                (job["mesh_analysis_id"],),
+            ).fetchone()
+            # BE는 작업과 결과의 분석 키가 같아야 이 결과로 가격을 낸다(quote-analysis.ts)
+            self.assertEqual(job["analysis_key"], stored["analysis_key"])
+        return outcome, len(runs)
+
+    def test_review_only_nulls_are_analyzed_again_instead_of_failing_reuse(self):
+        # P01·내부 빈 공간 미측정 사유는 analysisDiagnostics에만 있어 DB 행으로는 다시 검증할 수 없다 (MR !442 리뷰)
+        result = measurement_v2("NOT_RUN")
+        result["measurementStatus"]["wallLocalMinMm"]["reasonCode"] = (
+            "NO_OPPOSING_WALL_OBSERVATION"
+        )
+        result.update(wallThicknessP01Mm=None, hasEnclosedCavity=None)
+        result["analysisDiagnostics"] = {
+            "p01Reason": "NO_OPPOSING_WALL_OBSERVATION",
+            "cavityReason": "CAVITY_UNSUPPORTED",
+        }
+        self.assertEqual(self.handle_twice(result), ("SUCCEEDED", 2))
+        self.assertEqual(self.database.count(), 2)
+
+    def test_resource_limited_results_are_analyzed_again(self):
+        # 서버가 바빠 시간 상한에 걸린 측정은 다시 분석하면 채워질 수 있다 (MR !442 리뷰)
+        wall = measurement_v2("FAILED")
+        wall["measurementStatus"]["wallLocalMinMm"]["reasonCode"] = (
+            "LOCAL_WALL_TIME_LIMIT"
+        )
+        cavity = measurement()
+        cavity["hasEnclosedCavity"] = None
+        cavity["analysisDiagnostics"] = {"cavityReason": "CAVITY_TIMEOUT"}
+        pins = with_pin_split(measurement(), state="ABANDONED")
+        pins["analysisDiagnostics"]["pinSplit"]["reasonCode"] = "PIN_TIME_LIMIT"
+        for name, result in (("wall", wall), ("cavity", cavity), ("pins", pins)):
+            with self.subTest(name):
+                self.sql("TRUNCATE mesh_analyses CASCADE")
+                self.assertEqual(self.handle_twice(result), ("SUCCEEDED", 2))
+
+    def test_complete_results_are_still_reused(self):
+        complete = with_mesh_errors(with_pin_split(measurement()))
+        self.assertEqual(self.handle_twice(complete), ("REUSED", 1))
+        self.assertEqual(self.database.count(), 1)
 
     def test_pin_split_summary_is_stored_and_missing_diagnostics_stay_null(self):
         self.database.fixture()

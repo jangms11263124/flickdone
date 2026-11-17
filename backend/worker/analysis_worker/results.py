@@ -107,8 +107,7 @@ def _feature_complete(value):
     state = entry["state"]
     if state in ("FAILED", "NOT_RUN"):
         # 형식이 맞는 미측정은 재시도해도 같은 결과라 완결된 결과로 저장한다. 판정은 BE가 미완료·검토로 (110 BE 합의)
-        # shortcut: 측정 내부 기한 초과(FAILED)도 분석 키로 재사용돼 같은 파일은 다시 재지 않는다,
-        # 부재 프로파일 승인 등으로 미세 피처가 자동 견적을 열게 되면 기한 초과 사유는 재사용에서 빼기
+        # 기한 초과(FEATURE_TIMEOUT 등)로 빠진 결과는 저장하되 재사용하지 않는다(reusable_result, MR !442 리뷰)
         _failed_feature(entry, number)
         return True
     if not _identifier(entry["method"]) or entry["reasonCode"] is not None:
@@ -334,8 +333,23 @@ def validate_measurements(value: object) -> dict:
     return value
 
 
+# 제작 검사 측정이라 사유가 있으면 비어 있어도 저장한다. BE가 판정 없이 운영자 확인으로 보내고 가격은 먼저 낸다
+# (불확실한 DFM은 운영자 확인, 2026-11-17). 형상·가격 값(크기·부피·면적·방향·닫힘·다양체)은 그대로 필수다
+OPTIONAL_INSPECTION_BOOLEANS = ("hasSelfIntersection", "hasEnclosedCavity")
+
+
 def _require_complete(value):
-    if not _bbox(value["bboxMm"]) or any(value[k] is None for k in BOOLEAN_FIELDS):
+    required = [k for k in BOOLEAN_FIELDS if k not in OPTIONAL_INSPECTION_BOOLEANS]
+    if not _bbox(value["bboxMm"]) or any(value[k] is None for k in required):
+        raise WorkerError("INCOMPLETE_MEASUREMENTS")
+    if value["hasEnclosedCavity"] is None and not _diagnostic_reason(
+        value, "cavityReason"
+    ):
+        raise WorkerError("INCOMPLETE_MEASUREMENTS")
+    # 자기 교차를 모르면 닫힌 다양체일 때만(부피를 믿을 수 있을 때만) 저장한다
+    if value["hasSelfIntersection"] is None and not (
+        value["isWatertight"] is True and value["isManifold"] is True
+    ):
         raise WorkerError("INCOMPLETE_MEASUREMENTS")
     if (
         any(
@@ -349,17 +363,70 @@ def _require_complete(value):
         raise WorkerError("INCOMPLETE_MEASUREMENTS")
 
 
+# 서버가 바쁘면 달라질 수 있는 사유(단계 시간·메모리 상한, 전체 기한). 다시 분석하면 측정될 수 있다
+RESOURCE_LIMIT_SUFFIXES = (
+    "_TIME_LIMIT",
+    "_TIMEOUT",
+    "_MEMORY_LIMIT",
+    "_MEMORY_ESTIMATE_LIMIT",
+    "_DEADLINE_EXCEEDED",
+)
+
+
+def reusable_result(value: dict) -> bool:
+    """같은 분석 키의 다음 작업(재업로드·운영자 재분석)이 그대로 다시 써도 되는 결과인지 (MR !442 리뷰).
+
+    - 시간·메모리 상한으로 빠진 측정이 있으면 다시 쓰지 않는다. 다시 분석하면 측정될 수 있다.
+    - 벽 두께(P01)·내부 빈 공간·자기 교차가 비어 있고 그 사유가 analysisDiagnostics에만 있으면 다시 쓰지 않는다.
+      DB 행에는 analysisDiagnostics가 없어 재사용할 때 validate_measurements를 통과하지 못한다.
+    """
+    if _has_resource_reason(value.get("measurementStatus")) or _has_resource_reason(
+        value.get("analysisDiagnostics")
+    ):
+        return False
+    if value["repairStatus"] == "FAILED":
+        return True
+    if value["hasEnclosedCavity"] is None or value["hasSelfIntersection"] is None:
+        return False
+    if value["wallThicknessP01Mm"] is not None:
+        return True
+    # 행만으로 확인되는 P01 미측정(국소 벽 계산 범위 밖)은 지금처럼 다시 쓴다
+    local = (value["measurementStatus"] or {}).get("wallLocalMinMm")
+    return (
+        isinstance(local, dict)
+        and local.get("state") == "FAILED"
+        and local.get("reasonCode") == "NUMERIC_RANGE_UNSUPPORTED"
+    )
+
+
+def _has_resource_reason(value):
+    if isinstance(value, str):
+        return value.endswith(RESOURCE_LIMIT_SUFFIXES)
+    if isinstance(value, dict):
+        return any(_has_resource_reason(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_has_resource_reason(v) for v in value)
+    return False
+
+
+def _diagnostic_reason(value, key):
+    diagnostics = value.get("analysisDiagnostics")
+    reason = diagnostics.get(key) if isinstance(diagnostics, dict) else None
+    return isinstance(reason, str) and 0 < len(reason) <= 64
+
+
 def _p01_complete(value):
     p01 = value["wallThicknessP01Mm"]
     if p01 is not None:
         return p01 > 0
-    # P01·국소 벽의 공통 정밀도 한계는 재시도로 바뀌지 않는다. 사유를 저장해 DFM 검토로 보낸다.
+    # 사유가 있는 P01 미측정(여러 덩어리·계산 정밀도·마주 보는 벽 없음 등)은 재시도해도 같다.
+    # 사유를 저장하고 BE가 판정 없이 운영자 확인으로 보낸다(가격은 먼저 낸다)
     status = value["measurementStatus"]
     local = status.get("wallLocalMinMm")
-    return (
-        status["schemaVersion"] == 2
-        and isinstance(local, dict)
-        and local.get("state") == "FAILED"
+    if not (status["schemaVersion"] == 2 and isinstance(local, dict)):
+        return False
+    return _diagnostic_reason(value, "p01Reason") or (
+        local.get("state") == "FAILED"
         and local.get("reasonCode") == "NUMERIC_RANGE_UNSUPPORTED"
     )
 

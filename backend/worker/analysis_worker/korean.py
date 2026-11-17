@@ -158,6 +158,7 @@ REASONS = {
     "WORKER_EXECUTION_FAILED": "워커 내부 오류",
     "LEASE_LOST": "작업 점유가 끊김",
     "WORKER_STOPPING": "워커가 종료되는 중",
+    "SELF_INTERSECTION_UNVERIFIED": "자기 교차 여부를 확인하지 못함",
 }
 
 # 코드 없이 예외 종류만 온 경우
@@ -317,6 +318,12 @@ def describe(event, values, context=None):
         if values.get("outcome") == "REUSED":
             return _join("기존 결과 재사용 완료", seconds)
         return _join("형상 분석 완료", seconds)
+    if event == "JOB_NEEDS_REVIEW":
+        review = context.get("review") or []
+        parts = [
+            f"{stage(name)}({reason(code) or '사유 없음'})" for name, code in review
+        ]
+        return _join("제작 검사 확인 필요", *parts, "운영자 검토로 넘김(가격은 계산)")
     if event == "JOB_MEMORY_FALLBACK":
         return "동시 실행 메모리 상한(2GB)을 넘음 · 다음 시도는 단독으로 5GB까지"
     if event == "JOB_RETRY":

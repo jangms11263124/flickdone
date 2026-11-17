@@ -484,10 +484,13 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
         (await quoteRequest(context, f, 'finalize').expect(201)).body,
       );
       expect(result.status).toBe('IN_REVIEW');
-      expect(result.items[0]).toMatchObject({
-        calcStatus: 'NOT_COMPUTED',
-        price: null,
-      });
+      // 제작 검사 측정만 빠지면 가격은 먼저 내고 운영자 확인으로 보낸다 (2026-11-17)
+      const inspection =
+        field === 'wallThicknessP01Mm' || field === 'minFeatureMm';
+      expect(result.items[0]?.calcStatus).toBe(
+        inspection ? 'COMPUTED' : 'NOT_COMPUTED',
+      );
+      expect(result.items[0]?.price === null).toBe(!inspection);
       expect((await reviewTask(f.quote.id))?.reasons).toContainEqual({
         code: 'ANALYSIS_FAILED',
         itemNo: 1,
@@ -619,22 +622,25 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       patch: { hasEnclosedCavity: null, wallThicknessP01Mm: '0.3999' },
       rule: 'MIN_WALL',
       verdict: 'FAIL',
+      priced: true,
     },
   ] satisfies {
     name: string;
     patch: Partial<typeof s.meshAnalyses.$inferInsert>;
     rule: string;
     verdict: string;
+    priced?: boolean;
   }[])(
     '$name 은 자동 견적을 막고 확인된 판정을 보존한다',
-    async ({ patch, rule, verdict }) => {
+    async ({ patch, rule, verdict, priced = false }) => {
       const f = await quoteFixture(context);
       await measured(context, f.files[0]!, patch);
       const result = quoteResult(
         (await quoteRequest(context, f, 'finalize').expect(201)).body,
       );
       expect(result.status).toBe('IN_REVIEW');
-      expect(result.items[0]?.price).toBeNull();
+      // 제작 검사 측정만 빠지면 가격은 먼저 내고 운영자 확인으로 보낸다 (2026-11-17)
+      expect(result.items[0]?.price === null).toBe(!priced);
       expect(result.items[0]?.dfm.checks).toContainEqual(
         expect.objectContaining({ ruleCode: rule, verdict }),
       );
@@ -744,7 +750,10 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
           .select()
           .from(s.quoteRevisionItems)
           .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
-        expect(item?.meshAnalysisId).toBe(old?.analysis.id ?? null);
+        // 제작 검사 측정만 빠지면 가격은 먼저 내고 운영자 확인으로 보낸다 (2026-11-17)
+        expect(item?.meshAnalysisId).toBe(
+          old?.analysis.id ?? (state === 'PARTIAL' ? recent.analysis.id : null),
+        );
       }
     },
   );
@@ -937,11 +946,12 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     ).expect(201);
     const result = quoteResult(response.body);
     expect(result.status).toBe('IN_REVIEW');
-    expect(result.summary.partial).toBe(true);
+    // 제작 검사 측정만 빠지면 가격은 먼저 내고 운영자 확인으로 보낸다 (2026-11-17)
+    expect(result.summary.partial).toBe(false);
     expect(result.review?.reviewItemNos).toEqual([1, 2, 3]);
     expect(result.items.map((i) => i.price === null)).toEqual([
       false,
-      true,
+      false,
       false,
     ]);
     expect(result.items.map((i) => i.dfm.verdict)).toEqual([
@@ -1474,11 +1484,14 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     );
     expect(result.status).toBe(status);
     if (verdict) expect(result.items[0]?.dfm.verdict).toBe(verdict);
-    else
+    else {
+      // 제작 검사 측정만 빠지면 가격은 먼저 내고 운영자 확인으로 보낸다 (2026-11-17)
       expect(result.items[0]).toMatchObject({
-        calcStatus: 'NOT_COMPUTED',
-        price: null,
+        calcStatus: 'COMPUTED',
+        dfm: { verdict: null },
       });
+      expect(result.items[0]?.price).not.toBeNull();
+    }
   });
 
   it('새 부분 성공보다 과거 완전 결과를 선택한다', async () => {
@@ -1515,15 +1528,14 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
         { analyzerVersion: 'old-v1' },
         new Date(Date.now() - 2000),
       );
-      await measured(context, f.files[0]!, {
+      const current = await measured(context, f.files[0]!, {
         measurementStatus: wallStatus('NOT_RUN'),
       });
       const result = await finalize(f);
       expect(result.status).toBe('IN_REVIEW');
-      expect(result.items[0]).toMatchObject({
-        calcStatus: 'NOT_COMPUTED',
-        price: null,
-      });
+      // 제작 검사 측정만 빠지면 가격은 먼저 내고 운영자 확인으로 보낸다 (2026-11-17)
+      expect(result.items[0]?.calcStatus).toBe('COMPUTED');
+      expect(result.items[0]?.price).not.toBeNull();
       expect((await reviewTask(f.quote.id))?.reasons).toContainEqual({
         code: 'ANALYSIS_FAILED',
         itemNo: 1,
@@ -1532,10 +1544,10 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
         .select()
         .from(s.quoteRevisionItems)
         .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
-      // 옛 결과로 계산했다면 COMPUTED·가격·meshAnalysisId가 남는다
+      // 가격은 현재 버전의 미측정 결과로 낸다. 옛 버전의 완전한 결과를 가리키지 않는다
       expect(saved).toMatchObject({
-        calcStatus: 'NOT_COMPUTED',
-        meshAnalysisId: null,
+        calcStatus: 'COMPUTED',
+        meshAnalysisId: current.analysis.id,
       });
       expect(saved?.breakdown).toMatchObject({
         measurementIssues: [
@@ -1692,9 +1704,10 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     );
     expect(result.status).toBe('IN_REVIEW');
     expect(result.review?.reviewItemNos).toEqual([2]);
-    expect(result.summary.partial).toBe(true);
+    // 제작 검사 측정만 빠지면 가격은 먼저 내고 운영자 확인으로 보낸다 (2026-11-17)
+    expect(result.summary.partial).toBe(false);
     expect(result.items[0]?.price).not.toBeNull();
-    expect(result.items[1]?.price).toBeNull();
+    expect(result.items[1]?.price).not.toBeNull();
     const task = await reviewTask(f.quote.id);
     expect(task?.reasons).toContainEqual({
       code: 'ANALYSIS_FAILED',
@@ -2207,14 +2220,15 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
         (await quoteRequest(context, f, 'finalize').expect(201)).body,
       );
       expect(result.status).toBe('IN_REVIEW');
-      expect(result.items[0]?.calcStatus).toBe('NOT_COMPUTED');
-      // 계산하지 못했어도 견적에 쓴 결과가 출력 파일을 정한다 (ERD 4.10)
+      // 제작 검사 측정만 빠지면 가격은 먼저 내고 운영자 확인으로 보낸다 (2026-11-17)
+      expect(result.items[0]?.calcStatus).toBe('COMPUTED');
+      // 견적에 쓴 결과가 가격과 출력 파일을 정한다 (ERD 4.10)
       const [saved] = await context.db
         .select()
         .from(s.quoteRevisionItems)
         .where(eq(s.quoteRevisionItems.quoteId, f.quote.id));
       expect(saved).toMatchObject({
-        meshAnalysisId: null,
+        meshAnalysisId: analysis.id,
         outputMeshAnalysisId: analysis.id,
       });
     },

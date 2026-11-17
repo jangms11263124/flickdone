@@ -526,7 +526,7 @@ class IntegratedAnalysisTests(unittest.TestCase):
 
     def test_local_stage_uses_resource_limit_or_remaining_attempt(self):
         original = integrated_analysis.inspect_local_wall
-        for remaining, expected in ((300, 120), (45, 45)):
+        for remaining, expected in ((300, 60), (45, 45)):
             with (
                 self.subTest(remaining=remaining),
                 tempfile.TemporaryDirectory() as folder,

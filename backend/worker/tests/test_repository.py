@@ -134,6 +134,87 @@ class RepositoryTests(unittest.TestCase):
         )
         self.assertTrue(all(call.args[2].remaining > 890 for call in calls))
 
+    def single_attempt_worker(self, execute):
+        # BE는 새 분석 작업을 최대 1번만 시도하게 만든다(analysis-request.ts ANALYSIS_MAX_ATTEMPTS)
+        self.sql(
+            "UPDATE analysis_jobs SET max_attempts=1 WHERE id=%s",
+            (self.request.job_id,),
+        )
+        capacity = AnalysisCapacity(execute)
+        return AnalysisWorker(
+            self.repository,
+            FakeQueue(),
+            FakeStorage(),
+            MESH_ANALYZER,
+            ANALYZER_VERSION,
+            execute=capacity,
+            capacity=capacity,
+        )
+
+    def test_single_attempt_fails_at_once_without_retry(self):
+        execute = Mock(side_effect=WorkerError("ANALYZER_EXECUTION_FAILED"))
+        worker = self.single_attempt_worker(execute)
+        self.assertEqual(worker.handle(message(self.value)), "FAILED")
+        row = self.database.row(self.request.job_id)
+        self.assertEqual(
+            (row["attempts"], row["max_attempts"], row["failure_reason"]),
+            (1, 1, "WORKER_ERROR"),
+        )
+        self.assertIsNone(row["next_attempt_at"])
+        self.assertIsNotNone(row["finished_at"])
+
+    def test_single_attempt_keeps_one_alone_rerun_after_parallel_memory_limit(self):
+        # 작은 파일의 동시 실행(2GiB) 메모리 초과만 단독(5GiB)으로 한 번 더 돌린다
+        execute = Mock(
+            side_effect=[
+                WorkerError("ANALYZER_MEMORY_LIMIT"),
+                WorkerError("ANALYZER_MEMORY_LIMIT"),
+            ]
+        )
+        worker = self.single_attempt_worker(execute)
+        self.assertEqual(worker.handle(message(self.value)), "QUEUED")
+        row = self.database.row(self.request.job_id)
+        self.assertEqual((row["attempts"], row["max_attempts"]), (1, 2))
+        self.assertIsNone(row["failure_reason"])
+        self.sql(
+            "UPDATE analysis_jobs SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=%s",
+            (self.request.job_id,),
+        )
+        # 단독 실행에서도 넘으면 더 늘리지 않고 끝낸다
+        self.assertEqual(worker.handle(message(self.value)), "FAILED")
+        row = self.database.row(self.request.job_id)
+        self.assertEqual(
+            (row["attempts"], row["max_attempts"], row["failure_reason"]),
+            (2, 2, "WORKER_ERROR"),
+        )
+        self.assertEqual(
+            [call.kwargs["memory_limit_bytes"] for call in execute.call_args_list],
+            [PARALLEL_RSS_BYTES, MESH_MAX_RSS_BYTES],
+        )
+
+    def test_single_attempt_retries_a_transient_error_once(self):
+        # 저장소 연결 같은 일시 오류는 첫 시도에서만 한 번 더 돌린다. 장애가 이어지면 두 번째에서 끝낸다 (MR !442 리뷰)
+        execute = Mock(
+            side_effect=[
+                WorkerError("STORAGE_UNAVAILABLE"),
+                WorkerError("STORAGE_UNAVAILABLE"),
+            ]
+        )
+        worker = self.single_attempt_worker(execute)
+        self.assertEqual(worker.handle(message(self.value)), "QUEUED")
+        row = self.database.row(self.request.job_id)
+        self.assertEqual((row["attempts"], row["max_attempts"]), (1, 2))
+        self.sql(
+            "UPDATE analysis_jobs SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=%s",
+            (self.request.job_id,),
+        )
+        self.assertEqual(worker.handle(message(self.value)), "FAILED")
+        row = self.database.row(self.request.job_id)
+        self.assertEqual(
+            (row["attempts"], row["max_attempts"], row["failure_reason"]),
+            (2, 2, "WORKER_ERROR"),
+        )
+
     def test_untrusted_payload_cannot_claim(self):
         self.assertIsNone(
             self.repository.claim(replace(self.request, storage_key="files/other.stl"))

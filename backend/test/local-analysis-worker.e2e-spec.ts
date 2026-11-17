@@ -37,7 +37,7 @@ worker = AnalysisWorker(repo, queue, FakeStorage(),
     'tests.fixtures:${basic ? 'basic_only' : 'analyze'}', ANALYZER_VERSION)
 messages = queue.pull()
 assert len(messages) == 1
-assert worker.handle(messages[0]) == '${basic ? 'QUEUED' : 'SUCCEEDED'}'
+assert worker.handle(messages[0]) == '${basic ? 'FAILED' : 'SUCCEEDED'}'
 `;
   return new Promise((accept, reject) => {
     const child = spawn(python!, ['-c', program], {
@@ -149,7 +149,7 @@ workerDescribe('163 로컬 Python 저장 → NestJS 분석 조회·DFM 견적', 
     expect(event?.status).toBe('PENDING');
   });
 
-  it('기본 측정은 성공 저장하지 않고 기존 API에서도 미완료로 처리한다', async () => {
+  it('기본 측정은 성공 저장하지 않고, 분석은 1번만 시도하므로 바로 실패로 끝낸다', async () => {
     const f = await fixture(true);
     await runWorker(true);
     const response = await request(context.app.getHttpServer())
@@ -157,25 +157,28 @@ workerDescribe('163 로컬 Python 저장 → NestJS 분석 조회·DFM 견적', 
       .set('Authorization', f.customer.authorization)
       .expect(200);
     expect(analysisResponseSchema.parse(response.body)).toMatchObject({
-      status: 'QUEUED',
+      status: 'FAILED',
       attempts: 1,
+      failureReason: 'WORKER_ERROR',
       computable: false,
       bboxMm: null,
+      notice: { code: 'ANALYSIS_FAILED' },
     });
     const [job] = await context.db
       .select()
       .from(s.analysisJobs)
       .where(eq(s.analysisJobs.id, f.job.id));
     expect(job?.meshAnalysisId).toBeNull();
-    await quoteRequest(context, f, 'finalize').expect(409);
     const preview = estimateResult(
       (await quoteRequest(context, f, 'estimate').expect(200)).body,
     );
     expect(preview.items[0]).toMatchObject({
       calcStatus: 'NOT_COMPUTED',
       price: null,
-      analysis: { status: 'QUEUED' },
+      analysis: { status: 'FAILED' },
     });
     expect(preview.summary.partial).toBe(true);
+    // 실패한 분석은 다시 분석하거나 그대로 검토를 요청할 수 있다(분석 안내 ANALYSIS_FAILED)
+    await quoteRequest(context, f, 'finalize').expect(201);
   });
 });

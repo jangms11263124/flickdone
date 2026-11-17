@@ -165,13 +165,14 @@ class JobRepository:
             )
             # Recheck the actual clock after all writes, including lock/unique-index waits.
             changed = conn.execute(
-                """UPDATE analysis_jobs SET status = 'SUCCEEDED', mesh_analysis_id = %s,
+                """UPDATE analysis_jobs SET status = 'SUCCEEDED', mesh_analysis_id = %s, analysis_key = %s,
                 reused = %s, failure_reason = NULL, last_error = NULL, finished_at = clock_timestamp(), lease_until = NULL
                 WHERE id = %s AND """
                 + ACTIVE
                 + RETURN_ID,
                 (
                     analysis_id,
+                    key,
                     reused_id is not None,
                     claim.request.job_id,
                     claim.attempt_id,
@@ -268,19 +269,29 @@ class JobRepository:
             raise WorkerError("ANALYSIS_KEY_CONFLICT")
         return existing["id"]
 
-    def fail(self, claim: Claim, code: str, *, parse_error=False):
+    def fail(self, claim: Claim, code: str, *, parse_error=False, extra_attempt=False):
+        """extra_attempt: 남은 시도가 없어도 한 번 더 돌릴 실패(service._extra_attempt).
+
+        분석 작업은 1번만 시도한다(BE ANALYSIS_MAX_ATTEMPTS). 동시 실행(2GiB)에서 메모리를 넘은 작은 파일과
+        첫 시도의 일시 오류(저장소 연결 등)만 최대 시도 수를 이번 시도 + 1로 늘려 단독(5GiB) 재시도를 남긴다.
+        """
+        # 한 UPDATE의 모든 식은 바뀌기 전 행을 본다. 늘린 상한을 같은 식으로 모든 판단에 쓴다
+        limit = (
+            "GREATEST(max_attempts, attempts + 1)" if extra_attempt else "max_attempts"
+        )
         with self.connect() as conn, conn.transaction():
             self._lock(conn, claim)
             row = conn.execute(
-                """UPDATE analysis_jobs SET
-                status = CASE WHEN %s OR attempts >= max_attempts THEN 'FAILED'::analysis_job_status
+                f"""UPDATE analysis_jobs SET
+                max_attempts = {limit},
+                status = CASE WHEN %s OR attempts >= {limit} THEN 'FAILED'::analysis_job_status
                               ELSE 'QUEUED'::analysis_job_status END,
                 failure_reason = CASE WHEN %s THEN 'PARSE_ERROR'::analysis_failure_reason
-                    WHEN attempts >= max_attempts THEN 'WORKER_ERROR'::analysis_failure_reason ELSE NULL END,
-                next_attempt_at = CASE WHEN NOT %s AND attempts < max_attempts
+                    WHEN attempts >= {limit} THEN 'WORKER_ERROR'::analysis_failure_reason ELSE NULL END,
+                next_attempt_at = CASE WHEN NOT %s AND attempts < {limit}
                     THEN clock_timestamp() + interval '1 minute' ELSE NULL END,
                 last_error = %s, lease_until = NULL,
-                finished_at = CASE WHEN %s OR attempts >= max_attempts THEN clock_timestamp() ELSE NULL END
+                finished_at = CASE WHEN %s OR attempts >= {limit} THEN clock_timestamp() ELSE NULL END
                 WHERE id = %s AND """
                 + ACTIVE
                 + " RETURNING status",

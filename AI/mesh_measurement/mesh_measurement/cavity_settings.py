@@ -22,7 +22,9 @@ class CavitySettings:
     max_triangles: int = MAX_BINARY_TRIANGLES
     max_shells: int = 64
     # Resource protection only; the end-to-end 30-second target is not a cutoff.
-    timeout_seconds: float = MAX_CAVITY_TIMEOUT_SECONDS
+    # 기본값은 60초(2026-11-17 Thingi10K 91개 실측: 최대 3.5초). 허용 최대는 300초 그대로이고,
+    # 넘으면 미측정(CAVITY_TIMEOUT)으로 가격은 내고 운영자 확인으로 간다 (S15P31D110-436)
+    timeout_seconds: float = 60.0
     clearance_mm: float = 0.00001
     winding_tolerance: float = 0.00001
     triangle_batch_size: int = 4096

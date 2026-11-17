@@ -5,6 +5,7 @@ import numpy as np
 from .mesh_diagnostics import geometry_backend
 from .wall_settings import WallMeasurementError
 from .wall_hit_evidence import recover_hit_evidence
+from .vertex_faces import vertex_face_neighbors
 
 
 class WallRayScene:
@@ -50,6 +51,7 @@ def ray_thickness(
     evidence_out=None,
     ray_scene=None,
     defer_refinement_check=False,
+    defer_resolution_check=False,
 ):
     """defer_refinement_check: the local probe decides which mismatches matter.
 
@@ -99,7 +101,9 @@ def ray_thickness(
     mismatch = ~unresolved & (np.abs(values - approximate) > numeric_error)
     if not defer_refinement_check and np.any(mismatch):
         raise WallMeasurementError("RAY_REFINEMENT_MISMATCH")
-    if np.any(values <= 8 * offset * scale):
+    below_resolution = values <= 8 * offset * scale
+    # defer_resolution_check: P01이 마주 보는 면에 맞은 표본만 따질 때 (S15P31D110-436)
+    if np.any(below_resolution) and not defer_resolution_check:
         raise WallMeasurementError("WALL_BELOW_NUMERIC_RESOLUTION")
     if evidence_out is not None:
         evidence_out.update(
@@ -118,6 +122,8 @@ def ray_thickness(
         if defer_refinement_check:
             evidence_out["refinementMismatch"] = mismatch
             evidence_out["refinementUnresolved"] = unresolved
+        if defer_resolution_check:
+            evidence_out["belowNumericResolution"] = below_resolution
     return values, numeric_error
 
 
@@ -174,8 +180,7 @@ def _refine_hits(mesh, points, directions, hit_ids, edge_tolerance=0.0):
     distances, valid = _candidate_distances(mesh, points, directions, hit_ids)
     unresolved = np.zeros(len(points), dtype=bool)
     for index in np.flatnonzero(~valid):
-        neighbors = np.unique(mesh.vertex_faces[mesh.faces[hit_ids[index]]])
-        neighbors = neighbors[neighbors >= 0]
+        neighbors = vertex_face_neighbors(mesh, mesh.faces[hit_ids[index]])
         repeated_points = np.repeat(points[index : index + 1], len(neighbors), axis=0)
         repeated_directions = np.repeat(
             directions[index : index + 1], len(neighbors), axis=0

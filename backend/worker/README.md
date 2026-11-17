@@ -1,6 +1,6 @@
 # 형상 분석 Python Pull 워커
 
-AI112의 실제 플러그인은 `analysis_worker.mesh_analyzer:analyze`다. 전용 의존성은 `requirements-mesh.txt`로 설치한다. 261·265·440·441 후속을 포함한 현재 BE 요청·Python 통합 분석기·`.env.example`의 외부 버전은 **`0.2.6`**다. 실제 배포 환경도 같은 버전으로 함께 전환해야 한다. [현행 운영 안내](../../docs/ai/273-runtime-guide.md)에 버전·면 상한·기한·배포 확인을, [112 통합 안내](../../docs/ai/112-worker-integration.md)에 선택 메시·출력/미리보기 분리·남은 기한·RSS 감시·과거 PostgreSQL 시험을 정리했다. 아래 기본 인터페이스 설명과 대역 시험은 실제 운영 전체 검증과 구분한다.
+AI112의 실제 플러그인은 `analysis_worker.mesh_analyzer:analyze`다. 전용 의존성은 `requirements-mesh.txt`로 설치한다. 261·265·440·441·442 후속을 포함한 현재 BE 요청·Python 통합 분석기·`.env.example`의 외부 버전은 **`0.2.7`**다. 실제 배포 환경도 같은 버전으로 함께 전환해야 한다. [현행 운영 안내](../../docs/ai/273-runtime-guide.md)에 버전·면 상한·기한·배포 확인을, [112 통합 안내](../../docs/ai/112-worker-integration.md)에 선택 메시·출력/미리보기 분리·남은 기한·RSS 감시·과거 PostgreSQL 시험을 정리했다. 아래 기본 인터페이스 설명과 대역 시험은 실제 운영 전체 검증과 구분한다.
 
 S15P31D110-160. Python 3.12 실행 기반이며 기존 [API 12.1](../../docs/api.md#121-형상-분석--nestjs--pubsub--python-워커)·[ERD 3장](../../docs/erd.md#3-파일분석)을 따른다. NestJS가 DFM·가격을 판정하고 이 워커는 측정 함수를 실행해 공통 PostgreSQL에 결과를 저장한다. 새 DB·HTTP API·마이그레이션은 없다.
 
@@ -36,7 +36,7 @@ node --env-file=.env -e "const {spawnSync}=require('node:child_process'); const 
 
 - 같은 컨테이너의 두 수신 루프가 각각 별도 Pub/Sub·저장소 클라이언트를 사용한다. DB 점유와 heartbeat·늦은 결과 차단은 기존 경로를 따른다.
 - 10MiB 이하 파일의 첫 시도는 최대 두 개를 분석하며 자식 프로세스 RSS를 각각 2GiB로 제한한다. 큰 파일과 모든 재시도는 다른 분석이 끝난 뒤 단독 5GiB 한도로 실행한다. 재시도 전체를 단독으로 처리해 메모리 부족 이력이 다른 오류로 덮여도 2GiB로 돌아가지 않게 한다.
-- 실행 자리를 확보한 뒤 DB를 점유하고 15분의 시도 예산을 시작한다. 자리 대기 중에는 Pub/Sub ACK 기한만 연장하며 시도 횟수를 소비하지 않는다. 단독 대기 작업을 우선하고, 전체 작업 마감·최대 3회·1분 재시도 대기는 기존 정책을 따른다.
+- 실행 자리를 확보한 뒤 DB를 점유하고 15분의 시도 예산을 시작한다. 자리 대기 중에는 Pub/Sub ACK 기한만 연장하며 시도 횟수를 소비하지 않는다. 단독 대기 작업을 우선하고, 전체 작업 마감·최대 시도 수(`max_attempts`)·1분 재시도 대기는 기존 정책을 따른다. BE는 새 분석 작업을 1번만 시도하게 만든다(아래 재시도 정책).
 - `JOB_MEMORY_FALLBACK`은 2GiB 메모리 부족으로 현재 시도를 종료하고 다음 DB 시도를 단독 실행한다는 뜻이다. 다음 시도는 전체 작업 마감 내에서 새 시도 예산을 받는다. 컨테이너 전체 한도는 5GiB로 유지한다.
 - RSS 감시 종료와 함께 cgroup v2 `memory.events`의 `oom_kill` 증가가 확인된 SIGKILL도 메모리 부족으로 처리한다. OOM 근거가 없는 SIGKILL은 일반 프로세스 실패다. 부모 워커 자체가 종료되면 기존 lease 만료 복구를 따른다.
 - Grafana 서비스 로그의 ‘형상 분석 진행 상황’ 패널은 작업·단계·재사용·실패를 한글로 표시한다. 원본 이벤트와 필드는 상세 로그와 파싱 필드에서 조회할 수 있다.
@@ -51,7 +51,7 @@ node --env-file=.env -e "const {spawnSync}=require('node:child_process'); const 
 | `WORKER_ANALYZER`                                                                              | 배포된 신뢰할 수 있는 Python 함수 `패키지.모듈:함수`           |
 | `WORKER_ANALYZER_VERSION`                                                                      | 모듈 상수·요청 작업의 `analyzerVersion`과 일치하는 실행 버전   |
 
-Pub/Sub·저장소는 HTTPS를 사용한다. HTTP는 로컬 시험용 loopback 주소에만 허용한다. 사설 네트워크의 접근 주소와 TLS 구성은 인프라 담당이 정한다. Python 측정 모듈은 같은 환경에 설치하거나 `PYTHONPATH`로 제공한다. 104의 `basic-0.2.1`은 기본 측정 전용이다. 실제 통합 플러그인은 BE 요청·모듈·워커 환경의 `0.2.6`을 함께 사용한다. 옛 버전 작업을 새 버전인 것처럼 DB에서 바꾸지 않으며, 기존 버전 처리 또는 BE의 정식 재분석 경로로 정리한다.
+Pub/Sub·저장소는 HTTPS를 사용한다. HTTP는 로컬 시험용 loopback 주소에만 허용한다. 사설 네트워크의 접근 주소와 TLS 구성은 인프라 담당이 정한다. Python 측정 모듈은 같은 환경에 설치하거나 `PYTHONPATH`로 제공한다. 104의 `basic-0.2.1`은 기본 측정 전용이다. 실제 통합 플러그인은 BE 요청·모듈·워커 환경의 `0.2.7`을 함께 사용한다. 옛 버전 작업을 새 버전인 것처럼 DB에서 바꾸지 않으며, 기존 버전 처리 또는 BE의 정식 재분석 경로로 정리한다.
 
 ## 인프라 없이 로컬 실행 (163)
 
@@ -77,12 +77,12 @@ node --env-file=.env -e "const {spawnSync}=require('node:child_process'); const 
 node --env-file=.env -e "const {spawnSync}=require('node:child_process'); const r=spawnSync('.venv/Scripts/python.exe',['-m','analysis_worker','--mode','local'],{cwd:'backend/worker',env:process.env,stdio:'inherit'}); process.exit(r.status??1);"
 ```
 
-`--once`를 추가하면 조회 1회 후 종료한다. 작업 없음·미실행은 성공 분석을 의미하지 않는다. `JOB_COMPLETED`(`outcome=SUCCEEDED`·`REUSED`), 재시도 대기의 `JOB_RETRY`, 총 3회 소진 후 `JOB_FAILED`로 결과를 구분한다(아래 [작업 흐름 로그](#작업-흐름-로그-두-워커-공통)). `--mode`를 빼면 Pub/Sub 설정을 요구하며 로컬로 자동 전환하지 않는다.
+`--once`를 추가하면 조회 1회 후 종료한다. 작업 없음·미실행은 성공 분석을 의미하지 않는다. `JOB_COMPLETED`(`outcome=SUCCEEDED`·`REUSED`), 재시도 대기의 `JOB_RETRY`, 시도 소진 후 `JOB_FAILED`로 결과를 구분한다(아래 [작업 흐름 로그](#작업-흐름-로그-두-워커-공통)). `--mode`를 빼면 Pub/Sub 설정을 요구하며 로컬로 자동 전환하지 않는다.
 
 - outbox 원본 payload를 읽되 발행 상태·발행 횟수·`published_at`은 변경하지 않는다. 같은 작업이 나중에 Pub/Sub로 와도 기존 원자 점유가 중복을 차단한다.
 - 작업 1개씩 조회한다. 잘못된 요청이 뒤의 정상 작업을 막지 않도록 조회 위치를 순환한다. 작업 점유·실행·결과 저장은 BE160 로직을 재사용한다.
 - 로컬에 BE155가 없으므로 같은 분석기 버전의 초기 대기 30분·전체 90분·점유 만료 후 시도 소진만 최종 실패로 처리한다. 유효 점유 실행은 덮어쓰지 않는다. 운영 발행기·감시기·SSE·임베딩 후처리를 대체하지 않는다.
-- 재시도는 기존 1분 대기·첫 실행 포함 총 3회를 유지한다. 완료 알림도 기존 트랜잭션에서 발행한다. 후처리가 없는 시연은 기존 분석 조회 API를 3초 간격으로 조회한다.
+- 재시도 대기는 1분이고 시도 수는 작업의 `max_attempts`를 따른다(새 작업은 1). 완료 알림도 기존 트랜잭션에서 발행한다. 후처리가 없는 시연은 기존 분석 조회 API를 3초 간격으로 조회한다.
 - FE는 `GET /api/v1/files/{fileId}/analysis`로 완료 확인 → 재질·옵션과 함께 `POST /api/v1/quotes/{quoteNo}/estimate`로 DFM·가격 미리보기 → 고객 확정 시 `finalize`를 사용한다. 공개 API·FE 생성 타입은 변경하지 않았다.
 
 ### 현재 Trimesh 모듈과 최종 분석기의 차이
@@ -118,7 +118,7 @@ def analyze(source_path, unit, settings, workdir, *, remaining_seconds):
 - INCH 또는 수리 성공이면 mm 출력용 파일이 필수다. 원본이 10MiB를 초과하면 미리보기가 필수다. 생성 알고리즘·mm 정확도·미리보기 품질은 AI112에서 실제 파일로 검증한다.
 - 큰 모델에서 P01·국소 벽의 공통 정밀도 한도를 넘으면, v2 국소 벽 상태가 `FAILED`·`NUMERIC_RANGE_UNSUPPORTED`인 결과는 P01 null을 보존해 저장·재사용한다. 기본 수치는 표시하고 DFM은 벽 두께 미측정으로 운영 검토한다. 사유 없는 P01 누락과 다른 필수 측정 누락은 기존 검증을 따른다 (4차 QA 6).
 - 읽을 수 없는 파일이 확실한 경우에만 `analysis_worker.models.ParseFailure`를 발생시킨다. 104의 `MeasurementError`를 전부 이 오류로 바꾸지 않는다. `FILE_READ_ERROR`·일시 장애·미지원 측정은 고객 파일 결함으로 확정하지 않는다. 일반 예외는 오류 원문 없이 일시 실행 실패로 처리한다.
-- 기본 측정만 된 `BASIC_MEASURED`·`quoteReady=false`, 필수 값 null·누락은 성공 결과로 저장하지 않는다. 일시 실패로 재시도하고 총 3회 소진 시 `FAILED/WORKER_ERROR`가 된다. 완전한 결과 또는 명시적인 수리 실패 근거만 성공 저장한다(2026-10-27 BE 담당 결정).
+- 기본 측정만 된 `BASIC_MEASURED`·`quoteReady=false`, 필수 값 null·누락은 성공 결과로 저장하지 않는다. 시도가 남아 있지 않으면 바로 `FAILED/WORKER_ERROR`가 된다(새 작업은 1번만 시도). 완전한 결과 또는 명시적인 수리 실패 근거만 성공 저장한다(2026-10-27 BE 담당 결정).
 - 예외: 미세 피처 `minFeatureMm`과 v2 국소 벽 두께 `wallLocalMinMm`의 형식이 맞는 `NOT_RUN`·`FAILED`는 재시도해도 같은 결과라 재시도 없이 성공 저장한다. 판정은 BE가 미완료·검토로 보낸다. 형식 오류(`INVALID_MEASUREMENT_STATUS`)는 재시도한다 (결정 DFM-08).
 - 핀 분리 요약 `analysisDiagnostics.pinSplit`의 `state`·`p01State`·`minimumPinWidthMm`만 `mesh_analyses.pin_split`에 저장한다. 진단값이라 모양이 다르면 실패시키지 않고 null로 둔다. 재사용할 행의 `pin_split`이 null이면 분석을 한 번 더 돌려, 벽·미세 피처 값이 저장 값과 같을 때만 그 칸을 채운다(실패·불일치면 null 그대로 재사용) (결정 DFM-11, API 12.1).
 - 메시 오류 개수 `analysisDiagnostics.meshErrors`(docs/ai/422)는 개수 네 개와 `selfIntersection`, `FOUND`일 때 교차 면 한 쌍·위치만 `mesh_analyses.mesh_errors`에 저장한다. 모양이 다르면 실패시키지 않고 null로 둔다. 재사용할 행의 `pin_split`이나 `mesh_errors`가 null이면 분석을 한 번 더 돌려 빈 칸만 채운다. `mesh_errors`는 판정에 쓰지 않아 같은 분석기 결과면 채우고, `pin_split`은 위 조건 그대로다 (S15P31D110-435).
@@ -129,7 +129,7 @@ def analyze(source_path, unit, settings, workdir, *, remaining_seconds):
 
 - Pub/Sub v2의 `data`는 Base64 JSON이다. DB 파일·작업·durable outbox와 내용을 대조하며 메시지의 파일 경로를 단독으로 신뢰하지 않는다. 잘못된 메시지는 ACK 후 내용 없이 코드만 기록한다.
 - 원자 점유를 커밋한 뒤 ACK한다. 이미 완료·유효 점유 중·재시도 대기·기한 초과이면 측정하지 않고 ACK한다. 다른 분석기 버전이면 점유·ACK하지 않고 운영 설정을 맞춘다.
-- 첫 실행 포함 총 3회. 일시 실패는 1분 뒤 재시도 가능 상태로 둔다. 실제 재발행·전체 90분/첫 대기 30분 감시는 BE155가 수행한다. 워커 하나만 실행해 전체 복구가 완성되는 구조가 아니다.
+- **재시도 정책 (2026-11-17)**: BE는 새 분석 작업을 `max_attempts = 1`로 만든다. 진단 미완료·필수 측정 누락·단독 실행 메모리 초과처럼 같은 파일이면 매번 같은 실패라 재시도는 기다리는 시간만 늘렸다. 실패하면 바로 `FAILED/WORKER_ERROR`이고, 점유가 끊긴 시도(워커 중단·시도 15분 초과)도 감시기가 다시 보내지 않고 끝낸다. 예외: 동시 실행(2GiB 상한, 10MiB 이하 첫 시도)에서 메모리를 넘으면 워커가 `max_attempts`를 이번 시도 + 1로 늘려 단독(5GiB)으로 한 번 더 돌린다. 시도가 남은 작업의 일시 실패는 1분 뒤 재시도 가능 상태로 둔다. 실제 재발행·전체 90분/첫 대기 30분 감시는 BE155가 수행한다. 워커 하나만 실행해 전체 복구가 완성되는 구조가 아니다.
 - 시도 15분·점유 3분·하트비트 1분. DB 실제 시각과 실행 중 단조 시계를 사용한다. 점유 상실·DB 연장 실패·시도 기한이면 자식 프로세스를 종료하고 결과를 쓰지 않는다.
 - 측정은 별도 Python 프로세스에서 수행한다. DB·저장소·Pub/Sub·Qwen 비밀은 자식 환경변수에서 제외하고 표준 출력·오류 원문을 로그에 노출하지 않는다. CPU·메모리 제한과 손상 파일 격리는 배포 컨테이너/VM의 자원 제한도 함께 적용해야 한다.
 - 원본은 DB의 불변 키에서 최대 100MiB로 읽고 실제 바이트 SHA-256을 계산한다. 분석 키는 `[sha256, unit, analyzerVersion, settingsHash]`의 compact JSON UTF-8 SHA-256이다. 같은 키의 성공 결과와 파생 객체가 유효하면 재사용한다.
@@ -287,12 +287,13 @@ INFO JOB_COMPLETED worker=nl3d job=mjb_AbC123 attempt=2 seconds=58.90 dfm=WARN w
 (`joblog.JobLineFormatter`) 로그 메시지 자체와 시험은 예전과 같다. nl3d 워커 줄에는 붙지 않는다.
 
 ```text
-INFO [형상 분석 시작 · 1/3회차 · 파일 52.3MB] JOB_CLAIMED worker=analysis job=… attempt=1 max_attempts=3 format=STL size_bytes=…
+INFO [형상 분석 시작 · 1/1회차 · 파일 52.3MB] JOB_CLAIMED worker=analysis job=… attempt=1 max_attempts=1 format=STL size_bytes=…
 INFO [메시 검사·수리 통과 · 수리함 · 삼각형 1,040,000개 · 41.0초] ANALYZER_STAGE worker=analysis job=… attempt=1 stage=inspection state=PASSED reason=SUCCEEDED seconds=41.00 triangles=1040000
 INFO [내부 빈 공간 미측정 · 시간 안에 끝나지 않아 건너뜀 · 300.0초] ANALYZER_STAGE … stage=cavity state=NOT_RUN reason=CAVITY_TIMEOUT seconds=300.00
-WARNING [형상 분석 실패 · 파일 불러오기 단계 · 좌표에 숫자가 아닌 값이 있음 · 위치 mesh_measurement.measurement:65 · 약 1~2분 뒤 다시 시도(2/3회차) · 다음 시도는 단독 실행] JOB_RETRY … code=ANALYZER_EXECUTION_FAILED max_attempts=3 seconds=0.88 … step=load reason=NON_FINITE_GEOMETRY exception=MeasurementError where=mesh_measurement.measurement:65
+ERROR [형상 분석 최종 실패 · 파일 불러오기 단계 · 좌표에 숫자가 아닌 값이 있음 · 위치 mesh_measurement.measurement:65 · 1/1회차 · 더 시도하지 않음] JOB_FAILED … code=ANALYZER_EXECUTION_FAILED max_attempts=1 seconds=0.88 … step=load reason=NON_FINITE_GEOMETRY exception=MeasurementError where=mesh_measurement.measurement:65
+WARNING [형상 분석 실패 · 형상 분석 단계 · 메모리 상한을 넘어 분석을 멈춤 · 약 1~2분 뒤 다시 시도(2/2회차) · 다음 시도는 단독 실행] JOB_RETRY … code=ANALYZER_MEMORY_LIMIT max_attempts=2 …
 INFO [단독 실행 차례 기다리는 중 · 다른 분석이 끝나야 시작] SLOT_WAITING worker=analysis job=… exclusive=true active=1
-INFO [형상 분석 재시도 중 · 2/3회차 · 파일 52.3MB] JOB_CLAIMED … attempt=2 max_attempts=3 …
+INFO [형상 분석 재시도 중 · 2/2회차 · 파일 8.3MB] JOB_CLAIMED … attempt=2 max_attempts=2 …
 ```
 
 - `ANALYZER_STAGE`(INFO): 분석기(`mesh_measurement.integrated_analysis`) 안 단계의 시작과 끝을 실시간으로 남긴다.
@@ -305,7 +306,7 @@ INFO [형상 분석 재시도 중 · 2/3회차 · 파일 52.3MB] JOB_CLAIMED …
   - 자식이 쓴 값은 이름 모양(`[A-Za-z][A-Za-z0-9_]{0,31}`)과 숫자만 받고, 한 번에 200줄까지만 쓴다.
 - `SLOT_WAITING`(INFO): `--workers 2`에서 차례를 기다리기 시작할 때 한 번 남긴다. `exclusive=true`면 단독 실행
   (10MiB 초과·재시도) 차례이고, 다른 분석이 끝날 때까지 기다린다(4차 QA 16).
-- `JOB_CLAIMED`·`JOB_RETRY`·`JOB_FAILED`에 `max_attempts`가 붙는다(`attempt=1 max_attempts=3` → 1/3회차).
+- `JOB_CLAIMED`·`JOB_RETRY`·`JOB_FAILED`에 `max_attempts`가 붙는다(`attempt=1 max_attempts=1` → 1/1회차). 동시 실행 메모리 초과로 한 번 더 돌 때는 `JOB_RETRY`의 `max_attempts`가 늘어난 값이다.
 - `JOB_RETRY`·`JOB_FAILED`의 분석기 실패 원인: `step`(멈춘 분석기 단계), `reason`(분석기 상수 코드, 예:
   `OUTPUT_PRECISION_LOSS`), `exception`(예외 종류), `where`(분석기 코드 위치), `library`(그 뒤 오류가 난 외부
   라이브러리 이름). **로그에만 남기고 DB `last_error`에는 지금처럼 워커 코드(`ANALYZER_EXECUTION_FAILED` 등)만 저장한다.**

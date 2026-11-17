@@ -59,11 +59,12 @@ describe('MIN_WALL v2: min(P01, 인정 국소값)', () => {
     (state, code, reasonCode) => {
       const result = run(wallStatus(state), null);
       expect(minWall(result)).toBeUndefined();
+      expect(result.geometry).not.toBeNull(); // 가격은 먼저 보인다
       expect(result).toMatchObject({
         complete: false,
         verdict: null,
         autoQuoteAllowed: false,
-        geometry: null,
+        canCalculate: false,
         reviewReasons: ['ANALYSIS_FAILED'],
         measurementIssues: [{ field: 'wallLocalMinMm', code, reasonCode }],
       });

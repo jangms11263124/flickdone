@@ -25,15 +25,15 @@ MIB = 1024 * 1024
 class CavityBudgetTests(unittest.TestCase):
     def test_source_byte_boundaries_and_cap(self):
         for size, seconds in (
-            (1, 300),
-            (10 * MIB - 1, 300),
-            (10 * MIB, 300),
-            (10 * MIB + 1, 300),
-            (20 * MIB, 300),
-            (20 * MIB + 1, 300),
-            (30 * MIB, 300),
-            (50 * MIB, 300),
-            (100 * MIB, 300),
+            (1, 60),
+            (10 * MIB - 1, 60),
+            (10 * MIB, 60),
+            (10 * MIB + 1, 60),
+            (20 * MIB, 60),
+            (20 * MIB + 1, 60),
+            (30 * MIB, 60),
+            (50 * MIB, 60),
+            (100 * MIB, 60),
         ):
             with self.subTest(size=size):
                 budget = cavity_time_budget(12, CavitySettings(), Limits(), size)
@@ -42,7 +42,7 @@ class CavityBudgetTests(unittest.TestCase):
                 self.assertFalse(budget["hardDeadlineEnforced"])
 
     def test_geometry_uses_same_limit_without_inventing_source_size(self):
-        for faces, expected in ((209713, 300), (209714, 300), (2097150, 300)):
+        for faces, expected in ((209713, 60), (209714, 60), (2097150, 60)):
             budget = cavity_time_budget(faces, CavitySettings(), Limits())
             self.assertEqual(budget["effectiveSeconds"], expected)
             self.assertEqual(budget["basis"], "FIXED_STAGE_LIMIT")
@@ -50,7 +50,7 @@ class CavityBudgetTests(unittest.TestCase):
 
     def test_dense_small_source_has_same_resource_limit(self):
         budget = cavity_time_budget(300000, CavitySettings(), Limits(), 10 * MIB)
-        self.assertEqual(budget["effectiveSeconds"], 300)
+        self.assertEqual(budget["effectiveSeconds"], 60)
 
     def test_explicit_fixed_cap_and_custom_base_are_respected(self):
         fixed = cavity_time_budget(
@@ -105,7 +105,7 @@ class CavityBudgetTests(unittest.TestCase):
             result = self._at_elapsed_50(mesh)
             self.assertEqual(result["state"], "MEASURED")
             self.assertEqual(result["hasEnclosedCavity"], expected)
-            self.assertEqual(result["timeBudget"]["effectiveSeconds"], 300)
+            self.assertEqual(result["timeBudget"]["effectiveSeconds"], 60)
             self.assertFalse(result["quoteReady"])
             old = self._at_elapsed_50(mesh, CavitySettings(timeout_seconds=30))
             self.assertEqual(old["reasonCode"], "CAVITY_TIMEOUT")
@@ -115,7 +115,7 @@ class CavityBudgetTests(unittest.TestCase):
         result = self._at_elapsed_50(closed_box(), source_size_bytes=10 * MIB)
         self.assertEqual(result["state"], "MEASURED")
         self.assertTrue(result["hasEnclosedCavity"])
-        self.assertEqual(result["timeBudget"]["effectiveSeconds"], 300)
+        self.assertEqual(result["timeBudget"]["effectiveSeconds"], 60)
         self.assertFalse(result["quoteReady"])
 
     def test_new_large_deadline_expiry_clears_partial_results(self):

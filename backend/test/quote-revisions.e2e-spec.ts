@@ -347,7 +347,7 @@ describe('202 옵션 변경·리비전 조회', () => {
     expect(task?.reasons).toContainEqual({ code: 'MANUAL_PRICE_CHANGE' });
   });
 
-  it('분석이 끝났는데 계산할 수 없는 새 품목은 검토 대상이고, 목록의 청구 금액을 비운다 (ANALYSIS_FAILED)', async () => {
+  it('분석이 끝났는데 제작 검사가 덜 끝난 새 품목은 검토 대상이고, 가격은 먼저 낸다 (ANALYSIS_FAILED)', async () => {
     const f = await quoted();
     const added = await newFile(f);
     await measured(context, added, { wallThicknessP01Mm: null });
@@ -369,7 +369,8 @@ describe('202 옵션 변경·리비전 조회', () => {
       (await revise(f, { ...body, acceptReview: true }).expect(201)).body,
     );
     expect(result.status).toBe('IN_REVIEW');
-    expect(result.items[1]?.price).toBeNull();
+    // 제작 검사 측정만 빠지면 가격은 먼저 내고 운영자 확인으로 보낸다 (2026-11-17)
+    expect(result.items[1]?.price).not.toBeNull();
     const list = revisionListSchema.parse(
       (
         await server()
@@ -379,7 +380,8 @@ describe('202 옵션 변경·리비전 조회', () => {
       ).body,
     );
     expect(list.items[0]?.totalWithVat).toBeGreaterThan(0);
-    expect(list.items[1]).toMatchObject({ itemsCount: 2, totalWithVat: null });
+    expect(list.items[1]?.itemsCount).toBe(2);
+    expect(list.items[1]?.totalWithVat).toBeGreaterThan(0);
   });
 
   it('분석 대기 중인 새 품목이 있으면 409 QUOTE_NOT_READY, 작업 품목도 그대로다', async () => {
