@@ -18,11 +18,7 @@ _ATTRIBUTE = "_s15p31d110_vertex_face_index"
 def _index(mesh):
     tracked = mesh.faces
     cached = mesh.__dict__.get(_ATTRIBUTE)
-    if (
-        cached is not None
-        and cached[0] is tracked
-        and cached[1] == len(mesh.vertices)
-    ):
+    if cached is not None and cached[0] is tracked and cached[1] == len(mesh.vertices):
         return cached[2], cached[3]
     faces = np.asarray(tracked)
     flat = faces.ravel()
