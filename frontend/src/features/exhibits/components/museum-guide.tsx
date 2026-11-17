@@ -1,5 +1,6 @@
 'use client';
 
+import { Play } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
@@ -35,7 +36,9 @@ function statusText(lookup: Lookup): string {
  * 촉각 미술관에서 선택한 작품의 상세 감상 (S15P31D110-416, docs/api.md 15장). 로그인 없이 쓴다.
  * 목록에서 선택한 작품의 설명을 보여 주고 녹음을 재생한다. 재생은 `<audio>`로만 한다(재생 주소가 attachment라 링크로 열면 내려받기가 된다)
  */
-export function MuseumGuide({ initialNumber }: { initialNumber: number }) {
+export function MuseumGuide({
+  initialNumber,
+}: Readonly<{ initialNumber: number }>) {
   const [lookup, setLookup] = useState<Lookup>({
     status: 'loading',
     number: initialNumber,
@@ -79,9 +82,18 @@ export function MuseumGuide({ initialNumber }: { initialNumber: number }) {
   const exhibit = lookup.status === 'ready' ? lookup.exhibit : null;
   useEffect(() => {
     if (!exhibit?.audioUrl) return;
-    // 사파리 등은 누르지 않은 재생을 막는다 → 재생 버튼을 누르게 안내한다
+    // QR로 막 연 화면은 누른 적이 없어 휴대폰 브라우저가 소리 재생을 막는다 → 화면 전체 덮개를 한 번 눌러 듣게 한다
     audio.current?.play().catch(() => setPlayBlocked(true));
   }, [exhibit]);
+  const playButton = useRef<HTMLButtonElement>(null);
+  // 화면 읽기 사용자가 바로 두 번 탭해 들을 수 있게 버튼으로 포커스를 옮긴다
+  useEffect(() => {
+    if (playBlocked) playButton.current?.focus();
+  }, [playBlocked]);
+  const playNow = () => {
+    // 재생되면 버튼이 사라지므로 포커스를 플레이어로 옮긴다 (docs/ui-rules.md 포커스)
+    void audio.current?.play().then(() => audio.current?.focus(), () => {});
+  };
 
   return (
     <div className="mx-auto grid w-full gap-6 py-8 md:py-12">
@@ -90,6 +102,21 @@ export function MuseumGuide({ initialNumber }: { initialNumber: number }) {
       <p role="status" className="sr-only">
         {statusText(lookup)}
       </p>
+      {playBlocked && exhibit && (
+        // 화면 전체가 누를 곳: 어디를 눌러도 그 자리에서 play()를 불러야 아이폰도 허용한다
+        <button
+          ref={playButton}
+          type="button"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-primary p-8 text-center text-primary-foreground focus-visible:outline-4 focus-visible:-outline-offset-8 focus-visible:outline-primary-foreground"
+          onClick={playNow}
+        >
+          <Play aria-hidden="true" className="size-24" />
+          <span className="text-page font-bold text-balance">
+            {exhibit.title}
+          </span>{' '}
+          <span className="text-section">화면을 눌러 음성 안내 듣기</span>
+        </button>
+      )}
       {lookup.status === 'error' && (
         <div className="grid justify-items-start gap-3">
           <p
@@ -133,11 +160,6 @@ export function MuseumGuide({ initialNumber }: { initialNumber: number }) {
                   if (!refreshed.current) void load(exhibit.number, true);
                 }}
               />
-              {playBlocked && (
-                <p className="text-label text-muted-foreground">
-                  재생 버튼을 눌러 들어주세요.
-                </p>
-              )}
             </>
           ) : (
             <p className="text-label text-muted-foreground">
