@@ -5,6 +5,8 @@ import {
   evaluateMeshAnalysis,
   type DfmAnalysisRecord,
 } from './mesh-analysis-adapter';
+import { waivesAck } from './dfm-rules';
+import { calculateQuote } from '../pricing/pricing-engine';
 
 type Sample = {
   id: string;
@@ -46,10 +48,13 @@ describe('440 실제 밀폐 공동 측정 → BE 소비', () => {
     expect(result.complete).toBe(true);
     expect(result.canCalculate).toBe(true);
     expect(result.verdict).toBe('WARN');
-    expect(result.reviewReasons).not.toContain('ANALYSIS_FAILED');
-    expect(
-      result.checks.find((c) => c.ruleCode === 'ENCLOSED_CAVITY')?.verdict,
-    ).toBe('WARN');
+    // 현행 WARN만으로는 운영자 검토에 보내지 않는다. 변경의 고객 영향을 명시한다.
+    expect(result.autoQuoteAllowed).toBe(true);
+    expect(result.reviewReasons).toEqual([]);
+    const cavity = result.checks.find((c) => c.ruleCode === 'ENCLOSED_CAVITY');
+    if (!cavity) throw new Error('sealed cavity check required');
+    expect(cavity.verdict).toBe('WARN');
+    expect(waivesAck(cavity)).toBe(false);
     expect(Number(sample.analysis.wallLocalMinMm)).toBeCloseTo(2, 2);
     expect(
       Math.abs(
@@ -57,6 +62,47 @@ describe('440 실제 밀폐 공동 측정 → BE 소비', () => {
       ),
     ).toBeLessThan(0.0005);
   });
+
+  it.each(samples)(
+    '$id 현행 가격은 공동을 뺀 부피로 계산하며 공동만으로 검토하지 않는다',
+    (sample) => {
+      const dfm = evaluate(sample);
+      if (!dfm.geometry || !dfm.verdict)
+        throw new Error('complete geometry required');
+      const material = policy.materials.find((m) => m.code === sample.material);
+      if (!material) throw new Error('sample material required');
+      const quote = calculateQuote(policy, {
+        quoteDate: '2026-11-17',
+        requestedDueDate: null,
+        items: [
+          {
+            itemNo: 1,
+            materialCode: sample.material,
+            quantity: 1,
+            finishCodes: [],
+            geometry: dfm.geometry,
+            dfmVerdict: dfm.verdict,
+            ragMatches: [],
+          },
+        ],
+      });
+      const line = quote.lines[0];
+      if (!line) throw new Error('calculated line required');
+      expect(line.dfmVerdict).toBe('WARN');
+      expect(quote.reviewReasons).toEqual([]);
+      // 독립적인 CSV 정답에 서포트 비율만 적용한다. 갇힌 액체의 별도 가산은 현행에 없다.
+      expect(line.resinPerUnitMm3).toBeCloseTo(
+        sample.expectedVolumeCm3 * 1000 * (1 + material.supportFactor),
+        0,
+      );
+      expect(line.materialCostBeforeRag).toBeCloseTo(
+        sample.expectedVolumeCm3 *
+          (1 + material.supportFactor) *
+          material.pricePerCm3Krw,
+        0,
+      );
+    },
+  );
 
   const dataset = process.env.AI440_DATASET;
   (dataset ? it : it.skip)('100종의 BE 결과도 나머지 96종에서 동일하다', () => {
