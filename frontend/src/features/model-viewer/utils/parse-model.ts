@@ -65,6 +65,14 @@ function meshGeometry(root: Object3D): BufferGeometry {
   }
 }
 
+/**
+ * 파일의 Z축을 위로 세워 보일지. STL · OBJ는 출력 방향 계산(build-orientation)과 같이 Z가 높이이고,
+ * GLB(말로 만든 결과 preview.glb)는 glTF 규격대로 Y가 위라 그대로 둔다 (S15P31D110-429)
+ */
+function isZUp(format: ViewerModel['format'], upAxis?: ViewerModel['upAxis']) {
+  return upAxis === 'Z' || format !== 'glb';
+}
+
 /** 테스트 페이지와 같은 중심 이동·최대 길이 3 정규화. 치수 표시는 서버 값으로 따로 합니다. */
 export async function parseModel(
   buffer: ArrayBuffer,
@@ -86,9 +94,10 @@ export async function parseModel(
       new OBJLoader().parse(new TextDecoder().decode(buffer)),
     );
   }
+  const zUp = isZUp(format, upAxis);
   try {
-    // CPU 결과 STL(Z-up)을 preview.glb와 같은 Y-up으로 표시한다. 출력 파일·측정값은 바꾸지 않는다.
-    if (upAxis === 'Z') geometry.rotateX(-Math.PI / 2);
+    // 화면(Y-up)에서 파일의 Z축이 위로 서게 돌린다. 출력 파일·측정값은 바꾸지 않는다 (S15P31D110-429)
+    if (zUp) geometry.rotateX(-Math.PI / 2);
     const position = geometry.getAttribute('position');
     if (!position || position.count < 3 || position.count % 3 !== 0) {
       throw new Error('INVALID_MODEL');
@@ -118,8 +127,7 @@ export async function parseModel(
     const sourceToScene = new Matrix4()
       .makeScale(scale, scale, scale)
       .multiply(new Matrix4().makeTranslation(-center.x, -center.y, -center.z));
-    if (upAxis === 'Z')
-      sourceToScene.multiply(new Matrix4().makeRotationX(-Math.PI / 2));
+    if (zUp) sourceToScene.multiply(new Matrix4().makeRotationX(-Math.PI / 2));
     // OBJ·컬러 STL의 원래 색과 텍스처는 사용하지 않고 회색 레진 한 색으로 보입니다.
     for (const attribute of Object.keys(geometry.attributes)) {
       if (attribute !== 'position') geometry.deleteAttribute(attribute);

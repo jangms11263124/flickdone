@@ -83,7 +83,13 @@ describe('실제 샘플 모델 파싱', () => {
       geometry.computeBoundingBox();
       const box = geometry.boundingBox!;
       expect(box.getCenter(new Vector3()).length()).toBeCloseTo(0);
-      expect(box.getSize(new Vector3()).toArray()).toEqual([2, 3, 1]);
+      // 파일 크기 (2, 3, 1)의 Z축이 화면 위(Y)로 선다 (S15P31D110-429)
+      expect(
+        box
+          .getSize(new Vector3())
+          .toArray()
+          .map((value) => +value.toFixed(6)),
+      ).toEqual([2, 1, 3]);
       expect(geometry.getIndex()!.count / 3).toBe(12);
       expect(geometry.getAttribute('normal').count).toBe(
         geometry.getAttribute('position').count,
@@ -113,9 +119,13 @@ describe('실제 샘플 모델 파싱', () => {
     owned.push(geometry);
     expect(geometry.getIndex()!.count / 3).toBe(3);
     geometry.computeBoundingBox();
-    expect(geometry.boundingBox!.getSize(new Vector3()).toArray()).toEqual([
-      2, 2, 3,
-    ]);
+    // 파일 크기 (2, 2, 3)의 Z축이 화면 위(Y)로 선다
+    expect(
+      geometry
+        .boundingBox!.getSize(new Vector3())
+        .toArray()
+        .map((value) => +value.toFixed(6)),
+    ).toEqual([2, 3, 2]);
   });
 
   it('GLB(말로 만든 결과)의 여러 mesh를 위치 그대로 합친다', async () => {
@@ -167,10 +177,10 @@ describe('실제 샘플 모델 파싱', () => {
     expect(
       quote.geometry.boundingBox!.getSize(new Vector3()).toArray(),
     ).toEqual([2, 3, 1]);
-    // 위쪽 축을 명시하지 않은 기존 업로드는 그대로 표시한다.
+    // 위쪽 축을 명시하지 않은 업로드 STL도 Z축을 위로 세운다 (S15P31D110-429)
     expect(
       upload.geometry.boundingBox!.getSize(new Vector3()).toArray(),
-    ).toEqual([2, 1, 3]);
+    ).toEqual([2, 3, 1]);
   });
 
   it.each([
@@ -192,10 +202,18 @@ describe('파일 좌표 → 화면 좌표 (모델 위 점 표시, S15P31D110-427
   const vertex = (geometry: BufferGeometry, index: number) =>
     new Vector3().fromBufferAttribute(geometry.getAttribute('position'), index);
 
-  it.each([[undefined], ['Z' as const]])(
-    '위쪽 축 %s: 파일 꼭짓점이 그린 모양의 같은 꼭짓점으로 옮겨진다',
-    async (upAxis) => {
-      const parsed = await parseModel(stl, 'stl', upAxis);
+  it.each([
+    ['stl', stl, undefined],
+    ['stl', stl, 'Z'],
+    [
+      'obj',
+      encode('v 100 50 10\nv 140 50 10\nv 100 70 30\nf 1 2 3'),
+      undefined,
+    ],
+  ] as const)(
+    '%s 위쪽 축 %s: 파일 꼭짓점이 그린 모양의 같은 꼭짓점으로 옮겨진다',
+    async (format, source, upAxis) => {
+      const parsed = await parseModel(source, format, upAxis);
       owned.push(parsed.geometry);
       const sources = [
         [100, 50, 10],

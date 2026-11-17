@@ -11,7 +11,10 @@ export type ViewerModel = {
   url: string | null;
   /** URL 확장자가 아니라 실제 응답의 형식입니다. PREVIEW 응답은 항상 stl, 말로 만든 결과(preview.glb)는 glb입니다. */
   format: 'stl' | 'obj' | 'glb';
-  /** 모델 제작 결과 STL의 위쪽 축. 생략하면 기존 업로드·GLB의 표시 방향을 유지합니다. */
+  /**
+   * 위쪽 축. STL · OBJ는 생략해도 Z축을 위로 세워 보입니다(S15P31D110-429).
+   * GLB는 생략하면 glTF 규격대로 Y축이 위입니다.
+   */
   upAxis?: 'Z';
   label: string;
 };
