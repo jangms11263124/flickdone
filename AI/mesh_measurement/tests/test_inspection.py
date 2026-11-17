@@ -114,8 +114,8 @@ class InspectionTests(unittest.TestCase):
         self.assertFalse(result["hasSelfIntersection"])
         self.assertTrue(result["isManifold"])
         self.assertEqual(result["repairStatus"], "NOT_NEEDED")
-        self.assertIsNone(result["volumeMm3"])
-        self.assertEqual(result["volumeStatus"], "MULTIPLE_SHELLS_UNVERIFIED")
+        self.assertAlmostEqual(result["volumeMm3"], self.box.volume - 6)
+        self.assertEqual(result["volumeStatus"], "VERIFIED_SINGLE_MATERIAL_BODY")
         self.assertIn("enclosedCavity", result["unchecked"])
 
     def test_excessive_hole_filling_is_rejected(self):

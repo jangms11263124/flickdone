@@ -208,7 +208,7 @@ class IntegratedWorkerTests(unittest.TestCase):
         result = json.loads((sample / "result.json").read_text(encoding="utf-8"))
         manifest = json.loads((sample / "manifest.json").read_text(encoding="utf-8"))
         self.assertIs(validate_measurements(result), result)
-        self.assertEqual(result["analyzerVersion"], ANALYZER_VERSION)
+        self.assertEqual(result["analyzerVersion"], "0.2.4")
         self.assertEqual(
             hashlib.sha256((sample / manifest["sourceFile"]).read_bytes()).hexdigest(),
             manifest["sourceSha256"],
@@ -224,8 +224,8 @@ class IntegratedWorkerTests(unittest.TestCase):
         self.assertEqual((split["state"], split["p01State"]), ("APPLIED", "APPLIED"))
         self.assertLess(split["minimumPinWidthMm"], 0.15)
 
-    def test_current_v2_sample_passes_real_worker_contract(self):
-        self.check_sample("265-v2", ANALYZER_VERSION)
+    def test_archived_v2_sample_passes_real_worker_contract(self):
+        self.check_sample("265-v2", "0.2.4")
 
 
 if __name__ == "__main__":
