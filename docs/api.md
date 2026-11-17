@@ -2,7 +2,7 @@
 
 - 버전: **v1.0** (개발 기준선). 이후 변경은 v1.x, 구조 변경은 v2.0
 - 범위: 엔드포인트 목록, 권한, 핵심 요청·응답, 내부 계약
-- 필드 단위 상세(OpenAPI): **구현된 API는 코드에서 자동 생성**된다. 서버를 띄우고 `/api/docs`(화면) · `/api/docs-json`(원본), 파일로는 `pnpm --filter backend openapi:export` → `docs/openapi.json`. 요청 검증용 zod 스키마가 그대로 문서에 들어간다
+- 필드 단위 상세(OpenAPI): **구현된 API는 코드에서 자동 생성**된다. 서버를 띄우고 `/api/docs`(화면) · `/api/docs-json`(원본), 파일은 [docs/openapi.json](./openapi.json)(저장소에 커밋한 사본, API를 바꾸면 `pnpm --filter backend openapi:export`로 다시 만들어 같이 커밋한다). 요청 검증용 zod 스키마가 그대로 문서에 들어간다
 - 관련 문서: [ERD 설계서](./erd.md), [계산 공식](./pricing-formula.md)
 
 권한 표기: **C** 고객(본인 것만) · **O** 운영자 · **A** 관리자 · **S** 외부 시스템(서비스 토큰, 허용 범위 안에서) · **G** 비회원(본인 세션 것만) · **공개** 로그인 불필요
