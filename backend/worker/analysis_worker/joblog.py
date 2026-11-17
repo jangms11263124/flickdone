@@ -2,6 +2,10 @@
 
 값은 영문·숫자와 `_.:-`만 남긴다. 주소·이메일·고객 글·예외 원문이 섞여도 한 줄의 안전한 값으로
 바뀐다. 예외는 원문 대신 코드·종류·워커 코드의 위치만 남긴다(연결 오류 원문에 주소가 섞인다).
+
+형상 분석 워커 줄에는 출력할 때 한국어 설명을 앞에 붙인다(`INFO [형상 분석 시작 · 1/3회차] JOB_CLAIMED …`).
+설명은 기록(record)의 `say`에만 두고 메시지는 그대로라, 이벤트 이름으로 찾는 조회·시험은 바뀌지 않는다
+(korean.py, S15P31D110-436).
 """
 
 from contextlib import contextmanager
@@ -11,6 +15,7 @@ import re
 import time
 import traceback
 
+from .korean import describe
 from .models import WorkerError
 
 logger = logging.getLogger("worker.job")
@@ -57,10 +62,16 @@ class JobLog:
     def bind(self, **fields):
         return JobLog(**self.fields, **fields)
 
-    def log(self, level, event, **fields):
+    def log(self, level, event, *, context=None, **fields):
+        """context는 한국어 설명에만 쓰고 key=value로는 남기지 않는다."""
         values = {**self.fields, **fields}
         line = " ".join([event, *(f"{k}={_value(v)}" for k, v in values.items())])
-        logger.log(level, "%s", line)
+        try:
+            say = describe(event, values, context)
+        except Exception:
+            # 설명을 못 만들어도 원래 줄은 남긴다(로그 때문에 작업이 멈추지 않게)
+            say = None
+        logger.log(level, "%s", line, extra={"say": say})
 
     def info(self, event, **fields):
         self.log(logging.INFO, event, **fields)
@@ -81,6 +92,18 @@ class JobLog:
             self.warning("STAGE_FAILED", stage=name, seconds=since(started))
             raise
         self.info("STAGE_FINISHED", stage=name, seconds=since(started))
+
+
+class JobLineFormatter(logging.Formatter):
+    """`LEVEL [한국어 설명] EVENT key=value …`. 설명이 없는 줄은 예전과 같다."""
+
+    def __init__(self):
+        super().__init__("%(levelname)s %(message)s")
+
+    def formatMessage(self, record):
+        say = getattr(record, "say", None)
+        prefix = f"[{say}] " if say else ""
+        return f"{record.levelname} {prefix}{record.message}"
 
 
 def since(started):

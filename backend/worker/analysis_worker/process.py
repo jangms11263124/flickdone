@@ -3,10 +3,12 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import sysconfig
 
+from .joblog import JobLog
 from .models import ParseFailure, WorkerError, compact_json
 from .process_memory import oom_kill_count, resident_bytes
 
@@ -17,6 +19,79 @@ MESH_MAX_RSS_BYTES = 5 * 1024**3  # provisional; hard cgroup cap belongs to depl
 ANALYZER_RESERVE_SECONDS = 60
 # 이보다 짧으면 측정을 시작하지 않는다. 짧은 예산의 미측정이 성공으로 저장돼 같은 파일에 재사용되지 않게 (S15P31D110-219)
 MIN_ANALYZER_SECONDS = 60
+MAX_PROGRESS_BYTES = 64 * 1024
+_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,31}")
+_REASON = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")  # 사유 코드는 32자를 넘기도 한다
+
+
+class ProgressReader:
+    """자식이 덧붙인 단계 진행 줄을 읽어 바로 로그로 낸다 (S15P31D110-436).
+
+    자식이 쓴 값은 이름 모양만 통과시키고 나머지는 버린다. 로그 값은 joblog가 한 번 더 거른다.
+    """
+
+    def __init__(self, path: Path, log):
+        self.path, self.log = path, log
+        self.offset, self.pending, self.stage = 0, b"", None
+
+    def poll(self):
+        try:
+            with self.path.open("rb") as stream:
+                stream.seek(self.offset)
+                data = stream.read(MAX_PROGRESS_BYTES)
+        except OSError:
+            return
+        self.offset += len(data)
+        *lines, self.pending = (self.pending + data).split(b"\n")
+        for line in lines:
+            self._emit(line)
+
+    def _emit(self, line):
+        try:
+            event = json.loads(line)
+        except ValueError:
+            return
+        if not isinstance(event, dict):
+            return
+        stage, state = event.get("stage"), event.get("state")
+        if not isinstance(stage, str) or not _NAME.fullmatch(stage):
+            return
+        if not isinstance(state, str) or not _NAME.fullmatch(state):
+            return
+        self.stage = stage if state == "STARTED" else None
+        fields = {"stage": stage, "state": state}
+        reason = event.get("reason")
+        if isinstance(reason, str) and _REASON.fullmatch(reason):
+            fields["reason"] = reason
+        for key in ("seconds", "triangles"):
+            value = event.get(key)
+            if type(value) in (int, float):
+                fields[key] = value
+        if self.log is not None:
+            self.log.info("ANALYZER_STAGE", **fields)
+
+
+def _failure_detail(result, stage):
+    """자식이 넘긴 실패 원인(상수 코드·예외 종류·위치)만 골라 붙인다. DB에는 저장하지 않는다."""
+    raw = result.get("detail") if isinstance(result, dict) else None
+    detail = {"stage": stage}
+    if isinstance(raw, dict):
+        for key, pattern in (
+            ("code", r"[A-Z][A-Z0-9_]{0,63}"),
+            ("exception", r"[A-Za-z_][A-Za-z0-9_]{0,63}"),
+            ("at", r"[a-z_]+\.[a-z0-9_]+:\d{1,6}"),
+            ("library", r"\w{1,32}"),
+        ):
+            value = raw.get(key)
+            if isinstance(value, str) and re.fullmatch(pattern, value):
+                detail[key] = value
+    return detail
+
+
+def _with_detail(exc, detail):
+    if getattr(exc, "detail", None) is None:
+        exc.detail = detail
+    return exc
 
 
 def run_analyzer(
@@ -53,6 +128,24 @@ def run_analyzer(
     # (Linux CLOCK_MONOTONIC·Windows QPC). 설정이 아니므로 분석 키·settingsHash에 들어가지 않는다
     if deadline is not None:
         request["deadline"] = deadline
+    # 단계 진행 알림 파일. 설정이 아니므로 분석 키·settingsHash에 들어가지 않는다 (S15P31D110-436)
+    progress_path = directory / "progress.jsonl"
+    progress_path.unlink(
+        missing_ok=True
+    )  # 같은 폴더에서 다시 부르면 지난 줄을 다시 내지 않게
+    request["progress"] = str(progress_path)
+    # 말로 만들기 CPU 워커도 이 함수를 쓴다. 형상 분석 작업(claim.request)일 때만 단계 줄을 남긴다
+    request_of = getattr(claim, "request", None)
+    progress = ProgressReader(
+        progress_path,
+        JobLog(
+            worker="analysis",
+            job=request_of.job_id,
+            attempt=getattr(claim, "attempt", None),
+        )
+        if hasattr(request_of, "job_id")
+        else None,
+    )
     request_path.write_text(compact_json(request), encoding="utf-8")
     # Exclude DB, cloud and Qwen secrets from the measurement process.
     env = {
@@ -91,6 +184,25 @@ def run_analyzer(
             str(request_path),
             str(result_path),
         ]
+    try:
+        return _run(
+            command,
+            env,
+            result_path,
+            lease,
+            memory_limit_bytes,
+            metrics,
+            claim,
+            progress,
+        )
+    except WorkerError as exc:
+        # 어느 분석 단계에서 멈췄는지 붙인다(메모리 상한·점유 끊김 포함)
+        raise _with_detail(exc, {"stage": progress.stage})
+
+
+def _run(
+    command, env, result_path, lease, memory_limit_bytes, metrics, claim, progress
+):
     oom_before = oom_kill_count()
     with subprocess.Popen(
         command,
@@ -102,6 +214,7 @@ def run_analyzer(
     ) as process:
         try:
             while True:
+                progress.poll()
                 lease.check()
                 if memory_limit_bytes is not None and process.poll() is None:
                     try:
@@ -132,6 +245,7 @@ def run_analyzer(
             if process.poll() is None:
                 process.kill()
             process.wait(timeout=5)
+            progress.poll()
     if process.returncode == -9 and oom_before is not None:
         oom_after = oom_kill_count()
         if oom_after is not None and oom_after > oom_before:
@@ -153,7 +267,10 @@ def run_analyzer(
     if result.get("error") == "TIME_EXHAUSTED":
         raise WorkerError("ANALYSIS_TIME_EXHAUSTED")
     if "error" in result:
-        raise WorkerError("ANALYZER_EXECUTION_FAILED")
+        raise _with_detail(
+            WorkerError("ANALYZER_EXECUTION_FAILED"),
+            _failure_detail(result, progress.stage),
+        )
     if result.get("analyzerVersion") != claim.request.analyzer_version:
         raise WorkerError("ANALYZER_VERSION_MISMATCH")
     return result

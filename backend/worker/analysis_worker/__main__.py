@@ -9,7 +9,7 @@ import threading
 
 from .config import Settings
 from .capacity import AnalysisCapacity
-from .joblog import JobLog, error_fields
+from .joblog import JobLineFormatter, JobLog, error_fields
 from .local import LocalSubscription
 from .models import WorkerError
 from .pubsub import KakaoSubscription
@@ -54,7 +54,10 @@ def main():
     args = parser.parse_args()
     if args.once and args.mode != "local":
         parser.error("--once requires --mode local")
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    # 형상 분석 작업 줄은 앞에 한국어 설명이 붙는다. 나머지 줄 모양(LEVEL message)은 그대로 (S15P31D110-436)
+    handler = logging.StreamHandler()
+    handler.setFormatter(JobLineFormatter())
+    logging.basicConfig(level=logging.INFO, handlers=[handler])
     # Third-party HTTP/DB loggers must never emit credential-bearing URLs or headers.
     for name in ("httpx", "httpcore", "boto3", "botocore", "psycopg"):
         logging.getLogger(name).setLevel(logging.CRITICAL)

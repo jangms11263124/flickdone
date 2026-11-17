@@ -3,6 +3,8 @@
 import base64
 from dataclasses import replace
 import json
+from pathlib import Path
+import re
 import threading
 import time
 import unittest
@@ -11,7 +13,8 @@ from unittest.mock import Mock, patch
 import httpx
 
 from analysis_worker.__main__ import run_loop
-from analysis_worker.joblog import JobLog, error_fields
+from analysis_worker.joblog import JobLineFormatter, JobLog, error_fields
+from analysis_worker.korean import REASONS
 from analysis_worker.models import LeaseLost, WorkerError
 from analysis_worker.pubsub import Message
 from analysis_worker.service import AnalysisWorker
@@ -109,7 +112,8 @@ class AnalysisLogTests(unittest.TestCase):
         found = lines(logs)
         self.assertEqual(found[0], f"JOB_RECEIVED {prefix}")
         self.assertEqual(
-            found[1], f"JOB_CLAIMED {prefix} attempt=2 format=STL size_bytes=5"
+            found[1],
+            f"JOB_CLAIMED {prefix} attempt=2 max_attempts=- format=STL size_bytes=5",
         )
         stages = [
             line.split()[0] + ":" + line.split("stage=")[1].split()[0]
@@ -322,3 +326,164 @@ class CpuLogTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class KoreanLineTests(unittest.TestCase):
+    """줄 앞 한국어 설명 (S15P31D110-436). 메시지(EVENT key=value)는 그대로다."""
+
+    def formatted(self, logs):
+        formatter = JobLineFormatter()
+        return [formatter.format(record) for record in logs.records]
+
+    def test_prefix_goes_before_event_and_message_is_unchanged(self):
+        with self.assertLogs("worker.job", "INFO") as logs:
+            JobLog(worker="analysis", job="j1").bind(attempt=1).info(
+                "JOB_CLAIMED", max_attempts=3, format="STL", size_bytes=3 * 1024**2
+            )
+        (record,) = logs.records
+        self.assertEqual(
+            record.getMessage(),
+            "JOB_CLAIMED worker=analysis job=j1 attempt=1 max_attempts=3 "
+            "format=STL size_bytes=3145728",
+        )
+        self.assertEqual(
+            self.formatted(logs),
+            ["INFO [형상 분석 시작 · 1/3회차 · 파일 3.0MB] " + record.getMessage()],
+        )
+        # Grafana 대시보드 정규식(service-logs.json)이 그대로 이벤트를 찾는다
+        self.assertRegex(self.formatted(logs)[0], r"(?P<event>[A-Z_]+) worker=")
+
+    def test_retry_explains_stage_reason_place_and_next_round(self):
+        with self.assertLogs("worker.job", "INFO") as logs:
+            JobLog(worker="analysis", job="j1").bind(attempt=1).warning(
+                "JOB_RETRY",
+                context={"exclusive_next": True},
+                code="ANALYZER_EXECUTION_FAILED",
+                max_attempts=3,
+                step="artifacts",
+                reason="OUTPUT_PRECISION_LOSS",
+                where="mesh_measurement.output_files:68",
+            )
+        (line,) = self.formatted(logs)
+        self.assertTrue(
+            line.startswith(
+                "WARNING [형상 분석 실패 · 결과 파일 만들기 단계 · "
+                "출력용 STL로 바꾸면 좌표 정밀도가 너무 떨어짐 · "
+                "위치 mesh_measurement.output_files:68 · "
+                "약 1~2분 뒤 다시 시도(2/3회차) · 다음 시도는 단독 실행] JOB_RETRY "
+            ),
+            line,
+        )
+        self.assertNotIn("exclusive_next", line)
+
+    def test_analyzer_stage_states(self):
+        log = JobLog(worker="analysis", job="j1")
+        with self.assertLogs("worker.job", "INFO") as logs:
+            log.info("ANALYZER_STAGE", stage="cavity", state="STARTED")
+            log.info(
+                "ANALYZER_STAGE",
+                stage="cavity",
+                state="NOT_RUN",
+                reason="CAVITY_TIMEOUT",
+                seconds=300.0,
+            )
+            log.info(
+                "ANALYZER_STAGE",
+                stage="inspection",
+                state="PASSED",
+                reason="SUCCEEDED",
+                triangles=1040000,
+                seconds=41.0,
+            )
+            log.info("ANALYZER_STAGE", stage="feature", state="FAILED", reason="ZZZ")
+        prefixes = [line.split("] ")[0] + "]" for line in self.formatted(logs)]
+        self.assertEqual(
+            prefixes,
+            [
+                "INFO [내부 빈 공간 시작]",
+                "INFO [내부 빈 공간 미측정 · 시간 안에 끝나지 않아 건너뜀 · 300.0초]",
+                "INFO [메시 검사·수리 통과 · 수리함 · 삼각형 1,040,000개 · 41.0초]",
+                "INFO [미세 형상 측정 못함 · 사유 코드 ZZZ]",
+            ],
+        )
+
+    def test_unknown_values_never_bring_free_text_into_the_prefix(self):
+        with self.assertLogs("worker.job", "INFO") as logs:
+            JobLog(worker="analysis").error(
+                "JOB_FAILED",
+                code=PRIVATE[0],
+                step=PRIVATE[3],
+                reason=PRIVATE[2],
+                exception='x" y=z',
+            )
+        (line,) = self.formatted(logs)
+        prefix = line.split("] JOB_FAILED")[0]
+        for text in ("storage.example", "customer@", "강아지", '"', "="):
+            self.assertNotIn(text, prefix)
+
+    def test_every_analyzer_code_has_a_korean_sentence(self):
+        # 분석기가 내는 상수 코드(예외·단계 사유)는 모두 한국어 문장이 있어야 한다
+        root = Path(__file__).resolve().parents[3] / "AI/mesh_measurement"
+        codes = set()
+        for path in (root / "mesh_measurement").glob("*.py"):
+            text = path.read_text(encoding="utf-8")
+            codes |= set(re.findall(r'(?:Error|Abandoned)\("([A-Z][A-Z0-9_]+)"', text))
+            codes |= set(re.findall(r'reasonCode[=\]"\': ]+"([A-Z][A-Z0-9_]+)"', text))
+        self.assertGreater(len(codes), 80)
+        self.assertEqual(sorted(codes - set(REASONS)), [])
+
+    def test_repair_failure_is_not_called_a_pass(self):
+        with self.assertLogs("worker.job", "INFO") as logs:
+            JobLog(worker="analysis").info(
+                "ANALYZER_STAGE", stage="inspection", state="PASSED", reason="FAILED"
+            )
+        self.assertTrue(
+            self.formatted(logs)[0].startswith("INFO [메시 검사·수리 완료 · 수리 실패]")
+        )
+
+    def test_other_workers_and_unknown_events_have_no_prefix(self):
+        with self.assertLogs("worker.job", "INFO") as logs:
+            JobLog(worker="nl3d", job="mjb_1").info("JOB_RECEIVED")
+            JobLog(worker="analysis").info("SOMETHING_NEW")
+        self.assertEqual(
+            self.formatted(logs),
+            [
+                "INFO JOB_RECEIVED worker=nl3d job=mjb_1",
+                "INFO SOMETHING_NEW worker=analysis",
+            ],
+        )
+
+    def test_failure_detail_from_process_reaches_retry_line(self):
+        repository = Mock()
+        work = replace(claim(), attempt=1, max_attempts=3)
+        repository.claim.return_value = work
+        repository.reusable.return_value = None
+        repository.fail.return_value = "QUEUED"
+        error = WorkerError("ANALYZER_EXECUTION_FAILED")
+        error.detail = {
+            "stage": "artifacts",
+            "code": "OUTPUT_PRECISION_LOSS",
+            "exception": "MeasurementError",
+            "at": "mesh_measurement.output_files:68",
+        }
+        worker = AnalysisWorker(
+            repository,
+            FakeQueue(),
+            FakeStorage(),
+            "tests.fixtures:analyze",
+            ANALYZER_VERSION,
+            execute=Mock(side_effect=error),
+        )
+        with self.assertLogs("worker.job", "INFO") as logs:
+            worker.handle(message(work.request.payload()))
+        retry = event(logs, "JOB_RETRY").getMessage()
+        self.assertIn("code=ANALYZER_EXECUTION_FAILED max_attempts=3 seconds=", retry)
+        self.assertIn(
+            "step=artifacts reason=OUTPUT_PRECISION_LOSS exception=MeasurementError "
+            "where=mesh_measurement.output_files:68",
+            retry,
+        )
+        # DB에는 지금처럼 워커 코드만 저장한다
+        repository.fail.assert_called_once_with(
+            work, "ANALYZER_EXECUTION_FAILED", parse_error=False
+        )

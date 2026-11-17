@@ -109,6 +109,7 @@ def analyze(source_path, unit, settings, workdir, *, remaining_seconds):
 ```
 
 - `remaining_seconds` = 측정 마감 시각(시도 기한 − 업로드·저장 여유 60초)까지 남은 초. 워커가 마감 시각(`time.monotonic()` 기준, 같은 머신의 프로세스가 공유)을 넘기고, 자식이 측정 함수를 부르기 직전에 잰다 → 파이썬 시작·모듈 불러오기 시간이 빠진다. 이 인자(또는 `**kwargs`)를 선언한 함수에만 넘긴다. 112 통합 분석기는 반드시 선언한다. 선언하지 않은 4개 인자 함수(검사 도구·104)는 지금처럼 불리고, 시간이 다 되면 강제 종료될 뿐이다
+- 선택 인자 `progress`(이름으로 선언한 함수에만, `**kwargs`로는 넘기지 않음): `progress({"stage": …, "state": …, "reason": …, "seconds": …})`로 단계 진행을 알리면 워커가 `ANALYZER_STAGE` 줄로 남긴다. 실패하면 마지막으로 시작한 단계와 예외의 상수 `code`·종류·위치가 `JOB_RETRY`·`JOB_FAILED`에 붙는다(아래 [작업 흐름 로그](#작업-흐름-로그-두-워커-공통), S15P31D110-436)
 - 남은 측정 시간이 60초보다 적으면 측정을 시작하지 않고(워커가 자식을 띄우기 전에 한 번, 자식이 측정 함수를 부르기 직전에 다시 확인) 일시 오류 `ANALYSIS_TIME_EXHAUSTED`로 재시도한다. 짧은 예산으로 잰 미측정 결과가 성공으로 저장돼 같은 분석 키로 계속 재사용되는 것을 막는다
 - 소프트 기한을 넘긴 단계는 `FAILED`로 내고 사유를 `*_TIMEOUT`처럼 구분한다. 형식이 맞는 미측정은 재시도 없이 저장·재사용되므로(결정 DFM-08) 단계 기한을 너무 짧게 잡지 않는다. 시도 기한 강제 종료는 그대로다
 
@@ -278,6 +279,39 @@ INFO JOB_COMPLETED worker=nl3d job=mjb_AbC123 attempt=2 seconds=58.90 dfm=WARN w
 - 기존 줄(`PUBSUB_ACK_RENEW_*`, `PIN_SPLIT_FILL_*`, `INVALID_LOCAL_ANALYSIS_REQUEST`)은 그대로 둔다. 작업 ID가 없으니 같은 시각의 `JOB_*` 줄과 함께 본다.
 - 한 서비스에 컨테이너가 여럿이면 줄만으로는 어느 컨테이너인지 구분하지 않는다. 지금 compose는 서비스당 1개이다.
 
+### 형상 분석 워커: 한국어 설명·분석기 단계·실패 원인 (S15P31D110-436)
+
+형상 분석 워커 줄은 레벨 뒤에 사람이 읽는 한국어 설명을 대괄호로 붙인다. 뒤의 `이벤트 key=value`는 위 형식
+그대로라 이벤트 이름으로 찾는 조회·대시보드·경보는 바뀌지 않는다. 설명은 출력할 때 붙이므로
+(`joblog.JobLineFormatter`) 로그 메시지 자체와 시험은 예전과 같다. nl3d 워커 줄에는 붙지 않는다.
+
+```text
+INFO [형상 분석 시작 · 1/3회차 · 파일 52.3MB] JOB_CLAIMED worker=analysis job=… attempt=1 max_attempts=3 format=STL size_bytes=…
+INFO [메시 검사·수리 통과 · 수리함 · 삼각형 1,040,000개 · 41.0초] ANALYZER_STAGE worker=analysis job=… attempt=1 stage=inspection state=PASSED reason=SUCCEEDED seconds=41.00 triangles=1040000
+INFO [내부 빈 공간 미측정 · 시간 안에 끝나지 않아 건너뜀 · 300.0초] ANALYZER_STAGE … stage=cavity state=NOT_RUN reason=CAVITY_TIMEOUT seconds=300.00
+WARNING [형상 분석 실패 · 파일 불러오기 단계 · 좌표에 숫자가 아닌 값이 있음 · 위치 mesh_measurement.measurement:65 · 약 1~2분 뒤 다시 시도(2/3회차) · 다음 시도는 단독 실행] JOB_RETRY … code=ANALYZER_EXECUTION_FAILED max_attempts=3 seconds=0.88 … step=load reason=NON_FINITE_GEOMETRY exception=MeasurementError where=mesh_measurement.measurement:65
+INFO [단독 실행 차례 기다리는 중 · 다른 분석이 끝나야 시작] SLOT_WAITING worker=analysis job=… exclusive=true active=1
+INFO [형상 분석 재시도 중 · 2/3회차 · 파일 52.3MB] JOB_CLAIMED … attempt=2 max_attempts=3 …
+```
+
+- `ANALYZER_STAGE`(INFO): 분석기(`mesh_measurement.integrated_analysis`) 안 단계의 시작과 끝을 실시간으로 남긴다.
+  단계는 `load`(파일 불러오기)·`inspection`(메시 검사·수리)·`p01`(벽 두께)·`localWall`(국소 벽 두께)·`pinSplit`(핀 구분)·
+  `feature`(미세 형상)·`cavity`(내부 빈 공간)·`artifacts`(결과 파일 만들기) 순이다. `state`는 `STARTED`, 통과
+  (`PASSED`·`MEASURED`·`PROBED`·`OBSERVED`·`APPLIED`·`NOT_NEEDED`·`NOT_APPLIED`·`NO_PIN`), 미측정(`NOT_RUN`·`ABANDONED`),
+  측정 못함(`FAILED`)이다. 미측정·측정 못함이어도 분석은 이어지고 결과는 지금처럼 저장된다(결정 DFM-08). 사유는 `reason`이다.
+  - 통로: 자식이 작업 폴더의 `progress.jsonl`에 한 줄씩 덧붙이고 부모가 0.2초마다 읽는다. 측정 함수가 `progress`
+    인자를 이름으로 선언할 때만 넘긴다. 결과·설정·분석기 버전에 들어가지 않아 분석 키·재사용은 그대로다.
+  - 자식이 쓴 값은 이름 모양(`[A-Za-z][A-Za-z0-9_]{0,31}`)과 숫자만 받고, 한 번에 200줄까지만 쓴다.
+- `SLOT_WAITING`(INFO): `--workers 2`에서 차례를 기다리기 시작할 때 한 번 남긴다. `exclusive=true`면 단독 실행
+  (10MiB 초과·재시도) 차례이고, 다른 분석이 끝날 때까지 기다린다(4차 QA 16).
+- `JOB_CLAIMED`·`JOB_RETRY`·`JOB_FAILED`에 `max_attempts`가 붙는다(`attempt=1 max_attempts=3` → 1/3회차).
+- `JOB_RETRY`·`JOB_FAILED`의 분석기 실패 원인: `step`(멈춘 분석기 단계), `reason`(분석기 상수 코드, 예:
+  `OUTPUT_PRECISION_LOSS`), `exception`(예외 종류), `where`(분석기 코드 위치), `library`(그 뒤 오류가 난 외부
+  라이브러리 이름). **로그에만 남기고 DB `last_error`에는 지금처럼 워커 코드(`ANALYZER_EXECUTION_FAILED` 등)만 저장한다.**
+  메모리 상한·점유 끊김(`JOB_FENCED`)에도 `step`이 붙는다.
+- 한국어 문장은 `analysis_worker/korean.py`의 고정 표로만 만든다. 표에 없는 코드는 `사유 코드 XXX`처럼 영문 코드 그대로
+  붙이고, 고객 글·주소·예외 원문은 들어가지 않는다. `=`·`"`를 쓰지 않아 logfmt 해석이 깨지지 않는다.
+
 Grafana Explore(Loki)에서 찾는 예시:
 
 ```logql
@@ -285,5 +319,7 @@ Grafana Explore(Loki)에서 찾는 예시:
 {environment="dev", service=~"analysis-worker|nl3d-worker"} |~ "JOB_(RETRY|FAILED|ABORTED)|WORKER_CYCLE_FAILED"
 {environment="dev", service="nl3d-worker"} |= "job=mjb_AbC123"
 {environment="dev", service="nl3d-worker"} |= "STAGE_FINISHED" | logfmt | stage="cpu_stage" and seconds > 120
+{environment="dev", service="analysis-worker"} |= "job=01a1e7b7-cd86-70b8-9d24-181d912327f9"
+{environment="dev", service="analysis-worker"} |= "JOB_RETRY" | logfmt | reason != ""
 sum by (service) (count_over_time({environment="dev", service=~"analysis-worker|nl3d-worker"} |= "JOB_FAILED" [1h]))
 ```

@@ -66,17 +66,57 @@ def _guard_pin_feature_evidence(local, wall_record, feature):
         )
 
 
-def analyze_file(source, unit, settings, directory, *, budget):
+def _stage_outcome(name, result):
+    """단계 진행 알림용 (상태 상수, 사유 코드). 측정값·결과 필드는 바꾸지 않는다 (S15P31D110-436)."""
+    if name == "inspection":
+        return "PASSED", result[0]["repairStatus"]
+    if name == "p01":
+        return result[1]["state"], result[1]["reasonCode"]
+    if name == "localWall":
+        return result["state"], result["reasonCode"]
+    if name == "pinSplit":
+        split = result[1].get("pinSplit") or {}
+        return split.get("state"), split.get("reasonCode")
+    if name == "feature":
+        # 저장되는 계약 상태(measurementStatus.minFeatureMm)와 같은 값을 알린다
+        status = result["measurementStatus"]["minFeatureMm"]
+        return status["state"], status["reasonCode"]
+    if name == "cavity":
+        return result["state"], result["reasonCode"]
+    return "PASSED", None
+
+
+def analyze_file(source, unit, settings, directory, *, budget, progress=None):
+    """progress(event)가 있으면 단계 시작·끝을 알린다. 알림은 결과·분석 키에 들어가지 않는다."""
     inspection_settings = request_settings(settings)
     limits = Limits()
     phases = {}
 
+    def report(**event):
+        if progress is not None:
+            progress(event)
+
     def phase(name, call):
         budget.remaining()
+        report(stage=name, state="STARTED")
         started = time.monotonic()
         result = call()
         budget.remaining()
         phases[name] = time.monotonic() - started
+        if progress is not None:
+            try:
+                state, reason = _stage_outcome(name, result)
+                extra = (
+                    {"triangles": result[0]["triangleCount"]}
+                    if name == "inspection"
+                    else {}
+                )
+            except (KeyError, IndexError, TypeError, AttributeError):
+                # 알림 모양을 못 읽어도 측정은 그대로 이어 간다(로그 줄만 덜 자세하다)
+                state, reason, extra = "FINISHED", None, {}
+            report(
+                stage=name, state=state, reason=reason, seconds=phases[name], **extra
+            )
         return result
 
     geometry, metadata = phase("load", lambda: load_geometry_file(source, unit, limits))

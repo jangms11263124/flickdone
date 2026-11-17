@@ -29,10 +29,11 @@ class AnalysisCapacity:
         )
 
     @contextmanager
-    def slot(self, exclusive, renew):
+    def slot(self, exclusive, renew, log=None):
         with self.condition:
             if exclusive:
                 self.waiting_exclusive += 1
+        waited = False
         try:
             while True:
                 if self.stop.is_set():
@@ -51,6 +52,12 @@ class AnalysisCapacity:
                         self.active += 1
                         self.exclusive = exclusive
                         break
+                    if not waited and log is not None:
+                        # 한 파일 분석이 길면 다른 분석이 여기서 기다린다(4차 QA 16). 처음 한 번만 남긴다
+                        waited = True
+                        log.info(
+                            "SLOT_WAITING", exclusive=exclusive, active=self.active
+                        )
                     self.condition.wait(timeout=0.2)
         finally:
             with self.condition:
@@ -72,7 +79,8 @@ class AnalysisCapacity:
             exclusive = row is None or self.needs_exclusive(
                 row["size_bytes"], row["attempts"]
             )
-            with self.slot(exclusive, renew):
+            log = JobLog(worker="analysis", job=request.job_id)
+            with self.slot(exclusive, renew, log):
                 current = repository.admission(request)
                 current_exclusive = current is None or self.needs_exclusive(
                     current["size_bytes"], current["attempts"]
