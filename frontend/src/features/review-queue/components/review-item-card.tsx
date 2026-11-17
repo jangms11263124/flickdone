@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { DfmBadge, DfmCheckBadge } from '@/components/status/status-badge';
 import { Money, Quantity } from '@/components/ui/amount';
 import { Badge } from '@/components/ui/badge';
+import { ModelFileDownload } from '@/features/files/components/model-file-download';
 import { operatorDfmRuleName } from '@/features/quotes/utils/quote-sheet';
 import type { ReviewQueueSource, ReviewTaskDetail } from '../types';
 import {
@@ -107,9 +108,19 @@ function ItemFile({ item }: { item: Item }) {
   const { file } = item;
   return (
     <section aria-label="파일" className="grid gap-2">
-      <p className="font-mono text-label wrap-anywhere">
-        {file.name ?? '파일명 없음'}
-      </p>
+      {/* 파일 이름 옆 받기 아이콘. 삭제되지 않았으면 사용할 수 없는 파일도 받아서 까닭을 볼 수 있다 (5차 QA 24번) */}
+      <div className="flex items-center gap-1">
+        <p className="min-w-0 font-mono text-label wrap-anywhere">
+          {file.name ?? '파일명 없음'}
+        </p>
+        {!file.deleted && (
+          <ModelFileDownload
+            fileId={file.fileId}
+            name={file.name ?? `품목 ${item.itemNo} 모델`}
+            alertAlign="start"
+          />
+        )}
+      </div>
       <dl className="grid gap-2 text-label">
         <DetailValue label="단위">{file.unit}</DetailValue>
         <DetailValue label="파일 상태">

@@ -450,7 +450,7 @@ PATCH /files/fil_8Kd2xQ0aZp
 
 ### `GET /files/{fileId}/download-url` — 뷰어·확인용 다운로드 URL
 
-3D 뷰어·사양서 확인용 서명 GET URL(5분, 불변 키). 고객은 자기 파일, 운영자·관리자는 모든 파일. `?purpose=PREVIEW`면 가장 최근 성공 결과에 미리보기 메시가 있을 때 그 키, 없으면 원본(`purpose`에 다른 값은 `400`). 응답 헤더를 형식별 `Content-Type`(미리보기 메시는 `model/stl`)과 `Content-Disposition: attachment`(원본 이름, 글자 방향 제어 문자 제거, 이름이 정리됐으면 `fileId.확장자`. 미리보기 메시는 원본 이름의 확장자만 `.stl`로, 이름이 정리됐으면 `fileId-preview.stl`)로 지정한다 → 올린 파일이 저장소 도메인에서 웹 페이지로 열리지 않는다.
+3D 뷰어·사양서 확인·모델 파일 내려받기용 서명 GET URL(불변 키). `purpose=PREVIEW`는 5분, 원본 내려받기(`purpose` 없음)는 1시간이다(5차 QA 24번). 고객은 자기 파일, 운영자·관리자는 모든 파일. `?purpose=PREVIEW`면 가장 최근 성공 결과에 미리보기 메시가 있을 때 그 키, 없으면 원본(`purpose`에 다른 값은 `400`). 응답 헤더를 형식별 `Content-Type`(미리보기 메시는 `model/stl`)과 `Content-Disposition: attachment`(원본 이름, 글자 방향 제어 문자 제거, 이름이 정리됐으면 `fileId.확장자`. 미리보기 메시는 원본 이름의 확장자만 `.stl`로, 이름이 정리됐으면 `fileId-preview.stl`)로 지정한다 → 올린 파일이 저장소 도메인에서 웹 페이지로 열리지 않는다.
 
 ```json
 200 OK

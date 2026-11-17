@@ -242,6 +242,76 @@ describe('뷰어 상태와 요청 수명', () => {
   });
 });
 
+describe('처음 모양 바닥 눈금 (5차 QA 21번)', () => {
+  const hold: ViewerModel = {
+    key: 'first',
+    url: 'https://example.test/first.glb',
+    format: 'glb',
+    label: '처음 모양',
+  };
+  const selectedSize = { x: 60, y: 40, z: 30 };
+  const firstSize = { x: 40, y: 20, z: 20 };
+
+  async function holdView(holdDimensionsMm?: typeof firstSize) {
+    parseModel
+      .mockResolvedValueOnce({ geometry: geometry() })
+      .mockResolvedValueOnce({ geometry: geometry() });
+    // 고른 모양을 다 불러온 뒤 처음 모양을 더한다(위 시험과 같은 까닭)
+    const view = render(
+      <ModelViewer model={model} dimensionsMm={selectedSize} />,
+    );
+    await screen.findByTestId('scene');
+    view.rerender(
+      <ModelViewer
+        model={model}
+        dimensionsMm={selectedSize}
+        holdModel={hold}
+        holdDimensionsMm={holdDimensionsMm}
+      />,
+    );
+    await waitFor(() => expect(parseModel).toHaveBeenCalledTimes(2));
+    return view;
+  }
+
+  it('누르는 동안 처음 모양의 치수로 눈금을 깔고, 떼면 고른 모양의 눈금으로 돌아온다', async () => {
+    const view = await holdView(firstSize);
+    expect(screen.getByTestId('scene').dataset.grid).toBe('10:60');
+    view.rerender(
+      <ModelViewer
+        model={model}
+        dimensionsMm={selectedSize}
+        holdModel={hold}
+        holdDimensionsMm={firstSize}
+        holding
+      />,
+    );
+    expect(screen.getByTestId('scene').dataset.grid).toBe('10:40');
+    expect(screen.getByText('바닥 눈금 한 칸 10mm')).toBeTruthy();
+    view.rerender(
+      <ModelViewer
+        model={model}
+        dimensionsMm={selectedSize}
+        holdModel={hold}
+        holdDimensionsMm={firstSize}
+      />,
+    );
+    expect(screen.getByTestId('scene').dataset.grid).toBe('10:60');
+  });
+
+  it('처음 모양의 치수를 모르면 누르는 동안 눈금을 걷는다(다른 크기의 눈금을 두지 않는다)', async () => {
+    const view = await holdView();
+    view.rerender(
+      <ModelViewer
+        model={model}
+        dimensionsMm={selectedSize}
+        holdModel={hold}
+        holding
+      />,
+    );
+    expect(screen.getByTestId('scene').dataset.grid).toBeUndefined();
+  });
+});
+
 describe('주소만 새로 받을 때', () => {
   it('같은 모델의 새 주소는 다시 받지 않고 그린 모양과 시점을 그대로 둔다', async () => {
     const mesh = geometry();

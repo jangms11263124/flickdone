@@ -47,6 +47,11 @@ export type ModelViewerProps = {
    * holding이면 카메라 각도를 그대로 둔 채 이 모델로 바꿔 보입니다.
    */
   holdModel?: ViewerModel | null;
+  /**
+   * 누르는 동안 보일 모델의 실제 치수(mm). 있으면 그 모델을 보이는 동안 그 크기로 바닥 눈금을 깐다.
+   * 없으면 그동안 눈금을 걷는다(고른 모양의 눈금을 다른 크기의 모델 아래에 두지 않는다) (5차 QA 21번)
+   */
+  holdDimensionsMm?: ModelDimensionsMm | null;
   holding?: boolean;
   /**
    * 파일 1단위가 몇 mm인지 (mm 1, inch 25.4). 서버 치수(dimensionsMm)가 아직 없을 때 파일 좌표 크기에 곱해 바닥 눈금을 깐다.

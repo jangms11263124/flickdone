@@ -88,6 +88,7 @@ export function GenResultStage({
               key === holdModel?.key ? firstPreview.reload() : preview.reload()
             }
             holdModel={holdModel}
+            holdSizeMm={firstVersion?.job.result.mesh.bboxMm}
             holding={holding}
             corner={
               holdModel && (

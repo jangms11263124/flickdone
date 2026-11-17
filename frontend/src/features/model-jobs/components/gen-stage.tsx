@@ -30,6 +30,8 @@ export function renderJobViewer(props: ModelViewerProps): ReactNode {
     <ModelViewer
       model={props.model}
       holdModel={props.holdModel}
+      // 처음 모양을 누르는 동안에도 그 크기로 바닥 눈금을 깐다 (5차 QA 21번)
+      holdDimensionsMm={props.holdSizeMm}
       holding={props.holding}
       corner={props.corner}
       onLoadError={(key) => props.onLoadError?.(key)}

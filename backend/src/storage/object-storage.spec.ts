@@ -8,6 +8,7 @@ import { ApiExceptionFilter } from '../common/api-exception.filter';
 import { validateEnv, type Env } from '../config/env';
 import {
   attachmentDisposition,
+  DOWNLOAD_URL_TTL_SECONDS,
   newObjectKey,
   readBoundedObject,
   S3ObjectStorage,
@@ -201,6 +202,17 @@ describe('S3ObjectStorage 서명 URL', () => {
     expect(url.searchParams.get('response-content-disposition')).toBe(
       attachmentDisposition('사양서.pdf'),
     );
+  });
+
+  it('GET: 유효 시간을 주면 그 초만큼 서명한다(원본 내려받기 1시간)', async () => {
+    const url = new URL(
+      await storage.presignGet('files/a.stl', {
+        contentType: 'model/stl',
+        fileName: 'a.stl',
+        expiresInSeconds: DOWNLOAD_URL_TTL_SECONDS,
+      }),
+    );
+    expect(url.searchParams.get('X-Amz-Expires')).toBe('3600');
   });
 
   it('공개 주소·서명 버킷이 없으면 STORAGE_ENDPOINT·STORAGE_BUCKET으로 서명한다', async () => {

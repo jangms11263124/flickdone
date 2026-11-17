@@ -11,6 +11,7 @@ import { analysisJobs, modelJobs, uploadedFiles } from '../db/schema';
 import {
   CONTENT_TYPES,
   describeStorageError,
+  DOWNLOAD_URL_TTL_SECONDS,
   newObjectKey,
   ObjectStorage,
   SIGNED_URL_TTL_SECONDS,
@@ -226,8 +227,8 @@ export class FilesService {
   }
 
   /**
-   * GET /files/{fileId}/download-url: 3D 뷰어·사양서 확인용 5분짜리 서명 GET URL (불변 키).
-   * PREVIEW면 가장 최근 성공 결과의 미리보기 메시, 없으면 원본. 항상 attachment로 내려받게 한다 (ERD 3.3·3.14)
+   * GET /files/{fileId}/download-url: 서명 GET URL (불변 키). 3D 뷰어용 PREVIEW는 5분, 원본 내려받기(사양서·모델 파일)는 1시간.
+   * PREVIEW면 가장 최근 성공 결과의 미리보기 메시, 없으면 원본. 항상 attachment로 내려받게 한다 (ERD 3.3·3.14, 5차 QA 24번)
    */
   async downloadUrl(request: Request, fileId: string, query: unknown) {
     const actor = await this.actors.resolve(request);
@@ -248,11 +249,15 @@ export class FilesService {
             .where(eq(modelJobs.resultFileId, file.id))
             .limit(1)
         : [];
-    const expiresAt = new Date(Date.now() + SIGNED_URL_TTL_SECONDS * 1000);
+    // 뷰어가 바로 여는 미리보기는 5분, 사람이 내려받는 원본은 큰 파일·다시 열기를 생각해 1시간
+    const ttlSeconds =
+      purpose === 'PREVIEW' ? SIGNED_URL_TTL_SECONDS : DOWNLOAD_URL_TTL_SECONDS;
+    const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
     // 미리보기 메시는 원본 형식과 상관없이 binary STL이다 (docs/api.md 3장, AI 112)
     const url = await this.storage.presignGet(preview ?? file.storageKey, {
       contentType: preview ? CONTENT_TYPES.STL : CONTENT_TYPES[file.format],
       fileName: preview ? previewName(file) : downloadName(file),
+      expiresInSeconds: ttlSeconds,
     });
     return {
       url,
