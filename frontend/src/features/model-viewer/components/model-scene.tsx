@@ -7,7 +7,6 @@ import {
   BufferGeometry as ThreeBufferGeometry,
   Color,
   DoubleSide,
-  EdgesGeometry,
   LineBasicMaterial,
   LineSegments,
   PerspectiveCamera,
@@ -26,6 +25,7 @@ import {
 import type { BufferGeometry } from 'three';
 import type { StageGrid } from '../utils/stage-grid';
 import type { ViewerGestures } from './viewer-gestures';
+import { previewEdges } from '../utils/preview-edges';
 
 type SceneProps = {
   geometry: BufferGeometry;
@@ -127,11 +127,13 @@ function StageFloor({
   grid,
   majorColor,
   minorColor,
+  shadows,
 }: Readonly<{
   geometry: BufferGeometry;
   grid: StageGrid;
   majorColor: string;
   minorColor: string;
+  shadows: boolean;
 }>) {
   const helper = useMemo(() => {
     const unit = 3 / grid.longestMm;
@@ -152,7 +154,21 @@ function StageFloor({
     },
     [helper],
   );
-  return <primitive object={helper} />;
+  return (
+    <group>
+      <primitive object={helper} />
+      {shadows && (
+        <mesh
+          receiveShadow
+          rotation={[-Math.PI / 2, 0, 0]}
+          position={[0, helper.position.y - 0.006, 0]}
+        >
+          <planeGeometry args={[FLOOR_SCALE * 3, FLOOR_SCALE * 3]} />
+          <shadowMaterial transparent opacity={0.24} />
+        </mesh>
+      )}
+    </group>
+  );
 }
 
 /** 바닥을 모델의 가장 긴 변의 이만큼까지 깔아 화면 끝까지 눈금이 보이게 한다(끝은 흐려져 끝없는 바닥처럼 보인다) */
@@ -271,9 +287,17 @@ function Model({
   color,
   opacity,
   edgeColor,
-}: SceneProps & { color: string; opacity: number; edgeColor: string }) {
-  const edges = useMemo(() => new EdgesGeometry(geometry, 30), [geometry]);
-  useEffect(() => () => edges.dispose(), [edges]);
+  enhanced,
+}: SceneProps & {
+  color: string;
+  opacity: number;
+  edgeColor: string;
+  enhanced: boolean;
+}) {
+  const edges = useMemo(
+    () => (enhanced ? previewEdges(geometry) : null),
+    [geometry, enhanced],
+  );
   // Three.js의 가변 객체는 렌더 중 훅 값에서 고치지 않고, effect에서 store의 get()으로 꺼냅니다.
   const get = useThree((state) => state.get);
   const size = useThree((state) => state.size);
@@ -382,21 +406,27 @@ function Model({
 
   return (
     <group>
-      <mesh>
+      <mesh
+        castShadow={enhanced && opacity === 1}
+        receiveShadow={enhanced && opacity === 1}
+      >
         <primitive object={geometry} attach="geometry" dispose={null} />
         <meshStandardMaterial
           color={color}
           metalness={0.02}
-          roughness={0.67}
+          roughness={enhanced ? 0.42 : 0.67}
           side={DoubleSide}
           transparent={opacity < 1}
           opacity={opacity}
           depthWrite={opacity === 1}
         />
       </mesh>
-      <lineSegments geometry={edges}>
-        <lineBasicMaterial color={edgeColor} transparent opacity={0.65} />
-      </lineSegments>
+      {edges && (
+        <lineSegments>
+          <primitive object={edges} attach="geometry" dispose={null} />
+          <lineBasicMaterial color={edgeColor} transparent opacity={0.35} />
+        </lineSegments>
+      )}
     </group>
   );
 }
@@ -410,8 +440,11 @@ export default function ModelScene(props: SceneProps) {
   const palette = override ?? themeColors;
   const materialCode = useContext(ViewerMaterialContext);
   const appearance = materialCode ? VIEWER_MATERIALS[materialCode] : undefined;
+  const lighting = tokens.viewer.lighting;
+  const museumLighting = tokens.viewer.museumLighting;
   return (
     <Canvas
+      shadows={!override}
       frameloop="demand"
       dpr={[1, 1.5]}
       camera={{ position: [4.4, 2.3, 6.4], fov: 34, near: 0.01, far: 200 }}
@@ -424,19 +457,63 @@ export default function ModelScene(props: SceneProps) {
         </p>
       }
     >
-      <ambientLight intensity={0.45} />
-      <hemisphereLight args={['#ffffff', '#656b75', 0.9]} />
-      <directionalLight position={[-4, 5, 5]} intensity={3} color="#ffffff" />
-      <directionalLight
-        position={[4, 1, -3]}
-        intensity={0.55}
-        color="#ffffff"
-      />
+      {override ? (
+        <>
+          <ambientLight intensity={1.15} />
+          <hemisphereLight
+            args={[museumLighting.sky, museumLighting.ground, 1.6]}
+          />
+          <directionalLight
+            position={[-4, 5, 5]}
+            intensity={2.4}
+            color={museumLighting.key}
+          />
+          <directionalLight
+            position={[4, 1, -3]}
+            intensity={1.8}
+            color={museumLighting.fill}
+          />
+        </>
+      ) : (
+        <>
+          <ambientLight intensity={0.25} />
+          <hemisphereLight args={[lighting.sky, lighting.ground, 0.65]} />
+          <spotLight
+            castShadow
+            position={[-3, 5, 4]}
+            intensity={140}
+            angle={0.6}
+            penumbra={0.7}
+            color={lighting.key}
+            shadow-mapSize={[1024, 1024]}
+            shadow-camera-near={0.1}
+            shadow-camera-far={20}
+            shadow-normalBias={0.025}
+          />
+          <directionalLight
+            position={[4, 2, 3]}
+            intensity={0.65}
+            color={lighting.fill}
+          />
+          <directionalLight
+            position={[2, 4, -5]}
+            intensity={1.3}
+            color={lighting.rim}
+          />
+        </>
+      )}
       <Model
         {...props}
-        color={appearance?.color ?? override?.['viewer-model'] ?? '#9299a3'}
+        color={
+          override?.['viewer-model'] ??
+          appearance?.color ??
+          themeColors['viewer-model']
+        }
         opacity={appearance?.opacity ?? 1}
-        edgeColor={resolvedTheme === 'dark' ? '#d8dde4' : '#505864'}
+        edgeColor={
+          override?.['viewer-grid-major'] ?? themeColors['viewer-edge']
+        }
+        enhanced={!override}
       />
       {props.grid && (
         <StageFloor
@@ -444,6 +521,7 @@ export default function ModelScene(props: SceneProps) {
           grid={props.grid}
           majorColor={palette['viewer-grid-major']}
           minorColor={palette['viewer-grid-minor']}
+          shadows={!override}
         />
       )}
       {props.markers && props.markers.length > 0 && (
