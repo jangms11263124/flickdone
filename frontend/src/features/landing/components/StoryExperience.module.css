@@ -1165,6 +1165,11 @@ html:has(.page) {
   gap: 4px;
   min-height: 44px;
 }
+/* 사이트 로고는 이름과 조금 더 띄운다 (S15P31D110-431) */
+.footerLinks svg {
+  flex: none;
+  margin-right: 2px;
+}
 .footer h2 {
   margin-bottom: 12px;
   font-size: 12px;

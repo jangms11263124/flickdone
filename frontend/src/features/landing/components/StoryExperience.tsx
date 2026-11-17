@@ -5,18 +5,30 @@ import { flushSync } from 'react-dom';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
+import { Landmark } from 'lucide-react';
 
 import { FlickdoneLogo } from '@/components/layout/flickdone-logo';
 
 import type { SceneResult } from './ChamberScene';
+import { InstagramIcon, LinkedInIcon, OrinuIcon } from './FooterIcons';
 import styles from './StoryExperience.module.css';
 
 const QUOTE_START = '/quote/new';
+const MUSEUM = '/tactilemuseum';
 // 푸터 링크는 오리누 회사 사이트 푸터와 같다(그 사이트 메뉴 열은 이 서비스와 무관해 뺐다)
+// 사이트마다 로고를 앞에 둔다 (S15P31D110-431)
 const COMPANY_LINKS = [
-  { label: 'orinu.ai', href: 'https://orinu.ai' },
-  { label: 'LinkedIn', href: 'https://www.linkedin.com/company/orinu-ai/' },
-  { label: 'Instagram', href: 'https://www.instagram.com/orinu.ai/' },
+  { label: 'orinu.ai', href: 'https://orinu.ai', icon: OrinuIcon },
+  {
+    label: 'LinkedIn',
+    href: 'https://www.linkedin.com/company/orinu-ai/',
+    icon: LinkedInIcon,
+  },
+  {
+    label: 'Instagram',
+    href: 'https://www.instagram.com/orinu.ai/',
+    icon: InstagramIcon,
+  },
 ];
 const POLICY_LINKS = [
   { label: '개인정보처리방침', href: 'https://orinu.org/ko/privacy' },
@@ -645,13 +657,21 @@ export function StoryExperience() {
             </a>
             <p>아이디어에서 실물까지.</p>
             <ul className={styles.footerLinks} aria-label="오리누 채널">
-              {COMPANY_LINKS.map((link) => (
-                <li key={link.href}>
-                  <a href={link.href}>
-                    {link.label} <span aria-hidden="true">↗</span>
+              {COMPANY_LINKS.map(({ label, href, icon: Icon }) => (
+                <li key={href}>
+                  <a href={href}>
+                    <Icon />
+                    {label} <span aria-hidden="true">↗</span>
                   </a>
                 </li>
               ))}
+              {/* 같은 서비스 안의 공개 촉각 미술관. 다른 사이트가 아니라 ↗를 붙이지 않는다 */}
+              <li>
+                <Link href={MUSEUM}>
+                  <Landmark size={16} aria-hidden="true" />
+                  촉각 미술관
+                </Link>
+              </li>
             </ul>
           </div>
           <section
