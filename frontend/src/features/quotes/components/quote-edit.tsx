@@ -35,6 +35,7 @@ import {
   type ModelVersion,
 } from '@/features/model-jobs/utils/model-versions';
 import { FileModelViewer } from '@/features/model-viewer/components/file-model-viewer';
+import { ViewerMaterialContext } from '@/features/model-viewer/components/viewer-palette';
 import { previewRevision } from '@/features/model-viewer/hooks/use-file-preview';
 import { cn } from '@/lib/utils';
 import {
@@ -717,41 +718,46 @@ function QuoteEditBody({
               {/* 다른 모델 · 제작 조건을 보는 동안 다 만들면 모델 칸 왼쪽 아래에 알린다(와이어프레임 v1.1).
                   화면 읽기가 알림을 읽도록 알림 칸은 늘 그려 둔다 (docs/screens.md 5장 43번) */}
               <div className="relative flex flex-col lg:min-h-0 lg:flex-1">
-                {selectedMade ? (
-                  madeStage(selectedMade)
-                ) : (
-                  <FileModelViewer
-                    file={selected?.file ?? null}
-                    analysis={selected && analyses[selected.file.fileId]}
-                    inaccessible={
-                      !!selected && inaccessible.has(selected.file.fileId)
-                    }
-                    analysisUnavailable={
-                      !!selected && unavailable.has(selected.file.fileId)
-                    }
-                    onRetryAnalysis={retryAnalyses}
-                    reanalyze={
-                      selected && {
-                        pending: reanalysis.pending.has(selected.file.fileId),
-                        error: reanalysis.errors[selected.file.fileId] ?? null,
-                        // AI가 읽는 동안 분석이 바뀌면 판이 바뀌어 결과가 버려진다 (docs/screens.md 5장 22번)
-                        disabled: locked,
-                        onReanalyze: () =>
-                          reanalysis.reanalyze(selected.file.fileId),
+                <ViewerMaterialContext.Provider
+                  value={selected?.options.materialCode ?? null}
+                >
+                  {selectedMade ? (
+                    madeStage(selectedMade)
+                  ) : (
+                    <FileModelViewer
+                      file={selected?.file ?? null}
+                      analysis={selected && analyses[selected.file.fileId]}
+                      inaccessible={
+                        !!selected && inaccessible.has(selected.file.fileId)
                       }
-                    }
-                    enabled={sessionReady}
-                    scopeKey={viewerScope}
-                    // 휴대폰 첫 화면에 조건이 보이게 미리보기를 낮추고 단위를 뷰어에 겹쳐 쓴다
-                    compactPhone
-                    replace={
-                      selected && {
-                        onReplace: () => openReplace(selected.itemNo),
-                        disabled: locked || uploads.busy,
+                      analysisUnavailable={
+                        !!selected && unavailable.has(selected.file.fileId)
                       }
-                    }
-                  />
-                )}
+                      onRetryAnalysis={retryAnalyses}
+                      reanalyze={
+                        selected && {
+                          pending: reanalysis.pending.has(selected.file.fileId),
+                          error:
+                            reanalysis.errors[selected.file.fileId] ?? null,
+                          // AI가 읽는 동안 분석이 바뀌면 판이 바뀌어 결과가 버려진다 (docs/screens.md 5장 22번)
+                          disabled: locked,
+                          onReanalyze: () =>
+                            reanalysis.reanalyze(selected.file.fileId),
+                        }
+                      }
+                      enabled={sessionReady}
+                      scopeKey={viewerScope}
+                      // 휴대폰 첫 화면에 조건이 보이게 미리보기를 낮추고 단위를 뷰어에 겹쳐 쓴다
+                      compactPhone
+                      replace={
+                        selected && {
+                          onReplace: () => openReplace(selected.itemNo),
+                          disabled: locked || uploads.busy,
+                        }
+                      }
+                    />
+                  )}
+                </ViewerMaterialContext.Provider>
               </div>
 
               {!selectedMade && (

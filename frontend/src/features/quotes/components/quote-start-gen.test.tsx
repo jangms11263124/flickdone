@@ -238,7 +238,7 @@ describe('QuoteStart 말로 만들기 (4차 QA 4번: 견적은 제작 조건 고
     });
     // 1개 제한: 확정한 모델이 있으면 대화 칸을 덮는다
     expect(
-      screen.getByText('대화로 만든 모델은 견적에 1개만 넣을 수 있어요'),
+      screen.getByText('자연어로 만든 모델은 견적 당 1개씩 가능해요'),
     ).toBeTruthy();
     expect(composer().disabled).toBe(true);
 

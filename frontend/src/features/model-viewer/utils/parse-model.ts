@@ -10,6 +10,7 @@ import type { Object3D } from 'three';
 import {
   mergeGeometries,
   mergeVertices,
+  toCreasedNormals,
 } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ViewerModel } from '../types';
 
@@ -134,11 +135,15 @@ export async function parseModel(
     }
     geometry.clearGroups();
     if (position.count < 450_000) {
-      const smooth = mergeVertices(geometry, 0.00002);
+      const smooth = mergeVertices(
+        toCreasedNormals(geometry, Math.PI / 6),
+        0.00002,
+      );
       geometry.dispose();
       geometry = smooth;
+    } else {
+      geometry.computeVertexNormals();
     }
-    geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
     return {
       geometry,

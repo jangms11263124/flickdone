@@ -154,7 +154,7 @@ export function UploadChips({
                 />
               )}
               <span className="min-w-0 font-filename">
-                <MiddleTruncate text={displayName} />
+                <MiddleTruncate text={displayName} ellipsis="end" />
               </span>
               {item.status === 'sending' && (
                 // 진행률은 눈으로만(바뀔 때마다 읽으면 시끄럽다). 화면 읽기는 '올리는 중'을 읽는다

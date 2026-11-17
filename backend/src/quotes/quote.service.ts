@@ -21,6 +21,7 @@ import {
   loadMasterNames,
   quoteCodes,
   quoteDocument,
+  recipientText,
   supplierFromEnv,
   type ConfigReader,
 } from '../documents/business-documents';
@@ -504,7 +505,7 @@ export class QuoteService {
     // 견적서 받는 분은 구매자인 회원이다. 주문 여부·배송지로 바꾸지 않는다(5차 QA 리뷰).
     // 비회원 견적은 행이 없다
     const [owner] = await db
-      .select({ name: s.users.name })
+      .select({ name: s.users.name, phone: s.users.phone })
       .from(s.quotes)
       .innerJoin(s.users, eq(s.users.id, s.quotes.customerId))
       .where(eq(s.quotes.quoteNo, quote.quoteNo));
@@ -513,7 +514,10 @@ export class QuoteService {
       body: await renderPdf(
         quoteDocument(quote, names, new Date(), {
           supplier: supplierFromEnv(config),
-          recipient: owner?.name ?? null,
+          recipient: recipientText(
+            owner ? { recipientName: owner.name, phone: owner.phone } : null,
+            null,
+          ),
         }),
       ),
     };

@@ -140,15 +140,20 @@ export type Supplier = {
 export type Parties = { supplier: Supplier; recipient: string | null };
 
 /**
- * 주문서의 받는 분. 배송지 이름 · 연락처가 있으면 쓰고, 없으면 회원 이름으로 돌아간다.
- * 견적서는 구매자인 회원 이름을 유지하므로 이 함수를 사용하지 않는다(5차 QA 리뷰).
+ * 문서의 이름 · 연락처 표기. 주문서는 배송지, 견적서는 구매자 회원 정보를 넘긴다.
+ * 연락처가 없는 예전 회원·주문은 이름만 표시한다.
  */
 export function recipientText(
-  shipping: { recipientName: string; phone: string } | null | undefined,
+  contact:
+    { recipientName: string | null; phone: string | null } | null | undefined,
   memberName: string | null,
 ): string | null {
-  if (!shipping) return memberName;
-  return `${shipping.recipientName} · ${phoneText(shipping.phone)}`;
+  if (!contact) return memberName;
+  return (
+    [contact.recipientName, contact.phone && phoneText(contact.phone)]
+      .filter(Boolean)
+      .join(' · ') || null
+  );
 }
 
 /** 타입을 붙인 ConfigService<Env, true>(알림 발송기)와 붙이지 않은 것을 함께 받는다 */

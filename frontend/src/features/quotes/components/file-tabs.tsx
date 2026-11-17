@@ -107,7 +107,11 @@ export function FileTabs({
                 onClick={() => onSelect(item.itemNo)}
                 className={cn(chipButtonClassName, tabPadding)}
               >
-                <MiddleTruncate text={displayName} className="font-filename" />
+                <MiddleTruncate
+                  text={displayName}
+                  className="font-filename"
+                  ellipsis="end"
+                />
                 {label && (
                   <Badge tone={label.tone} icon={null}>
                     {label.text}

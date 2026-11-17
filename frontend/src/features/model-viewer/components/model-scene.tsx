@@ -7,6 +7,7 @@ import {
   BufferGeometry as ThreeBufferGeometry,
   Color,
   DoubleSide,
+  EdgesGeometry,
   LineBasicMaterial,
   LineSegments,
   PerspectiveCamera,
@@ -17,7 +18,11 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { useTheme } from '@/features/theme/use-theme';
 import tokens from '@/styles/tokens.json';
-import { ViewerPaletteContext } from './viewer-palette';
+import {
+  ViewerMaterialContext,
+  ViewerPaletteContext,
+  VIEWER_MATERIALS,
+} from './viewer-palette';
 import type { BufferGeometry } from 'three';
 import type { StageGrid } from '../utils/stage-grid';
 import type { ViewerGestures } from './viewer-gestures';
@@ -264,7 +269,11 @@ function Model({
   viewKey,
   gestures = 'page',
   color,
-}: SceneProps & { color: string }) {
+  opacity,
+  edgeColor,
+}: SceneProps & { color: string; opacity: number; edgeColor: string }) {
+  const edges = useMemo(() => new EdgesGeometry(geometry, 30), [geometry]);
+  useEffect(() => () => edges.dispose(), [edges]);
   // Three.js의 가변 객체는 렌더 중 훅 값에서 고치지 않고, effect에서 store의 get()으로 꺼냅니다.
   const get = useThree((state) => state.get);
   const size = useThree((state) => state.size);
@@ -372,15 +381,23 @@ function Model({
   }, [get, geometry, reset, size.width, size.height, label, hintId, viewKey]);
 
   return (
-    <mesh>
-      <primitive object={geometry} attach="geometry" dispose={null} />
-      <meshStandardMaterial
-        color={color}
-        metalness={0.02}
-        roughness={0.67}
-        side={DoubleSide}
-      />
-    </mesh>
+    <group>
+      <mesh>
+        <primitive object={geometry} attach="geometry" dispose={null} />
+        <meshStandardMaterial
+          color={color}
+          metalness={0.02}
+          roughness={0.67}
+          side={DoubleSide}
+          transparent={opacity < 1}
+          opacity={opacity}
+          depthWrite={opacity === 1}
+        />
+      </mesh>
+      <lineSegments geometry={edges}>
+        <lineBasicMaterial color={edgeColor} transparent opacity={0.65} />
+      </lineSegments>
+    </group>
   );
 }
 
@@ -391,6 +408,8 @@ export default function ModelScene(props: SceneProps) {
   const themeColors =
     resolvedTheme === 'dark' ? tokens.themes.dark : tokens.color;
   const palette = override ?? themeColors;
+  const materialCode = useContext(ViewerMaterialContext);
+  const appearance = materialCode ? VIEWER_MATERIALS[materialCode] : undefined;
   return (
     <Canvas
       frameloop="demand"
@@ -405,11 +424,20 @@ export default function ModelScene(props: SceneProps) {
         </p>
       }
     >
-      <ambientLight intensity={1.15} />
-      <hemisphereLight args={['#e4efff', '#182a45', 1.6]} />
-      <directionalLight position={[-4, 5, 5]} intensity={2.4} color="#eff6ff" />
-      <directionalLight position={[4, 1, -3]} intensity={1.8} color="#3e83ff" />
-      <Model {...props} color={palette['viewer-model']} />
+      <ambientLight intensity={0.45} />
+      <hemisphereLight args={['#ffffff', '#656b75', 0.9]} />
+      <directionalLight position={[-4, 5, 5]} intensity={3} color="#ffffff" />
+      <directionalLight
+        position={[4, 1, -3]}
+        intensity={0.55}
+        color="#ffffff"
+      />
+      <Model
+        {...props}
+        color={appearance?.color ?? override?.['viewer-model'] ?? '#9299a3'}
+        opacity={appearance?.opacity ?? 1}
+        edgeColor={resolvedTheme === 'dark' ? '#d8dde4' : '#505864'}
+      />
       {props.grid && (
         <StageFloor
           geometry={props.geometry}

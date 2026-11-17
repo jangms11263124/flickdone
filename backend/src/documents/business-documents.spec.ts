@@ -408,14 +408,14 @@ describe('194 견적서·주문서 PDF 내용', () => {
 });
 
 describe('견적서 받는 분 (5차 QA 리뷰)', () => {
-  it('주문 배송지가 생겨도 같은 견적서의 받는 분은 구매자인 회원 이름이다', async () => {
+  it('주문 배송지가 생겨도 견적서에는 구매자 이름과 연락처를 표시한다', async () => {
     let ordered = false;
     const db = {
       select: () => ({
         from: (table: unknown) => {
           const rows =
             table === tables.quotes
-              ? [{ name: '김구매' }]
+              ? [{ name: '김구매', phone: '01012345678' }]
               : table === tables.orders && ordered
                 ? [{ recipientName: '박배송', phone: '010-9876-5432' }]
                 : [];
@@ -452,7 +452,10 @@ describe('견적서 받는 분 (5차 QA 리뷰)', () => {
       await QuoteService.documentPdf(db, undefined, sameQuote);
       expect(render).toHaveBeenCalledTimes(2);
       for (const [document] of render.mock.calls) {
-        expect(document.meta).toContainEqual(['받는 분', '김구매']);
+        expect(document.meta).toContainEqual([
+          '받는 분',
+          '김구매 · 010-1234-5678',
+        ]);
         expect(JSON.stringify(document.meta)).not.toContain('박배송');
       }
     } finally {
@@ -462,6 +465,21 @@ describe('견적서 받는 분 (5차 QA 리뷰)', () => {
 });
 
 describe('recipientText (5차 QA 2번)', () => {
+  it.each([
+    ['김오리', '01012345678', '김오리 · 010-1234-5678'],
+    ['김오리', null, '김오리'],
+    [null, '021234567', '02-123-4567'],
+    [null, null, null],
+  ])(
+    '견적서 회원 이름 %s와 연락처 %s를 함께 표시한다',
+    (name, phone, expected) => {
+      const doc = quoteDocument(quote(), names, NOW, {
+        supplier: {},
+        recipient: recipientText({ recipientName: name, phone }, null),
+      });
+      expect(doc.meta[0]).toEqual(['받는 분', expected ?? '-']);
+    },
+  );
   it('주문할 때 적은 받는 분 이름 · 연락처(하이픈 꼴)를 회원 이름보다 먼저 쓴다', () => {
     expect(
       recipientText(
