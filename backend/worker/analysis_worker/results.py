@@ -107,8 +107,7 @@ def _feature_complete(value):
     state = entry["state"]
     if state in ("FAILED", "NOT_RUN"):
         # 형식이 맞는 미측정은 재시도해도 같은 결과라 완결된 결과로 저장한다. 판정은 BE가 미완료·검토로 (110 BE 합의)
-        # shortcut: 측정 내부 기한 초과(FAILED)도 분석 키로 재사용돼 같은 파일은 다시 재지 않는다,
-        # 부재 프로파일 승인 등으로 미세 피처가 자동 견적을 열게 되면 기한 초과 사유는 재사용에서 빼기
+        # 기한 초과(FEATURE_TIMEOUT 등)로 빠진 결과는 저장하되 재사용하지 않는다(reusable_result, MR !442 리뷰)
         _failed_feature(entry, number)
         return True
     if not _identifier(entry["method"]) or entry["reasonCode"] is not None:
@@ -362,6 +361,52 @@ def _require_complete(value):
         or not _p01_complete(value)
     ):
         raise WorkerError("INCOMPLETE_MEASUREMENTS")
+
+
+# 서버가 바쁘면 달라질 수 있는 사유(단계 시간·메모리 상한, 전체 기한). 다시 분석하면 측정될 수 있다
+RESOURCE_LIMIT_SUFFIXES = (
+    "_TIME_LIMIT",
+    "_TIMEOUT",
+    "_MEMORY_LIMIT",
+    "_MEMORY_ESTIMATE_LIMIT",
+    "_DEADLINE_EXCEEDED",
+)
+
+
+def reusable_result(value: dict) -> bool:
+    """같은 분석 키의 다음 작업(재업로드·운영자 재분석)이 그대로 다시 써도 되는 결과인지 (MR !442 리뷰).
+
+    - 시간·메모리 상한으로 빠진 측정이 있으면 다시 쓰지 않는다. 다시 분석하면 측정될 수 있다.
+    - 벽 두께(P01)·내부 빈 공간·자기 교차가 비어 있고 그 사유가 analysisDiagnostics에만 있으면 다시 쓰지 않는다.
+      DB 행에는 analysisDiagnostics가 없어 재사용할 때 validate_measurements를 통과하지 못한다.
+    """
+    if _has_resource_reason(value.get("measurementStatus")) or _has_resource_reason(
+        value.get("analysisDiagnostics")
+    ):
+        return False
+    if value["repairStatus"] == "FAILED":
+        return True
+    if value["hasEnclosedCavity"] is None or value["hasSelfIntersection"] is None:
+        return False
+    if value["wallThicknessP01Mm"] is not None:
+        return True
+    # 행만으로 확인되는 P01 미측정(국소 벽 계산 범위 밖)은 지금처럼 다시 쓴다
+    local = (value["measurementStatus"] or {}).get("wallLocalMinMm")
+    return (
+        isinstance(local, dict)
+        and local.get("state") == "FAILED"
+        and local.get("reasonCode") == "NUMERIC_RANGE_UNSUPPORTED"
+    )
+
+
+def _has_resource_reason(value):
+    if isinstance(value, str):
+        return value.endswith(RESOURCE_LIMIT_SUFFIXES)
+    if isinstance(value, dict):
+        return any(_has_resource_reason(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_has_resource_reason(v) for v in value)
+    return False
 
 
 def _diagnostic_reason(value, key):

@@ -8,18 +8,22 @@ import time
 
 from .joblog import JobLog, error_fields, since
 from .lease import Lease
-from .models import LeaseLost, ParseFailure, WorkerError, analysis_key
+from .models import LeaseLost, ParseFailure, WorkerError, analysis_key, job_only_key
 from .process import ANALYZER_RESERVE_SECONDS, MIN_ANALYZER_SECONDS, run_analyzer
 from .results import (
     PIN_DEPENDENT_FIELDS,
     artifact_path,
     mesh_errors,
     pin_split,
+    reusable_result,
     row_measurements,
     validate_measurements,
 )
 
 logger = logging.getLogger(__name__)
+
+# 같은 파일이어도 다시 하면 될 수 있는 실패. 첫 시도에서만 한 번 더 돌린다 (MR !442 리뷰)
+TRANSIENT_ERRORS = ("STORAGE_UNAVAILABLE", "ANALYZER_RESOURCE_CHECK_FAILED")
 
 
 class AnalysisWorker:
@@ -138,11 +142,21 @@ class AnalysisWorker:
             )
         )
 
+    def _extra_attempt(self, claim, code):
+        """시도가 1번이어도 한 번 더 돌릴 실패인지 (MR !442 리뷰).
+
+        - 동시 실행 메모리 초과: 단독 실행으로 한 번 더(단독 실행은 다시 넘어도 끝난다)
+        - 다시 하면 될 일시 오류(저장소 연결·메모리 확인 실패): 첫 시도에서만 한 번 더(장애가 이어져도 끝없이 돌지 않는다)
+        """
+        if self._memory_fallback(claim, code):
+            return True
+        return code in TRANSIENT_ERRORS and (claim.attempt or 1) == 1
+
     def _fail(self, claim, code, log, started, exc, *, parse_error=False):
-        fallback = self._memory_fallback(claim, code)
+        extra = self._extra_attempt(claim, code)
         try:
             status = self.repository.fail(
-                claim, code, parse_error=parse_error, extra_attempt=fallback
+                claim, code, parse_error=parse_error, extra_attempt=extra
             )
         except LeaseLost:
             log.warning("JOB_FENCED", reason="LEASE_LOST", seconds=since(started))
@@ -160,9 +174,9 @@ class AnalysisWorker:
             log.error("JOB_FAILED", **fields)
         else:
             # 재시도는 단독 실행이다(capacity.needs_exclusive: 이전 시도가 있으면 단독)
-            if fallback and claim.attempt is not None:
+            if extra and claim.attempt is not None:
                 fields["max_attempts"] = claim.attempt + 1
-            context = {"exclusive_next": fallback}
+            context = {"exclusive_next": self.capacity is not None}
             log.warning("JOB_RETRY", context=context, **fields)
         return status
 
@@ -200,6 +214,10 @@ class AnalysisWorker:
             if result.get("analyzerVersion") != self.analyzer_version:
                 raise WorkerError("ANALYZER_VERSION_MISMATCH")
             measurements = dict(validate_measurements(result))
+            if not reusable_result(measurements):
+                # 시간 상한 등으로 빠진 측정은 다시 분석하면 채워질 수 있어 이 작업만의 키로 저장한다.
+                # 출력 파일 경로·작업의 analysis_key도 이 키를 쓴다(BE는 작업과 결과의 키가 같아야 가격을 낸다)
+                key = job_only_key(key, claim.request)
             with log.stage("upload"):
                 self._artifacts(claim, key, directory, measurements, lease)
             lease.check()

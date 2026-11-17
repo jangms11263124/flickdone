@@ -165,13 +165,14 @@ class JobRepository:
             )
             # Recheck the actual clock after all writes, including lock/unique-index waits.
             changed = conn.execute(
-                """UPDATE analysis_jobs SET status = 'SUCCEEDED', mesh_analysis_id = %s,
+                """UPDATE analysis_jobs SET status = 'SUCCEEDED', mesh_analysis_id = %s, analysis_key = %s,
                 reused = %s, failure_reason = NULL, last_error = NULL, finished_at = clock_timestamp(), lease_until = NULL
                 WHERE id = %s AND """
                 + ACTIVE
                 + RETURN_ID,
                 (
                     analysis_id,
+                    key,
                     reused_id is not None,
                     claim.request.job_id,
                     claim.attempt_id,
@@ -269,10 +270,10 @@ class JobRepository:
         return existing["id"]
 
     def fail(self, claim: Claim, code: str, *, parse_error=False, extra_attempt=False):
-        """extra_attempt: 동시 실행 메모리 상한을 넘은 시도. 남은 시도가 없어도 단독 실행으로 한 번 더 돌린다.
+        """extra_attempt: 남은 시도가 없어도 한 번 더 돌릴 실패(service._extra_attempt).
 
-        분석 작업은 1번만 시도한다(BE ANALYSIS_MAX_ATTEMPTS). 작은 파일은 동시 실행(2GiB)으로 먼저
-        돌기 때문에, 이 경우만 최대 시도 수를 이번 시도 + 1로 늘려 단독(5GiB) 재시도를 남긴다.
+        분석 작업은 1번만 시도한다(BE ANALYSIS_MAX_ATTEMPTS). 동시 실행(2GiB)에서 메모리를 넘은 작은 파일과
+        첫 시도의 일시 오류(저장소 연결 등)만 최대 시도 수를 이번 시도 + 1로 늘려 단독(5GiB) 재시도를 남긴다.
         """
         # 한 UPDATE의 모든 식은 바뀌기 전 행을 본다. 늘린 상한을 같은 식으로 모든 판단에 쓴다
         limit = (

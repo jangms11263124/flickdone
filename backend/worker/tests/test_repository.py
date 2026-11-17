@@ -192,6 +192,29 @@ class RepositoryTests(unittest.TestCase):
             [PARALLEL_RSS_BYTES, MESH_MAX_RSS_BYTES],
         )
 
+    def test_single_attempt_retries_a_transient_error_once(self):
+        # 저장소 연결 같은 일시 오류는 첫 시도에서만 한 번 더 돌린다. 장애가 이어지면 두 번째에서 끝낸다 (MR !442 리뷰)
+        execute = Mock(
+            side_effect=[
+                WorkerError("STORAGE_UNAVAILABLE"),
+                WorkerError("STORAGE_UNAVAILABLE"),
+            ]
+        )
+        worker = self.single_attempt_worker(execute)
+        self.assertEqual(worker.handle(message(self.value)), "QUEUED")
+        row = self.database.row(self.request.job_id)
+        self.assertEqual((row["attempts"], row["max_attempts"]), (1, 2))
+        self.sql(
+            "UPDATE analysis_jobs SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=%s",
+            (self.request.job_id,),
+        )
+        self.assertEqual(worker.handle(message(self.value)), "FAILED")
+        row = self.database.row(self.request.job_id)
+        self.assertEqual(
+            (row["attempts"], row["max_attempts"], row["failure_reason"]),
+            (2, 2, "WORKER_ERROR"),
+        )
+
     def test_untrusted_payload_cannot_claim(self):
         self.assertIsNone(
             self.repository.claim(replace(self.request, storage_key="files/other.stl"))
