@@ -18,7 +18,16 @@ import time
 
 from . import GPU_STAGE_VERSION
 from .failures import GpuFailure, JobStopped, classify, failure_record
-from .settings import EDIT_KEEP_SUFFIX, IMAGE_STYLE_SUFFIX, GpuSettings
+from .settings import (
+    EDIT_KEEP_SUFFIX,
+    EDIT_ROUTES,
+    EDIT_SIDES,
+    EDIT_SOLID_HINT,
+    EDIT_VIEWS,
+    IMAGE_STYLE_SUFFIX,
+    REDRAW_KEEP_SUFFIX,
+    GpuSettings,
+)
 from .source import prepare_edit_source
 from .trace import Trace
 
@@ -35,6 +44,10 @@ class GpuJob:
     # SHAPE_EDIT: the downloaded STL·OBJ, in mm unless source_unit says INCH
     source_path: Path | None = None
     source_unit: str = "MM"
+    # SHAPE_EDIT: the side the edit is on (EDIT_SIDES), None for the default view
+    edit_side: str | None = None
+    # SHAPE_EDIT: ALCHEMY (edit the source model) or REDRAW (new model from the edited picture)
+    edit_route: str = "ALCHEMY"
 
     def __post_init__(self):
         if self.kind not in GPU_KINDS:
@@ -43,6 +56,14 @@ class GpuJob:
             raise ValueError("영어 문장이 비었습니다.")
         if (self.kind == "SHAPE_EDIT") != (self.source_path is not None):
             raise ValueError("형태 편집에만 원본 파일이 있습니다.")
+        if self.edit_side is not None and (
+            self.kind != "SHAPE_EDIT" or self.edit_side not in EDIT_SIDES
+        ):
+            raise ValueError(f"편집 방향이 올바르지 않습니다: {self.edit_side}")
+        if self.edit_route not in EDIT_ROUTES or (
+            self.kind != "SHAPE_EDIT" and self.edit_route != "ALCHEMY"
+        ):
+            raise ValueError(f"편집 경로가 올바르지 않습니다: {self.edit_route}")
 
 
 @dataclass
@@ -66,6 +87,69 @@ def _image(path, mode=None):
         return image.convert(mode) if mode else image.copy()
 
 
+def edit_view(job, settings):
+    """[azimuth, elevation] the edit source is drawn from: the job's side, else the default.
+
+    REDRAW always uses the default front view: TRELLIS.2 builds the whole model from this one
+    picture, and from the back view 1 of 3 models fell apart (bundle 51)."""
+    if job.edit_route == "REDRAW" or not job.edit_side:
+        return tuple(settings.edit_view)
+    return tuple(EDIT_VIEWS[job.edit_side])
+
+
+def edit_prompt(job, settings):
+    keep = REDRAW_KEEP_SUFFIX if job.edit_route == "REDRAW" else EDIT_KEEP_SUFFIX
+    return job.prompt_en + keep + (EDIT_SOLID_HINT if settings.edit_solid_hint else "")
+
+
+def trellis_params(settings):
+    """Sampler overrides for TRELLIS.2; it merges them over its loaded defaults (pipeline.json)."""
+    if settings.trellis_guidance is None:
+        return {}
+    strength = {"guidance_strength": settings.trellis_guidance}
+    return {
+        "sparse_structure_sampler_params": dict(strength),
+        "shape_slat_sampler_params": dict(strength),
+    }
+
+
+def redraw_mm_per_unit(longest_mm, decoder, shell):
+    """REDRAW: TRELLIS.2 output is not in the source's frame. Scale it so its longest side is the
+    source's longest side (the decoder mesh, else the baked shell, else the unit grid)."""
+    for extents in (
+        [h - lo for lo, h in zip(decoder.get("low", []), decoder.get("high", []))],
+        shell.get("extents") or [],
+    ):
+        if extents and max(extents) > 0:
+            return round(longest_mm / max(extents), 6)
+    return round(longest_mm, 6)
+
+
+def decoder_stats(mesh):
+    """Where the decoder mesh sits in the [-0.5, 0.5] grid, for diagnosis (no mesh is kept).
+
+    wallShare: share of vertices within two 512-grid voxels of each grid face. Geometry pressed
+    against a face had no room to grow that way (a part cut off, or the body squeezed).
+    """
+    try:
+        vertices = mesh.vertices.detach().float()
+        low, high = vertices.min(0).values, vertices.max(0).values
+        near = 0.5 - 2 / 512
+        walls = {}
+        for axis, name in enumerate("xyz"):
+            column = vertices[:, axis]
+            walls[f"{name}-"] = round(float((column < -near).float().mean()), 5)
+            walls[f"{name}+"] = round(float((column > near).float().mean()), 5)
+        return {
+            "faces": int(mesh.faces.shape[0]),
+            "low": [round(float(v), 4) for v in low],
+            "high": [round(float(v), 4) for v in high],
+            "wallShare": walls,
+        }
+    except Exception as error:  # diagnosis must not fail the job
+        return {"error": type(error).__name__}
+
+
 def _steps(job, workdir, parts, trace):
     host, settings = parts.host, parts.settings
     size, steps = settings.flux_size, settings.flux_steps
@@ -73,6 +157,15 @@ def _steps(job, workdir, parts, trace):
     result = {}
     if job.kind == "SHAPE_EDIT":
         source_glb, view_png = workdir / "edit_source.glb", workdir / "source_view.png"
+
+        view = edit_view(job, settings)
+        result["edit"] = {
+            "route": job.edit_route,
+            "side": job.edit_side,
+            "view": list(view),
+            "normalisedLongest": settings.normalised_longest,
+            "solidHint": settings.edit_solid_hint,
+        }
 
         def render_source():
             info = prepare_edit_source(
@@ -84,7 +177,7 @@ def _steps(job, workdir, parts, trace):
             parts.render(
                 source_glb,
                 view_png,
-                settings.edit_view,
+                view,
                 size,
                 settings.edit_render_samples,
                 workdir / "blender.log",
@@ -109,7 +202,7 @@ def _steps(job, workdir, parts, trace):
         image = trace.stage(
             "EDITING_IMAGE",
             lambda: host.flux(
-                prompt=job.prompt_en + EDIT_KEEP_SUFFIX,
+                prompt=edit_prompt(job, settings),
                 image=[_image(view_png, "RGB")],
                 height=size,
                 width=size,
@@ -126,7 +219,7 @@ def _steps(job, workdir, parts, trace):
         job.kind in settings.park_flux_for
     ):  # before the swap, so the 3D model has FLUX's room
         trace.move("flux -> cpu", host.flux_to("cpu"))
-    if job.kind == "GENERATE":
+    if job.kind == "GENERATE" or job.edit_route == "REDRAW":
         trace.move("swap -> trellis", host.use("trellis"))
         mesh = trace.stage(
             "BUILDING_3D",
@@ -134,6 +227,7 @@ def _steps(job, workdir, parts, trace):
                 _image(reference),
                 seed=job.seed,
                 pipeline_type=settings.gen_pipeline_type,
+                **trellis_params(settings),
             )[0],
         )
     else:
@@ -144,6 +238,7 @@ def _steps(job, workdir, parts, trace):
                 source=str(source_glb), image=str(reference), seed=job.seed
             )[0],
         )
+    result["decoder"] = decoder_stats(mesh)
     host.cuda.release()  # sampler intermediates; CuMesh allocates outside PyTorch's cache
     result["bake"] = trace.stage("BAKING", lambda: parts.bake(mesh, workdir, settings))
     missing = [
@@ -157,7 +252,13 @@ def _steps(job, workdir, parts, trace):
             "결과 파일이 만들어지지 않았습니다: " + ", ".join(missing),
         )
     gpu_output = {"seed": job.seed, "files": list(OUTPUT_FILES)}
-    if job.kind == "SHAPE_EDIT":
+    if job.kind == "SHAPE_EDIT" and job.edit_route == "REDRAW":
+        gpu_output["mmPerUnit"] = redraw_mm_per_unit(
+            result["source"]["longestMm"],
+            result["decoder"] or {},
+            (result["bake"] or {}).get("shell") or {},
+        )
+    elif job.kind == "SHAPE_EDIT":
         gpu_output["mmPerUnit"] = result["source"]["mmPerUnit"]
     result["gpuOutput"] = gpu_output
     return result

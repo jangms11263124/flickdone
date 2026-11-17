@@ -1,5 +1,6 @@
 import { AuthKeys } from '../auth/auth-crypto';
 import { isInterpretationOf, signInterpretationId } from './interpretation-id';
+import { generativeSchema } from './model-jobs.schema';
 
 describe('해석 ID 서명 (S15P31D110-258)', () => {
   const keys = new AuthKeys('unit-test-secret-0123456789abcdef');
@@ -60,6 +61,88 @@ describe('해석 ID 서명 (S15P31D110-258)', () => {
         false,
       );
   });
+  it('고치는 쪽(editSide)도 서명에 묶여 바꾸거나 빼면 거절 (11/16)', () => {
+    const tail = {
+      mode: 'SHAPE_EDIT' as const,
+      promptEn: 'Attach exactly one long cat tail to the rear trunk.',
+      editSide: 'BACK' as const,
+    };
+    const tailId = signInterpretationId(
+      keys,
+      'int_A1b2C3d4E5',
+      'customer-1',
+      tail,
+    );
+    expect(isInterpretationOf(keys, tailId, 'customer-1', { ...tail })).toBe(
+      true,
+    );
+    const withoutSide = { mode: tail.mode, promptEn: tail.promptEn };
+    for (const generative of [
+      { ...tail, editSide: 'FRONT' as const },
+      withoutSide,
+    ])
+      expect(isInterpretationOf(keys, tailId, 'customer-1', generative)).toBe(
+        false,
+      );
+  });
+  it('편집 경로(editRoute)도 서명에 묶인다 (11/16, 51번)', () => {
+    const dog = {
+      mode: 'SHAPE_EDIT' as const,
+      promptEn: 'Turn the cat figurine into a dog figurine in the same pose.',
+      editRoute: 'REDRAW' as const,
+    };
+    const dogId = signInterpretationId(
+      keys,
+      'int_A1b2C3d4E5',
+      'customer-1',
+      dog,
+    );
+    expect(isInterpretationOf(keys, dogId, 'customer-1', { ...dog })).toBe(
+      true,
+    );
+    expect(
+      isInterpretationOf(keys, dogId, 'customer-1', {
+        ...dog,
+        editRoute: 'ALCHEMY' as const,
+      }),
+    ).toBe(false);
+  });
   it('열린 면이 없는 이전 해석 ID는 그대로 맞는다 (311)', () =>
     expect(isInterpretationOf(keys, id, 'customer-1', dragon)).toBe(true));
+});
+
+describe('고치는 쪽(editSide) 계획 검증 (11/16)', () => {
+  const edit = {
+    mode: 'SHAPE_EDIT' as const,
+    promptEn: 'Attach exactly one long cat tail to the rear trunk.',
+  };
+  it('형태 편집에서 네 방향만 받는다', () => {
+    for (const editSide of ['FRONT', 'BACK', 'SIDE', 'TOP'])
+      expect(generativeSchema.safeParse({ ...edit, editSide }).success).toBe(
+        true,
+      );
+    expect(
+      generativeSchema.safeParse({ ...edit, editSide: 'LEFT' }).success,
+    ).toBe(false);
+  });
+  it('편집 경로는 두 가지만, 형태 편집에만', () => {
+    expect(
+      generativeSchema.safeParse({ ...edit, editRoute: 'REDRAW' }).success,
+    ).toBe(true);
+    expect(
+      generativeSchema.safeParse({ ...edit, editRoute: 'TRELLIS' }).success,
+    ).toBe(false);
+    expect(
+      generativeSchema.safeParse({
+        ...edit,
+        mode: 'GENERATE',
+        editRoute: 'REDRAW',
+      }).success,
+    ).toBe(false);
+  });
+  it('새로 만들기에는 쓸 수 없다', () =>
+    expect(
+      generativeSchema.safeParse({ ...edit, mode: 'GENERATE', editSide: 'TOP' })
+        .success,
+    ).toBe(false));
 });

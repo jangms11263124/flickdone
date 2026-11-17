@@ -563,6 +563,55 @@ describe('자연어 3D 해석·안전 검사 (외부 호출 없음)', () => {
     expect(answer.kind).toBe('SHAPE_EDIT');
     expect(answer.plan?.generative).not.toHaveProperty('openings');
   });
+  it('형태 편집의 고치는 쪽(editSide)은 남기고, null·생성에 붙은 값은 버림 (11/16)', () => {
+    const edit = (editSide: unknown) =>
+      nl3dAnswer({
+        kind: 'SHAPE_EDIT',
+        plan: {
+          generative: {
+            mode: 'SHAPE_EDIT',
+            promptEn:
+              'Attach exactly one long cat tail to the rear trunk of the car.',
+            editSide,
+          },
+          operations: [],
+        },
+      });
+    const shaped = (reply: unknown) =>
+      validateInterpretation(JSON.stringify(reply), {
+        ...input,
+        source: NL3D_SOURCE,
+      }).answer.plan?.generative;
+    expect(shaped(edit('BACK'))?.editSide).toBe('BACK');
+    const routed = (editRoute: unknown) =>
+      nl3dAnswer({
+        kind: 'SHAPE_EDIT',
+        plan: {
+          generative: {
+            mode: 'SHAPE_EDIT',
+            promptEn:
+              'Turn the cat figurine into a dog figurine in the same pose.',
+            editRoute,
+          },
+          operations: [],
+        },
+      });
+    expect(shaped(routed('REDRAW'))?.editRoute).toBe('REDRAW');
+    expect(shaped(routed(null))).not.toHaveProperty('editRoute');
+    expect(shaped(edit(null))).not.toHaveProperty('editSide');
+    const generated = validateInterpretation(
+      JSON.stringify(
+        nl3dAnswer({
+          plan: {
+            ...NL3D_GENERATE,
+            generative: { ...NL3D_GENERATE.generative, editSide: 'TOP' },
+          },
+        }),
+      ),
+      input,
+    ).answer.plan?.generative;
+    expect(generated).not.toHaveProperty('editSide');
+  });
   it('같은 면이 두 번이면 형식 오류 (311)', () =>
     expect(() =>
       validateInterpretation(

@@ -115,6 +115,9 @@ def prepare(repository, claim):
             if not number(gpu.get("mmPerUnit")):
                 raise ValueError()
             options["mmPerUnit"] = gpu["mmPerUnit"]
+            openings = repository.generated_openings(claim)
+            if openings is not None:
+                options["sourceOpenings"] = openings
         else:
             options["maxDimensionMm"] = row["output"].get("maxDimensionMm")
         return key, baked["sizeBytes"], "glb", ExecutionRequest("MM", options), None

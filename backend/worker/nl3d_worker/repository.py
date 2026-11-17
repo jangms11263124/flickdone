@@ -90,6 +90,39 @@ class CpuRepository(JobRepository):
                 (claim.row["source_job_id"], claim.row["customer_id"]),
             ).fetchone()
 
+    def generated_openings(self, claim):
+        """형태 편집의 열린 면: 원본 작업을 거슬러 올라가 처음 생성(GENERATE) 계획의 openings.
+
+        올린 파일에서 시작했거나(생성 작업 없음) openings가 없던 때의 생성이면 None. 계획을
+        검증한 값만 돌려준다(모르는 면 이름이 섞이면 None).
+        """
+        if not claim.row.get("source_job_id"):
+            return None
+        with self.connect() as conn:
+            row = conn.execute(
+                """WITH RECURSIVE chain AS (
+                    SELECT id, kind, plan, source_job_id, 0 AS depth FROM model_jobs
+                    WHERE id = %s AND customer_id = %s
+                  UNION ALL
+                    SELECT m.id, m.kind, m.plan, m.source_job_id, c.depth + 1
+                    FROM model_jobs m JOIN chain c ON m.id = c.source_job_id
+                    WHERE c.kind <> 'GENERATE' AND m.customer_id = %s AND c.depth < 64
+                )
+                SELECT plan -> 'generative' -> 'openings' AS openings FROM chain
+                WHERE kind = 'GENERATE' ORDER BY depth LIMIT 1""",
+                (
+                    claim.row["source_job_id"],
+                    claim.row["customer_id"],
+                    claim.row["customer_id"],
+                ),
+            ).fetchone()
+        openings = row["openings"] if row else None
+        if not isinstance(openings, list) or not all(
+            face in ("TOP", "BOTTOM", "SIDE") for face in openings
+        ):
+            return None
+        return openings
+
     def policy(self):
         with self.connect() as conn:
             row = conn.execute(

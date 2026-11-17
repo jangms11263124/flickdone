@@ -11808,6 +11808,16 @@ export interface operations {
                 subject?: string;
                 /** @description 생성(GENERATE)에서 원래 뚫린 면. 닫힌 물체는 []. 없으면(이전 해석) CPU가 아래로만 열린 빈 곳을 채우고, []면 어느 쪽이든 채운다 */
                 openings?: ('TOP' | 'BOTTOM' | 'SIDE')[];
+                /**
+                 * @description 형태 편집(SHAPE_EDIT)에서 고치는 쪽. GPU가 원본을 그 쪽이 보이는 방향에서 그려 그림 편집에 넘긴다. 없으면 앞쪽 비스듬한 기본 방향
+                 * @enum {string}
+                 */
+                editSide?: 'FRONT' | 'BACK' | 'SIDE' | 'TOP';
+                /**
+                 * @description 형태 편집(SHAPE_EDIT) 경로. ALCHEMY(없을 때 기본): 원본 3D를 지키며 덧붙이기·빼기·일부 바꾸기. REDRAW: 고친 그림에서 새로 만들어 종류 바꾸기·자세 바꾸기
+                 * @enum {string}
+                 */
+                editRoute?: 'ALCHEMY' | 'REDRAW';
               } | null;
               /** @default [] */
               operations: (
@@ -12049,6 +12059,16 @@ export interface operations {
               subject?: string;
               /** @description 생성(GENERATE)에서 원래 뚫린 면. 닫힌 물체는 []. 없으면(이전 해석) CPU가 아래로만 열린 빈 곳을 채우고, []면 어느 쪽이든 채운다 */
               openings?: ('TOP' | 'BOTTOM' | 'SIDE')[];
+              /**
+               * @description 형태 편집(SHAPE_EDIT)에서 고치는 쪽. GPU가 원본을 그 쪽이 보이는 방향에서 그려 그림 편집에 넘긴다. 없으면 앞쪽 비스듬한 기본 방향
+               * @enum {string}
+               */
+              editSide?: 'FRONT' | 'BACK' | 'SIDE' | 'TOP';
+              /**
+               * @description 형태 편집(SHAPE_EDIT) 경로. ALCHEMY(없을 때 기본): 원본 3D를 지키며 덧붙이기·빼기·일부 바꾸기. REDRAW: 고친 그림에서 새로 만들어 종류 바꾸기·자세 바꾸기
+               * @enum {string}
+               */
+              editRoute?: 'ALCHEMY' | 'REDRAW';
             } | null;
             /** @default [] */
             operations?: (
@@ -12127,6 +12147,16 @@ export interface operations {
                 subject?: string;
                 /** @description 생성(GENERATE)에서 원래 뚫린 면. 닫힌 물체는 []. 없으면(이전 해석) CPU가 아래로만 열린 빈 곳을 채우고, []면 어느 쪽이든 채운다 */
                 openings?: ('TOP' | 'BOTTOM' | 'SIDE')[];
+                /**
+                 * @description 형태 편집(SHAPE_EDIT)에서 고치는 쪽. GPU가 원본을 그 쪽이 보이는 방향에서 그려 그림 편집에 넘긴다. 없으면 앞쪽 비스듬한 기본 방향
+                 * @enum {string}
+                 */
+                editSide?: 'FRONT' | 'BACK' | 'SIDE' | 'TOP';
+                /**
+                 * @description 형태 편집(SHAPE_EDIT) 경로. ALCHEMY(없을 때 기본): 원본 3D를 지키며 덧붙이기·빼기·일부 바꾸기. REDRAW: 고친 그림에서 새로 만들어 종류 바꾸기·자세 바꾸기
+                 * @enum {string}
+                 */
+                editRoute?: 'ALCHEMY' | 'REDRAW';
               } | null;
               /** @default [] */
               operations: (
@@ -12423,6 +12453,16 @@ export interface operations {
                 subject?: string;
                 /** @description 생성(GENERATE)에서 원래 뚫린 면. 닫힌 물체는 []. 없으면(이전 해석) CPU가 아래로만 열린 빈 곳을 채우고, []면 어느 쪽이든 채운다 */
                 openings?: ('TOP' | 'BOTTOM' | 'SIDE')[];
+                /**
+                 * @description 형태 편집(SHAPE_EDIT)에서 고치는 쪽. GPU가 원본을 그 쪽이 보이는 방향에서 그려 그림 편집에 넘긴다. 없으면 앞쪽 비스듬한 기본 방향
+                 * @enum {string}
+                 */
+                editSide?: 'FRONT' | 'BACK' | 'SIDE' | 'TOP';
+                /**
+                 * @description 형태 편집(SHAPE_EDIT) 경로. ALCHEMY(없을 때 기본): 원본 3D를 지키며 덧붙이기·빼기·일부 바꾸기. REDRAW: 고친 그림에서 새로 만들어 종류 바꾸기·자세 바꾸기
+                 * @enum {string}
+                 */
+                editRoute?: 'ALCHEMY' | 'REDRAW';
               } | null;
               /** @default [] */
               operations: (
@@ -12643,6 +12683,16 @@ export interface operations {
                 subject?: string;
                 /** @description 생성(GENERATE)에서 원래 뚫린 면. 닫힌 물체는 []. 없으면(이전 해석) CPU가 아래로만 열린 빈 곳을 채우고, []면 어느 쪽이든 채운다 */
                 openings?: ('TOP' | 'BOTTOM' | 'SIDE')[];
+                /**
+                 * @description 형태 편집(SHAPE_EDIT)에서 고치는 쪽. GPU가 원본을 그 쪽이 보이는 방향에서 그려 그림 편집에 넘긴다. 없으면 앞쪽 비스듬한 기본 방향
+                 * @enum {string}
+                 */
+                editSide?: 'FRONT' | 'BACK' | 'SIDE' | 'TOP';
+                /**
+                 * @description 형태 편집(SHAPE_EDIT) 경로. ALCHEMY(없을 때 기본): 원본 3D를 지키며 덧붙이기·빼기·일부 바꾸기. REDRAW: 고친 그림에서 새로 만들어 종류 바꾸기·자세 바꾸기
+                 * @enum {string}
+                 */
+                editRoute?: 'ALCHEMY' | 'REDRAW';
               } | null;
               /** @default [] */
               operations: (
@@ -12928,6 +12978,16 @@ export interface operations {
                 subject?: string;
                 /** @description 생성(GENERATE)에서 원래 뚫린 면. 닫힌 물체는 []. 없으면(이전 해석) CPU가 아래로만 열린 빈 곳을 채우고, []면 어느 쪽이든 채운다 */
                 openings?: ('TOP' | 'BOTTOM' | 'SIDE')[];
+                /**
+                 * @description 형태 편집(SHAPE_EDIT)에서 고치는 쪽. GPU가 원본을 그 쪽이 보이는 방향에서 그려 그림 편집에 넘긴다. 없으면 앞쪽 비스듬한 기본 방향
+                 * @enum {string}
+                 */
+                editSide?: 'FRONT' | 'BACK' | 'SIDE' | 'TOP';
+                /**
+                 * @description 형태 편집(SHAPE_EDIT) 경로. ALCHEMY(없을 때 기본): 원본 3D를 지키며 덧붙이기·빼기·일부 바꾸기. REDRAW: 고친 그림에서 새로 만들어 종류 바꾸기·자세 바꾸기
+                 * @enum {string}
+                 */
+                editRoute?: 'ALCHEMY' | 'REDRAW';
               } | null;
               /** @default [] */
               operations: (
@@ -13434,6 +13494,16 @@ export interface operations {
               subject?: string;
               /** @description 생성(GENERATE)에서 원래 뚫린 면. 닫힌 물체는 []. 없으면(이전 해석) CPU가 아래로만 열린 빈 곳을 채우고, []면 어느 쪽이든 채운다 */
               openings?: ('TOP' | 'BOTTOM' | 'SIDE')[];
+              /**
+               * @description 형태 편집(SHAPE_EDIT)에서 고치는 쪽. GPU가 원본을 그 쪽이 보이는 방향에서 그려 그림 편집에 넘긴다. 없으면 앞쪽 비스듬한 기본 방향
+               * @enum {string}
+               */
+              editSide?: 'FRONT' | 'BACK' | 'SIDE' | 'TOP';
+              /**
+               * @description 형태 편집(SHAPE_EDIT) 경로. ALCHEMY(없을 때 기본): 원본 3D를 지키며 덧붙이기·빼기·일부 바꾸기. REDRAW: 고친 그림에서 새로 만들어 종류 바꾸기·자세 바꾸기
+               * @enum {string}
+               */
+              editRoute?: 'ALCHEMY' | 'REDRAW';
             };
             seed: number;
             source: {
