@@ -230,7 +230,8 @@ class IntegratedWorkerTests(unittest.TestCase):
 
     def test_441_fine_pin_sample_measures_the_pin_width(self):
         # SHP-081: 0.15 mm pins. 핀 폭(12각 면 사이 최소 폭)이 미세 피처 전체 최솟값이 된다
-        result = self.fine_pin_sample("441-fine-pin", ANALYZER_VERSION)
+        # 보존 샘플: 0.2.6 결과(442에서 0.2.7로 올린 뒤에도 그대로 둔다)
+        result = self.fine_pin_sample("441-fine-pin", "0.2.6")
         self.assertEqual(
             result["measurementStatus"]["minFeatureMm"]["state"], "MEASURED"
         )
@@ -266,8 +267,8 @@ class IntegratedWorkerTests(unittest.TestCase):
     def test_archived_v2_sample_passes_real_worker_contract(self):
         self.check_sample("265-v2", "0.2.4")
 
-    def test_current_v2_sample_passes_real_worker_contract(self):
-        self.check_sample("441-v2", ANALYZER_VERSION)
+    def test_441_v2_sample_still_passes_its_original_contract(self):
+        self.check_sample("441-v2", "0.2.6")
 
 
 if __name__ == "__main__":

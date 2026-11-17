@@ -8,7 +8,7 @@ import { analysisJobs, outboxEvents, uploadedFiles } from '../db/schema';
  * 분석 요청에 담는 분석기 버전·설정 (docs/api.md 12.1). 같은 값이면 워커가 기존 결과를 재사용한다 (ERD 3.7).
  * AI112 통합 분석기·WORKER_ANALYZER_VERSION과 함께 배포한다.
  */
-export const ANALYZER_VERSION = '0.2.6';
+export const ANALYZER_VERSION = '0.2.7';
 export const ANALYSIS_SETTINGS = {
   repair: true,
   wallPercentile: 1,

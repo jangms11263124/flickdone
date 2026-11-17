@@ -183,7 +183,7 @@ class SpatialTests(unittest.TestCase):
         self.assertGreater(len(mesh.faces), 20_000)
         self.assertFalse(result["hasSelfIntersection"])
         self.assertTrue(result["diagnosticsComplete"])
-        self.assertEqual(result["analyzerVersion"], "inspection-0.4.2")
+        self.assertEqual(result["analyzerVersion"], "inspection-0.4.3")
         self.assertFalse(result["quoteReady"])
         np.testing.assert_array_equal(mesh.vertices, vertices)
         np.testing.assert_array_equal(mesh.faces, faces)
