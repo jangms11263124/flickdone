@@ -1,5 +1,5 @@
 {
-  "analyzerVersion": "0.2.5",
+  "analyzerVersion": "0.2.6",
   "measuredTarget": "ORIGINAL",
   "repairStatus": "NOT_NEEDED",
   "bboxMm": {
@@ -123,11 +123,11 @@
   "analysisDiagnostics": {
     "sourceSha256": "44aa6d575ee8c22e8e9f3e0d1ae5ea3088cdab9a22355db9e257b4d62b5ba07e",
     "selectedMeshSha256": "57a07f1e0c8858853c73ecec0514167681996d942fcc987c075c12400c5707f9",
-    "internalSettingsHash": "c668bd7bea06d9666e7435719cfa0edeb481aa6beaaf5be2da164d56045d5f62",
+    "internalSettingsHash": "ae503f154e4a2505c1295b5875e9e66e51daef00a7da4030cf45fdf41da1cd03",
     "internalSettings": {
       "versions": {
-        "inspection": "inspection-0.4.1",
-        "wall": "wall-0.5.0",
+        "inspection": "inspection-0.4.2",
+        "wall": "wall-0.5.1",
         "feature": "feature-0.2.4",
         "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
         "cavity": "cavity-0.1.3"
@@ -184,14 +184,14 @@
       }
     },
     "seconds": {
-      "load": 0.0008884509989002254,
-      "inspection": 1.2907425630000944,
-      "p01": 0.0064900269971985836,
-      "localWall": 0.0009923619982146192,
-      "pinSplit": 2.210999809904024e-06,
-      "feature": 0.010206868002569536,
-      "cavity": 0.0018583479977678508,
-      "artifacts": 0.007052125001791865
+      "load": 0.0007549160000053234,
+      "inspection": 1.162943646999338,
+      "p01": 0.005653229000017745,
+      "localWall": 0.0008608290008851327,
+      "pinSplit": 1.9170001905877143e-06,
+      "feature": 0.008184307000192348,
+      "cavity": 0.0012491150009736884,
+      "artifacts": 0.01603386200076784
     },
     "artifacts": {
       "output": {

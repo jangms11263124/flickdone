@@ -5,11 +5,11 @@
 ## 요약
 
 - 기업 더미 100개 모두 미세 피처가 `NOT_RUN`이라 정상 모델 72개도 MIN_FEATURE '안내'(WARN)였다. 110 검출기는 곧은 볼록 기둥만 보므로 전체 최솟값을 확정할 수 없었다.
-- 통합 분석기 **`0.2.5`**는 이미 재는 세 값 중 최솟값을 미세 피처 전체 최솟값 `MEASURED`로 낸다. 새 측정이 없어 시간은 그대로다.
+- 통합 분석기 **`0.2.6`**(440의 `0.2.5` 위)은 이미 재는 세 값 중 최솟값을 미세 피처 전체 최솟값 `MEASURED`로 낸다. 새 측정이 없어 시간은 그대로다.
   - 국소 벽 최솟값(108): 모든 면에서 7점씩 마주 보는 면까지 광선을 쏜 값
   - 핀 폭(265): 벽 값에서 뺀 가는 핀의 면 사이 최소 폭
   - 검출기 관측(110): 지원 형상 단면의 최소 평행 폭
-- 더미 100개: 판정까지 간 96개가 기대 판정과 **96/96 일치**(PASS 72·WARN 16·FAIL 8). 이전에는 PASS 72개가 모두 WARN이었다. 다른 측정값·핀 분리 결과는 한 개도 바뀌지 않았다.
+- 더미 100개: 기대 판정과 **100/100 일치**(PASS 72·WARN 20·FAIL 8). 이전에는 PASS 72개가 모두 WARN이었다. 다른 측정값·핀 분리 결과는 한 개도 바뀌지 않았다.
 - method `all-faces-opposing-ray-pin-width-min-v1`. 110 합의("전체를 다 확인한 경우만 `MEASURED`")를 국소 벽의 표면 전체 광선으로 채우는 변경이라 **BE 동의가 필요**하다(아래 6절).
 
 ## 1. 언제 `MEASURED`인가
@@ -31,26 +31,27 @@
 
 ## 2. 더미 100개 재검증
 
-develop `782133e3` 위 `0.2.5`로 분석 → 워커 `validate_measurements` → BE `evaluateMeshAnalysis`(정책 2026.10-dummy-v1, 파일별 추천 재질).
+develop `af78bfc9`(440 포함, `0.2.5`)와 이 브랜치(`0.2.6`)로 각각 분석 → 워커 `validate_measurements` → BE `evaluateMeshAnalysis`(정책 2026.10-dummy-v1, 파일별 추천 재질). 100개 모두 기대 판정과 **100/100 일치**한다(PASS 72·WARN 20·FAIL 8).
 
-| 구분                                | 0.2.4                                 | 0.2.5                                                  |
-| ----------------------------------- | ------------------------------------- | ------------------------------------------------------ |
-| 정상 모델 72개                      | WARN(MIN_FEATURE 안내)                | **PASS(제작 가능)**                                    |
-| 미세 핀 SHP-081~084                 | WARN, 측정값 없이 "약 0.2/0.3mm 이하" | WARN, 측정값 0.145/0.193/0.241/0.270mm, 동의           |
-| 얇은 벽·크기 초과 FAIL 8개          | FAIL                                  | FAIL(미세 피처 0.3mm 이상은 PASS)                      |
-| 벽 0.5mm·오버행·깨진 메시 WARN 12개 | WARN                                  | WARN                                                   |
-| 밀폐 공동 4개                       | 워커 거절                             | 워커 거절(국소 벽 `NOT_RUN`이라 미세 피처도 `NOT_RUN`) |
+| 구분                                | 0.2.5 (develop, 440)                          | 0.2.6 (441)                                  |
+| ----------------------------------- | --------------------------------------------- | -------------------------------------------- |
+| 정상 모델 72개                      | WARN(MIN_FEATURE 안내)                        | **PASS(제작 가능)**                          |
+| 미세 핀 SHP-081~084                 | WARN, 측정값 없이 "약 0.2/0.3mm 이하"         | WARN, 측정값 0.145/0.193/0.241/0.270mm, 동의 |
+| 얇은 벽·크기 초과 FAIL 8개          | FAIL                                          | FAIL(미세 피처 0.3mm 이상은 PASS)            |
+| 밀폐 공동 SHP-089~092               | WARN(ENCLOSED_CAVITY, 440) + MIN_FEATURE 안내 | WARN(ENCLOSED_CAVITY), 미세 피처 약 2mm PASS |
+| 벽 0.5mm·오버행·깨진 메시 WARN 12개 | WARN                                          | WARN                                         |
 
-- `MEASURED` 96개의 근거: 국소 벽 92개, 핀 폭 4개.
-- 0.2.4와 비교해 P01·국소 벽·부피·오버행·공동·수리·방향·핀 분리 값이 모두 같다.
-- 분석 시간 1.23~2.34초(중앙 1.43초).
+- `MEASURED` 100개의 근거: 국소 벽 96개, 핀 폭 4개.
+- 0.2.5와 비교해 P01·국소 벽·부피·면적·오버행·공동·수리·방향·핀 분리 값이 모두 같다(바뀐 것은 미세 피처뿐).
+- 분석 시간 1.18~2.44초(중앙 1.37초).
 - SHP-023(반구 돔)은 지금처럼 MIN_WALL_UNCERTAIN 검토가 붙는다(미세 피처는 10.13mm PASS).
+- 441 단독(0.2.4 기준, 440 이전) 첫 시험도 판정까지 간 96개가 96/96 일치했다.
 
 ## 3. 사각지대 시험
 
 10×10×3mm 판 위에 형상을 붙여(manifold3d 합집합) 실제 분석기로 쟀다.
 
-| 형상                              | 실제 가장 가는 곳 | `0.2.5` 미세 피처 | 비고                                                                       |
+| 형상                              | 실제 가장 가는 곳 | `0.2.6` 미세 피처 | 비고                                                                       |
 | --------------------------------- | ----------------- | ----------------- | -------------------------------------------------------------------------- |
 | 기울어진 판 0.2mm                 | 0.2               | 0.2               | 벽 FAIL과 같이 잡힘                                                        |
 | 낮은 리브 폭 0.2·높이 0.05        | 0.2               | 0.2               | 벽 FAIL과 같이 잡힘                                                        |
@@ -63,13 +64,13 @@ develop `782133e3` 위 `0.2.5`로 분석 → 워커 `validate_measurements` → 
 | **홈 폭 0.2(음각)**               | 틈 0.2            | **2.0**           | 빈 공간 폭은 재지 않음(B11 돌출부 범위 밖)                                 |
 | **구멍 지름 0.2**                 | 구멍 0.2          | **3.0**           | 위와 같음                                                                  |
 
-- `0.2.5`가 0.3mm 미만으로 잡는 곳은 대부분 국소 벽 값이라 MIN_WALL(0.4mm FAIL)이 이미 잡는다. 따로 의미가 있는 것은 벽에서 뺀 핀이다.
-- 놓치는 곳은 **끝 각 60°보다 넓은 뾰족한 끝**, **삼각형이 큰 메시의 긴 칼날**, **구멍·홈(음각)**이다. 이들은 0.2.4에서는 '확인하지 못했어요' 안내가 붙었고, 0.2.5에서는 PASS가 된다.
+- `0.2.6`이 0.3mm 미만으로 잡는 곳은 대부분 국소 벽 값이라 MIN_WALL(0.4mm FAIL)이 이미 잡는다. 따로 의미가 있는 것은 벽에서 뺀 핀이다.
+- 놓치는 곳은 **끝 각 60°보다 넓은 뾰족한 끝**, **삼각형이 큰 메시의 긴 칼날**, **구멍·홈(음각)**이다. 이들은 0.2.5까지는 '확인하지 못했어요' 안내가 붙었고, 0.2.6에서는 PASS가 된다.
 - 보완 후보(이번 범위 아님): 큰 삼각형을 측정 전에 세분화, 마주 보지 않는 제외 관측이 짧으면 안내 유지, 음각 최소 폭 규칙(정책 결정 필요).
 
 ## 4. 시간
 
-새 측정이 없어 시간은 0.2.4와 같다(같은 VM 2 vCPU·3GB에서 다시 잼).
+새 측정이 없어 시간은 그대로다. 아래는 441을 0.2.4 위에서 같은 VM(2 vCPU·3GB)으로 다시 잰 값이고, 0.2.4 때와 차이가 없었다. 0.2.6에서 더미 100개는 1.18~2.44초다.
 
 | 파일           | 면 수   | 전체      | 국소 벽    | 미세 피처 단계 |
 | -------------- | ------- | --------- | ---------- | -------------- |
@@ -98,8 +99,8 @@ develop `782133e3` 위 `0.2.5`로 분석 → 워커 `validate_measurements` → 
 
 - BE·워커 계약 변경 없음: `measurementStatus.minFeatureMm` `MEASURED`(method, `reasonCode=null`, `evidence=null`)와 `min_feature_mm` 수치는 이미 받는다. BE 판정은 `checkMinFeature`(0.3mm 미만 WARN, 동의 필요)를 쓴다.
 - 고객 문구: 핀 모델은 DFM-11 핀 문구("약 N mm 이하") 대신 일반 MIN_FEATURE 문구와 측정값을 보인다.
-- 버전 `0.2.5`: `integrated_analysis.ANALYZER_VERSION`, `backend/src/files/analysis-request.ts`, `.env.example`. **배포 때 서버 `analysis.env`의 `WORKER_ANALYZER_VERSION=0.2.5`도 같이 바꿔야 한다.** 다르면 워커가 `ANALYZER_VERSION_MISMATCH`로 처리하지 않는다. 배포 파이프라인은 이 파일을 바꾸지 않는다.
-- 옛 `0.2.4` 결과는 바꾸지 않는다. 새 업로드·재분석부터 `0.2.5`가 적용된다.
+- 버전 `0.2.6`: `integrated_analysis.ANALYZER_VERSION`, `backend/src/files/analysis-request.ts`, `.env.example`. **배포 때 서버 `analysis.env`의 `WORKER_ANALYZER_VERSION=0.2.6`도 같이 바꿔야 한다.** 440(`0.2.5`)을 따로 배포하지 않고 함께 배포하면 0.2.5를 거치지 않고 바로 0.2.6으로 바꾼다. 다르면 워커가 `ANALYZER_VERSION_MISMATCH`로 처리하지 않는다. 배포 파이프라인은 이 파일을 바꾸지 않는다.
+- 옛 `0.2.4`·`0.2.5` 결과는 바꾸지 않는다. 새 업로드·재분석부터 `0.2.6`이 적용된다.
 - 샘플: `samples/441-v2`(인치 정육면체, 미세 피처 25.4mm), `samples/441-fine-pin`(SHP-081, 0.145mm). 265 샘플은 0.2.4 기록으로 보존한다.
 
 **BE 확인 요청**
@@ -109,9 +110,12 @@ develop `782133e3` 위 `0.2.5`로 분석 → 워커 `validate_measurements` → 
 
 ## 7. 시험
 
-- AI: `unittest` 47개 모듈 410개(모듈별 실행) 통과. 새 시험은 전체 최솟값 근거 선택·`NOT_RUN` 유지 조건·0.001mm 경계·핀 보호 장치·실제 핀 형상·441 샘플 계약. `ruff check`·`ruff format --check` 통과
+기준: develop `af78bfc9`(440 포함) 병합 후 0.2.6.
+
+- AI: `unittest` 48개 모듈 431개(모듈별 실행) 통과. 새 시험은 전체 최솟값 근거 선택·`NOT_RUN` 유지 조건·0.001mm 경계·핀 보호 장치·실제 핀 형상·441 샘플 계약. 440의 `test_material_shells`는 속 빈 몸체의 미세 피처가 벽 2mm로 `MEASURED`되도록 기대값을 바꿨다. `ruff check`·`ruff format --check` 통과
 - 워커: `unittest` 125개 중 122개 통과(PostgreSQL 16 + pgvector, 실제 마이그레이션). 실패 3개는 `nl3d_cpu` 모듈이 없는 환경의 import 오류
-- BE 단위: `jest` 전체 1,252개, `tsc`, ESLint·Prettier. `pin-wall-split.spec.ts`에 441 실제 결과(WARN·동의·자동 견적), 0.299/0.3/0.301 경계, 인치 상자 PASS 추가
-- BE e2e(PostgreSQL 16, 실제 워커·분석기 0.2.5): `ai-integrated-flow`·`review-reanalysis-inch`·`local-analysis-worker`·`analysis-queue`·`dfm-measurement-storage`·`quote-calculation`·`order-creation` 309개 중 308개 통과. `ai-integrated-flow`의 상자 기대값을 MIN_FEATURE PASS(20mm·6mm)로 바꿨다
+- BE 단위: `jest` 전체 1,268개 통과(1개는 `AI440_DATASET` 입력이 있을 때만 도는 440 비교 시험이라 건너뜀), `tsc`, ESLint·Prettier. `pin-wall-split.spec.ts`에 441 실제 결과(WARN·동의·자동 견적), 0.299/0.3/0.301 경계, 인치 상자 PASS 추가
+- BE e2e(PostgreSQL 16, 실제 워커·분석기 0.2.6): `ai-integrated-flow`·`review-reanalysis-inch`·`local-analysis-worker`·`analysis-queue`·`dfm-measurement-storage`·`quote-calculation`·`order-creation` 309개 중 308개 통과. `ai-integrated-flow`의 상자 기대값을 MIN_FEATURE PASS(20mm·6mm)로 바꿨다
   - 실패 1개 "AI 실패 2회는 … AI_UNRESOLVED 검토"는 develop(0.2.4)에서도 같은 409 `REVIEW_CONFIRMATION_REQUIRED`로 실패한다(견적 받기에 `acceptReview` 없음, 286 이후). 441과 무관
+- 사각지대 형상은 0.2.6에서도 같은 값(원뿔 90° 3.0, 큰 칼날 0.598, 홈 2.0, 원뿔 40° 0.114, 혹 0.2)
 - Sonar MCP: SonarQube 서버 502로 분석하지 못했다

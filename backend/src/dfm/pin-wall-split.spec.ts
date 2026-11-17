@@ -9,7 +9,7 @@ import { waivesAck } from './dfm-rules';
 
 // S15P31D110-265: 실제 워커(0.2.4)가 기업 더미 미세 핀 SHP-081을 분석한 결과를
 // DB 행과 같은 모양으로 옮겨 BE 판정까지 이어 본다. BE 판정 코드는 바꾸지 않았다.
-// S15P31D110-441: 같은 파일의 0.2.5 결과(미세 피처 MEASURED)도 같은 방법으로 판정한다.
+// S15P31D110-441: 같은 파일의 0.2.6 결과(미세 피처 MEASURED)도 같은 방법으로 판정한다.
 type WorkerResult = {
   analyzerVersion: string;
   measuredTarget: DfmAnalysisRecord['measuredTarget'];
@@ -259,7 +259,7 @@ describe('S15P31D110-331 핀 분리 요약으로 미세 피처 동의 대상을 
   });
 });
 
-describe('S15P31D110-441 미세 피처 전체 최솟값(0.2.5) → BE DFM 판정', () => {
+describe('S15P31D110-441 미세 피처 전체 최솟값(0.2.6) → BE DFM 판정', () => {
   const v441 = loadSample('441-fine-pin');
   const measured = (value: string) =>
     v441.row({
@@ -268,7 +268,7 @@ describe('S15P31D110-441 미세 피처 전체 최솟값(0.2.5) → BE DFM 판정
     });
 
   it('SHP-081 실제 결과: 핀 폭 0.145mm가 측정값인 MIN_FEATURE WARN·동의, 정답 WARN·자동 견적', () => {
-    expect(v441.manifest.analyzerVersion).toBe('0.2.5');
+    expect(v441.manifest.analyzerVersion).toBe('0.2.6');
     expect(v441.result.minFeatureMm).toBe(0.145);
     const evaluated = evaluateMeshAnalysis(
       samplePricingPolicy,

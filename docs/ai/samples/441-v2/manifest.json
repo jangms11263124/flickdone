@@ -8,7 +8,7 @@
     "overhangAngleDeg": 45
   },
   "settingsHash": "37c80f02a23d913575b893b2a51c3cb8160384fe0181ae8fa65abc0e0873e4af",
-  "analyzerVersion": "0.2.5",
+  "analyzerVersion": "0.2.6",
   "workerValidation": "PASS",
   "productionEndToEndTested": false,
   "sourceSha256": "44aa6d575ee8c22e8e9f3e0d1ae5ea3088cdab9a22355db9e257b4d62b5ba07e",
