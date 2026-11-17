@@ -425,11 +425,6 @@ describe('Jira 42 주문 목록·상세·상태 이력 실제 인증·DB 조회'
       const tomorrow = await fixture(customer, await koreanDay(1));
       const past = await fixture(customer, await koreanDay(-1));
       const undated = await fixture(customer);
-      // 5차 QA부터 비우고 주문하면 날짜를 저장한다. 미입력은 그 전에 만든 주문이다
-      await context.db
-        .update(s.quoteRevisions)
-        .set({ requestedDueDate: null })
-        .where(eq(s.quoteRevisions.id, undated.order.quoteRevisionId));
       const today = await fixture(customer, await koreanDay());
       const ended = await fixture(customer, await koreanDay());
       await context.db

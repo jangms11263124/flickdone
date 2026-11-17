@@ -3619,7 +3619,7 @@
         ],
         "responses": {
           "200": {
-            "description": "서명 GET URL(5분). 응답은 형식별 Content-Type + attachment",
+            "description": "서명 GET URL(purpose=PREVIEW는 5분, 원본 내려받기는 1시간). 응답은 형식별 Content-Type + attachment",
             "content": {
               "application/json": {
                 "schema": {
@@ -15641,6 +15641,13 @@
                           "minimum": 0,
                           "maximum": 9007199254740991
                         },
+                        "expectedDueDate": {
+                          "nullable": true,
+                          "description": "예상 납기(KST, 저장하지 않고 조회 때 계산). 고객 귀책 재제작이 있으면 그 새 예상 납기, 아니면 주문일 + 리드타임 영업일. 취소·반려·출고면 null. 희망 납기를 비운 주문은 화면·주문서가 이 날짜를 기본 납기로 보인다(5차 QA)",
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
                         "reviewFlags": {
                           "type": "array",
                           "items": {
@@ -15916,6 +15923,7 @@
                         "vat",
                         "vatRate",
                         "leadTimeBusinessDays",
+                        "expectedDueDate",
                         "reviewFlags",
                         "dfmWarnAcknowledgedAt",
                         "shipping",

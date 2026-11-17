@@ -112,6 +112,7 @@ function order(patch: Partial<MemberOrderDetail> = {}): MemberOrderDetail {
     vat: 2500,
     vatRate: 0.1,
     leadTimeBusinessDays: 5,
+    expectedDueDate: '2026-11-12',
     reviewFlags: [],
     dfmWarnAcknowledgedAt: null,
     shipping: null,
@@ -251,6 +252,16 @@ describe('194 견적서·주문서 PDF 내용', () => {
     ]);
     expect(bare.meta.map(([label]) => label)).not.toContain('공급자');
     expect(bare.seal).toBeUndefined();
+  });
+
+  it('주문서 희망 납기: 고른 날짜, 없으면 예상 납기에 (기본 납기), 그것도 없으면 없음 (5차 QA)', () => {
+    const due = (patch: Partial<MemberOrderDetail>) =>
+      orderDocument(order(patch), names, NOW, PARTIES).meta.find(
+        ([label]) => label === '희망 납기',
+      )?.[1];
+    expect(due({ requestedDueDate: '2026-11-20' })).toBe('2026-11-20');
+    expect(due({ requestedDueDate: null })).toBe('2026-11-12 (기본 납기)');
+    expect(due({ requestedDueDate: null, expectedDueDate: null })).toBe('없음');
   });
 
   it('주문서는 공급자 정보가 있어도 공급자 줄을 두지 않는다 (5차 QA)', () => {

@@ -318,6 +318,15 @@ export function quoteDocument(
   };
 }
 
+/** 주문서 희망 납기 칸. 고른 날짜가 없으면 기본 납기(예상 납기)에 '(기본 납기)'를 붙이고, 그것도 없으면 '없음' */
+export function dueText(
+  requested: string | null,
+  expected: string | null,
+): string {
+  if (requested) return requested;
+  return expected ? `${expected} (기본 납기)` : '없음';
+}
+
 export function orderCodes(order: MemberOrderDetail) {
   return {
     materials: order.items.map((i) => i.materialCode),
@@ -353,7 +362,8 @@ export function orderDocument(
       ['주문일', kst(order.createdAt)],
       ['출력일', kst(now)],
       ['견적번호', `${order.quote.quoteNo} (r${order.quote.revisionNo})`],
-      ['희망 납기', order.requestedDueDate ?? '없음'],
+      // 비워 두고 주문했으면 예상 납기(주문일 + 제작 기간, 재제작이면 새 예상 납기)를 기본 납기로 보인다 (5차 QA, 저장하지 않음)
+      ['희망 납기', dueText(order.requestedDueDate, order.expectedDueDate)],
       // 재제작 추가 청구는 아래 합계(청구 금액)와 따로 받는다
       ...(remake > 0
         ? [

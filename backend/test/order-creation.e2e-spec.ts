@@ -13,10 +13,7 @@ import { DRIZZLE } from '../src/db/drizzle.module';
 import * as s from '../src/db/schema';
 import { OrderAuthentication } from '../src/orders/order-authentication';
 import type { OrderActor } from '../src/orders/order-authentication';
-import {
-  expectedDueDate,
-  type OrderCreated,
-} from '../src/orders/order-creation.service';
+import type { OrderCreated } from '../src/orders/order-creation.service';
 import { OrdersModule } from '../src/orders/orders.module';
 import { createLocalTestDatabase } from './support/local-test-database';
 import { createOrderFixture } from './support/order-creation.fixture';
@@ -915,45 +912,6 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
         row.requestedDueDate?.toISOString().startsWith('2020-01-01'),
       ),
     ).toBe(true);
-  });
-
-  it('희망 납기를 비우고 주문하면 주문일 기준 제작 기간 뒤 날짜를 희망 납기로 저장한다 (5차 QA)', async () => {
-    const f = await fixture();
-    expect(f.revision.requestedDueDate).toBeNull();
-    const response = await send(f);
-    expect(response.status).toBe(201);
-    expect((response.body as OrderCreated).reviewFlags).toEqual([]);
-    const { bizDate } = (
-      await context.pool.query<{ bizDate: string }>(
-        `SELECT (now() AT TIME ZONE 'Asia/Seoul')::date::text AS "bizDate"`,
-      )
-    ).rows[0]!;
-    const [calendar] = await context.db
-      .select({ value: s.policySettings.value })
-      .from(s.policySettings)
-      .where(eq(s.policySettings.key, 'CALENDAR'));
-    const holidays = (calendar?.value.holidays as string[] | undefined) ?? [];
-    const expected = expectedDueDate(
-      bizDate,
-      f.revision.leadTimeBusinessDays!,
-      holidays,
-    );
-    const { items } = await saved(f);
-    expect(
-      items.map((row) => row.requestedDueDate?.toISOString().slice(0, 10)),
-    ).toEqual(items.map(() => expected));
-    const [revision] = await context.db
-      .select({ requestedDueDate: s.quoteRevisions.requestedDueDate })
-      .from(s.quoteRevisions)
-      .where(eq(s.quoteRevisions.id, f.revision.id));
-    const [quote] = await context.db
-      .select({ requestedDueDate: s.quotes.requestedDueDate })
-      .from(s.quotes)
-      .where(eq(s.quotes.id, f.quote.id));
-    expect(revision?.requestedDueDate?.toISOString().slice(0, 10)).toBe(
-      expected,
-    );
-    expect(quote?.requestedDueDate?.toISOString().slice(0, 10)).toBe(expected);
   });
 
   it('동일 고객이 동일 조건의 새로운 견적 번호로 추가 주문할 수 있다', async () => {

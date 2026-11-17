@@ -366,7 +366,7 @@ export class OrderCreationService {
     const itemsTotal = money(revision.itemsTotalKrw);
     const vat = money(revision.vatKrw);
     const chargeAmount = money(total + vat);
-    const { days, reviewFlags, requestedDueDate } = await this.reviewDeadline(
+    const { days, reviewFlags } = await this.reviewDeadline(
       tx,
       revision,
       bizDate,
@@ -423,7 +423,7 @@ export class OrderCreationService {
       layerHeightMm: present(item.layerHeightMm),
       finishCodes: item.finishCodes,
       orientation: present(item.orientation),
-      requestedDueDate,
+      requestedDueDate: revision.requestedDueDate,
       unitPriceKrw: money(item.unitPriceKrw),
       quantityDiscountRate: present(item.quantityDiscountRate),
       pricingSource: present(item.pricingSource),
@@ -462,21 +462,9 @@ export class OrderCreationService {
       dedupeKey: `ORDER:${orderId}:1`,
       status: 'PENDING',
     });
-    if (!revision.requestedDueDate) {
-      // 희망 납기를 비우고 주문하면 그날 기준 제작 기간 뒤 날짜를 희망 납기로 남긴다 (5차 QA).
-      // 주문 목록 · 상세 · 주문서 PDF는 확정 리비전의 희망 납기를 읽는다
-      await tx
-        .update(quoteRevisions)
-        .set({ requestedDueDate })
-        .where(eq(quoteRevisions.id, revision.id));
-    }
     await tx
       .update(quotes)
-      .set({
-        status: 'ACCEPTED',
-        requestedDueDate,
-        updatedAt: now,
-      })
+      .set({ status: 'ACCEPTED', updatedAt: now })
       .where(eq(quotes.id, quote.id));
     const response: OrderCreated = {
       orderNo,
@@ -537,19 +525,7 @@ export class OrderCreationService {
         dateOnly(revision.requestedDueDate)
       )
         reviewFlags.push('DUE_DATE_AT_RISK');
-      return { days, reviewFlags, requestedDueDate: revision.requestedDueDate };
     }
-    // 비워 두면 가장 빠르게 만든다(02 안내): 주문일 기준 제작 기간(기본 5영업일) 뒤 날짜. 늦어질 일이 없어 검토 표시도 없다.
-    // 입금 기한처럼 달력 설정이 없어도 주문을 막지 않고 주말만 뺀다
-    const due = expectedDueDate(
-      bizDate,
-      days,
-      await calendarHolidays(tx, 'lenient'),
-    );
-    return {
-      days,
-      reviewFlags,
-      requestedDueDate: new Date(`${due}T00:00:00Z`),
-    };
+    return { days, reviewFlags };
   }
 }

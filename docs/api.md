@@ -1080,7 +1080,6 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 2. 사용자 행 공유 잠금·계정 재확인 → 견적 행 잠금 → `QUOTED`·만료 전·최신 리비전·품목 파일 정상·INCH면 mm 출력 파일 있음
 3. 부가세 포함 합계가 그 리비전 정책의 최소 주문 금액(`PRICING.minimum_order_krw`, 부가세 포함 2만 2천 원) 미만이면 거부(견적 화면의 `minimumOrderMet`과 같은 값). 동의가 필요한 경고(`ackRequired`) 품목이 있는데 동의가 없으면 거부, 있으면 품목마다 그 WARN 규칙 코드를 `acknowledgedWarnRules`로, 주문에 확인 시각을 저장(동의 제외 안내는 넣지 않음, DFM-11)
 4. 지금 기준 예상 납기가 희망 납기보다 늦으면 `reviewFlags`에 `DUE_DATE_AT_RISK` (300만 원은 견적 단계에서 이미 검토)
-   - 희망 납기를 비우고 주문하면("비워 두면 가장 빠르게") 주문일(KST) 기준 제작 기간(`leadTimeBusinessDays`, 기본 5영업일, 주말·휴일 제외) 뒤 날짜를 희망 납기로 저장한다. 견적·확정 리비전·주문 품목에 같은 날짜가 들어가 주문 목록·상세·주문서 PDF에 '미입력' 대신 이 날짜가 보이고, 늦어질 일이 없어 `DUE_DATE_AT_RISK`도 붙지 않는다(5차 QA). 그 전에 만든 주문은 그대로 미입력이다
 5. 주문(받는 분·배송지·동의 포함)·품목(리비전 품목에서 제작 지시 값 복사)·첫 이벤트(`RECEIVED`)·접수 알림(`PENDING`) 저장, 견적 `ACCEPTED`, 멱등성 응답 기록 → 커밋. `orders.quote_id` unique라 중복 주문은 DB에서도 막힘
 
 - 주문은 `UNPAID`로 생긴다. 입금 기한(`payment_due_date`)도 이때 정해 저장한다. 취소·반려 때 `PAID`였으면 같은 트랜잭션에서 `REFUND_REQUESTED`, 운영자가 외부 환불 후 `refund-complete`로 `REFUNDED` (8장). 전액 환불만
@@ -1123,6 +1122,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - `status`·`paymentStatus`, `remakeCount`
 - `paymentDueDate`·`paymentOverdue` — 입금 기한(KST 날짜)과 기한 지남 여부(고객·직원 상세). 규칙은 [입금 기한](#입금-기한)
 - `remakeCharge: { totalKrw, vatKrw, paidKrw, pending, dueDate }` — 고객 귀책 재제작 청구. `dueDate`는 마지막 고객 귀책 되돌림의 새 예상 납기
+- `expectedDueDate` — 예상 납기(KST, 저장하지 않고 조회 때 계산). 목록의 `expectedDueDate`와 같은 규칙: 고객 귀책 재제작이 있으면 그 새 예상 납기, 아니면 주문일 + 리드타임 영업일, 취소·반려·출고면 `null`. 희망 납기를 비우고 주문한 주문은 07·운영 목록·상세·주문서 PDF가 이 날짜를 '(기본 납기)'로 보인다. 정렬·`due` 필터는 고객이 고른 희망 납기만 쓴다(5차 QA)
 - `items[]` — 제작 지시: 재질, 수량, 레이어 두께, 후공정, 출력 방향, 희망 납기, `remakeCount`, `acknowledgedWarnRules` (단위 mm)
 - `items[].fileId`·`fileName` — 품목 파일(고객·직원 상세. MES에는 없다). 고객은 주문한 뒤에도 `PATCH /files/{fileId}`로 이름을 바꿀 수 있고, 상세 · 문서는 늘 지금 이름을 읽는다 (4차 QA 8번). 운영자 화면은 `GET /files/{fileId}/download-url?purpose=PREVIEW`로 품목 모델을 열어 본다 (S15P31D110-391)
 - 구매한 견적의 `quoteNo`·`revisionNo`, 공급가·부가세·`chargeAmount`, 진행 시각·희망 납기 등은 OpenAPI의 응답 스키마를 따른다. 조회에서 가격을 다시 산정하지 않는다.
