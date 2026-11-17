@@ -1,0 +1,468 @@
+[
+  {
+    "id": "SHP-089",
+    "expectedVolumeCm3": 2.04,
+    "material": "STD_GREY",
+    "analysis": {
+      "analyzerVersion": "0.2.5",
+      "measuredTarget": "ORIGINAL",
+      "repairStatus": "NOT_NEEDED",
+      "orientations": [
+        {
+          "code": "ORIGINAL",
+          "bboxMm": {
+            "x": 20.0,
+            "y": 20.0,
+            "z": 20.0
+          },
+          "overhangRatio": 0.14162858340006337
+        },
+        {
+          "code": "ROT_X_180",
+          "bboxMm": {
+            "x": 20.0,
+            "y": 20.0,
+            "z": 20.0
+          },
+          "overhangRatio": 0.14162858462839625
+        },
+        {
+          "code": "ROT_X_90",
+          "bboxMm": {
+            "x": 20.0,
+            "y": 20.0,
+            "z": 20.0
+          },
+          "overhangRatio": 0.14162858301876022
+        },
+        {
+          "code": "ROT_X_270",
+          "bboxMm": {
+            "x": 20.0,
+            "y": 20.0,
+            "z": 20.0
+          },
+          "overhangRatio": 0.14162858301876022
+        },
+        {
+          "code": "ROT_Y_90",
+          "bboxMm": {
+            "x": 20.0,
+            "y": 20.0,
+            "z": 20.0
+          },
+          "overhangRatio": 0.1416285841830423
+        },
+        {
+          "code": "ROT_Y_270",
+          "bboxMm": {
+            "x": 20.0,
+            "y": 20.0,
+            "z": 20.0
+          },
+          "overhangRatio": 0.1416285841830423
+        }
+      ],
+      "volumeMm3": "2039.712638924651",
+      "surfaceAreaMm2": "2058.4220318354787",
+      "overhangRatio": "0.14162858340006337",
+      "isWatertight": true,
+      "isManifold": true,
+      "hasSelfIntersection": false,
+      "wallThicknessP01Mm": "1.998",
+      "wallLocalMinMm": "1.998",
+      "minFeatureMm": null,
+      "hasEnclosedCavity": true,
+      "measurementStatus": {
+        "schemaVersion": 2,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        },
+        "wallLocalMinMm": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "reasonCode": null,
+          "witness": {
+            "sourceFaceId": 8326,
+            "hitFaceIds": [3191],
+            "pointMm": [
+              -0.2808534935116768, -7.522734260559083, 12.699851703643798
+            ],
+            "direction": [-0.0, -0.934172277926207, 0.3568223019293515],
+            "hitPointMm": [
+              -0.2808534935116768, -9.388952547192813, 13.412684144376856
+            ]
+          },
+          "excludedObservation": null
+        }
+      },
+      "id": "analysis-SHP-089",
+      "analysisKey": "SHP-089",
+      "settingsHash": "dataset-validation",
+      "unit": "MM",
+      "outputStorageKey": null,
+      "bboxXMm": "20.0",
+      "bboxYMm": "20.0",
+      "bboxZMm": "20.0",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      }
+    }
+  },
+  {
+    "id": "SHP-090",
+    "expectedVolumeCm3": 4.924,
+    "material": "STD_GREY",
+    "analysis": {
+      "analyzerVersion": "0.2.5",
+      "measuredTarget": "ORIGINAL",
+      "repairStatus": "NOT_NEEDED",
+      "orientations": [
+        {
+          "code": "ORIGINAL",
+          "bboxMm": {
+            "x": 30.0,
+            "y": 30.0,
+            "z": 30.0
+          },
+          "overhangRatio": 0.14401035508625198
+        },
+        {
+          "code": "ROT_X_180",
+          "bboxMm": {
+            "x": 30.0,
+            "y": 30.0,
+            "z": 30.0
+          },
+          "overhangRatio": 0.14401035374433457
+        },
+        {
+          "code": "ROT_X_90",
+          "bboxMm": {
+            "x": 30.0,
+            "y": 30.0,
+            "z": 30.0
+          },
+          "overhangRatio": 0.14401035465799122
+        },
+        {
+          "code": "ROT_X_270",
+          "bboxMm": {
+            "x": 30.0,
+            "y": 30.0,
+            "z": 30.0
+          },
+          "overhangRatio": 0.14401035465799122
+        },
+        {
+          "code": "ROT_Y_90",
+          "bboxMm": {
+            "x": 30.0,
+            "y": 30.0,
+            "z": 30.0
+          },
+          "overhangRatio": 0.14401035442341978
+        },
+        {
+          "code": "ROT_Y_270",
+          "bboxMm": {
+            "x": 30.0,
+            "y": 30.0,
+            "z": 30.0
+          },
+          "overhangRatio": 0.14401035442341978
+        }
+      ],
+      "volumeMm3": "4923.732457773305",
+      "surfaceAreaMm2": "4945.2334169947135",
+      "overhangRatio": "0.14401035508625198",
+      "isWatertight": true,
+      "isManifold": true,
+      "hasSelfIntersection": false,
+      "wallThicknessP01Mm": "1.998",
+      "wallLocalMinMm": "1.998",
+      "minFeatureMm": null,
+      "hasEnclosedCavity": true,
+      "measurementStatus": {
+        "schemaVersion": 2,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        },
+        "wallLocalMinMm": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "reasonCode": null,
+          "witness": {
+            "sourceFaceId": 2202,
+            "hitFaceIds": [7283],
+            "pointMm": [
+              -9.042904663085938, 8.190847301483155, 23.717446708679198
+            ],
+            "direction": [
+              0.5773510447766361, -0.5773501560328081, -0.5773496067585211
+            ],
+            "hitPointMm": [
+              -7.889516801819004, 7.037461215680822, 22.564061720175122
+            ]
+          },
+          "excludedObservation": null
+        }
+      },
+      "id": "analysis-SHP-090",
+      "analysisKey": "SHP-090",
+      "settingsHash": "dataset-validation",
+      "unit": "MM",
+      "outputStorageKey": null,
+      "bboxXMm": "30.0",
+      "bboxYMm": "30.0",
+      "bboxZMm": "30.0",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      }
+    }
+  },
+  {
+    "id": "SHP-091",
+    "expectedVolumeCm3": 9.062,
+    "material": "STD_GREY",
+    "analysis": {
+      "analyzerVersion": "0.2.5",
+      "measuredTarget": "ORIGINAL",
+      "repairStatus": "NOT_NEEDED",
+      "orientations": [
+        {
+          "code": "ORIGINAL",
+          "bboxMm": {
+            "x": 40.0,
+            "y": 40.0,
+            "z": 40.0
+          },
+          "overhangRatio": 0.14452250842840786
+        },
+        {
+          "code": "ROT_X_180",
+          "bboxMm": {
+            "x": 40.0,
+            "y": 40.0,
+            "z": 40.0
+          },
+          "overhangRatio": 0.14452251018667397
+        },
+        {
+          "code": "ROT_X_90",
+          "bboxMm": {
+            "x": 40.0,
+            "y": 40.0,
+            "z": 40.0
+          },
+          "overhangRatio": 0.1445225081778443
+        },
+        {
+          "code": "ROT_X_270",
+          "bboxMm": {
+            "x": 40.0,
+            "y": 40.0,
+            "z": 40.0
+          },
+          "overhangRatio": 0.14452250817784432
+        },
+        {
+          "code": "ROT_Y_90",
+          "bboxMm": {
+            "x": 40.0,
+            "y": 40.0,
+            "z": 40.0
+          },
+          "overhangRatio": 0.14452251089426993
+        },
+        {
+          "code": "ROT_Y_270",
+          "bboxMm": {
+            "x": 40.0,
+            "y": 40.0,
+            "z": 40.0
+          },
+          "overhangRatio": 0.14452251089426993
+        }
+      ],
+      "volumeMm3": "9061.67402794785",
+      "surfaceAreaMm2": "9087.180223854903",
+      "overhangRatio": "0.14452250842840786",
+      "isWatertight": true,
+      "isManifold": true,
+      "hasSelfIntersection": false,
+      "wallThicknessP01Mm": "1.998",
+      "wallLocalMinMm": "1.998",
+      "minFeatureMm": null,
+      "hasEnclosedCavity": true,
+      "measurementStatus": {
+        "schemaVersion": 2,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "NO_SUPPORTED_FEATURE_OBSERVATION",
+          "evidence": null
+        },
+        "wallLocalMinMm": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "reasonCode": null,
+          "witness": {
+            "sourceFaceId": 2225,
+            "hitFaceIds": [7316],
+            "pointMm": [
+              -6.749629259109497, -0.7021337211132049, 38.806833267211914
+            ],
+            "direction": [0.35682230192935144, -0.0, -0.934172277926207],
+            "hitPointMm": [
+              -6.03679801215845, -0.7021337211132049, 36.94061810593793
+            ]
+          },
+          "excludedObservation": null
+        }
+      },
+      "id": "analysis-SHP-091",
+      "analysisKey": "SHP-091",
+      "settingsHash": "dataset-validation",
+      "unit": "MM",
+      "outputStorageKey": null,
+      "bboxXMm": "40.0",
+      "bboxYMm": "40.0",
+      "bboxZMm": "40.0",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      }
+    }
+  },
+  {
+    "id": "SHP-092",
+    "expectedVolumeCm3": 17.344,
+    "material": "STD_GREY",
+    "analysis": {
+      "analyzerVersion": "0.2.5",
+      "measuredTarget": "ORIGINAL",
+      "repairStatus": "NOT_NEEDED",
+      "orientations": [
+        {
+          "code": "ORIGINAL",
+          "bboxMm": {
+            "x": 40.0,
+            "y": 40.0,
+            "z": 40.0
+          },
+          "overhangRatio": 0.07458563535911603
+        },
+        {
+          "code": "ROT_X_180",
+          "bboxMm": {
+            "x": 40.0,
+            "y": 40.0,
+            "z": 40.0
+          },
+          "overhangRatio": 0.07458563535911603
+        },
+        {
+          "code": "ROT_X_90",
+          "bboxMm": {
+            "x": 40.0,
+            "y": 40.0,
+            "z": 40.0
+          },
+          "overhangRatio": 0.07458563535911603
+        },
+        {
+          "code": "ROT_X_270",
+          "bboxMm": {
+            "x": 40.0,
+            "y": 40.0,
+            "z": 40.0
+          },
+          "overhangRatio": 0.07458563535911603
+        },
+        {
+          "code": "ROT_Y_90",
+          "bboxMm": {
+            "x": 40.0,
+            "y": 40.0,
+            "z": 40.0
+          },
+          "overhangRatio": 0.07458563535911603
+        },
+        {
+          "code": "ROT_Y_270",
+          "bboxMm": {
+            "x": 40.0,
+            "y": 40.0,
+            "z": 40.0
+          },
+          "overhangRatio": 0.07458563535911603
+        }
+      ],
+      "volumeMm3": "17344.0",
+      "surfaceAreaMm2": "17376.0",
+      "overhangRatio": "0.07458563535911603",
+      "isWatertight": true,
+      "isManifold": true,
+      "hasSelfIntersection": false,
+      "wallThicknessP01Mm": "2.0",
+      "wallLocalMinMm": "2.0",
+      "minFeatureMm": null,
+      "hasEnclosedCavity": true,
+      "measurementStatus": {
+        "schemaVersion": 2,
+        "minFeatureMm": {
+          "state": "NOT_RUN",
+          "method": "convex-cap-caliper-prismatic-root-v3-provisional",
+          "reasonCode": "PARTIAL_FEATURE_SCOPE",
+          "evidence": null
+        },
+        "wallLocalMinMm": {
+          "state": "PROBED",
+          "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+          "reasonCode": null,
+          "witness": {
+            "sourceFaceId": 0,
+            "hitFaceIds": [12],
+            "pointMm": [-6.666666666666666, -20.0, 13.333333333333332],
+            "direction": [-0.0, 1.0, -0.0],
+            "hitPointMm": [-6.666666666666666, -18.0, 13.333333333333332]
+          },
+          "excludedObservation": null
+        }
+      },
+      "id": "analysis-SHP-092",
+      "analysisKey": "SHP-092",
+      "settingsHash": "dataset-validation",
+      "unit": "MM",
+      "outputStorageKey": null,
+      "bboxXMm": "40.0",
+      "bboxYMm": "40.0",
+      "bboxZMm": "40.0",
+      "pinSplit": {
+        "state": "NOT_NEEDED",
+        "reasonCode": null,
+        "pinFaceCount": 0,
+        "minimumPinWidthMm": null,
+        "p01State": "NOT_APPLIED"
+      }
+    }
+  }
+]

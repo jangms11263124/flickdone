@@ -263,7 +263,7 @@ class IntegratedWorkerTests(unittest.TestCase):
         self.assertEqual((split["state"], split["p01State"]), ("APPLIED", "APPLIED"))
         self.assertLess(split["minimumPinWidthMm"], 0.15)
 
-    def test_265_v2_sample_still_passes_its_original_contract(self):
+    def test_archived_v2_sample_passes_real_worker_contract(self):
         self.check_sample("265-v2", "0.2.4")
 
     def test_current_v2_sample_passes_real_worker_contract(self):

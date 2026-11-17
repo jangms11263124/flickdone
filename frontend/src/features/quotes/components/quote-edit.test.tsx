@@ -38,6 +38,8 @@ import {
   useUploadUnitStore,
 } from '@/features/files/stores/upload-unit-store';
 import { QuoteEdit } from './quote-edit';
+import { useContext } from 'react';
+import { ViewerMaterialContext } from '@/features/model-viewer/components/viewer-palette';
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
 // 사양서 올리기(서명 URL · 저장소 PUT · 완료 알리기)는 따로 시험한다 (upload-model-file.test). 여기서는 결과만 정한다
@@ -68,7 +70,12 @@ vi.mock('next/navigation', () => ({
 vi.mock('next/dynamic', () => ({
   default: () =>
     function Scene() {
-      return <div data-testid="connected-scene" />;
+      return (
+        <div
+          data-testid="connected-scene"
+          data-material={useContext(ViewerMaterialContext) ?? ''}
+        />
+      );
     },
 }));
 
@@ -229,6 +236,9 @@ function renderScreen(quote: DraftQuote, options: ScreenOptions = {}) {
     'GET /api/v1/materials': () => json(200, { items: materials }),
     'GET /api/v1/finishes': () => json(200, { items: finishes }),
     'GET /api/v1/files/fil_1': () => json(200, previewFile),
+    'GET /api/v1/files/fil_1/download-url': () =>
+      json(200, previewDownload('ORIGINAL')),
+    'GET /preview': () => new Response('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3'),
     'GET /api/v1/files/fil_2': () =>
       json(200, { ...previewFile, fileId: 'fil_2' }),
     'GET /api/v1/files/fil_1/analysis': analysis,
@@ -607,6 +617,11 @@ describe('QuoteEdit 휴대폰', () => {
     expect(callsTo(calls, PATCH_ITEM_1)[0]!.body).toMatchObject({
       materialCode: 'CLEAR',
     });
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('connected-scene').getAttribute('data-material'),
+      ).toBe('CLEAR'),
+    );
   });
 
   it('제작 조건에서 내가 쓴 글 카드 · 원문 펼치기 · 입력창을 두지 않는다', async () => {

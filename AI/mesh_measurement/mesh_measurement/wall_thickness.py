@@ -59,7 +59,9 @@ def _precondition(inspection):
     if inspection["repairStatus"] == "FAILED":
         return "REPAIR_FAILED"
     diagnostics = inspection["selectedDiagnostics"]
-    if diagnostics["hasMultipleShells"]:
+    if diagnostics["hasMultipleShells"] and (
+        (inspection.get("materialShells") or {}).get("state") != "VERIFIED"
+    ):
         return "MULTIPLE_SHELLS_UNSUPPORTED"
     if not diagnostics["isWatertight"] or not diagnostics["isManifold"]:
         return "INVALID_WALL_SURFACE"
