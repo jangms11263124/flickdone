@@ -136,11 +136,11 @@ export type Supplier = {
   address?: string | undefined;
   sealImage?: string | undefined;
 };
-/** 표 위 양쪽: 공급자와 받는 분(견적서는 회원, 주문서는 recipientText). 없으면 `-` */
+/** 표 위 양쪽: 공급자와 구매자 이름·연락처. 없으면 `-` */
 export type Parties = { supplier: Supplier; recipient: string | null };
 
 /**
- * 문서의 이름 · 연락처 표기. 주문서는 배송지, 견적서는 구매자 회원 정보를 넘긴다.
+ * 견적서·주문서의 이름 · 연락처 표기. 구매자 회원 정보를 넘긴다.
  * 연락처가 없는 예전 회원·주문은 이름만 표시한다.
  */
 export function recipientText(

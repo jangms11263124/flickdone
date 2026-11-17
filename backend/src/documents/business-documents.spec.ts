@@ -11,6 +11,7 @@ import PDFDocument from 'pdfkit';
 import { renderPdf } from './pdf-renderer';
 import * as pdfRenderer from './pdf-renderer';
 import { QuoteService } from '../quotes/quote.service';
+import { OrderQueryService } from '../orders/order-query.service';
 import type { Db } from '../db/drizzle.module';
 import * as tables from '../db/schema';
 
@@ -464,7 +465,67 @@ describe('견적서 받는 분 (5차 QA 리뷰)', () => {
   });
 });
 
-describe('recipientText (5차 QA 2번)', () => {
+describe('주문서 구매자 (5차 QA 17)', () => {
+  it.each([
+    [{ name: '김구매', phone: '01012345678' }, '김구매 · 010-1234-5678'],
+    [{ name: '김구매', phone: null }, '김구매'],
+    [null, '-'],
+  ])(
+    '배송 수령인이 달라도 구매자 정보 %p를 표시한다',
+    async (owner, expected) => {
+      const selectOwner = jest.fn(() => ({
+        from: () => ({
+          innerJoin() {
+            return this;
+          },
+          where: () => Promise.resolve(owner ? [owner] : []),
+        }),
+      }));
+      const db = {
+        transaction: async (work: (tx: unknown) => Promise<unknown>) =>
+          work({ select: selectOwner }),
+        select: () => ({ from: () => ({ where: () => Promise.resolve([]) }) }),
+      } as unknown as Db;
+      const orderReader = OrderQueryService as unknown as {
+        memberDetail: () => Promise<MemberOrderDetail>;
+      };
+      const detail = jest.spyOn(orderReader, 'memberDetail').mockResolvedValue(
+        order({
+          shipping: {
+            recipientName: '박배송',
+            phone: '01098765432',
+            postalCode: '12345',
+            address1: '테스트 배송지',
+            address2: null,
+            note: null,
+          },
+        }),
+      );
+      const render = jest
+        .spyOn(pdfRenderer, 'renderPdf')
+        .mockResolvedValue(Buffer.from('pdf-test'));
+      try {
+        await OrderQueryService.documentPdf(db, undefined, 'ord_1');
+        expect(selectOwner).toHaveBeenCalledWith({
+          name: tables.users.name,
+          phone: tables.users.phone,
+        });
+        expect(render.mock.calls[0]![0].meta).toContainEqual([
+          '받는 분',
+          expected,
+        ]);
+        expect(JSON.stringify(render.mock.calls[0]![0].meta)).not.toMatch(
+          /박배송|9876/,
+        );
+      } finally {
+        detail.mockRestore();
+        render.mockRestore();
+      }
+    },
+  );
+});
+
+describe('recipientText (5차 QA 17)', () => {
   it.each([
     ['김오리', '01012345678', '김오리 · 010-1234-5678'],
     ['김오리', null, '김오리'],
@@ -480,7 +541,7 @@ describe('recipientText (5차 QA 2번)', () => {
       expect(doc.meta[0]).toEqual(['받는 분', expected ?? '-']);
     },
   );
-  it('주문할 때 적은 받는 분 이름 · 연락처(하이픈 꼴)를 회원 이름보다 먼저 쓴다', () => {
+  it('이름과 연락처를 하이픈 형식으로 함께 표시한다', () => {
     expect(
       recipientText(
         { recipientName: '박받음', phone: '01098765432' },
@@ -492,19 +553,19 @@ describe('recipientText (5차 QA 2번)', () => {
     ).toBe('박받음 · 02-123-4567');
   });
 
-  it('배송 정보가 없으면(예전 주문 · 탈퇴로 지움) 회원 이름, 그것도 없으면 null(-)', () => {
+  it('연락처 정보가 없으면 전달한 회원 이름, 그것도 없으면 null(-)', () => {
     expect(recipientText(null, '김오리')).toBe('김오리');
     expect(recipientText(undefined, null)).toBeNull();
   });
 
-  it('주문서 표 위 받는 분 줄에 그대로 들어간다', () => {
+  it('주문서 표 위에 구매자 이름·연락처가 들어간다', () => {
     const doc = orderDocument(order(), names, NOW, {
       supplier: {},
       recipient: recipientText(
-        { recipientName: '박받음', phone: '01098765432' },
-        '김오리',
+        { recipientName: '김구매', phone: '01012345678' },
+        null,
       ),
     });
-    expect(doc.meta[0]).toEqual(['받는 분', '박받음 · 010-9876-5432']);
+    expect(doc.meta[0]).toEqual(['받는 분', '김구매 · 010-1234-5678']);
   });
 });

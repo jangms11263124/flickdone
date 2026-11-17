@@ -557,16 +557,19 @@ export class OrderQueryService {
   ) {
     const { order, recipient } = await db.transaction(
       async (tx) => {
-        // 받는 분 = 주문할 때 적은 받는 분 · 연락처, 없으면 주문한 회원의 이름 (직원이 받아도 고객 값, 5차 QA 2번)
+        // 견적서와 같은 구매자 회원의 이름·연락처를 표시한다 (5차 QA 17).
         const [owner] = await tx
-          .select({ name: users.name })
+          .select({ name: users.name, phone: users.phone })
           .from(orders)
           .innerJoin(users, eq(users.id, orders.customerId))
           .where(eq(orders.id, orderId));
         const order = await OrderQueryService.memberDetail(tx, orderId, false);
         return {
           order,
-          recipient: recipientText(order.shipping, owner?.name ?? null),
+          recipient: recipientText(
+            owner ? { recipientName: owner.name, phone: owner.phone } : null,
+            null,
+          ),
         };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
