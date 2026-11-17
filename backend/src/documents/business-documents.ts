@@ -136,12 +136,33 @@ export type Supplier = {
   address?: string | undefined;
   sealImage?: string | undefined;
 };
-/** 표 위 공급자·받는 분과 주문서 구매자. 정보가 없으면 `-` */
+/** 표 위 공급자·받는 분과 주문서 구매자·받는 곳. 정보가 없으면 `-` */
 export type Parties = {
   supplier: Supplier;
   recipient: string | null;
   buyer?: string | null;
+  /** 주문서 받는 곳(배송지). 견적서에는 없다 */
+  destination?: string | null;
 };
+
+/**
+ * 주문서 받는 곳 서식: `(우편번호) 주소 상세 주소`. 07 주문 상세 받는 곳 카드와 같은 순서다 (5차 QA).
+ * 배송 정보가 없는 예전 주문·탈퇴로 지운 주문은 null(-)
+ */
+export function destinationText(
+  shipping:
+    | { postalCode: string; address1: string; address2: string | null }
+    | null
+    | undefined,
+): string | null {
+  if (!shipping) return null;
+  const postal = shipping.postalCode.trim();
+  const address = [shipping.address1, shipping.address2]
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join(' ');
+  return [postal && `(${postal})`, address].filter(Boolean).join(' ') || null;
+}
 
 /**
  * 문서에 표시할 사람의 이름 · 연락처 서식.
@@ -314,6 +335,8 @@ export function orderDocument(
     seal: parties.supplier.sealImage,
     meta: [
       ...partyMeta(parties, parties.buyer ?? null),
+      // 받는 분 바로 아래에 배송지를 둔다 (5차 QA)
+      ['받는 곳', parties.destination ?? '-'],
       ['상태', ORDER_STATUS[order.status]],
       [
         '결제',

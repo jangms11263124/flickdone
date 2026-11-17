@@ -1,6 +1,7 @@
 import type { MemberOrderDetail } from '../orders/order-query.schema';
 import type { FinalizedQuote } from '../quotes/quote.schema';
 import {
+  destinationText,
   issuedQuote,
   orderDocument,
   quoteDocument,
@@ -573,22 +574,45 @@ describe('recipientText (5차 QA 17)', () => {
         { recipientName: '박받음', phone: '01098765432' },
         null,
       ),
+      destination: destinationText({
+        postalCode: '06236',
+        address1: '서울 강남구 테헤란로 212',
+        address2: '멀티캠퍼스 12층',
+      }),
     });
-    expect(doc.meta.slice(0, 2)).toEqual([
+    expect(doc.meta.slice(0, 3)).toEqual([
       ['구매자', '김구매 · 010-1234-5678'],
       ['받는 분', '박받음 · 010-9876-5432'],
+      ['받는 곳', '(06236) 서울 강남구 테헤란로 212 멀티캠퍼스 12층'],
     ]);
   });
 
-  it('배송 정보가 없는 기존 주문은 받는 분을 -로 표시한다', () => {
+  it('받는 곳은 우편번호·주소·상세 주소 순이고 빈 칸은 빼며, 배송 정보가 없으면 null (5차 QA)', () => {
+    expect(
+      destinationText({
+        postalCode: ' 06236 ',
+        address1: ' 서울 강남구 테헤란로 212 ',
+        address2: null,
+      }),
+    ).toBe('(06236) 서울 강남구 테헤란로 212');
+    expect(
+      destinationText({ postalCode: '', address1: '서울', address2: '  ' }),
+    ).toBe('서울');
+    expect(destinationText(null)).toBeNull();
+    expect(destinationText(undefined)).toBeNull();
+  });
+
+  it('배송 정보가 없는 기존 주문은 받는 분·받는 곳을 -로 표시한다', () => {
     const doc = orderDocument(order(), names, NOW, {
       supplier: {},
       buyer: '김구매 · 010-1234-5678',
       recipient: recipientText(null, null),
+      destination: destinationText(null),
     });
-    expect(doc.meta.slice(0, 2)).toEqual([
+    expect(doc.meta.slice(0, 3)).toEqual([
       ['구매자', '김구매 · 010-1234-5678'],
       ['받는 분', '-'],
+      ['받는 곳', '-'],
     ]);
   });
 });
