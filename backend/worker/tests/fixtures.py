@@ -163,6 +163,32 @@ def budgeted_analyze(source, unit, settings, directory, *, remaining_seconds):
     }
 
 
+class StageError(ValueError):
+    """mesh_measurement.MeasurementError처럼 상수 code를 가진 분석기 예외."""
+
+    def __init__(self, code, text):
+        super().__init__(text)
+        self.code = code
+
+
+def staged_failure(source, unit, settings, directory, *, progress):
+    """단계 진행을 알리다가 결과 파일 단계에서 코드가 있는 예외로 멈춘다 (S15P31D110-436)"""
+    progress({"stage": "load", "state": "STARTED"})
+    progress({"stage": "load", "state": "PASSED", "seconds": 0.25})
+    progress({"stage": "cavity", "state": "NOT_RUN", "reason": "CAVITY_TIMEOUT"})
+    progress({"stage": "artifacts", "state": "STARTED"})
+    raise StageError("OUTPUT_PRECISION_LOSS", "customer@example.com 내 강아지 이름")
+
+
+def staged_success(source, unit, settings, directory, *, progress):
+    progress({"stage": "p01", "state": "STARTED"})
+    progress({"stage": "p01", "state": "MEASURED", "seconds": 1.5})
+    # 이름 모양이 아닌 값은 부모가 버린다
+    progress({"stage": "bad stage=x", "state": "PASSED"})
+    progress({"stage": "feature", "state": "NOT_RUN", "reason": "a=b c"})
+    return measurement()
+
+
 def options_analyze(source, unit, settings, directory, **options):
     return measurement() | {"options": options}
 

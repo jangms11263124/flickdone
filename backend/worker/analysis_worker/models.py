@@ -119,6 +119,7 @@ class Claim:
     size_bytes: int
     deadline: float | None = None
     attempt: int | None = None  # 이번 점유가 몇 번째 시도인지(로그용)
+    max_attempts: int | None = None  # 최대 시도 수(로그의 1/3회차 표시용)
 
 
 def _digest(value):

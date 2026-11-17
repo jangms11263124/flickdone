@@ -81,13 +81,23 @@ class AnalysisWorker:
             log.info("JOB_SKIPPED", reason="NOT_CLAIMABLE")
             return "SKIPPED"
         log = log.bind(attempt=claim.attempt)
-        log.info("JOB_CLAIMED", format=claim.file_format, size_bytes=claim.size_bytes)
+        log.info(
+            "JOB_CLAIMED",
+            max_attempts=claim.max_attempts,
+            format=claim.file_format,
+            size_bytes=claim.size_bytes,
+        )
         started = time.monotonic()
         try:
             with self.lease_factory(self.repository, claim) as lease:
                 outcome, measurements = self._execute(claim, lease, log)
-        except LeaseLost:
-            log.warning("JOB_FENCED", reason="LEASE_LOST", seconds=since(started))
+        except LeaseLost as exc:
+            log.warning(
+                "JOB_FENCED",
+                reason="LEASE_LOST",
+                seconds=since(started),
+                **{k: v for k, v in failure_fields(exc).items() if k == "step"},
+            )
             return "LEASE_LOST"
         except ParseFailure as exc:
             return self._fail(
@@ -116,10 +126,19 @@ class AnalysisWorker:
             return "LEASE_LOST"
         cause = error_fields(exc)
         del cause["code"]  # 저장한 코드만 남긴다(분석기 예외 문자열은 코드가 아니다)
+        fields = {
+            "code": code,
+            "max_attempts": claim.max_attempts,
+            "seconds": since(started),
+            **cause,
+            **failure_fields(exc),
+        }
         if status == "FAILED":
-            log.error("JOB_FAILED", code=code, seconds=since(started), **cause)
+            log.error("JOB_FAILED", **fields)
         else:
-            log.warning("JOB_RETRY", code=code, seconds=since(started), **cause)
+            # 재시도는 단독 실행이다(capacity.needs_exclusive: 이전 시도가 있으면 단독)
+            context = {"exclusive_next": self.capacity is not None}
+            log.warning("JOB_RETRY", context=context, **fields)
         return status
 
     def _execute(self, claim, lease, log):
@@ -245,6 +264,23 @@ class AnalysisWorker:
                 )
                 self.storage.upload(storage_key, path, lease.check)
                 measurements[field] = storage_key
+
+
+def failure_fields(exc):
+    """process.py가 붙인 분석기 실패 세부(단계·코드·예외 종류·위치). 로그에만 남기고 DB에는 저장하지 않는다."""
+    detail = getattr(exc, "detail", None) or {}
+    names = {
+        "stage": "step",
+        "code": "reason",
+        "exception": "exception",
+        "at": "where",
+        "library": "library",
+    }
+    return {
+        names[key]: value
+        for key, value in detail.items()
+        if key in names and value is not None
+    }
 
 
 SAFE_ERRORS = frozenset(

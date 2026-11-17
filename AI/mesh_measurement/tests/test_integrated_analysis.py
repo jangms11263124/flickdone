@@ -131,6 +131,51 @@ class IntegratedAnalysisTests(unittest.TestCase):
         self.assertEqual(len(result["orientations"]), 6)
         self.assertEqual(result["features"]["volumeMm3"], 8)
 
+    def test_progress_reports_each_stage_without_changing_the_result(self):
+        # S15P31D110-436: 워커 로그용 단계 알림. 결과(분석 키에 쓰는 값)는 그대로다
+        def run(progress=None):
+            with tempfile.TemporaryDirectory() as folder:
+                directory = Path(folder)
+                source = directory / "source.stl"
+                trimesh.creation.box(extents=(4, 2, 1)).export(source)
+                result = analyze_file(
+                    source,
+                    "MM",
+                    SETTINGS,
+                    directory,
+                    # 단계 상한보다 넉넉해야 단계 기한(내부 설정 해시)이 매번 같다
+                    budget=AnalysisBudget(time.monotonic() + 3600),
+                    progress=progress,
+                )
+            del result["analysisDiagnostics"]["seconds"]
+            return result
+
+        events = []
+        self.assertEqual(run(events.append), run())
+        stages = [
+            "load",
+            "inspection",
+            "p01",
+            "localWall",
+            "pinSplit",
+            "feature",
+            "cavity",
+            "artifacts",
+        ]
+        self.assertEqual(
+            [(e["stage"], e["state"]) for e in events[::2]],
+            [(stage, "STARTED") for stage in stages],
+        )
+        finished = {e["stage"]: e for e in events[1::2]}
+        self.assertEqual(list(finished), stages)
+        self.assertEqual(finished["inspection"]["reason"], "NOT_NEEDED")
+        self.assertEqual(finished["inspection"]["triangles"], 12)
+        self.assertEqual(finished["p01"]["state"], "MEASURED")
+        self.assertEqual(finished["cavity"]["state"], "MEASURED")
+        self.assertEqual(finished["feature"]["state"], "NOT_RUN")
+        self.assertEqual(finished["feature"]["reason"], "PARTIAL_FEATURE_SCOPE")
+        self.assertTrue(all(e["seconds"] >= 0 for e in finished.values()))
+
     def test_diagnostics_run_once_and_cached_modules_do_not_rediagnose(self):
         with (
             patch.object(

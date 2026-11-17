@@ -91,6 +91,49 @@ class ProcessTests(unittest.TestCase):
         # 마감 시각을 주지 않은 호출(AI 시험의 직접 호출)은 넘기지 않는다
         self.assertEqual(self.invoke("options_analyze")[0]["options"], {})
 
+    def test_stage_progress_is_logged_and_failure_detail_names_stage_and_code(self):
+        # S15P31D110-436: 분석기 안 단계 진행을 실시간으로 남기고, 실패하면 단계·코드를 붙인다
+        with self.assertLogs("worker.job", "INFO") as logs:
+            with self.assertRaises(WorkerError) as error:
+                self.invoke("staged_failure", budget=100.0)
+        self.assertEqual(error.exception.code, "ANALYZER_EXECUTION_FAILED")
+        self.assertEqual(
+            error.exception.detail,
+            {
+                "stage": "artifacts",
+                "code": "OUTPUT_PRECISION_LOSS",
+                "exception": "StageError",
+            },
+        )
+        found = [r.getMessage().split(" attempt=- ")[1] for r in logs.records]
+        self.assertEqual(
+            found,
+            [
+                "stage=load state=STARTED",
+                "stage=load state=PASSED seconds=0.25",
+                "stage=cavity state=NOT_RUN reason=CAVITY_TIMEOUT",
+                "stage=artifacts state=STARTED",
+            ],
+        )
+        for record in logs.records:
+            self.assertTrue(record.getMessage().startswith("ANALYZER_STAGE "))
+            self.assertNotIn("customer@", record.getMessage())
+        self.assertNotIn("customer@", repr(error.exception.detail))
+
+    def test_progress_values_that_are_not_names_are_dropped(self):
+        with self.assertLogs("worker.job", "INFO") as logs:
+            result = self.invoke("staged_success", budget=100.0)[0]
+        self.assertEqual(result, measurement())
+        found = [r.getMessage().split(" attempt=- ")[1] for r in logs.records]
+        self.assertEqual(
+            found,
+            [
+                "stage=p01 state=STARTED",
+                "stage=p01 state=MEASURED seconds=1.50",
+                "stage=feature state=NOT_RUN",
+            ],
+        )
+
     def test_child_rechecks_minimum_time_right_before_measuring(self):
         # 부모 확인을 통과해도 자식이 뜨는 사이 최소 시간 밑으로 떨어지면 측정하지 않는다
         for name in ("budgeted_analyze", "analyze"):
