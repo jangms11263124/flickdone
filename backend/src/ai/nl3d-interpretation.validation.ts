@@ -6,7 +6,11 @@ import {
 } from './nl3d-interpretation.types';
 import { CONTENT_REJECTION_MESSAGES, type SafetyCategory } from './nl3d-safety';
 import { parseModelJson } from './nl3d-json';
-import { OPENING_FACES } from '../model-jobs/model-jobs.schema';
+import {
+  EDIT_ROUTES,
+  EDIT_SIDES,
+  OPENING_FACES,
+} from '../model-jobs/model-jobs.schema';
 
 export const safetyCategorySchema = z.enum([
   'SEXUAL',
@@ -97,6 +101,11 @@ function omitWireNulls(raw: unknown): unknown {
       // 열린 면은 새로 만들 때만 쓴다(311). 생성인데 빠지면 닫힌 물체([])로 둔다: CPU가 속을 채우는 쪽이 안전하다
       if (generative.mode === 'GENERATE') generative.openings ??= [];
       else delete generative.openings;
+      // 고치는 쪽은 형태 편집에만 쓴다(11/16). 없으면 GPU가 앞쪽 기본 방향으로 그린다
+      if (generative.mode !== 'SHAPE_EDIT' || generative.editSide === null)
+        delete generative.editSide;
+      if (generative.mode !== 'SHAPE_EDIT' || generative.editRoute === null)
+        delete generative.editRoute;
     }
     if (Array.isArray(plan.operations))
       for (const entry of plan.operations) {
@@ -312,6 +321,8 @@ export function interpretationJsonSchema() {
               maxItems: OPENING_FACES.length,
               items: { type: 'string', enum: [...OPENING_FACES] },
             }),
+            editSide: nullable({ type: 'string', enum: [...EDIT_SIDES] }),
+            editRoute: nullable({ type: 'string', enum: [...EDIT_ROUTES] }),
           }),
         ),
         operations,

@@ -22,6 +22,13 @@ export function signInterpretationId(
     generative?.subject ?? null,
     // 열린 면도 고객이 바꿔 보내지 못하게 묶는다(311). 없으면 붙이지 않아 이전 해석 ID가 그대로 맞는다
     ...(generative?.openings === undefined ? [] : [generative.openings]),
+    // 고치는 쪽도 같은 방식으로 묶는다(11/16). 없으면 붙이지 않아 이전 해석 ID가 그대로 맞는다
+    ...(generative?.editSide === undefined
+      ? []
+      : [{ editSide: generative.editSide }]),
+    ...(generative?.editRoute === undefined
+      ? []
+      : [{ editRoute: generative.editRoute }]),
   ]);
   return `${traceId}.${keys.interpretationSignature(signed)}`;
 }

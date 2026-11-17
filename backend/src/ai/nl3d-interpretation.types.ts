@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { planSchema } from '../model-jobs/model-jobs.schema';
 
-export const NL3D_PROMPT_VERSION = 'nl3d-interpretation-r5';
+export const NL3D_PROMPT_VERSION = 'nl3d-interpretation-r6';
 export const NL3D_TIMEOUT_MS = 20000;
 export const interpretationRequestSchema = z.strictObject({
   text: z.string().trim().min(1).max(500),

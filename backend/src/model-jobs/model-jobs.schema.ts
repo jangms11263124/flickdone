@@ -57,6 +57,13 @@ const promptEn = z
   );
 /** 생성 결과에서 원래 뚫린 면 (놓인 방향 기준, S15P31D110-311) */
 export const OPENING_FACES = ['TOP', 'BOTTOM', 'SIDE'] as const;
+/** 형태 편집에서 고치는 쪽 (놓인 방향 기준). GPU가 그 쪽이 보이게 원본을 그린다 (11/16) */
+export const EDIT_SIDES = ['FRONT', 'BACK', 'SIDE', 'TOP'] as const;
+/**
+ * 형태 편집 경로 (11/16, 51번): ALCHEMY는 원본 3D를 조건으로 고쳐 원본을 지키고, REDRAW는 고친 그림에서
+ * 3D를 새로 만들어 원본에 묶이지 않는다(전체 수정·자세 변경)
+ */
+export const EDIT_ROUTES = ['ALCHEMY', 'REDRAW'] as const;
 export const generativeSchema = z
   .strictObject({
     mode: z.enum(['GENERATE', 'SHAPE_EDIT']),
@@ -72,10 +79,30 @@ export const generativeSchema = z
       .describe(
         '생성(GENERATE)에서 원래 뚫린 면. 닫힌 물체는 []. 없으면(이전 해석) CPU가 아래로만 열린 빈 곳을 채우고, []면 어느 쪽이든 채운다',
       ),
+    editSide: z
+      .enum(EDIT_SIDES)
+      .optional()
+      .describe(
+        '형태 편집(SHAPE_EDIT)에서 고치는 쪽. GPU가 원본을 그 쪽이 보이는 방향에서 그려 그림 편집에 넘긴다. 없으면 앞쪽 비스듬한 기본 방향',
+      ),
+    editRoute: z
+      .enum(EDIT_ROUTES)
+      .optional()
+      .describe(
+        '형태 편집(SHAPE_EDIT) 경로. ALCHEMY(없을 때 기본): 원본 3D를 지키며 덧붙이기·빼기·일부 바꾸기. REDRAW: 고친 그림에서 새로 만들어 종류 바꾸기·자세 바꾸기',
+      ),
   })
   .refine((g) => g.mode === 'GENERATE' || g.openings === undefined, {
     message: '열린 면(openings)은 새로 만들 때만 씁니다',
     path: ['openings'],
+  })
+  .refine((g) => g.mode === 'SHAPE_EDIT' || g.editSide === undefined, {
+    message: '고치는 쪽(editSide)은 형태 편집에만 씁니다',
+    path: ['editSide'],
+  })
+  .refine((g) => g.mode === 'SHAPE_EDIT' || g.editRoute === undefined, {
+    message: '편집 경로(editRoute)는 형태 편집에만 씁니다',
+    path: ['editRoute'],
   });
 
 export const planSchema = z
