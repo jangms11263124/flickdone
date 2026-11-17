@@ -274,7 +274,7 @@
     {
       "id": 4,
       "title": "디스크 여유",
-      "description": "",
+      "description": "빌드 최소 여유 7GiB. 7GiB 이상에서는 다운로드 캐시를 우선 보존하며, 12GiB는 캐시 정리 목표입니다.",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -315,15 +315,11 @@
               },
               {
                 "value": 7,
-                "color": "orange"
-              },
-              {
-                "value": 10,
                 "color": "green"
               }
             ]
           },
-          "decimals": 1,
+          "decimals": 2,
           "min": 0
         },
         "overrides": []

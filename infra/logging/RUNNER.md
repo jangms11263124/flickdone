@@ -81,6 +81,7 @@ docker compose --project-directory "$HOME/d110-runner-metrics" \
 
 실제 표본 도착을 확인한 뒤 `dashboards/runner-overview.json`과 `configure-alerts.py --apply`를 적용한다.
 서비스 현황판 상단의 **Runner 현황** 링크에서 CPU·메모리·Swap·디스크·수집 상태를 별도로 확인한다.
-10GiB 미만 10분 지속은 경고, 7GiB 미만 2분 지속은 위험이며 Mattermost의 기존 수신처를 사용한다.
+7GiB 미만이 2분 지속되면 위험 경보가 발생하며 Mattermost의 기존 수신처를 사용한다.
+7GiB 이상은 디스크 정상 범위로 표시한다. 12GiB는 Runner 캐시 정리 목표이며 다운로드 캐시를 우선 보존한다.
 수집 실패·120초 이상 표본 지연·시계열 없음이 2분 지속돼도 알린다. 자동 정리·빌드 허용 기준은 바꾸지 않는다.
 수집 전부터 알림을 활성화하면 시계열 없음 경보가 발생하므로 표본 도착을 먼저 확인한다.

@@ -29,8 +29,8 @@ class AlertTests(unittest.TestCase):
         return {"rules": self.rules}
 
     def test_rules_preserve_environment_and_missing_telemetry(self):
-        self.assertEqual(len(self.rules), 17)
-        self.assertEqual(len({r["uid"] for r in self.rules}), 17)
+        self.assertEqual(len(self.rules), 16)
+        self.assertEqual(len({r["uid"] for r in self.rules}), 16)
         for rule in self.rules:
             expr = rule["data"][0]["model"]["expr"]
             self.assertIn('environment="' + rule["labels"]["environment"] + '"', expr)
@@ -61,6 +61,25 @@ class AlertTests(unittest.TestCase):
             alerts.apply(self.request, self.rules)
         self.assertTrue(all(c[0] == "GET" for c in self.calls))
 
+    def test_retired_owned_warning_is_removed_by_group_replacement(self):
+        old = copy.deepcopy(self.rules[-1])
+        old["uid"] = "fd-runner-disk-warning"
+        self.existing = [*self.rules, old]
+        alerts.apply(self.request, self.rules)
+        replacement = next(body for method, path, body in self.calls
+                           if method == "PUT" and "/rule-groups/" in path)
+        self.assertNotIn(old["uid"], {rule["uid"] for rule in replacement["rules"]})
+
+    def test_retired_warning_in_another_group_or_with_foreign_owner_is_protected(self):
+        for field, value in [("ruleGroup", "other"), ("labels", {})]:
+            old = copy.deepcopy(self.rules[-1])
+            old.update(uid="fd-runner-disk-warning", **{field: value})
+            self.existing = [old]
+            self.calls = []
+            with self.assertRaisesRegex(ValueError, "GROUP_CONFLICT"):
+                alerts.apply(self.request, self.rules)
+            self.assertTrue(all(call[0] == "GET" for call in self.calls))
+
     def test_repeat_apply_only_updates_own_group(self):
         self.existing = self.rules
         alerts.apply(self.request, self.rules)
@@ -82,8 +101,8 @@ class AlertTests(unittest.TestCase):
 
     def test_runner_thresholds_and_dashboard_link(self):
         runner = {r["uid"]: r for r in self.rules if r["labels"].get("server") == "runner"}
-        self.assertEqual(len(runner), 3)
-        for severity, limit, duration in (("warning", 10, "10m"), ("critical", 7, "2m")):
+        self.assertEqual(len(runner), 2)
+        for severity, limit, duration in (("critical", 7, "2m"),):
             rule = runner["fd-runner-disk-" + severity]
             self.assertEqual(rule["for"], duration)
             self.assertEqual(rule["data"][1]["model"]["conditions"][0]["evaluator"],
@@ -92,9 +111,18 @@ class AlertTests(unittest.TestCase):
             self.assertEqual(rule["annotations"]["__panelId__"], "9")
             self.assertIn("GiB", rule["annotations"]["current_value"])
 
+    def test_all_disk_rules_match_deployment_minimum(self):
+        disks = [rule for rule in self.rules if "disk" in rule["uid"]]
+        self.assertEqual({rule["uid"] for rule in disks}, {"fd-dev-disk", "fd-qa-disk", "fd-runner-disk-critical"})
+        for rule in disks:
+            self.assertEqual(rule["for"], "2m")
+            self.assertEqual(rule["labels"]["severity"], "critical")
+            self.assertEqual(rule["data"][1]["model"]["conditions"][0]["evaluator"], {"type": "lt", "params": [7]})
+            self.assertIn("%.2f GiB", rule["annotations"]["current_value"])
+
     def test_numeric_annotations_guard_missing_query_values(self):
         numeric = [rule for rule in self.rules if "current_value" in rule["annotations"]]
-        self.assertEqual(len(numeric), 4)
+        self.assertEqual(len(numeric), 5)
         for rule in numeric:
             value = rule["annotations"]["current_value"]
             self.assertTrue(value.startswith("{{ with $values.A }}"))
@@ -141,9 +169,20 @@ def promql_fixture():
             "eval_time": "3m", "exp_samples": [{"labels": "{}", "value": expected}],
         }]}
         for severity, limit, gib, expected in [
-            ("warning", 10, 10, 0), ("warning", 10, 9, 1),
-            ("critical", 7, 7, 0), ("critical", 7, 6, 1),
+            ("critical", 7, 7.86, 0), ("critical", 7, 7, 0), ("critical", 7, 6.99, 1),
         ]
+    ] + [
+        {"interval": "30s", "input_series": [{
+            "series": f'node_filesystem_avail_bytes{{job="node",environment="{env}",server="{server}",mountpoint="/",fstype="ext4"}}',
+            "values": f"{gib * 1024**3}+0x6",
+        }], "promql_expr_test": [{
+            "expr": f'({rules["fd-" + env + "-disk"]["data"][0]["model"]["expr"]}) < bool 7',
+            "eval_time": "3m",
+            "exp_samples": [{"labels": f'{{environment="{env}",server="{server}"}}', "value": expected}],
+        }]}
+        for env in ["dev", "qa"]
+        for server in [env + "-web", env + "-worker"]
+        for gib, expected in [(7.86, 0), (7, 0), (6.99, 1)]
     ]}
 
 

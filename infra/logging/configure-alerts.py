@@ -11,6 +11,7 @@ import urllib.request
 FOLDER = "flickdone-alerts"
 GROUP = "infrastructure"
 CONTACT = "flickdone-mattermost"
+RETIRED_RULE_UIDS = {"fd-runner-disk-warning"}
 
 
 def alert(uid, title, expr, threshold, duration, labels, description, condition=""):
@@ -72,11 +73,14 @@ def rules():
         fs = selector + ',mountpoint="/",fstype!~"tmpfs|overlay|squashfs"'
         result.append(alert(
             env + "-disk", env.upper() + " 루트 디스크 여유 부족",
-            f'5 * 1024^3 - min by(environment,server)(node_filesystem_avail_bytes{{{fs}}})',
-            0, "5m", {"environment": env, "severity": "warning"},
-            "df·Docker 사용량을 확인해 주세요. 실행 중인 이미지·볼륨·환경파일은 보존하세요.",
-            "루트 디스크 여유 5GiB 미만 상태가 5분 지속",
+            f'min by(environment,server)(node_filesystem_avail_bytes{{{fs}}}) / 1024^3',
+            7, "2m", {"environment": env, "severity": "critical"},
+            "배포 최소 여유는 7GiB입니다. df·docker system df와 releases/ 압축파일을 확인하고, 현재·직전 배포 이미지와 볼륨·환경파일을 보존하세요.",
+            "루트 디스크 여유 7GiB 미만 상태가 2분 지속",
         ))
+        result[-1]["data"][1]["model"]["conditions"][0]["evaluator"]["type"] = "lt"
+        result[-1]["annotations"]["current_value"] = '{{ with $values.A }}{{ printf "%.2f GiB" .Value }}{{ else }}수집 없음{{ end }}'
+        result[-1]["annotations"].update({"__dashboardUid__": "flickdone-infra-overview", "__panelId__": "5"})
         result.append(alert(
             env + "-memory", env.upper() + " 메모리 사용량 높음",
             f'max by(environment,server)(100 * (1 - node_memory_MemAvailable_bytes{{{selector}}}'
@@ -96,20 +100,19 @@ def rules():
         "Runner Alloy 상태·전송 오류·외부 HTTPS 연결을 확인해 주세요.",
         "수집 실패·표본 120초 이상 지연·시계열 없음이 2분 지속",
     ))
-    for severity, limit, duration in (("warning", 10, "10m"), ("critical", 7, "2m")):
-        rule = alert(
-            "runner-disk-" + severity, "Runner 디스크 여유 " + ("경고" if severity == "warning" else "위험"),
-            'min(node_filesystem_avail_bytes{job="node",environment="monitoring",server="runner",'
-            'mountpoint="/",fstype!~"tmpfs|overlay|squashfs"}) / 1024^3',
-            limit, duration, {**runner, "severity": severity},
-            "Runner의 df·docker system df를 확인해 주세요. 실행 이미지·볼륨은 보존하세요. 빌드 최소 여유는 7GiB입니다.",
-            f"루트 디스크 여유 {limit}GiB 미만 상태가 {duration} 지속",
-        )
-        rule["data"][1]["model"]["conditions"][0]["evaluator"]["type"] = "lt"
-        rule["annotations"]["current_value"] = '{{ with $values.A }}{{ printf "%.2f GiB" .Value }}{{ else }}수집 없음{{ end }}'
-        rule["annotations"].update({"__dashboardUid__": "flickdone-runner", "__panelId__": "9"})
-        result.append(rule)
-    result[-3]["annotations"].update({"__dashboardUid__": "flickdone-runner", "__panelId__": "1"})
+    result[-1]["annotations"].update({"__dashboardUid__": "flickdone-runner", "__panelId__": "1"})
+    rule = alert(
+        "runner-disk-critical", "Runner 디스크 여유 위험",
+        'min(node_filesystem_avail_bytes{job="node",environment="monitoring",server="runner",'
+        'mountpoint="/",fstype!~"tmpfs|overlay|squashfs"}) / 1024^3',
+        7, "2m", {**runner, "severity": "critical"},
+        "빌드 최소 여유는 7GiB, 캐시 정리 목표는 12GiB입니다. 최신 파이프라인 3개분 압축파일과 pnpm·pip 캐시를 우선 보존하며, 정리 후에도 7GiB 미만이면 빌드를 중단합니다. df·docker system df를 확인해 주세요.",
+        "루트 디스크 여유 7GiB 미만 상태가 2분 지속",
+    )
+    rule["data"][1]["model"]["conditions"][0]["evaluator"]["type"] = "lt"
+    rule["annotations"]["current_value"] = '{{ with $values.A }}{{ printf "%.2f GiB" .Value }}{{ else }}수집 없음{{ end }}'
+    rule["annotations"].update({"__dashboardUid__": "flickdone-runner", "__panelId__": "9"})
+    result.append(rule)
     return result
 
 
@@ -121,10 +124,11 @@ def apply(request, desired):
     path = f"/api/v1/provisioning/folder/{FOLDER}/rule-groups/{GROUP}"
     existing = request("GET", "/api/v1/provisioning/alert-rules")
     ids = {r["uid"] for r in desired}
+    allowed_ids = ids | RETIRED_RULE_UIDS
     for rule in existing:
         in_group = rule["folderUID"] == FOLDER and rule["ruleGroup"] == GROUP
-        if in_group or rule["uid"] in ids:
-            if (not in_group or rule["uid"] not in ids or
+        if in_group or rule["uid"] in allowed_ids:
+            if (not in_group or rule["uid"] not in allowed_ids or
                     rule.get("labels", {}).get("managed_by") != "flickdone-infra"):
                 raise ValueError("ALERT_GROUP_CONFLICT")
     template = Path(__file__).with_name("mattermost.tmpl").read_text(encoding="utf-8")
