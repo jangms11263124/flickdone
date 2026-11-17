@@ -50,9 +50,14 @@ def main(require_free=False, prune_archives=False):
     target_free = 12 * 1024**3
     if free < target_free:
         print(f'Runner free disk before cleanup: {free // 1024**2} MiB; target: 12288 MiB', flush=True)
-        # Include unused internal/shared cache; excluding it left only a few MiB below the build threshold.
-        subprocess.run(['docker', 'buildx', 'prune', '--all', '--force', '--max-used-space', '3GB', '--min-free-space', str(target_free)], check=True)
+        print('Preserving pnpm/pip download caches during normal cleanup.', flush=True)
+        # Preserve pnpm/pip cache mounts until disk pressure would prevent a build.
+        subprocess.run(['docker', 'buildx', 'prune', '--all', '--force', '--filter', 'type!=exec.cachemount', '--max-used-space', '3GB', '--min-free-space', str(target_free)], check=True)
     free = shutil.disk_usage(root).free
+    if free < minimum_free:
+        print('Runner below 7 GiB after selective cleanup; pruning all unused cache.', flush=True)
+        subprocess.run(['docker', 'buildx', 'prune', '--all', '--force', '--max-used-space', '3GB', '--min-free-space', str(target_free)], check=True)
+        free = shutil.disk_usage(root).free
     print(f'Runner free disk: {free // 1024**2} MiB')
     if free < minimum_free:
         raise RuntimeError('Runner requires 7 GiB free before building; remove obsolete images or increase the disk.')
