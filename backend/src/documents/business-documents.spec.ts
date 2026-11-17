@@ -244,7 +244,10 @@ describe('194 견적서·주문서 PDF 내용', () => {
     ]);
     expect(doc.seal).toBe('seal.png');
     const bare = orderDocument(order(), names, NOW, PARTIES);
-    expect(bare.meta[0]).toEqual(['받는 분', '-']);
+    expect(bare.meta.slice(0, 2)).toEqual([
+      ['구매자', '-'],
+      ['받는 분', '-'],
+    ]);
     expect(bare.meta.map(([label]) => label)).not.toContain('공급자');
     expect(bare.seal).toBeUndefined();
   });
@@ -471,7 +474,7 @@ describe('주문서 구매자 (5차 QA 17)', () => {
     [{ name: '김구매', phone: null }, '김구매'],
     [null, '-'],
   ])(
-    '배송 수령인이 달라도 구매자 정보 %p를 표시한다',
+    '구매자 정보 %p와 배송 수령인을 별도 행에 표시한다',
     async (owner, expected) => {
       const selectOwner = jest.fn(() => ({
         from: () => ({
@@ -511,12 +514,13 @@ describe('주문서 구매자 (5차 QA 17)', () => {
           phone: tables.users.phone,
         });
         expect(render.mock.calls[0]![0].meta).toContainEqual([
-          '받는 분',
+          '구매자',
           expected,
         ]);
-        expect(JSON.stringify(render.mock.calls[0]![0].meta)).not.toMatch(
-          /박배송|9876/,
-        );
+        expect(render.mock.calls[0]![0].meta.slice(0, 2)).toEqual([
+          ['구매자', expected],
+          ['받는 분', '박배송 · 010-9876-5432'],
+        ]);
       } finally {
         detail.mockRestore();
         render.mockRestore();
@@ -558,14 +562,33 @@ describe('recipientText (5차 QA 17)', () => {
     expect(recipientText(undefined, null)).toBeNull();
   });
 
-  it('주문서 표 위에 구매자 이름·연락처가 들어간다', () => {
+  it('주문서는 구매자 아래에 배송지 받는 분 이름·연락처를 표시한다', () => {
     const doc = orderDocument(order(), names, NOW, {
       supplier: {},
-      recipient: recipientText(
+      buyer: recipientText(
         { recipientName: '김구매', phone: '01012345678' },
         null,
       ),
+      recipient: recipientText(
+        { recipientName: '박받음', phone: '01098765432' },
+        null,
+      ),
     });
-    expect(doc.meta[0]).toEqual(['받는 분', '김구매 · 010-1234-5678']);
+    expect(doc.meta.slice(0, 2)).toEqual([
+      ['구매자', '김구매 · 010-1234-5678'],
+      ['받는 분', '박받음 · 010-9876-5432'],
+    ]);
+  });
+
+  it('배송 정보가 없는 기존 주문은 받는 분을 -로 표시한다', () => {
+    const doc = orderDocument(order(), names, NOW, {
+      supplier: {},
+      buyer: '김구매 · 010-1234-5678',
+      recipient: recipientText(null, null),
+    });
+    expect(doc.meta.slice(0, 2)).toEqual([
+      ['구매자', '김구매 · 010-1234-5678'],
+      ['받는 분', '-'],
+    ]);
   });
 });

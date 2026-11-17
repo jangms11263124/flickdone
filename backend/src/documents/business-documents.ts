@@ -136,11 +136,15 @@ export type Supplier = {
   address?: string | undefined;
   sealImage?: string | undefined;
 };
-/** 표 위 양쪽: 공급자와 구매자 이름·연락처. 없으면 `-` */
-export type Parties = { supplier: Supplier; recipient: string | null };
+/** 표 위 공급자·받는 분과 주문서 구매자. 정보가 없으면 `-` */
+export type Parties = {
+  supplier: Supplier;
+  recipient: string | null;
+  buyer?: string | null;
+};
 
 /**
- * 견적서·주문서의 이름 · 연락처 표기. 구매자 회원 정보를 넘긴다.
+ * 문서에 표시할 사람의 이름 · 연락처 서식.
  * 연락처가 없는 예전 회원·주문은 이름만 표시한다.
  */
 export function recipientText(
@@ -173,7 +177,10 @@ export function supplierFromEnv(config?: ConfigReader): Supplier {
   };
 }
 
-function partyMeta({ supplier, recipient }: Parties): [string, string][] {
+function partyMeta(
+  { supplier, recipient }: Parties,
+  buyer?: string | null,
+): [string, string][] {
   const line = [
     supplier.name,
     supplier.businessNumber && `사업자번호 ${supplier.businessNumber}`,
@@ -183,6 +190,9 @@ function partyMeta({ supplier, recipient }: Parties): [string, string][] {
     .join(' · ');
   return [
     ...(line ? [['공급자', line] as [string, string]] : []),
+    ...(buyer !== undefined
+      ? [['구매자', buyer ?? '-'] as [string, string]]
+      : []),
     ['받는 분', recipient ?? '-'],
   ];
 }
@@ -303,7 +313,7 @@ export function orderDocument(
     number: order.orderNo,
     seal: parties.supplier.sealImage,
     meta: [
-      ...partyMeta(parties),
+      ...partyMeta(parties, parties.buyer ?? null),
       ['상태', ORDER_STATUS[order.status]],
       [
         '결제',

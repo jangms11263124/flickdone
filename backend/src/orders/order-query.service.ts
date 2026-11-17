@@ -555,9 +555,9 @@ export class OrderQueryService {
     config: ConfigReader | undefined,
     orderId: string,
   ) {
-    const { order, recipient } = await db.transaction(
+    const { order, buyer, recipient } = await db.transaction(
       async (tx) => {
-        // 견적서와 같은 구매자 회원의 이름·연락처를 표시한다 (5차 QA 17).
+        // 구매자 회원과 배송 수령인을 각각 표시한다 (5차 QA 17 팀 합의).
         const [owner] = await tx
           .select({ name: users.name, phone: users.phone })
           .from(orders)
@@ -566,10 +566,11 @@ export class OrderQueryService {
         const order = await OrderQueryService.memberDetail(tx, orderId, false);
         return {
           order,
-          recipient: recipientText(
+          buyer: recipientText(
             owner ? { recipientName: owner.name, phone: owner.phone } : null,
             null,
           ),
+          recipient: recipientText(order.shipping, null),
         };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
@@ -581,6 +582,7 @@ export class OrderQueryService {
       body: await renderPdf(
         orderDocument(order, names, new Date(), {
           supplier: supplierFromEnv(config),
+          buyer,
           recipient,
         }),
       ),
