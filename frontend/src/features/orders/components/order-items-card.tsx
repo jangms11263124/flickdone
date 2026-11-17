@@ -76,6 +76,10 @@ export function OrderItemsCard({
                   <ModelFileDownload
                     fileId={item.fileId}
                     name={item.fileName ?? item.itemNo}
+                    // 운영자는 아래 출력용 파일(제작용 mm)과 헷갈리지 않게 원본임을 밝힌다
+                    label={
+                      audience === 'operator' ? '원본 파일 받기' : undefined
+                    }
                     alertAlign="start"
                     // 연필이 있으면 한 묶음으로 보이게 둘 사이를 좁힌다
                     className={onRenamed ? '-ml-1.5' : undefined}

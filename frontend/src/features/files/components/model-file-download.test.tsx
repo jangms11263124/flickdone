@@ -23,10 +23,10 @@ const FILE_ID = 'fil_model01';
 const ROUTE = `GET /api/v1/files/${FILE_ID}/download-url`;
 const SIGNED_URL = 'https://storage.example.com/files/a.stl?X-Amz=1';
 
-const signed = (expiresInMs = 3_600_000, url = SIGNED_URL) =>
+const signed = () =>
   json(200, {
-    url,
-    expiresAt: new Date(Date.now() + expiresInMs).toISOString(),
+    url: SIGNED_URL,
+    expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
     source: 'ORIGINAL',
   });
 
@@ -58,24 +58,19 @@ describe('ModelFileDownload', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('받은 주소가 이미 만료돼 있으면 한 번 다시 받아 새 주소로 시작한다', async () => {
-    let call = 0;
-    fakeBackend({
-      [ROUTE]: () => {
-        call += 1;
-        return call === 1
-          ? signed(-1_000)
-          : signed(3_600_000, `${SIGNED_URL}&2`);
-      },
-    });
-    renderButton();
-
-    fireEvent.click(button());
-
-    await waitFor(() =>
-      expect(startDownload).toHaveBeenCalledWith(`${SIGNED_URL}&2`),
+  it('label을 넘기면 툴팁 · 화면 읽기 이름을 바꾼다', () => {
+    render(
+      <ModelFileDownload
+        fileId={FILE_ID}
+        name="품목 1"
+        label="원본 파일 받기"
+      />,
     );
-    expect(startDownload).toHaveBeenCalledOnce();
+
+    const original = screen.getByRole('button', {
+      name: '품목 1 원본 파일 받기',
+    });
+    expect(original.getAttribute('title')).toBe('원본 파일 받기');
   });
 
   it.each([

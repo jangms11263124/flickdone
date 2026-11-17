@@ -34,19 +34,21 @@ function TrayDownloadIcon() {
 /**
  * 파일 이름 옆 받기 아이콘 (5차 QA 24번). 고객이 올렸거나 말로 만들어 견적에 넣은 3D 모델 원본을 그 이름 그대로 내려받는다.
  * 이름 바꾸기 연필(RenameButton inline)과 같은 작은 아이콘 버튼이고, 글자 없이 화면 읽기에는 '○○ 모델 파일 받기'로 읽힌다(docs/ui-rules.md 10.4).
- * 고객은 자기 파일만, 운영자 · 관리자는 모든 파일을 받는다(서버 file-actor). 서명 URL은 누를 때마다 새로 받아 바로 쓰고,
- * 받자마자 이미 만료로 보이면(시계 차이 등) 한 번 더 받는다. 받는 동안은 아이콘 대신 도는 표시를 보이고,
- * 실패하면 아이콘 아래에 빨간 문구를 띄운다(품목 줄 배치를 밀어내지 않게 겹쳐 띄운다)
+ * 고객은 자기 파일만, 운영자 · 관리자는 모든 파일을 받는다(서버 file-actor). 서명 URL(1시간)은 누를 때마다 새로 받아 바로 쓴다.
+ * 받는 동안은 아이콘 대신 도는 표시를 보이고, 실패하면 아이콘 아래에 빨간 문구를 띄운다(품목 줄 배치를 밀어내지 않게 겹쳐 띄운다)
  */
 export function ModelFileDownload({
   fileId,
   name,
+  label = '모델 파일 받기',
   alertAlign = 'end',
   className,
 }: Readonly<{
   fileId: string;
   /** 받을 파일 이름(확장자 포함). 화면 읽기 이름 '○○ 모델 파일 받기'에 쓴다 */
   name: string;
+  /** 툴팁 · 화면 읽기 이름. 운영 주문 상세는 출력용 파일(mm)과 헷갈리지 않게 '원본 파일 받기'로 넘긴다 */
+  label?: string;
   /** 실패 문구를 아이콘의 어느 쪽 끝에 맞춰 띄울지. 줄 오른쪽 끝에 있으면 end, 이름 바로 뒤면 start */
   alertAlign?: 'start' | 'end';
   className?: string;
@@ -55,18 +57,13 @@ export function ModelFileDownload({
   const [failure, setFailure] = useState<string | null>(null);
   // 아이콘이 꺼지기 전에 두 번 눌러도 한 번만 받는다
   const running = useRef(false);
-  const label = `${name} 모델 파일 받기`;
-
   async function download() {
     if (running.current) return;
     running.current = true;
     setDownloading(true);
     setFailure(null);
     try {
-      let signed = await fetchFileDownloadUrl(fileId);
-      if (Date.parse(signed.expiresAt) <= Date.now()) {
-        signed = await fetchFileDownloadUrl(fileId);
-      }
+      const signed = await fetchFileDownloadUrl(fileId);
       startDownload(signed.url);
     } catch (cause) {
       setFailure(modelFileDownloadFailure(cause));
@@ -81,8 +78,8 @@ export function ModelFileDownload({
       <Button
         variant="quiet"
         size="icon-sm"
-        aria-label={label}
-        title="모델 파일 받기"
+        aria-label={`${name} ${label}`}
+        title={label}
         loading={downloading}
         className="text-muted-foreground"
         onClick={() => void download()}
