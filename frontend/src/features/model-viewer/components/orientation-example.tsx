@@ -11,23 +11,17 @@ const GENERATED: ViewerModel = {
   format: 'glb',
   label: '모델 제작 결과',
 };
-const LEGACY: ViewerModel = {
-  key: 'orientation-legacy',
+// 위쪽 축을 생략한 STL도 Z축을 세우므로 '수정 전 90도 회전'은 더 재현되지 않는다 (S15P31D110-429)
+const FIXED: ViewerModel = {
+  key: 'orientation-fixed',
   url: '/samples/viewer/orientation-chair.stl',
   format: 'stl',
-  label: '수정 전 견적 미리보기',
+  label: '견적 미리보기',
 };
-const FIXED: ViewerModel = {
-  ...LEGACY,
-  key: 'orientation-fixed',
-  upAxis: 'Z',
-  label: '수정 후 견적 미리보기',
-};
-const MODELS = { generated: GENERATED, legacy: LEGACY, fixed: FIXED };
+const MODELS = { generated: GENERATED, fixed: FIXED };
 const LABELS = {
   generated: '제작 결과 · GLB',
-  legacy: '수정 전 견적 · 90도 회전 재현',
-  fixed: '수정 후 견적 · 방향 유지',
+  fixed: '견적 · STL(Z축 위)',
 };
 
 /** 실제 뷰어·로더로 확인하는 개발 전용 재현 화면. 로그인·백엔드·GPU는 호출하지 않는다. */
@@ -60,21 +54,13 @@ export function OrientationExample() {
             <Button variant="secondary" onClick={() => setMode('generated')}>
               제작 결과로 돌아가기
             </Button>
-            <Button variant="secondary" onClick={() => setMode('legacy')}>
-              수정 전 오류 재현
-            </Button>
-            <Button onClick={() => setMode('fixed')}>
-              견적으로 전환 · 수정 적용
-            </Button>
+            <Button onClick={() => setMode('fixed')}>견적으로 전환</Button>
           </div>
         </section>
       </div>
       <ol className="list-decimal space-y-2 pl-6 text-body">
         <li>처음에는 양쪽 의자가 같은 방향인지 확인합니다.</li>
-        <li>‘수정 전 오류 재현’을 누르면 오른쪽 의자가 90도 돌아갑니다.</li>
-        <li>
-          ‘견적으로 전환 · 수정 적용’을 누르면 왼쪽과 같은 방향을 유지합니다.
-        </li>
+        <li>‘견적으로 전환’을 누르면 STL도 왼쪽과 같은 방향을 유지합니다.</li>
         <li>
           마우스로 회전·확대해 보신 뒤 양쪽 ‘시점 초기화’를 누르면 다시 비교할
           수 있습니다.
