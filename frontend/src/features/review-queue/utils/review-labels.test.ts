@@ -140,6 +140,27 @@ describe('형상 근거 문구 (S15P31D110-435)', () => {
     ]);
     expect(meshErrorLines(null)).toBeNull();
   });
+
+  it('개수가 모두 0이고 교차가 없으면 개수로 잡히지 않는 문제라고 한 줄로 적는다 (!436 리뷰 P4)', () => {
+    const zero = {
+      boundaryEdgeCount: 0,
+      holeCount: 0,
+      nonManifoldEdgeCount: 0,
+      nonManifoldVertexCount: 0,
+      selfIntersectionPointMm: null,
+    };
+    expect(meshErrorLines({ ...zero, selfIntersection: 'NONE' })).toEqual([
+      {
+        label: '형상 문제',
+        value:
+          '개수로 잡히지 않는 문제 (면 방향 · 찌그러진 면 · 겹친 면 · 부피 등)',
+      },
+    ]);
+    // 교차가 있으면 세 줄 그대로
+    expect(
+      meshErrorLines({ ...zero, selfIntersection: 'FOUND' })?.at(-1),
+    ).toEqual({ label: '서로 교차하는 면', value: '교차 면 있음' });
+  });
 });
 
 describe('처리 가능 여부', () => {

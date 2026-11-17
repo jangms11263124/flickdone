@@ -365,6 +365,26 @@ describe('형상 근거', () => {
     ).toBeTruthy();
   });
 
+  it('수리에 성공해 WARN인 메시 오류에는 고친 메시 기준 0개를 붙이지 않는다 (!436 리뷰 P4)', () => {
+    const repaired = meshItem();
+    repaired.dfm.checks[0] = {
+      ...repaired.dfm.checks[0]!,
+      verdict: 'WARN',
+    };
+    repaired.meshErrors = {
+      boundaryEdgeCount: 0,
+      holeCount: 0,
+      nonManifoldEdgeCount: 0,
+      nonManifoldVertexCount: 0,
+      selfIntersection: 'NONE',
+      selfIntersectionPointMm: null,
+    };
+    setup('OPERATOR', [repaired]);
+    const item = within(screen.getByRole('listitem', { name: '품목 1' }));
+    expect(item.queryByText('열린 구멍')).toBeNull();
+    expect(item.queryByText('형상 문제')).toBeNull();
+  });
+
   it('메시 오류 기록이 없는 옛 분석은 판정만 보인다', () => {
     setup('OPERATOR', [{ ...meshItem(), meshErrors: null }]);
     const item = within(screen.getByRole('listitem', { name: '품목 1' }));

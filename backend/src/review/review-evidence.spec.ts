@@ -146,6 +146,39 @@ describe('reasonDetail (형상 사유 근거 한 줄)', () => {
     expect(reasonDetail('DFM_FAIL', undefined)).toBeUndefined();
   });
 
+  it('개수가 모두 0이고 교차가 없으면 문제 없음이 아니라 개수로 잡히지 않는 문제라고 적는다 (!436 리뷰 P4)', () => {
+    const zero = {
+      ...MESH_ERRORS,
+      boundaryEdgeCount: 0,
+      holeCount: 0,
+      nonManifoldEdgeCount: 0,
+      nonManifoldVertexCount: 0,
+    };
+    for (const selfIntersection of ['NONE', 'NOT_CHECKED'] as const)
+      expect(
+        reasonDetail(
+          'DFM_FAIL',
+          item({
+            meshErrors: { ...zero, selfIntersection },
+            checks: [
+              {
+                ruleCode: 'MESH_ERROR',
+                verdict: 'FAIL',
+                measured: null,
+                threshold: null,
+              },
+            ],
+          }),
+        ),
+      ).toBe(
+        'FAIL MESH_ERROR(개수로 잡히지 않는 형상 문제(면 방향 · 찌그러진 면 · 겹친 면 · 부피 등))',
+      );
+    // 교차만 있어도 개수 문구 그대로
+    expect(meshErrorsText({ ...zero, selfIntersection: 'FOUND' })).toContain(
+      '교차 면 있음',
+    );
+  });
+
   it('메시 오류 문구는 교차 면 상태를 셋으로 구분한다', () => {
     expect(
       meshErrorsText({ ...MESH_ERRORS, selfIntersection: 'NOT_CHECKED' }),

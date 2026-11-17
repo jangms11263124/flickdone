@@ -378,9 +378,11 @@ function ItemDfm({
         {checks.map((check) => {
           // 규칙 이름과 측정값 단위는 05 견적서 화면과 같은 함수를 쓴다(오버행은 %, 벽 두께는 mm). 밀폐 공동만 말로 적는다
           const measure = operatorMeasureText(check);
-          // 메시 오류 개수는 그 분석에 기록이 있을 때만 (저장 전 분석은 판정만)
+          // 메시 오류 개수는 FAIL이고 그 분석에 기록이 있을 때만. 수리에 성공(WARN)하면 고친 메시 기준이라 0개로 '문제 없음'처럼 읽힌다 (!436 리뷰 P4)
           const meshLines =
-            check.ruleCode === 'MESH_ERROR' ? meshErrorLines(meshErrors) : null;
+            check.ruleCode === 'MESH_ERROR' && check.verdict === 'FAIL'
+              ? meshErrorLines(meshErrors)
+              : null;
           return (
             <li
               key={check.ruleCode}

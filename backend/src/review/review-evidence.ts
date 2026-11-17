@@ -57,8 +57,26 @@ function valueText(ruleCode: string, value: number) {
   return null;
 }
 
+/**
+ * 개수로 잡히는 문제가 하나도 없는지. MESH_ERROR는 면 방향 불일치 · 찌그러진 면 · 겹친 면 · 부피 음수로도 수리를 시도하는데
+ * 이것들은 개수에 없어, 모두 0이면 '문제 없음'이 아니라 '개수로 잡히지 않는 문제'다 (!436 리뷰 P4)
+ */
+export function meshErrorsUncounted(errors: MeshErrors) {
+  return (
+    errors.holeCount === 0 &&
+    errors.boundaryEdgeCount === 0 &&
+    errors.nonManifoldEdgeCount === 0 &&
+    errors.nonManifoldVertexCount === 0 &&
+    errors.selfIntersection !== 'FOUND'
+  );
+}
+
+export const MESH_ERRORS_UNCOUNTED =
+  '개수로 잡히지 않는 형상 문제(면 방향 · 찌그러진 면 · 겹친 면 · 부피 등)';
+
 /** 열린 구멍 2개 · 잘못 이어진 모서리 3개 · 교차 면 있음 */
 export function meshErrorsText(errors: MeshErrors) {
+  if (meshErrorsUncounted(errors)) return MESH_ERRORS_UNCOUNTED;
   const parts = [
     `열린 구멍 ${errors.holeCount}개`,
     `잘못 이어진 모서리 ${errors.nonManifoldEdgeCount}개`,
@@ -76,6 +94,7 @@ function failText(
   check: ItemEvidence['checks'][number],
   meshErrors: MeshErrors | null,
 ) {
+  // FAIL 규칙에만 부르므로 개수는 수리에 실패한 원본 메시 기준이다
   if (check.ruleCode === 'MESH_ERROR' && meshErrors)
     return `MESH_ERROR(${meshErrorsText(meshErrors)})`;
   const measured =

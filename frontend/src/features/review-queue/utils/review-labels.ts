@@ -170,12 +170,28 @@ const CROSSING: Record<string, string> = {
 
 /**
  * MESH_ERROR 세부 개수 (docs/ai/422, S15P31D110-435). 저장 전 분석이면 null.
- * 교차 면은 첫 한 쌍에서 검사를 멈춰 개수가 없다
+ * 교차 면은 첫 한 쌍에서 검사를 멈춰 개수가 없다. 카드는 FAIL일 때만 부른다(개수는 판정한 메시 기준이라
+ * 수리에 성공하면 고친 메시를 세어 거의 0이다). 모두 0이고 교차도 없으면 면 방향 · 찌그러진 면처럼
+ * 개수로 잡히지 않는 문제라 '문제 없음'으로 읽히지 않게 한 줄로 적는다 (!436 리뷰 P4)
  */
 export function meshErrorLines(
   errors: Item['meshErrors'],
 ): { label: string; value: string }[] | null {
   if (!errors) return null;
+  const uncounted =
+    errors.holeCount === 0 &&
+    errors.boundaryEdgeCount === 0 &&
+    errors.nonManifoldEdgeCount === 0 &&
+    errors.nonManifoldVertexCount === 0 &&
+    errors.selfIntersection !== 'FOUND';
+  if (uncounted)
+    return [
+      {
+        label: '형상 문제',
+        value:
+          '개수로 잡히지 않는 문제 (면 방향 · 찌그러진 면 · 겹친 면 · 부피 등)',
+      },
+    ];
   return [
     {
       label: '열린 구멍',
