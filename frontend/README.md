@@ -16,7 +16,7 @@
 - **개발**: `next dev`가 `next.config.ts` rewrites로 백엔드(`API_ORIGIN`, 기본 `http://localhost:3000`)에 넘긴다.
 - **운영**: 앞단(nginx)이 `/api/v1`을 백엔드로 바로 보내고 `X-Forwarded-For`를 붙인다(백엔드 `TRUST_PROXY_HOPS`를 그에 맞춤). 운영 빌드는 기본으로 Next가 넘기지 않는다. Next 프록시는 `X-Forwarded-For`를 붙이지 않아, 거치면 백엔드가 모든 사용자를 같은 IP로 보고 IP별 가입·로그인 제한이 서비스 전체에 걸린다.
 - `API_ORIGIN`은 빌드할 때 읽힌다. 로컬에서 바꾸려면 `frontend/.env.local`에 적는다. 운영 빌드에 값을 주면 Next가 넘긴다(위 IP 문제 주의).
-- 입금 계좌(`NEXT_PUBLIC_DEPOSIT_BANK` · `NEXT_PUBLIC_DEPOSIT_ACCOUNT` · `NEXT_PUBLIC_DEPOSIT_HOLDER`)는 `features/orders/utils/deposit-account.ts`의 `depositAccount()` 하나로 읽는다. 화면 코드에 계좌를 적지 않는다. 빌드할 때 화면 코드에 박히므로 바꾸면 다시 빌드하고, 셋 중 하나라도 비면 0으로 채운 임시 계좌를 쓴다. Docker 이미지 빌드는 이 값을 넘기는 빌드 인자가 아직 없어 임시 계좌로 만들어진다([docs/screens.md](../docs/screens.md) 4장 '고객 결제 방법').
+- 입금 계좌(`NEXT_PUBLIC_DEPOSIT_BANK` · `NEXT_PUBLIC_DEPOSIT_ACCOUNT` · `NEXT_PUBLIC_DEPOSIT_HOLDER`)는 `features/orders/utils/deposit-account.ts`의 `depositAccount()` 하나로 읽는다. 화면 코드에 계좌를 적지 않는다. 빌드할 때 화면 코드에 박히므로 바꾸면 다시 빌드하고, 셋 중 하나라도 비면 시연용 계좌(5차 QA 더미 통장 `TEMPORARY_DEPOSIT_ACCOUNT`)를 쓴다. Docker 이미지 빌드는 이 값을 넘기는 빌드 인자가 아직 없어 시연용 계좌로 만들어진다([docs/screens.md](../docs/screens.md) 4장 '고객 결제 방법').
 
 ## 폴더 구조
 

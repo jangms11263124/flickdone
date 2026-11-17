@@ -36,8 +36,8 @@ describe('DepositAccountBox', () => {
   it('은행 · 예금주 · 계좌번호와 청구 금액을 보인다', () => {
     render(<DepositAccountBox amount={27720} />);
 
-    expect(screen.getByText('0000은행 · 예금주 000')).toBeTruthy();
-    expect(screen.getByText('000-0000-0000-00')).toBeTruthy();
+    expect(screen.getByText('지역농축협 · 예금주 김싸피')).toBeTruthy();
+    expect(screen.getByText('123-4567-8901-23')).toBeTruthy();
     expect(screen.getByText('청구 금액')).toBeTruthy();
     expect(screen.getByText('27,720원')).toBeTruthy();
   });
@@ -45,7 +45,7 @@ describe('DepositAccountBox', () => {
   it('금액을 주지 않으면 청구 금액 줄을 뺀다', () => {
     render(<DepositAccountBox />);
 
-    expect(screen.getByText('000-0000-0000-00')).toBeTruthy();
+    expect(screen.getByText('123-4567-8901-23')).toBeTruthy();
     expect(screen.queryByText('청구 금액')).toBeNull();
   });
 
@@ -57,7 +57,7 @@ describe('DepositAccountBox', () => {
 
     await clickCopy();
 
-    expect(writeText).toHaveBeenCalledWith('0000은행 000-0000-0000-00');
+    expect(writeText).toHaveBeenCalledWith('지역농축협 123-4567-8901-23');
     expect(
       screen.getByRole('button', { name: '계좌번호 복사했어요' }),
     ).toBeTruthy();
@@ -81,7 +81,7 @@ describe('DepositAccountBox', () => {
     expect(screen.getByRole('alert').textContent).toBe(
       '복사하지 못했어요. 계좌번호를 직접 복사해주세요.',
     );
-    expect(window.getSelection()?.toString()).toBe('000-0000-0000-00');
+    expect(window.getSelection()?.toString()).toBe('123-4567-8901-23');
     expect(screen.getByRole('button', { name: '계좌번호 복사' })).toBeTruthy();
   });
 

@@ -40,18 +40,19 @@ describe('depositAccount', () => {
     expect(depositAccount()).toEqual(TEMPORARY_DEPOSIT_ACCOUNT);
   });
 
-  it('임시 계좌는 0으로만 채워 실제 계좌처럼 보이지 않는다', () => {
-    const digits = Object.values(TEMPORARY_DEPOSIT_ACCOUNT)
-      .join('')
-      .replace(/\D/g, '');
-    expect(digits).toMatch(/^0+$/);
+  it('설정값이 없으면 시연용 계좌(5차 QA)를 쓴다', () => {
+    expect(TEMPORARY_DEPOSIT_ACCOUNT).toEqual({
+      bank: '지역농축협',
+      accountNumber: '123-4567-8901-23',
+      holder: '김싸피',
+    });
   });
 });
 
 describe('depositAccountText', () => {
   it('은행과 계좌번호를 한 칸 띄워 잇는다', () => {
     expect(depositAccountText(TEMPORARY_DEPOSIT_ACCOUNT)).toBe(
-      '0000은행 000-0000-0000-00',
+      '지역농축협 123-4567-8901-23',
     );
   });
 });
