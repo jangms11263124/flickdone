@@ -6,8 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
 import { isApiError } from '@/lib/api';
 import { fetchExhibit, type PublicExhibit } from '../api/exhibits-api';
+import { cameFromCollection } from '../utils/museum-visit';
 import { ExhibitArtwork } from './exhibit-artwork';
-import { ExhibitQuoteButton } from './exhibit-quote-button';
 import { ExhibitQrCard } from './exhibit-qr-card';
 
 type Lookup =
@@ -34,7 +34,9 @@ function statusText(lookup: Lookup): string {
 
 /**
  * 촉각 미술관에서 선택한 작품의 상세 감상 (S15P31D110-416, docs/api.md 15장). 로그인 없이 쓴다.
- * 목록에서 선택한 작품의 설명을 보여 주고 녹음을 재생한다. 재생은 `<audio>`로만 한다(재생 주소가 attachment라 링크로 열면 내려받기가 된다)
+ * 목록에서 선택한 작품의 설명을 보여 주고 녹음을 재생한다. 재생은 `<audio>`로만 한다(재생 주소가 attachment라 링크로 열면 내려받기가 된다).
+ * 음성은 QR로 주소를 바로 연 작품만 저절로 틀고, 목록에서 고른 작품은 플레이어를 눌러 듣는다 (5차 QA).
+ * 미술관에서는 견적을 받지 않는다(감상 전용, 5차 QA)
  */
 export function MuseumGuide({
   initialNumber,
@@ -83,13 +85,19 @@ export function MuseumGuide({
 
   const exhibit = lookup.status === 'ready' ? lookup.exhibit : null;
   useEffect(() => {
-    if (!exhibit?.audioUrl) return;
-    // QR로 막 연 화면은 누른 적이 없어 휴대폰 브라우저가 소리 재생을 막는다 → 화면 전체 덮개를 한 번 눌러 듣게 한다
-    // 파일 오류(NotSupportedError) 등은 눌러도 재생되지 않으므로 덮개를 띄우지 않고 onError가 안내한다
-    audio.current?.play().catch((error: unknown) => {
-      if (error instanceof DOMException && error.name === 'NotAllowedError')
-        setPlayBlocked(true);
-    });
+    const player = audio.current;
+    if (!exhibit?.audioUrl || !player) return;
+    // 목록에서 고른 작품은 저절로 틀지 않는다. 뒤로 가기 등으로 다시 보일 때도 이 효과가 다시 돌아 같은 기준을 쓴다
+    if (!cameFromCollection(exhibit.number)) {
+      // QR로 막 연 화면은 누른 적이 없어 휴대폰 브라우저가 소리 재생을 막는다 → 화면 전체 덮개를 한 번 눌러 듣게 한다
+      // 파일 오류(NotSupportedError) 등은 눌러도 재생되지 않으므로 덮개를 띄우지 않고 onError가 안내한다
+      player.play().catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'NotAllowedError')
+          setPlayBlocked(true);
+      });
+    }
+    // 다른 화면으로 가면(화면을 숨겨 두는 경우 포함) 소리를 멈춘다
+    return () => player.pause();
   }, [exhibit]);
   const showPlayFailure = () => {
     setPlayBlocked(false);
@@ -193,13 +201,6 @@ export function MuseumGuide({
             title={exhibit.title}
             artist={exhibit.artist}
           />
-          {exhibit.orderable ? (
-            <ExhibitQuoteButton key={exhibit.number} number={exhibit.number} />
-          ) : (
-            <p className="text-label text-muted-foreground">
-              이 작품은 현재 감상만 가능해요.
-            </p>
-          )}
         </section>
       )}
     </div>

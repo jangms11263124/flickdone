@@ -5,8 +5,7 @@ import { MuseumCollection } from '@/features/exhibits/components/museum-collecti
 
 export const metadata: Metadata = {
   title: 'Tactile Museum · 촉각 미술관',
-  description:
-    '원화와 촉각 모델을 함께 감상하고, 마음에 드는 작품의 제작 견적을 받아보세요.',
+  description: '원화와 촉각 모델, 음성 안내로 명화를 함께 감상해보세요.',
 };
 
 // 기존 작품 안내(/exhibits)와 분리된 공개 촉각 미술관 (S15P31D110-416)
@@ -73,8 +72,7 @@ export default function TactileMuseumPage() {
           </h2>
           <p className="text-label leading-relaxed text-muted-foreground">
             원화로 전체 구성을 살펴보고, 3D 촉각 모델을 돌려보며 표면의 높낮이를
-            감상해보세요. 제작 가능한 작품은 기본 조건으로 견적을 받을 수
-            있어요.
+            감상해보세요.
           </p>
         </section>
         <section

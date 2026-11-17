@@ -10,7 +10,6 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useContext } from 'react';
 import { useSessionStore } from '@/features/auth/stores/session-store';
-import type { SessionUser } from '@/features/auth/types/session';
 import type { ModelViewerProps } from '@/features/model-viewer/types';
 import { ViewerPaletteContext } from '@/features/model-viewer/components/viewer-palette';
 import { setAccessToken } from '@/lib/api';
@@ -24,9 +23,9 @@ import { expectNoAxeViolations } from '@/lib/test-axe';
 import type { PublicExhibit } from '../api/exhibits-api';
 import { ExhibitArtwork } from './exhibit-artwork';
 import { MuseumGuide } from './museum-guide';
-import { ExhibitQuoteButton } from './exhibit-quote-button';
 import { MuseumCollection } from './museum-collection';
 import { MuseumShell } from './museum-shell';
+import { resetCollectionVisits } from '../utils/museum-visit';
 import TactileMuseumPage from '@/app/tactilemuseum/page';
 import ExhibitsLayout from '@/app/exhibits/layout';
 import ExhibitsPage from '@/app/exhibits/page';
@@ -41,6 +40,7 @@ vi.mock('next/dynamic', () => ({
           data-testid="model"
           data-format={model?.format}
           data-url={model?.url}
+          data-cache-key={model?.cacheKey}
         >
           {model?.label}
           <button
@@ -65,18 +65,11 @@ const exhibit: PublicExhibit = {
   modelFormat: 'STL',
   orderable: true,
 };
-const customer: SessionUser = {
-  publicId: 'usr_1',
-  email: 'customer@example.com',
-  role: 'CUSTOMER',
-  name: '관람객',
-  phone: null,
-};
 const listRoute = 'GET /api/v1/exhibits';
 const detailRoute = 'GET /api/v1/exhibits/12';
-const quoteRoute = 'POST /api/v1/exhibits/12/quote';
 
 beforeEach(() => {
+  resetCollectionVisits();
   useSessionStore.setState({ status: 'guest', user: null });
   setAccessToken(null);
   push.mockReset();
@@ -284,6 +277,38 @@ describe('미술관 목록과 감상', () => {
     await act(async () => {});
     expect(screen.queryByRole('button', { name: /음성 안내 듣기/ })).toBeNull();
   });
+  it('목록에서 고른 작품은 음성을 저절로 틀지 않고, QR로 연 작품만 튼다 (5차 QA)', async () => {
+    const play = vi
+      .spyOn(HTMLMediaElement.prototype, 'play')
+      .mockResolvedValue(undefined);
+    fakeBackend({
+      [listRoute]: () => json(200, { items: [exhibit] }),
+      [detailRoute]: () =>
+        json(200, { ...exhibit, audioUrl: 'https://storage.test/a.mp3' }),
+    });
+    // QR: 주소를 바로 열면 튼다
+    const qr = render(<MuseumGuide initialNumber={12} />);
+    expect(await screen.findByRole('heading', { name: '밤하늘' })).toBeTruthy();
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+    qr.unmount();
+    // 목록에서 누르고 들어오면 틀지 않는다
+    render(<MuseumCollection />);
+    fireEvent.click(await screen.findByRole('link', { name: /밤하늘/ }));
+    cleanup();
+    play.mockClear();
+    render(<MuseumGuide initialNumber={12} />);
+    expect(await screen.findByLabelText('밤하늘 음성 안내')).toBeTruthy();
+    await act(async () => {});
+    expect(play).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /음성 안내 듣기/ })).toBeNull();
+  });
+  it('미술관 작품에는 견적 받기 버튼과 로그인 안내가 없다 (5차 QA)', async () => {
+    fakeBackend({ [detailRoute]: () => json(200, exhibit) });
+    render(<MuseumGuide initialNumber={12} />);
+    expect(await screen.findByRole('heading', { name: '밤하늘' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /견적/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /견적/ })).toBeNull();
+  });
   it.each(['STL', 'OBJ'] as const)(
     '%s 모델은 감상 방식을 선택한 뒤에만 불러온다',
     (format) => {
@@ -297,6 +322,38 @@ describe('미술관 목록과 감상', () => {
       expect(screen.queryByTestId('model')).toBeNull();
     },
   );
+  it('다른 화면에 갔다 와도 원화 보기로 시작하고, 모델은 저장소 경로로 기억한다 (5차 QA)', async () => {
+    const { Activity } = await import('react');
+    const view = render(
+      <Activity mode="visible">
+        <ExhibitArtwork exhibit={exhibit} />
+      </Activity>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '촉각 모델 보기' }));
+    expect(screen.getByTestId('model')).toBeTruthy();
+    view.rerender(
+      <Activity mode="hidden">
+        <ExhibitArtwork exhibit={exhibit} />
+      </Activity>,
+    );
+    view.rerender(
+      <Activity mode="visible">
+        <ExhibitArtwork exhibit={exhibit} />
+      </Activity>,
+    );
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole('button', { name: '원화 보기' })
+          .getAttribute('aria-pressed'),
+      ).toBe('true'),
+    );
+    expect(screen.queryByTestId('model')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '촉각 모델 보기' }));
+    expect(screen.getByTestId('model').getAttribute('data-cache-key')).toBe(
+      'exhibit:12:/art.stl',
+    );
+  });
   it('공개 모델이 없으면 3D 대신 준비 중 안내를 보인다', () => {
     render(
       <ExhibitArtwork
@@ -335,55 +392,6 @@ describe('미술관 목록과 감상', () => {
     expect(
       screen.getByRole('button', { name: '작품 자료 새로 불러오기' }),
     ).toBeTruthy();
-  });
-});
-
-describe('작품 견적 연결', () => {
-  it('비회원은 작품으로 돌아오는 로그인 링크를 보이며 견적을 만들지 않는다', () => {
-    const calls = fakeBackend({});
-    render(<ExhibitQuoteButton number={12} />);
-    expect(screen.getByRole('link').getAttribute('href')).toBe(
-      '/login?next=%2Ftactilemuseum%2F12',
-    );
-    expect(calls).toHaveLength(0);
-  });
-  it('운영자는 고객 전용 안내를 보인다', () => {
-    useSessionStore.setState({
-      status: 'authenticated',
-      user: { ...customer, role: 'OPERATOR' },
-    });
-    render(<ExhibitQuoteButton number={12} />);
-    expect(screen.getByText(/고객 계정/)).toBeTruthy();
-    expect(screen.queryByRole('button')).toBeNull();
-  });
-  it('연속 클릭은 견적을 하나만 만들고 제작 조건으로 이동한다', async () => {
-    useSessionStore.setState({ status: 'authenticated', user: customer });
-    let resolve: (response: Response) => void = () => {};
-    const response = new Promise<Response>((done) => {
-      resolve = done;
-    });
-    const calls = fakeBackend({ [quoteRoute]: () => response });
-    render(<ExhibitQuoteButton number={12} />);
-    const button = screen.getByRole('button', { name: '이 작품 견적 받기' });
-    fireEvent.click(button);
-    fireEvent.click(button);
-    await act(async () => resolve(json(201, { quoteNo: 'Q-12' })));
-    expect(countCalls(calls, quoteRoute)).toBe(1);
-    expect(push).toHaveBeenCalledWith('/quotes/Q-12/edit');
-    expect(button.hasAttribute('disabled')).toBe(true);
-  });
-  it.each([
-    [409, 'EXHIBIT_NOT_ORDERABLE'],
-    [429, 'RATE_LIMITED'],
-    [503, 'STORAGE_UNAVAILABLE'],
-  ])('실패(%s)는 안내하고 재시도를 허용한다', async (status, code) => {
-    useSessionStore.setState({ status: 'authenticated', user: customer });
-    fakeBackend({ [quoteRoute]: () => apiError(Number(status), String(code)) });
-    render(<ExhibitQuoteButton number={12} />);
-    fireEvent.click(screen.getByRole('button', { name: '이 작품 견적 받기' }));
-    expect(await screen.findByRole('alert')).toBeTruthy();
-    expect(screen.getByRole('button').hasAttribute('disabled')).toBe(false);
-    expect(push).not.toHaveBeenCalled();
   });
 });
 

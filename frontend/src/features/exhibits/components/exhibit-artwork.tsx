@@ -18,9 +18,26 @@ const ModelViewer = dynamic(
   },
 );
 
-/** 원화와 출력용 촉각 모델을 같은 자리에서 감상한다. 모델은 선택한 뒤에만 불러온다. */
+/**
+ * 촉각 모델 파일을 기억할 이름 (5차 QA). 서명 주소는 볼 때마다 바뀌지만 저장소 키(주소의 경로)는 모델을 바꿀 때만 바뀐다.
+ * 주소를 읽지 못하면 기억하지 않는다
+ */
+function modelCacheKey(number: number, url: string): string | undefined {
+  try {
+    return `exhibit:${number}:${new URL(url).pathname}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 원화와 출력용 촉각 모델을 같은 자리에서 감상한다. 모델은 선택한 뒤에만 불러오고, 한 번 받은 모델은 탭이 열린 동안 다시 받지 않는다.
+ * 감상 방식은 늘 원화 보기에서 시작한다(다른 화면에 갔다 와도, 5차 QA)
+ */
 export function ExhibitArtwork({ exhibit }: { exhibit: PublicExhibit }) {
   const [view, setView] = useState<'original' | 'model'>('original');
+  // 화면 이동 때 Next가 이 화면을 숨겨 두었다가 되살려도 원화 보기로 돌아오게, 숨겨질 때 되돌린다
+  useEffect(() => () => setView('original'), []);
   const [current, setCurrent] = useState(exhibit);
   const [revision, setRevision] = useState(0);
   const [pending, setPending] = useState(false);
@@ -103,6 +120,7 @@ export function ExhibitArtwork({ exhibit }: { exhibit: PublicExhibit }) {
               url: current.modelUrl,
               format: current.modelFormat === 'OBJ' ? 'obj' : 'stl',
               label: `${current.title} 촉각 모델`,
+              cacheKey: modelCacheKey(current.number, current.modelUrl),
             }}
             showDimensions={false}
             sourceUnitMm={1}
