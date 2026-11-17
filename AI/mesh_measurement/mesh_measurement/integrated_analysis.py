@@ -19,13 +19,21 @@ from .mesh_diagnostics import mesh_error_counts
 from .shape_features import shape_features
 from .wall_contract import wall_local_fields
 from .wall_pins import split_p01
-from .wall_resolution import apply_report_resolution
+from .wall_resolution import apply_report_resolution, report_mm
 from .wall_settings import WALL_VERSION, WallSettings
 from .wall_thickness import measure_verified_wall
 
 # Keep BE's request constant and WORKER_ANALYZER_VERSION aligned at deployment.
-ANALYZER_VERSION = "0.2.5"
+ANALYZER_VERSION = "0.2.6"
 REQUEST_KEYS = {"repair", "wallPercentile", "overhangAngleDeg"}
+# 미세 피처 전체 최솟값 = 모든 면의 마주 보는 면 광선 두께(108)와 핀 폭(265), 검출기 관측(110) 중 최솟값 (S15P31D110-441)
+GLOBAL_FEATURE_METHOD = "all-faces-opposing-ray-pin-width-min-v1"
+# 검출기가 끝까지 돌았지만 전체 범위를 못 본 경우만 합친다. 메시 문제·기한 초과 등은 그대로 둔다
+GLOBAL_FEATURE_REASONS = frozenset(
+    {"PARTIAL_FEATURE_SCOPE", "NO_SUPPORTED_FEATURE_OBSERVATION"}
+)
+# 핀 분리 뒤 벽 값에 핀이 남아 있거나(ABANDONED) 애초에 핀이 없는 상태
+PIN_FREE_STATES = frozenset({"NOT_NEEDED", "NO_PIN", "ABANDONED"})
 
 
 def request_settings(value):
@@ -51,14 +59,73 @@ def _pin_split_summary(local, wall_record):
     }
 
 
+def _global_min_feature(local, feature, resolution_mm):
+    """국소 벽·핀 폭·검출기 관측으로 전체 최솟값을 정한다. 근거가 모자라면 None (S15P31D110-441).
+
+    국소 벽은 모든 면에서 마주 보는 면까지 광선을 쏘므로 표면 전체를 본다.
+    마주 보지 않는 면(끝 각 60도 초과의 뾰족한 끝)·면당 7점 사이·음각 폭은 값에 들어가지 않는다
+    (docs/ai/441-global-min-feature.md 3절 사각지대).
+    """
+    entry = feature["measurementStatus"]["minFeatureMm"]
+    if entry["state"] != "NOT_RUN" or entry["reasonCode"] not in GLOBAL_FEATURE_REASONS:
+        return None
+    if local.get("state") != "PROBED":
+        return None
+    split = local.get("pinSplit") or {}
+    sources = {"localWallMm": local["minimumObservedMm"], "pinWidthMm": None}
+    if split.get("state") == "APPLIED":
+        # 핀을 벽 값에서 뺐다면 핀 폭이 있어야 전체를 본 것이다
+        if split.get("minimumPinWidthMm") is None:
+            return None
+        sources["pinWidthMm"] = report_mm(split["minimumPinWidthMm"], resolution_mm)
+    elif split.get("state") not in PIN_FREE_STATES:
+        return None
+    observed = feature.get("minimumObservedFeatureMm")
+    sources["observedFeatureMm"] = (
+        None if observed is None else report_mm(observed, resolution_mm)
+    )
+    values = {k: v for k, v in sources.items() if v is not None}
+    source = min(values, key=values.get)
+    return {"valueMm": values[source], "source": source, **sources}
+
+
+def _apply_global_min_feature(local, feature, resolution_mm):
+    """검출기 결과(feature)를 전체 최솟값 MEASURED로 바꾼다. 검출기 사유는 진단에 남긴다."""
+    found = _global_min_feature(local, feature, resolution_mm)
+    feature["observationReason"] = feature["reasonCode"]
+    feature["globalMinFeature"] = found
+    if found is None:
+        return feature
+    feature["minFeatureMm"] = found["valueMm"]
+    feature["reasonCode"] = None
+    feature["measurementStatus"]["minFeatureMm"].update(
+        state="MEASURED", method=GLOBAL_FEATURE_METHOD, reasonCode=None, evidence=None
+    )
+    return feature
+
+
 def _guard_pin_feature_evidence(local, wall_record, feature):
-    """Do not let future feature PASS evidence silently discard detected pins."""
+    """Do not let feature PASS evidence silently discard detected pins.
+
+    441부터 MEASURED는 핀 폭을 포함할 때만 인정한다(값이 핀 폭 이하). 부재(NONE_DETECTED)는 계속 막는다.
+    """
     applied = any(
         (record.get("pinSplit") or {}).get("state") == "APPLIED"
         for record in (local, wall_record)
     )
     entry = feature["measurementStatus"]["minFeatureMm"]
-    if applied and entry["state"] not in {"NOT_RUN", "FAILED"}:
+    width = (local.get("pinSplit") or {}).get("minimumPinWidthMm")
+    includes_pins = (
+        entry["state"] == "MEASURED"
+        and width is not None
+        and feature["minFeatureMm"] is not None
+        and feature["minFeatureMm"]
+        <= report_mm(
+            width,
+            local.get("reportResolutionMm") or WallSettings().report_resolution_mm,
+        )
+    )
+    if applied and entry["state"] not in {"NOT_RUN", "FAILED"} and not includes_pins:
         feature["minFeatureMm"] = None
         feature["reasonCode"] = "PIN_FEATURE_EVIDENCE_CONFLICT"
         entry.update(
@@ -168,13 +235,17 @@ def analyze_file(source, unit, settings, directory, *, budget, progress=None):
     )
     feature = phase(
         "feature",
-        lambda: _inspect_feature_geometry(
-            target,
-            "MM",
-            feature_settings,
-            limits,
-            measured_target=inspection["measuredTarget"],
-            diagnostics=selected_diagnostics,
+        lambda: _apply_global_min_feature(
+            local,
+            _inspect_feature_geometry(
+                target,
+                "MM",
+                feature_settings,
+                limits,
+                measured_target=inspection["measuredTarget"],
+                diagnostics=selected_diagnostics,
+            ),
+            wall_settings.report_resolution_mm,
         ),
     )
     _guard_pin_feature_evidence(local, wall_record, feature)
@@ -232,6 +303,7 @@ def analyze_file(source, unit, settings, directory, *, budget, progress=None):
             "inspection": INSPECTOR_VERSION,
             "wall": WALL_VERSION,
             "feature": FEATURE_VERSION,
+            "globalFeature": GLOBAL_FEATURE_METHOD,
             "cavity": CAVITY_VERSION,
         },
         "inspection": asdict(inspection_settings),
@@ -251,6 +323,9 @@ def analyze_file(source, unit, settings, directory, *, budget, progress=None):
         "p01State": wall_record["state"],
         "p01Reason": wall_record["reasonCode"],
         "featureReason": feature["reasonCode"],
+        # 검출기(110) 자체의 사유와 전체 최솟값의 근거. 판정은 measurementStatus만 쓴다 (S15P31D110-441)
+        "featureObservationReason": feature["observationReason"],
+        "globalMinFeature": feature["globalMinFeature"],
         "cavityReason": cavity["reasonCode"],
         "featureObservationCount": feature["attachedObservationCount"],
         "pinSplit": _pin_split_summary(local, wall_record),

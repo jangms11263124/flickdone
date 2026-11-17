@@ -1,0 +1,228 @@
+{
+  "analyzerVersion": "0.2.6",
+  "measuredTarget": "ORIGINAL",
+  "repairStatus": "NOT_NEEDED",
+  "bboxMm": {
+    "x": 30.0,
+    "y": 30.0,
+    "z": 4.5
+  },
+  "triangleCount": 2462,
+  "orientations": [
+    {
+      "code": "ORIGINAL",
+      "bboxMm": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 4.5
+      },
+      "overhangRatio": 0.0
+    },
+    {
+      "code": "ROT_X_180",
+      "bboxMm": {
+        "x": 30.0,
+        "y": 30.0,
+        "z": 4.5
+      },
+      "overhangRatio": 0.40978762817753656
+    },
+    {
+      "code": "ROT_X_90",
+      "bboxMm": {
+        "x": 30.0,
+        "y": 4.5,
+        "z": 30.0
+      },
+      "overhangRatio": 0.003397070327603289
+    },
+    {
+      "code": "ROT_X_270",
+      "bboxMm": {
+        "x": 30.0,
+        "y": 4.5,
+        "z": 30.0
+      },
+      "overhangRatio": 0.003397070327603289
+    },
+    {
+      "code": "ROT_Y_90",
+      "bboxMm": {
+        "x": 4.5,
+        "y": 30.0,
+        "z": 30.0
+      },
+      "overhangRatio": 0.003397070327603289
+    },
+    {
+      "code": "ROT_Y_270",
+      "bboxMm": {
+        "x": 4.5,
+        "y": 30.0,
+        "z": 30.0
+      },
+      "overhangRatio": 0.003397070327603289
+    }
+  ],
+  "volumeMm3": 2701.2403122877204,
+  "surfaceAreaMm2": 2194.241756737374,
+  "overhangRatio": 0.0,
+  "isWatertight": true,
+  "isManifold": true,
+  "hasSelfIntersection": false,
+  "hasEnclosedCavity": false,
+  "wallThicknessP01Mm": 3.0,
+  "wallLocalMinMm": 3.0,
+  "minFeatureMm": 0.145,
+  "measurementStatus": {
+    "schemaVersion": 2,
+    "minFeatureMm": {
+      "state": "MEASURED",
+      "method": "all-faces-opposing-ray-pin-width-min-v1",
+      "reasonCode": null,
+      "evidence": null
+    },
+    "wallLocalMinMm": {
+      "state": "PROBED",
+      "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+      "reasonCode": null,
+      "witness": {
+        "sourceFaceId": 2,
+        "hitFaceIds": [
+          471
+        ],
+        "pointMm": [
+          -5.0,
+          -5.0,
+          0.0
+        ],
+        "direction": [
+          -0.0,
+          -0.0,
+          1.0
+        ],
+        "hitPointMm": [
+          -5.0,
+          -5.0,
+          3.0
+        ]
+      },
+      "excludedObservation": null
+    }
+  },
+  "features": {
+    "bboxXMm": 30.0,
+    "bboxYMm": 30.0,
+    "bboxZMm": 4.5,
+    "volumeMm3": 2701.2403122877204,
+    "surfaceAreaMm2": 2194.241756737374,
+    "overhangRatio": 0.0
+  },
+  "outputPath": null,
+  "previewPath": null,
+  "analysisDiagnostics": {
+    "sourceSha256": "ae3eb7ef174cb805dbc2424e835cdc23a67675794f071823b09aeec16baaa6c4",
+    "selectedMeshSha256": "6854de5f1c0ecf19c7e172e3748d1f56cedcd03d8af0d6e5faa9a448f6a69c41",
+    "internalSettingsHash": "ae503f154e4a2505c1295b5875e9e66e51daef00a7da4030cf45fdf41da1cd03",
+    "internalSettings": {
+      "versions": {
+        "inspection": "inspection-0.4.2",
+        "wall": "wall-0.5.1",
+        "feature": "feature-0.2.4",
+        "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
+        "cavity": "cavity-0.1.3"
+      },
+      "inspection": {
+        "repair": true,
+        "self_intersection_max_triangles": 2097150,
+        "self_intersection_backend": "spatial",
+        "intersection_leaf_size": 48,
+        "intersection_timeout_seconds": 120.0,
+        "intersection_max_tree_nodes": 262143,
+        "intersection_max_node_pairs": 5000000,
+        "intersection_max_leaf_blocks": 600000,
+        "intersection_max_exact_pairs": 100000,
+        "intersection_max_shared_pairs": 40000000,
+        "intersection_max_vertex_degree": 2048,
+        "intersection_max_working_bytes": 1500000000,
+        "overhang_angle_deg": 45,
+        "bottom_tolerance_mm": 0.2,
+        "repair_max_bbox_change_mm": 1e-06,
+        "repair_max_relative_area_change": 0.05,
+        "repair_max_relative_volume_change": 0.05
+      },
+      "wall": {
+        "sample_count": 4096,
+        "seed": 0,
+        "max_numeric_error_mm": 0.001,
+        "local_max_faces": 2097150,
+        "local_timeout_seconds": 120.0,
+        "local_normal_dot_max": -0.5,
+        "local_batch_faces": 2048,
+        "report_resolution_mm": 0.001,
+        "pin_split": true,
+        "pin_candidate_max_mm": 0.6,
+        "pin_width_ratio": 1.5,
+        "pin_directions": 8,
+        "pin_candidate_limit": 1000000
+      },
+      "feature": {
+        "max_triangles": 2097150,
+        "timeout_seconds": 30.0,
+        "max_cap_vertices": 256,
+        "coordinate_tolerance_mm": 1e-05,
+        "angular_tolerance_radians": 0.01,
+        "normal_tolerance": 0.0001
+      },
+      "cavity": {
+        "max_triangles": 2097150,
+        "max_shells": 64,
+        "timeout_seconds": 300.0,
+        "clearance_mm": 1e-05,
+        "winding_tolerance": 1e-05,
+        "triangle_batch_size": 4096
+      }
+    },
+    "seconds": {
+      "load": 0.0014483939994534012,
+      "inspection": 1.5988527930021519,
+      "p01": 0.011185536000994034,
+      "localWall": 0.1714298430015333,
+      "pinSplit": 0.0003926389981643297,
+      "feature": 0.199753706001502,
+      "cavity": 0.004578846001095371,
+      "artifacts": 4.927199915982783e-05
+    },
+    "artifacts": {},
+    "p01State": "MEASURED",
+    "p01Reason": null,
+    "featureReason": null,
+    "featureObservationReason": "PARTIAL_FEATURE_SCOPE",
+    "globalMinFeature": {
+      "valueMm": 0.145,
+      "source": "pinWidthMm",
+      "localWallMm": 3.0,
+      "pinWidthMm": 0.145,
+      "observedFeatureMm": 0.145
+    },
+    "cavityReason": null,
+    "featureObservationCount": 49,
+    "pinSplit": {
+      "state": "APPLIED",
+      "reasonCode": null,
+      "pinFaceCount": 1176,
+      "minimumPinWidthMm": 0.14488820917904377,
+      "p01State": "APPLIED"
+    },
+    "meshErrors": {
+      "boundaryEdgeCount": 0,
+      "holeCount": 0,
+      "nonManifoldEdgeCount": 0,
+      "nonManifoldVertexCount": 0,
+      "selfIntersection": "NONE",
+      "selfIntersectionPair": null,
+      "selfIntersectionPointMm": null
+    },
+    "absenceCandidateApproved": false
+  }
+}

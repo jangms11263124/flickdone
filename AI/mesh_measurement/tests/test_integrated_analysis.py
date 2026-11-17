@@ -49,6 +49,153 @@ class IntegratedAnalysisTests(unittest.TestCase):
             "PIN_FEATURE_EVIDENCE_CONFLICT",
         )
 
+    def test_real_pin_feature_is_measured_by_its_pin_width(self):
+        from tests.test_wall_pins import stepped, polygon
+
+        result = self.run_mesh(stepped(polygon(0.2)))
+        split = result["analysisDiagnostics"]["pinSplit"]
+        self.assertEqual(split["state"], "APPLIED")
+        found = result["analysisDiagnostics"]["globalMinFeature"]
+        self.assertEqual(found["source"], "pinWidthMm")
+        self.assertEqual(result["minFeatureMm"], found["pinWidthMm"])
+        self.assertLess(result["minFeatureMm"], 0.3)
+        # 벽 값은 핀을 뺀 값 그대로다 (265)
+        self.assertGreater(result["wallLocalMinMm"], result["minFeatureMm"])
+        self.assertEqual(
+            result["measurementStatus"]["minFeatureMm"]["state"], "MEASURED"
+        )
+
+    def global_case(self, local=None, feature=None):
+        base_local = {
+            "state": "PROBED",
+            "minimumObservedMm": 2.0,
+            "reportResolutionMm": 0.001,
+            "pinSplit": {"state": "NOT_NEEDED", "minimumPinWidthMm": None},
+        }
+        base_feature = {
+            "minFeatureMm": None,
+            "reasonCode": "PARTIAL_FEATURE_SCOPE",
+            "minimumObservedFeatureMm": None,
+            "measurementStatus": {
+                "minFeatureMm": {
+                    "state": "NOT_RUN",
+                    "method": "convex-cap",
+                    "reasonCode": "PARTIAL_FEATURE_SCOPE",
+                    "evidence": None,
+                }
+            },
+        }
+        base_local.update(local or {})
+        base_feature.update(feature or {})
+        return integrated_analysis._apply_global_min_feature(
+            base_local, base_feature, 0.001
+        )
+
+    def test_global_min_feature_takes_the_smallest_source(self):
+        cases = [
+            ({}, {}, 2.0, "localWallMm"),
+            (
+                {"pinSplit": {"state": "APPLIED", "minimumPinWidthMm": 0.14488}},
+                {},
+                0.145,
+                "pinWidthMm",
+            ),
+            ({}, {"minimumObservedFeatureMm": 0.5}, 0.5, "observedFeatureMm"),
+            ({"pinSplit": {"state": "ABANDONED"}}, {}, 2.0, "localWallMm"),
+            ({"pinSplit": {"state": "NO_PIN"}}, {}, 2.0, "localWallMm"),
+        ]
+        for local, feature, value, source in cases:
+            with self.subTest(local=local, feature=feature):
+                result = self.global_case(local, feature)
+                self.assertEqual(result["minFeatureMm"], value)
+                self.assertEqual(result["globalMinFeature"]["source"], source)
+                self.assertIsNone(result["reasonCode"])
+                self.assertEqual(
+                    result["measurementStatus"]["minFeatureMm"]["state"], "MEASURED"
+                )
+
+    def test_global_min_feature_keeps_not_run_without_whole_surface_evidence(self):
+        cases = [
+            ({"state": "NOT_RUN", "minimumObservedMm": None}, {}),
+            ({"state": "FAILED", "minimumObservedMm": None}, {}),
+            # 핀을 벽 값에서 뺐는데 핀 폭이 없다 (BE: PIN_UNSIZED)
+            ({"pinSplit": {"state": "APPLIED", "minimumPinWidthMm": None}}, {}),
+            ({"pinSplit": {"state": "SOMETHING_NEW"}}, {}),
+            ({"pinSplit": None}, {}),
+        ]
+        for local, feature in cases:
+            with self.subTest(local=local):
+                result = self.global_case(local, feature)
+                self.assertIsNone(result["minFeatureMm"])
+                self.assertIsNone(result["globalMinFeature"])
+                self.assertEqual(
+                    result["measurementStatus"]["minFeatureMm"]["state"], "NOT_RUN"
+                )
+                self.assertEqual(result["observationReason"], "PARTIAL_FEATURE_SCOPE")
+        # 검출기가 끝까지 못 돈 사유(기한·메시 문제)는 그대로 둔다
+        for reason, state in (
+            ("FEATURE_TIMEOUT", "NOT_RUN"),
+            ("FEATURE_INVALID_MESH", "FAILED"),
+            ("FEATURE_DIAGNOSTICS_INCOMPLETE", "NOT_RUN"),
+        ):
+            with self.subTest(reason=reason):
+                result = self.global_case(
+                    {},
+                    {
+                        "reasonCode": reason,
+                        "measurementStatus": {
+                            "minFeatureMm": {
+                                "state": state,
+                                "method": "convex-cap",
+                                "reasonCode": reason,
+                                "evidence": None,
+                            }
+                        },
+                    },
+                )
+                self.assertIsNone(result["minFeatureMm"])
+                self.assertEqual(result["reasonCode"], reason)
+                self.assertEqual(
+                    result["measurementStatus"]["minFeatureMm"]["state"], state
+                )
+
+    def test_global_min_feature_reports_at_the_wall_resolution(self):
+        # 108과 같은 0.001mm 반올림(half-up). BE 0.3mm 경계는 이 값으로 판정한다
+        for width, reported in (
+            (0.2994999, 0.299),
+            (0.2995, 0.3),
+            (0.3004, 0.3),
+            (0.3005, 0.301),
+        ):
+            with self.subTest(width=width):
+                result = self.global_case(
+                    {"pinSplit": {"state": "APPLIED", "minimumPinWidthMm": width}}
+                )
+                self.assertEqual(result["minFeatureMm"], reported)
+
+    def test_pin_guard_accepts_measured_values_that_include_the_pin_width(self):
+        local = {
+            "reportResolutionMm": 0.001,
+            "pinSplit": {"state": "APPLIED", "minimumPinWidthMm": 0.14488},
+        }
+        for value, kept in ((0.145, True), (0.1, True), (0.2, False), (1.0, False)):
+            with self.subTest(value=value):
+                feature = {
+                    "minFeatureMm": value,
+                    "reasonCode": None,
+                    "measurementStatus": {
+                        "minFeatureMm": {
+                            "state": "MEASURED",
+                            "method": "m",
+                            "reasonCode": None,
+                            "evidence": None,
+                        }
+                    },
+                }
+                integrated_analysis._guard_pin_feature_evidence(local, {}, feature)
+                state = feature["measurementStatus"]["minFeatureMm"]["state"]
+                self.assertEqual(state, "MEASURED" if kept else "FAILED")
+
     def test_pin_split_rejects_future_feature_pass_evidence(self):
         for state in ("MEASURED", "NONE_DETECTED"):
             for local_applied in (True, False):
@@ -116,10 +263,24 @@ class IntegratedAnalysisTests(unittest.TestCase):
         self.assertEqual(result["wallThicknessP01Mm"], 1)
         self.assertEqual(result["wallLocalMinMm"], 1)
         self.assertEqual(result["measurementStatus"]["schemaVersion"], 2)
+        # 441: 국소 벽(모든 면 광선) 최솟값이 미세 피처 전체 최솟값이 된다. 부재(NONE_DETECTED)는 아니다
+        entry = result["measurementStatus"]["minFeatureMm"]
         self.assertEqual(
-            result["measurementStatus"]["minFeatureMm"]["state"], "NOT_RUN"
+            entry,
+            {
+                "state": "MEASURED",
+                "method": integrated_analysis.GLOBAL_FEATURE_METHOD,
+                "reasonCode": None,
+                "evidence": None,
+            },
         )
-        self.assertIsNone(result["minFeatureMm"])
+        self.assertEqual(result["minFeatureMm"], 1)
+        diagnostics = result["analysisDiagnostics"]
+        self.assertEqual(diagnostics["globalMinFeature"]["source"], "localWallMm")
+        self.assertEqual(
+            diagnostics["featureObservationReason"], "PARTIAL_FEATURE_SCOPE"
+        )
+        self.assertIsNone(diagnostics["featureReason"])
         self.assertFalse(result["hasEnclosedCavity"])
         self.assertNotIn("quoteReady", result)
         self.assertNotIn("observations", result["measurementStatus"]["minFeatureMm"])
@@ -172,8 +333,9 @@ class IntegratedAnalysisTests(unittest.TestCase):
         self.assertEqual(finished["inspection"]["triangles"], 12)
         self.assertEqual(finished["p01"]["state"], "MEASURED")
         self.assertEqual(finished["cavity"]["state"], "MEASURED")
-        self.assertEqual(finished["feature"]["state"], "NOT_RUN")
-        self.assertEqual(finished["feature"]["reason"], "PARTIAL_FEATURE_SCOPE")
+        # 진행 알림도 저장되는 계약 상태와 같다 (441: 전체 최솟값 MEASURED)
+        self.assertEqual(finished["feature"]["state"], "MEASURED")
+        self.assertIsNone(finished["feature"]["reason"])
         self.assertTrue(all(e["seconds"] >= 0 for e in finished.values()))
 
     def test_diagnostics_run_once_and_cached_modules_do_not_rediagnose(self):
@@ -338,6 +500,12 @@ class IntegratedAnalysisTests(unittest.TestCase):
         self.assertEqual(entry["state"], "FAILED")
         self.assertEqual(entry["reasonCode"], "LOCAL_WALL_TIME_LIMIT")
         self.assertIsNone(entry["witness"])
+        # 표면 전체를 보지 못했으니 미세 피처도 전체 최솟값을 만들지 않는다 (441)
+        self.assertIsNone(result["minFeatureMm"])
+        self.assertEqual(
+            result["measurementStatus"]["minFeatureMm"]["state"], "NOT_RUN"
+        )
+        self.assertIsNone(result["analysisDiagnostics"]["globalMinFeature"])
 
     def test_cavity_timeout_is_not_fabricated_as_no_cavity(self):
         with patch.object(

@@ -49,9 +49,10 @@ class MaterialShellTests(unittest.TestCase):
                 self.assertAlmostEqual(result["volumeMm3"], 3904, delta=0.01)
                 self.assertAlmostEqual(result["wallLocalMinMm"], 2, delta=0.001)
                 self.assertTrue(result["hasEnclosedCavity"])
-                self.assertIsNone(result["minFeatureMm"])
+                # 441: 국소 벽이 표면 전체를 재므로 미세 피처 전체 최솟값도 벽 2mm로 정해진다
+                self.assertAlmostEqual(result["minFeatureMm"], 2, delta=0.001)
                 self.assertEqual(
-                    result["measurementStatus"]["minFeatureMm"]["state"], "NOT_RUN"
+                    result["measurementStatus"]["minFeatureMm"]["state"], "MEASURED"
                 )
 
     def test_crossing_touching_and_open_shells_are_not_accepted(self):
