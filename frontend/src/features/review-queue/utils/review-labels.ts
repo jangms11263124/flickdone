@@ -1,3 +1,4 @@
+import { dfmMeasureText } from '@/features/quotes/utils/quote-sheet';
 import type { ReviewTaskDetail } from '../types';
 
 type Item = ReviewTaskDetail['items'][number];
@@ -146,3 +147,47 @@ const EXCLUDED_MM = new Intl.NumberFormat('ko-KR', {
  */
 export const excludedWallText = (mm: number) =>
   `제외 관측 ${EXCLUDED_MM.format(mm)} mm`;
+
+type Check = Item['dfm']['checks'][number];
+
+/**
+ * 운영자 DFM 카드의 측정 · 기준 문구. 밀폐 공동은 있다(1) · 없다(0)로 재서 숫자로 적으면 '측정 0 · 기준 0'이 되므로
+ * 말로 바꾼다 (S15P31D110-435). 나머지는 05 견적서와 같은 dfmMeasureText
+ */
+export function operatorMeasureText(
+  check: Pick<Check, 'ruleCode' | 'measured' | 'threshold'>,
+): string | null {
+  if (check.ruleCode !== 'ENCLOSED_CAVITY') return dfmMeasureText(check);
+  if (check.measured === null) return null;
+  return check.measured > 0 ? '배출구 없는 내부 공간 있음' : '내부 공간 없음';
+}
+
+const CROSSING: Record<string, string> = {
+  FOUND: '교차 면 있음',
+  NONE: '교차 면 없음',
+  NOT_CHECKED: '교차 면 확인 못 함',
+};
+
+/**
+ * MESH_ERROR 세부 개수 (docs/ai/422, S15P31D110-435). 저장 전 분석이면 null.
+ * 교차 면은 첫 한 쌍에서 검사를 멈춰 개수가 없다
+ */
+export function meshErrorLines(
+  errors: Item['meshErrors'],
+): { label: string; value: string }[] | null {
+  if (!errors) return null;
+  return [
+    {
+      label: '열린 구멍',
+      value: `${errors.holeCount}개 (열린 모서리 ${errors.boundaryEdgeCount}개)`,
+    },
+    {
+      label: '잘못 이어진 면',
+      value: `모서리 ${errors.nonManifoldEdgeCount}개 · 꼭짓점 ${errors.nonManifoldVertexCount}개`,
+    },
+    {
+      label: '서로 교차하는 면',
+      value: labelOf(CROSSING, errors.selfIntersection),
+    },
+  ];
+}

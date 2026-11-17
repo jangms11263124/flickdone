@@ -2,10 +2,7 @@ import type { ReactNode } from 'react';
 import { DfmBadge, DfmCheckBadge } from '@/components/status/status-badge';
 import { Money, Quantity } from '@/components/ui/amount';
 import { Badge } from '@/components/ui/badge';
-import {
-  dfmMeasureText,
-  operatorDfmRuleName,
-} from '@/features/quotes/utils/quote-sheet';
+import { operatorDfmRuleName } from '@/features/quotes/utils/quote-sheet';
 import type { ReviewQueueSource, ReviewTaskDetail } from '../types';
 import {
   analysisFailureLabel,
@@ -16,6 +13,8 @@ import {
   formatPercent,
   formatRatio,
   itemBlocks,
+  meshErrorLines,
+  operatorMeasureText,
   orientationLabel,
   pricingSourceLabel,
 } from '../utils/review-labels';
@@ -83,6 +82,7 @@ export function ReviewItemCard({
         checks={item.dfm.checks}
         verdict={item.dfm.verdict}
         wallExcluded={item.wallExcludedObservation}
+        meshErrors={item.meshErrors}
         wallUncertain={wallUncertain}
         previewable={!item.file.deleted && item.file.status !== 'INVALID'}
       />
@@ -326,12 +326,15 @@ function ItemDfm({
   checks,
   verdict,
   wallExcluded,
+  meshErrors,
   wallUncertain,
   previewable,
 }: {
   checks: Item['dfm']['checks'];
   verdict: Item['dfm']['verdict'];
   wallExcluded: Item['wallExcludedObservation'];
+  /** 메시 오류 개수. MESH_ERROR 카드에 적는다 (S15P31D110-435) */
+  meshErrors: Item['meshErrors'];
   wallUncertain: boolean;
   /** 3D 모델 보기가 있는 품목. 없으면 위치 안내를 빼고 값만 적는다 */
   previewable: boolean;
@@ -373,8 +376,11 @@ function ItemDfm({
     >
       <ul className="grid gap-2">
         {checks.map((check) => {
-          // 규칙 이름과 측정값 단위는 05 견적서 화면과 같은 함수를 쓴다(오버행은 %, 벽 두께는 mm)
-          const measure = dfmMeasureText(check);
+          // 규칙 이름과 측정값 단위는 05 견적서 화면과 같은 함수를 쓴다(오버행은 %, 벽 두께는 mm). 밀폐 공동만 말로 적는다
+          const measure = operatorMeasureText(check);
+          // 메시 오류 개수는 그 분석에 기록이 있을 때만 (저장 전 분석은 판정만)
+          const meshLines =
+            check.ruleCode === 'MESH_ERROR' ? meshErrorLines(meshErrors) : null;
           return (
             <li
               key={check.ruleCode}
@@ -390,6 +396,16 @@ function ItemDfm({
                 {check.ruleCode}
               </p>
               {measure && <p className="tabular-nums">{measure}</p>}
+              {meshLines && (
+                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 tabular-nums">
+                  {meshLines.map((line) => (
+                    <div key={line.label} className="contents">
+                      <dt className="text-muted-foreground">{line.label}</dt>
+                      <dd>{line.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
               {check.ruleCode === 'MIN_WALL' && excluded && (
                 <div className="grid gap-0.5">
                   <p className="font-semibold tabular-nums">{excluded}</p>

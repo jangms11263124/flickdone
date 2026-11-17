@@ -80,6 +80,7 @@ export const pricedItem = (patch: Partial<Item> = {}): Item => ({
     },
   ],
   wallExcludedObservation: null,
+  meshErrors: null,
   ...patch,
 });
 

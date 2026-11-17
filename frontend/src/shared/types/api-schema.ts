@@ -10008,6 +10008,7 @@ export interface operations {
             status: 'OPEN' | 'APPROVED' | 'ADJUSTED' | 'REJECTED';
             reasons: {
               code: string;
+              /** @description 사유 근거 한 줄(운영자용). 상세 응답의 형상 사유(MIN_WALL_UNCERTAIN · DFM_FAIL · ANALYSIS_FAILED) 품목만, 근거가 없으면 생략 */
               detail?: string;
               /** @description 품목 사유만 */
               itemNo?: number;
@@ -10153,6 +10154,24 @@ export interface operations {
                 pointMm: number[];
                 /** @description 맞은 면 위의 점 */
                 hitPointMm: number[];
+              } | null;
+              /** @description 계산에 쓴 분석 결과의 메시 오류 개수(docs/ai/422). 판정에 쓰지 않는 운영자 확인용. 저장 전 분석이면 null */
+              meshErrors: {
+                /** @description 면 하나에만 붙은 모서리 수 */
+                boundaryEdgeCount: number;
+                /** @description 열린 구멍 수(열린 모서리 묶음) */
+                holeCount: number;
+                /** @description 면 세 개 이상이 함께 쓰는 모서리 수 */
+                nonManifoldEdgeCount: number;
+                /** @description 잘못 이어진 꼭짓점 수 */
+                nonManifoldVertexCount: number;
+                /**
+                 * @description 교차 면: 있음 · 끝까지 찾았고 없음 · 확인 못 함
+                 * @enum {string}
+                 */
+                selfIntersection: 'FOUND' | 'NONE' | 'NOT_CHECKED';
+                /** @description FOUND일 때 처음 확인한 교차 면의 중심(분석 메시 mm) */
+                selfIntersectionPointMm: number[] | null;
               } | null;
             }[];
             summary: {
