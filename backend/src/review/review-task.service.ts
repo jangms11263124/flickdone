@@ -25,6 +25,11 @@ import {
 } from '../db/schema';
 import { readWallExcludedObservation } from '../dfm/wall-local-measurement';
 import {
+  readMeshErrors,
+  reasonDetail,
+  type ItemEvidence,
+} from './review-evidence';
+import {
   resolveQuoteAnalysis,
   type AnalysisCandidate,
   type ModelFile,
@@ -206,6 +211,8 @@ export class ReviewTaskService {
         file: uploadedFiles,
         job: analysisJobs,
         measurementStatus: meshAnalyses.measurementStatus,
+        meshErrors: meshAnalyses.meshErrors,
+        repairStatus: meshAnalyses.repairStatus,
       })
       .from(quoteRevisionItems)
       .innerJoin(uploadedFiles, eq(uploadedFiles.id, quoteRevisionItems.fileId))
@@ -235,11 +242,42 @@ export class ReviewTaskService {
         .orderBy(asc(aiCallLogs.createdAt)),
       task.status === 'OPEN' ? this.adjustmentStates(items) : null,
     ]);
+    const checksOf = (itemId: string) =>
+      checks
+        .filter((c) => c.quoteRevisionItemId === itemId)
+        .map((c) => ({
+          ruleCode: c.ruleCode,
+          verdict: c.verdict,
+          measured: num(c.measuredValue),
+          threshold: num(c.threshold),
+          explanation: c.explanation,
+          explanationSource: c.explanationSource,
+        }));
+    // 품목별 형상 근거: 응답 품목과 사유 근거 한 줄(reasons[].detail)이 같은 값을 쓴다 (S15P31D110-435)
+    const evidence = new Map<number, ItemEvidence>(
+      items.map(({ item: i, measurementStatus, meshErrors, repairStatus }) => [
+        i.itemNo,
+        {
+          checks: checksOf(i.id),
+          wallExcluded: readWallExcludedObservation(measurementStatus),
+          meshErrors: readMeshErrors(meshErrors),
+          hasAnalysis: i.meshAnalysisId !== null,
+          repairStatus,
+          measurementStatus,
+        },
+      ]),
+    );
 
     return {
       taskId: task.publicId,
       status: task.status,
-      reasons: task.reasons,
+      reasons: task.reasons.map((reason) => {
+        const detail = reasonDetail(
+          reason.code,
+          reason.itemNo === undefined ? undefined : evidence.get(reason.itemNo),
+        );
+        return detail === undefined ? reason : { ...reason, detail };
+      }),
       expectedReplyAt: iso(task.expectedReplyAt),
       createdAt: task.createdAt.toISOString(),
       resolvedAt: iso(task.resolvedAt),
@@ -272,7 +310,7 @@ export class ReviewTaskService {
         requestedDueDate:
           revision.requestedDueDate?.toISOString().slice(0, 10) ?? null,
       },
-      items: items.map(({ item: i, file, job, measurementStatus }) => ({
+      items: items.map(({ item: i, file, job }) => ({
         itemNo: i.itemNo,
         file: {
           fileId: file.publicId,
@@ -321,19 +359,11 @@ export class ReviewTaskService {
         leadTimeBusinessDays: i.leadTimeBusinessDays,
         dfm: {
           verdict: i.dfmVerdict,
-          checks: checks
-            .filter((c) => c.quoteRevisionItemId === i.id)
-            .map((c) => ({
-              ruleCode: c.ruleCode,
-              verdict: c.verdict,
-              measured: num(c.measuredValue),
-              threshold: num(c.threshold),
-              explanation: c.explanation,
-              explanationSource: c.explanationSource,
-            })),
+          checks: checksOf(i.id),
         },
         ragMatches: matches.get(i.id) ?? [],
-        wallExcludedObservation: readWallExcludedObservation(measurementStatus),
+        wallExcludedObservation: evidence.get(i.itemNo)?.wallExcluded ?? null,
+        meshErrors: evidence.get(i.itemNo)?.meshErrors ?? null,
       })),
       summary: {
         itemsTotal: revision.itemsTotalKrw,

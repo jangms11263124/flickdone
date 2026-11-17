@@ -77,7 +77,12 @@ export type AdjustInput = z.infer<typeof adjustBodySchema>;
 
 const reason = z.strictObject({
   code: z.string(),
-  detail: z.string().optional(),
+  detail: z
+    .string()
+    .optional()
+    .describe(
+      '사유 근거 한 줄(운영자용). 상세 응답의 형상 사유(MIN_WALL_UNCERTAIN · DFM_FAIL · ANALYSIS_FAILED) 품목만, 근거가 없으면 생략',
+    ),
   itemNo: z.int().optional().describe('품목 사유만'),
 });
 const taskStatus = z.enum(reviewTaskStatus.enumValues);
@@ -224,6 +229,25 @@ export const reviewTaskDetailResponseSchema = z.strictObject({
         .nullable()
         .describe(
           '벽 두께 측정에서 제외한 짧은 거리(마주 보지 않는 면까지)와 위치. 판정에 쓰지 않는 운영자 확인용 근거. 좌표는 계산에 쓴 분석 메시 mm 기준(원본 × 단위, 이동·회전 없음). 기록이 없으면 null',
+        ),
+      meshErrors: z
+        .strictObject({
+          boundaryEdgeCount: z.int().describe('면 하나에만 붙은 모서리 수'),
+          holeCount: z.int().describe('열린 구멍 수(열린 모서리 묶음)'),
+          nonManifoldEdgeCount: z
+            .int()
+            .describe('면 세 개 이상이 함께 쓰는 모서리 수'),
+          nonManifoldVertexCount: z.int().describe('잘못 이어진 꼭짓점 수'),
+          selfIntersection: z
+            .enum(['FOUND', 'NONE', 'NOT_CHECKED'])
+            .describe('교차 면: 있음 · 끝까지 찾았고 없음 · 확인 못 함'),
+          selfIntersectionPointMm: vector3Mm
+            .nullable()
+            .describe('FOUND일 때 처음 확인한 교차 면의 중심(분석 메시 mm)'),
+        })
+        .nullable()
+        .describe(
+          '계산에 쓴 분석 결과의 메시 오류 개수(docs/ai/422). 판정에 쓰지 않는 운영자 확인용. 저장 전 분석이면 null',
         ),
     }),
   ),
