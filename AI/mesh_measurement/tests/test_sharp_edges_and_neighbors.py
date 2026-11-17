@@ -82,6 +82,24 @@ class NeighborTests(unittest.TestCase):
         self.assertGreater(len(neighbors), 4000)  # 부채꼴 중심 꼭짓점에 붙은 면
         self.assertNotIn("vertex_faces", fan._cache.cache)  # 꽉 찬 표를 만들지 않았다
 
+    def test_index_is_sorted_once_and_rebuilt_for_new_faces(self):
+        from unittest import mock
+
+        from mesh_measurement import vertex_faces
+
+        sphere = trimesh.creation.icosphere(subdivisions=4)
+        with mock.patch.object(
+            vertex_faces.np, "argsort", wraps=np.argsort
+        ) as argsort:
+            for face in range(200):
+                vertex_face_neighbors(sphere, sphere.faces[face])
+            self.assertEqual(argsort.call_count, 1)  # 두 번째 호출부터는 색인을 다시 쓴다
+            sphere.faces = np.asarray(sphere.faces)[::-1].copy()  # 면을 새로 넣으면 다시 만든다
+            neighbors = vertex_face_neighbors(sphere, sphere.faces[1])
+            self.assertEqual(argsort.call_count, 2)
+        expected = np.unique(sphere.vertex_faces[sphere.faces[1]])
+        np.testing.assert_array_equal(neighbors, expected[expected >= 0])
+
 
 class StageLimitTests(unittest.TestCase):
     def test_tightened_stage_limits(self):

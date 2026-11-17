@@ -5,24 +5,31 @@ trimesh의 `mesh.vertex_faces`는 (꼭짓점 수 × 한 꼭짓점에 붙은 면�
 (꼭짓점 33만 개·차수 512에서 약 3.8GiB). 같은 이웃 목록(오름차순·중복 없음)을 정렬한 면 번호로 찾는다.
 """
 
-import weakref
-
 import numpy as np
 import trimesh
 
-_INDEX = weakref.WeakKeyDictionary()
+# 메시 객체에 (면 배열 객체, 꼭짓점 수, 색인)을 붙여 둔다. 면을 새로 넣으면(mesh.faces = …) 객체가 바뀌어 다시 만든다.
+# 분석 경로는 면을 제자리에서 고치지 않는다.
+# - np.asarray(mesh.faces)는 부를 때마다 새 객체라 이것으로 비교하면 캐시가 한 번도 맞지 않는다(MR !442 리뷰)
+# - WeakKeyDictionary·mesh._cache[...]는 찾을 때마다 메시 내용 해시를 다시 계산해 호출당 1ms 이상 든다
+_ATTRIBUTE = "_s15p31d110_vertex_face_index"
 
 
 def _index(mesh):
-    faces = np.asarray(mesh.faces)
-    cached = _INDEX.get(mesh)
-    if cached is not None and cached[0] is faces:
-        return cached[1], cached[2]
+    tracked = mesh.faces
+    cached = mesh.__dict__.get(_ATTRIBUTE)
+    if (
+        cached is not None
+        and cached[0] is tracked
+        and cached[1] == len(mesh.vertices)
+    ):
+        return cached[2], cached[3]
+    faces = np.asarray(tracked)
     flat = faces.ravel()
     order = np.argsort(flat, kind="stable")
     face_ids = order // faces.shape[1]
     starts = np.searchsorted(flat[order], np.arange(len(mesh.vertices) + 1))
-    _INDEX[mesh] = (faces, face_ids, starts)
+    mesh.__dict__[_ATTRIBUTE] = (tracked, len(mesh.vertices), face_ids, starts)
     return face_ids, starts
 
 
