@@ -172,6 +172,8 @@ function OpsOrderView({
             items={order.items}
             names={names}
             audience="operator"
+            // 이름 옆 아이콘으로 고객 원본을 받는다. 아래 출력용 파일(제작용 mm)과 다르다 (5차 QA 24번)
+            downloadable
             itemAction={(item) => (
               <div className="flex flex-wrap items-start gap-x-3">
                 <div className="pt-1">

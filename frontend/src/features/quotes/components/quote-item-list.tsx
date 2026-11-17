@@ -1,4 +1,5 @@
 import { DfmBadge } from '@/components/status/status-badge';
+import { ModelFileDownload } from '@/features/files/components/model-file-download';
 import { RenameFileButton } from '@/features/files/components/rename-file';
 import { formatQuantity } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -61,7 +62,8 @@ export function QuoteItemList({
                 onClick={() => onSelect(item.itemNo)}
                 className={cn(
                   'grid w-full gap-1 rounded-card border p-3 text-left transition-colors',
-                  onRenamed && 'pr-12',
+                  // 오른쪽 위 아이콘(받기 · 연필) 자리만큼 글을 비운다
+                  onRenamed ? 'pr-20' : 'pr-12',
                   selected
                     ? 'border-primary bg-accent'
                     : 'border-border bg-card hover:bg-secondary',
@@ -91,14 +93,22 @@ export function QuoteItemList({
                   </span>
                 )}
               </button>
-              {onRenamed && (
-                <RenameFileButton
-                  name={item.file.name ?? itemTitle(item)}
+              {/* 이름 바꾸기 연필 옆(오른쪽)에 모델 원본 받기 아이콘. 주문 상세 품목 줄과 같은 순서 (5차 QA 24번) */}
+              <span className="absolute top-2 right-2 flex items-center">
+                {onRenamed && (
+                  <RenameFileButton
+                    name={item.file.name ?? itemTitle(item)}
+                    fileId={item.file.fileId}
+                    onRenamed={onRenamed}
+                  />
+                )}
+                <ModelFileDownload
                   fileId={item.file.fileId}
-                  onRenamed={onRenamed}
-                  className="absolute top-2 right-2"
+                  name={item.file.name ?? itemTitle(item)}
+                  // 연필과 한 묶음으로 보이게 둘 사이를 좁힌다(누르는 자리는 겹치지 않는 아이콘 바탕 32px 그대로)
+                  className={onRenamed ? '-ml-1.5' : undefined}
                 />
-              )}
+              </span>
             </li>
           );
         })}

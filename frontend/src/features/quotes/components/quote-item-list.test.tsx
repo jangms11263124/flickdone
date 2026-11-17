@@ -6,6 +6,15 @@ import { QuoteItemList } from './quote-item-list';
 
 afterEach(cleanup);
 
+/** 품목을 고르는 버튼(aria-pressed). 같은 이름이 들어간 받기 아이콘 · 연필은 빼고 찾는다 */
+const itemButton = (name: string) => {
+  const found = screen
+    .getAllByRole('button', { name: new RegExp(name) })
+    .find((button) => button.hasAttribute('aria-pressed'));
+  if (!found) throw new Error(`${name} 품목 버튼이 없어요`);
+  return found;
+};
+
 describe('QuoteItemList', () => {
   it('제작 가능 품목은 표시 없이, 경고 품목은 개수 없이 경고만 (개수는 견적 금액 상자에)', () => {
     const warned = sheetItem(2, [
@@ -26,9 +35,7 @@ describe('QuoteItemList', () => {
     );
 
     const badgeOf = (name: string) =>
-      screen
-        .getByRole('button', { name: new RegExp(name) })
-        .querySelector('[data-slot=badge]');
+      itemButton(name).querySelector('[data-slot=badge]');
     expect(badgeOf('part-1.stl')).toBeNull();
     expect(badgeOf('part-2.stl')?.textContent).toBe('경고');
     expect(badgeOf('part-2.stl')?.getAttribute('data-tone')).toBe('warning');
@@ -57,9 +64,7 @@ describe('QuoteItemList', () => {
     );
 
     const badgeOf = (name: string) =>
-      screen
-        .getByRole('button', { name: new RegExp(name) })
-        .querySelector('[data-slot=badge]');
+      itemButton(name).querySelector('[data-slot=badge]');
     expect(badgeOf('part-1.stl')?.textContent).toBe('안내');
     expect(badgeOf('part-1.stl')?.getAttribute('data-tone')).toBe('muted');
     expect(badgeOf('part-2.stl')?.textContent).toBe('경고');
@@ -78,8 +83,7 @@ describe('QuoteItemList', () => {
     );
 
     expect(screen.queryByText(/원$/)).toBeNull();
-    const button = (name: string) =>
-      screen.getByRole('button', { name: new RegExp(name) });
+    const button = (name: string) => itemButton(name);
     expect(button('part-1.stl').textContent).not.toContain('금액 확인 중');
     expect(button('part-2.stl').textContent).toContain('금액 확인 중');
   });
