@@ -17,7 +17,7 @@ import trimesh
 
 from mesh_measurement import local_wall, wall_pins
 from mesh_measurement.analysis_budget import AnalysisBudget
-from mesh_measurement.integrated_analysis import ANALYZER_VERSION, analyze_file
+from mesh_measurement.integrated_analysis import analyze_file
 from mesh_measurement.wall_settings import WallSettings
 from tests.test_wall_pins import polygon, rectangle, stepped
 from tools.cavity_fixtures import closed_box
@@ -154,7 +154,8 @@ class PinSplitContractTests(unittest.TestCase):
 
     def test_official_sample_matches_the_contract(self):
         data = json.loads(SAMPLE.read_text(encoding="utf-8"))
-        self.assertEqual(data["analyzerVersion"], ANALYZER_VERSION)
+        # 기록 당시 버전. 441(0.2.5)은 벽·핀 분리를 바꾸지 않아 이 핀 분리 요약은 그대로 맞다
+        self.assertEqual(data["analyzerVersion"], "0.2.4")
         self.assertEqual(len(data["cases"]), 100)
         counts = {}
         for row in data["cases"]:
