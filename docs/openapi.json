@@ -24758,6 +24758,7 @@
                             "type": "string"
                           },
                           "detail": {
+                            "description": "사유 근거 한 줄(운영자용). 상세 응답의 형상 사유(MIN_WALL_UNCERTAIN · DFM_FAIL · ANALYSIS_FAILED) 품목만, 근거가 없으면 생략",
                             "type": "string"
                           },
                           "itemNo": {
@@ -25342,6 +25343,75 @@
                               "hitPointMm"
                             ],
                             "additionalProperties": false
+                          },
+                          "meshErrors": {
+                            "nullable": true,
+                            "description": "계산에 쓴 분석 결과의 메시 오류 개수(docs/ai/422). 판정에 쓰지 않는 운영자 확인용. 저장 전 분석이면 null",
+                            "type": "object",
+                            "properties": {
+                              "boundaryEdgeCount": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "면 하나에만 붙은 모서리 수"
+                              },
+                              "holeCount": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "열린 구멍 수(열린 모서리 묶음)"
+                              },
+                              "nonManifoldEdgeCount": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "면 세 개 이상이 함께 쓰는 모서리 수"
+                              },
+                              "nonManifoldVertexCount": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "잘못 이어진 꼭짓점 수"
+                              },
+                              "selfIntersection": {
+                                "type": "string",
+                                "enum": [
+                                  "FOUND",
+                                  "NONE",
+                                  "NOT_CHECKED"
+                                ],
+                                "description": "교차 면: 있음 · 끝까지 찾았고 없음 · 확인 못 함"
+                              },
+                              "selfIntersectionPointMm": {
+                                "nullable": true,
+                                "description": "FOUND일 때 처음 확인한 교차 면의 중심(분석 메시 mm)",
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "number"
+                                    }
+                                  ]
+                                },
+                                "minItems": 3,
+                                "maxItems": 3
+                              }
+                            },
+                            "required": [
+                              "boundaryEdgeCount",
+                              "holeCount",
+                              "nonManifoldEdgeCount",
+                              "nonManifoldVertexCount",
+                              "selfIntersection",
+                              "selfIntersectionPointMm"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -25357,7 +25427,8 @@
                           "leadTimeBusinessDays",
                           "dfm",
                           "ragMatches",
-                          "wallExcludedObservation"
+                          "wallExcludedObservation",
+                          "meshErrors"
                         ],
                         "additionalProperties": false
                       }
@@ -29240,6 +29311,24 @@
                                   "SIDE"
                                 ]
                               }
+                            },
+                            "editSide": {
+                              "description": "형태 편집(SHAPE_EDIT)에서 고치는 쪽. GPU가 원본을 그 쪽이 보이는 방향에서 그려 그림 편집에 넘긴다. 없으면 앞쪽 비스듬한 기본 방향",
+                              "type": "string",
+                              "enum": [
+                                "FRONT",
+                                "BACK",
+                                "SIDE",
+                                "TOP"
+                              ]
+                            },
+                            "editRoute": {
+                              "description": "형태 편집(SHAPE_EDIT) 경로. ALCHEMY(없을 때 기본): 원본 3D를 지키며 덧붙이기·빼기·일부 바꾸기. REDRAW: 고친 그림에서 새로 만들어 종류 바꾸기·자세 바꾸기",
+                              "type": "string",
+                              "enum": [
+                                "ALCHEMY",
+                                "REDRAW"
+                              ]
                             }
                           },
                           "required": [
@@ -29857,6 +29946,24 @@
                                 "SIDE"
                               ]
                             }
+                          },
+                          "editSide": {
+                            "description": "형태 편집(SHAPE_EDIT)에서 고치는 쪽. GPU가 원본을 그 쪽이 보이는 방향에서 그려 그림 편집에 넘긴다. 없으면 앞쪽 비스듬한 기본 방향",
+                            "type": "string",
+                            "enum": [
+                              "FRONT",
+                              "BACK",
+                              "SIDE",
+                              "TOP"
+                            ]
+                          },
+                          "editRoute": {
+                            "description": "형태 편집(SHAPE_EDIT) 경로. ALCHEMY(없을 때 기본): 원본 3D를 지키며 덧붙이기·빼기·일부 바꾸기. REDRAW: 고친 그림에서 새로 만들어 종류 바꾸기·자세 바꾸기",
+                            "type": "string",
+                            "enum": [
+                              "ALCHEMY",
+                              "REDRAW"
+                            ]
                           }
                         },
                         "required": [
@@ -30128,6 +30235,24 @@
                                   "SIDE"
                                 ]
                               }
+                            },
+                            "editSide": {
+                              "description": "형태 편집(SHAPE_EDIT)에서 고치는 쪽. GPU가 원본을 그 쪽이 보이는 방향에서 그려 그림 편집에 넘긴다. 없으면 앞쪽 비스듬한 기본 방향",
+                              "type": "string",
+                              "enum": [
+                                "FRONT",
+                                "BACK",
+                                "SIDE",
+                                "TOP"
+                              ]
+                            },
+                            "editRoute": {
+                              "description": "형태 편집(SHAPE_EDIT) 경로. ALCHEMY(없을 때 기본): 원본 3D를 지키며 덧붙이기·빼기·일부 바꾸기. REDRAW: 고친 그림에서 새로 만들어 종류 바꾸기·자세 바꾸기",
+                              "type": "string",
+                              "enum": [
+                                "ALCHEMY",
+                                "REDRAW"
+                              ]
                             }
                           },
                           "required": [
@@ -30981,6 +31106,24 @@
                                   "SIDE"
                                 ]
                               }
+                            },
+                            "editSide": {
+                              "description": "형태 편집(SHAPE_EDIT)에서 고치는 쪽. GPU가 원본을 그 쪽이 보이는 방향에서 그려 그림 편집에 넘긴다. 없으면 앞쪽 비스듬한 기본 방향",
+                              "type": "string",
+                              "enum": [
+                                "FRONT",
+                                "BACK",
+                                "SIDE",
+                                "TOP"
+                              ]
+                            },
+                            "editRoute": {
+                              "description": "형태 편집(SHAPE_EDIT) 경로. ALCHEMY(없을 때 기본): 원본 3D를 지키며 덧붙이기·빼기·일부 바꾸기. REDRAW: 고친 그림에서 새로 만들어 종류 바꾸기·자세 바꾸기",
+                              "type": "string",
+                              "enum": [
+                                "ALCHEMY",
+                                "REDRAW"
+                              ]
                             }
                           },
                           "required": [
@@ -31662,6 +31805,24 @@
                                   "SIDE"
                                 ]
                               }
+                            },
+                            "editSide": {
+                              "description": "형태 편집(SHAPE_EDIT)에서 고치는 쪽. GPU가 원본을 그 쪽이 보이는 방향에서 그려 그림 편집에 넘긴다. 없으면 앞쪽 비스듬한 기본 방향",
+                              "type": "string",
+                              "enum": [
+                                "FRONT",
+                                "BACK",
+                                "SIDE",
+                                "TOP"
+                              ]
+                            },
+                            "editRoute": {
+                              "description": "형태 편집(SHAPE_EDIT) 경로. ALCHEMY(없을 때 기본): 원본 3D를 지키며 덧붙이기·빼기·일부 바꾸기. REDRAW: 고친 그림에서 새로 만들어 종류 바꾸기·자세 바꾸기",
+                              "type": "string",
+                              "enum": [
+                                "ALCHEMY",
+                                "REDRAW"
+                              ]
                             }
                           },
                           "required": [
@@ -32488,6 +32649,24 @@
                                   "SIDE"
                                 ]
                               }
+                            },
+                            "editSide": {
+                              "description": "형태 편집(SHAPE_EDIT)에서 고치는 쪽. GPU가 원본을 그 쪽이 보이는 방향에서 그려 그림 편집에 넘긴다. 없으면 앞쪽 비스듬한 기본 방향",
+                              "type": "string",
+                              "enum": [
+                                "FRONT",
+                                "BACK",
+                                "SIDE",
+                                "TOP"
+                              ]
+                            },
+                            "editRoute": {
+                              "description": "형태 편집(SHAPE_EDIT) 경로. ALCHEMY(없을 때 기본): 원본 3D를 지키며 덧붙이기·빼기·일부 바꾸기. REDRAW: 고친 그림에서 새로 만들어 종류 바꾸기·자세 바꾸기",
+                              "type": "string",
+                              "enum": [
+                                "ALCHEMY",
+                                "REDRAW"
+                              ]
                             }
                           },
                           "required": [
@@ -33820,6 +33999,24 @@
                               "SIDE"
                             ]
                           }
+                        },
+                        "editSide": {
+                          "description": "형태 편집(SHAPE_EDIT)에서 고치는 쪽. GPU가 원본을 그 쪽이 보이는 방향에서 그려 그림 편집에 넘긴다. 없으면 앞쪽 비스듬한 기본 방향",
+                          "type": "string",
+                          "enum": [
+                            "FRONT",
+                            "BACK",
+                            "SIDE",
+                            "TOP"
+                          ]
+                        },
+                        "editRoute": {
+                          "description": "형태 편집(SHAPE_EDIT) 경로. ALCHEMY(없을 때 기본): 원본 3D를 지키며 덧붙이기·빼기·일부 바꾸기. REDRAW: 고친 그림에서 새로 만들어 종류 바꾸기·자세 바꾸기",
+                          "type": "string",
+                          "enum": [
+                            "ALCHEMY",
+                            "REDRAW"
+                          ]
                         }
                       },
                       "required": [

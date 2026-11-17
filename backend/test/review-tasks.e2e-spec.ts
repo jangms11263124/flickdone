@@ -274,7 +274,19 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
     await download(tokens.operator).expect(410);
   });
 
-  async function insertMeshAnalysis(measurementStatus: unknown) {
+  const MESH_ERRORS = {
+    boundaryEdgeCount: 8,
+    holeCount: 2,
+    nonManifoldEdgeCount: 1,
+    nonManifoldVertexCount: 0,
+    selfIntersection: 'FOUND',
+    selfIntersectionPointMm: [1, 2, 3],
+  };
+
+  async function insertMeshAnalysis(
+    measurementStatus: unknown,
+    meshErrors: Record<string, unknown> | null = null,
+  ) {
     const id = randomUUID();
     await db()
       .insert(s.meshAnalyses)
@@ -287,6 +299,7 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
         measuredTarget: 'ORIGINAL',
         repairStatus: 'NOT_NEEDED',
         measurementStatus: measurementStatus as Record<string, unknown>,
+        meshErrors,
       });
     return id;
   }
@@ -305,7 +318,10 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
         marginKrw: 3440,
         ragTimeFactor: '1.2048',
         ragMaterialFactor: '1.2836',
-        meshAnalysisId: await insertMeshAnalysis(wallStatus('PROBED', 0.072)),
+        meshAnalysisId: await insertMeshAnalysis(
+          wallStatus('PROBED', 0.072),
+          MESH_ERRORS,
+        ),
       })
       .where(eq(s.quoteRevisionItems.id, first!.id));
     await db().insert(s.dfmResults).values({
@@ -409,12 +425,17 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
         pointMm: [0, 0, 1],
         hitPointMm: [0, 0, 0.8],
       },
+      // 계산에 쓴 분석 결과의 메시 오류 개수 (판정에 쓰지 않는 표시용, S15P31D110-435)
+      meshErrors: MESH_ERRORS,
     });
     expect(body.items[1]).toMatchObject({
       dfm: { checks: [] },
       ragMatches: [],
       wallExcludedObservation: null,
+      meshErrors: null,
     });
+    // 수량 · 금액 사유는 근거 한 줄을 채우지 않는다(형상 사유만, S15P31D110-435)
+    expect(body.reasons.every((r) => r.detail === undefined)).toBe(true);
     expect(code(await get('/rvw_nothing').expect(404))).toBe('NOT_FOUND');
   });
 

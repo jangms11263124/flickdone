@@ -11,7 +11,12 @@ import httpx
 from analysis_worker.config import Settings, endpoint
 from analysis_worker.models import AnalysisRequest, WorkerError, analysis_key, uuid7
 from analysis_worker.pubsub import KakaoSubscription, Message
-from analysis_worker.results import artifact_path, pin_split, validate_measurements
+from analysis_worker.results import (
+    artifact_path,
+    mesh_errors,
+    pin_split,
+    validate_measurements,
+)
 from tests.fixtures import (
     claim,
     measurement,
@@ -144,7 +149,10 @@ class MeasurementTests(unittest.TestCase):
             value = measurement_v2(state)
             value["wallThicknessP01Mm"] = None
             value["measurementStatus"]["wallLocalMinMm"]["reasonCode"] = reason
-            with self.subTest(state=state, reason=reason), self.assertRaises(WorkerError):
+            with (
+                self.subTest(state=state, reason=reason),
+                self.assertRaises(WorkerError),
+            ):
                 validate_measurements(value)
         value = measurement_v2("FAILED")
         value["wallThicknessP01Mm"] = None
@@ -383,6 +391,47 @@ class MeasurementTests(unittest.TestCase):
         ):
             with self.subTest(broken=broken):
                 self.assertIsNone(pin_split(broken))
+
+    def test_mesh_errors_keeps_counts_and_never_fails(self):
+        """메시 오류 개수(docs/ai/422)는 진단값이라 모양이 다르면 null (S15P31D110-435)"""
+        errors = {
+            "boundaryEdgeCount": 8,
+            "holeCount": 2,
+            "nonManifoldEdgeCount": 1,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "FOUND",
+            "selfIntersectionPair": [4, 9],
+            "selfIntersectionPointMm": [1.0, -2.5, 3.0],
+        }
+
+        def wrap(value):
+            return {"analysisDiagnostics": {"meshErrors": value}}
+
+        self.assertEqual(mesh_errors(wrap(errors)), errors)
+        # 교차가 없거나 확인하지 못했으면 쌍 · 위치를 남기지 않는다
+        for state in ("NONE", "NOT_CHECKED"):
+            with self.subTest(state=state):
+                kept = mesh_errors(wrap({**errors, "selfIntersection": state}))
+                self.assertEqual(kept["selfIntersection"], state)
+                self.assertIsNone(kept["selfIntersectionPair"])
+                self.assertIsNone(kept["selfIntersectionPointMm"])
+        for broken in (
+            {},
+            {"analysisDiagnostics": None},
+            wrap(None),
+            wrap("FOUND"),
+            wrap({**errors, "holeCount": -1}),
+            wrap({**errors, "holeCount": 1.0}),
+            wrap({**errors, "holeCount": True}),
+            wrap({k: v for k, v in errors.items() if k != "boundaryEdgeCount"}),
+            wrap({**errors, "selfIntersection": "MAYBE"}),
+            wrap({**errors, "selfIntersectionPair": None}),
+            wrap({**errors, "selfIntersectionPair": [1]}),
+            wrap({**errors, "selfIntersectionPointMm": [1, 2]}),
+            wrap({**errors, "selfIntersectionPointMm": [1, 2, float("nan")]}),
+        ):
+            with self.subTest(broken=broken):
+                self.assertIsNone(mesh_errors(broken))
 
     def test_artifact_path_rejects_escape(self):
         with tempfile.TemporaryDirectory() as temp:

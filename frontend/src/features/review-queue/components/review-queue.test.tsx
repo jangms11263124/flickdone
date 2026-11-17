@@ -112,6 +112,7 @@ const detail = (
       dfm: { verdict: null, checks: [] },
       ragMatches: [],
       wallExcludedObservation: null,
+      meshErrors: null,
     },
   ],
   summary: {

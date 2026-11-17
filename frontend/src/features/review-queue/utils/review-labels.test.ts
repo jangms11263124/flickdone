@@ -10,6 +10,8 @@ import {
   formatPercent,
   formatRatio,
   itemBlocks,
+  meshErrorLines,
+  operatorMeasureText,
   orientationLabel,
   pricingSourceLabel,
   revisionAuthorLabel,
@@ -57,6 +59,7 @@ const item = (itemNo: number, patch: Partial<Item> = {}): Item => ({
   dfm: { verdict: 'PASS', checks: [] },
   ragMatches: [],
   wallExcludedObservation: null,
+  meshErrors: null,
   ...patch,
 });
 
@@ -96,6 +99,67 @@ describe('숫자 표시', () => {
     expect(excludedWallText(0.072)).toBe('제외 관측 0.072 mm');
     expect(excludedWallText(0.0724)).toBe('제외 관측 0.072 mm');
     expect(excludedWallText(1.5)).toBe('제외 관측 1.5 mm');
+  });
+});
+
+describe('형상 근거 문구 (S15P31D110-435)', () => {
+  const cavity = { ruleCode: 'ENCLOSED_CAVITY' as const, threshold: 0 };
+
+  it('밀폐 공동은 측정 0 · 기준 0 대신 말로 적는다', () => {
+    expect(operatorMeasureText({ ...cavity, measured: 0 })).toBe(
+      '내부 공간 없음',
+    );
+    expect(operatorMeasureText({ ...cavity, measured: 1 })).toBe(
+      '배출구 없는 내부 공간 있음',
+    );
+    expect(operatorMeasureText({ ...cavity, measured: null })).toBeNull();
+    // 다른 규칙은 05 견적서와 같은 문구
+    expect(
+      operatorMeasureText({
+        ruleCode: 'OVERHANG' as const,
+        measured: 0.41,
+        threshold: 0.3,
+      }),
+    ).toBe('측정 41% · 기준 30%');
+  });
+
+  it('메시 오류는 구멍 · 잘못 이어진 면 · 교차 면 세 줄, 기록이 없으면 null', () => {
+    expect(
+      meshErrorLines({
+        boundaryEdgeCount: 8,
+        holeCount: 2,
+        nonManifoldEdgeCount: 1,
+        nonManifoldVertexCount: 3,
+        selfIntersection: 'NOT_CHECKED',
+        selfIntersectionPointMm: null,
+      }),
+    ).toEqual([
+      { label: '열린 구멍', value: '2개 (열린 모서리 8개)' },
+      { label: '잘못 이어진 면', value: '모서리 1개 · 꼭짓점 3개' },
+      { label: '서로 교차하는 면', value: '교차 면 확인 못 함' },
+    ]);
+    expect(meshErrorLines(null)).toBeNull();
+  });
+
+  it('개수가 모두 0이고 교차가 없으면 개수로 잡히지 않는 문제라고 한 줄로 적는다 (!436 리뷰 P4)', () => {
+    const zero = {
+      boundaryEdgeCount: 0,
+      holeCount: 0,
+      nonManifoldEdgeCount: 0,
+      nonManifoldVertexCount: 0,
+      selfIntersectionPointMm: null,
+    };
+    expect(meshErrorLines({ ...zero, selfIntersection: 'NONE' })).toEqual([
+      {
+        label: '형상 문제',
+        value:
+          '개수로 잡히지 않는 문제 (면 방향 · 찌그러진 면 · 겹친 면 · 부피 등)',
+      },
+    ]);
+    // 교차가 있으면 세 줄 그대로
+    expect(
+      meshErrorLines({ ...zero, selfIntersection: 'FOUND' })?.at(-1),
+    ).toEqual({ label: '서로 교차하는 면', value: '교차 면 있음' });
   });
 });
 

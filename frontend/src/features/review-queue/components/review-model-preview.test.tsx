@@ -302,3 +302,93 @@ describe('벽 두께 제외 관측', () => {
     );
   });
 });
+
+/** 메시 오류 개수 · 밀폐 공동 · 사유 근거 한 줄 (S15P31D110-435) */
+describe('형상 근거', () => {
+  const meshItem = () =>
+    pricedItem({
+      dfm: {
+        verdict: 'FAIL',
+        checks: [
+          {
+            ruleCode: 'MESH_ERROR',
+            verdict: 'FAIL',
+            measured: null,
+            threshold: null,
+            explanation: null,
+            explanationSource: 'DEFAULT',
+          },
+          {
+            ruleCode: 'ENCLOSED_CAVITY',
+            verdict: 'PASS',
+            measured: 0,
+            threshold: 0,
+            explanation: null,
+            explanationSource: 'DEFAULT',
+          },
+        ],
+      },
+      meshErrors: {
+        boundaryEdgeCount: 8,
+        holeCount: 2,
+        nonManifoldEdgeCount: 1,
+        nonManifoldVertexCount: 0,
+        selfIntersection: 'FOUND',
+        selfIntersectionPointMm: [1, 2, 3],
+      },
+    });
+
+  it('MESH_ERROR 카드에 개수를, 밀폐 공동은 말로 적고, 사유 근거 한 줄을 보인다', () => {
+    setup(
+      'OPERATOR',
+      [meshItem()],
+      [
+        {
+          code: 'DFM_FAIL',
+          itemNo: 1,
+          detail: 'FAIL MESH_ERROR(열린 구멍 2개 · 교차 면 있음)',
+        },
+      ],
+    );
+    const item = within(screen.getByRole('listitem', { name: '품목 1' }));
+    expect(item.getByText('열린 구멍')).toBeTruthy();
+    expect(item.getByText('2개 (열린 모서리 8개)')).toBeTruthy();
+    expect(item.getByText('모서리 1개 · 꼭짓점 0개')).toBeTruthy();
+    expect(item.getByText('교차 면 있음')).toBeTruthy();
+    expect(item.getByText('내부 공간 없음')).toBeTruthy();
+    expect(item.queryByText(/측정 0 · 기준 0/)).toBeNull();
+    const reasons = within(
+      screen.getByRole('region', { name: '선택한 검토 사유' }),
+    );
+    expect(
+      reasons.getByText('FAIL MESH_ERROR(열린 구멍 2개 · 교차 면 있음)'),
+    ).toBeTruthy();
+  });
+
+  it('수리에 성공해 WARN인 메시 오류에는 고친 메시 기준 0개를 붙이지 않는다 (!436 리뷰 P4)', () => {
+    const repaired = meshItem();
+    repaired.dfm.checks[0] = {
+      ...repaired.dfm.checks[0]!,
+      verdict: 'WARN',
+    };
+    repaired.meshErrors = {
+      boundaryEdgeCount: 0,
+      holeCount: 0,
+      nonManifoldEdgeCount: 0,
+      nonManifoldVertexCount: 0,
+      selfIntersection: 'NONE',
+      selfIntersectionPointMm: null,
+    };
+    setup('OPERATOR', [repaired]);
+    const item = within(screen.getByRole('listitem', { name: '품목 1' }));
+    expect(item.queryByText('열린 구멍')).toBeNull();
+    expect(item.queryByText('형상 문제')).toBeNull();
+  });
+
+  it('메시 오류 기록이 없는 옛 분석은 판정만 보인다', () => {
+    setup('OPERATOR', [{ ...meshItem(), meshErrors: null }]);
+    const item = within(screen.getByRole('listitem', { name: '품목 1' }));
+    expect(item.queryByText('열린 구멍')).toBeNull();
+    expect(item.getByText('메시 오류')).toBeTruthy();
+  });
+});

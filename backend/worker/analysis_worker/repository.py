@@ -9,7 +9,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from .models import AnalysisRequest, Claim, LeaseLost, WorkerError, uuid7
-from .results import pin_split, row_measurements, validate_measurements
+from .results import mesh_errors, pin_split, row_measurements, validate_measurements
 
 ACTIVE = """status = 'RUNNING' AND attempt_id = %s
     AND lease_until > clock_timestamp() AND clock_timestamp() < attempt_deadline_at"""
@@ -195,6 +195,15 @@ class JobRepository:
                 (Jsonb(value), analysis_id),
             )
 
+    def fill_mesh_errors(self, claim: Claim, analysis_id: UUID, value: dict):
+        # 저장 전 분석의 빈 칸만 채운다. 다른 작업이 먼저 채웠으면 그대로 둔다 (S15P31D110-435)
+        with self.connect() as conn, conn.transaction():
+            self._lock(conn, claim)
+            conn.execute(
+                "UPDATE mesh_analyses SET mesh_errors = %s WHERE id = %s AND mesh_errors IS NULL",
+                (Jsonb(value), analysis_id),
+            )
+
     @staticmethod
     def _insert_analysis(conn, claim, key, value):
         bbox = value["bboxMm"] or {}
@@ -204,8 +213,8 @@ class JobRepository:
             output_storage_key, preview_storage_key, bbox_x_mm, bbox_y_mm, bbox_z_mm, orientations,
             volume_mm3, surface_area_mm2, overhang_ratio, is_watertight, is_manifold, has_self_intersection,
             triangle_count, wall_thickness_p01_mm, wall_local_min_mm, min_feature_mm, has_enclosed_cavity,
-            measurement_status, features, pin_split)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            measurement_status, features, pin_split, mesh_errors)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             ON CONFLICT (analysis_key) DO NOTHING RETURNING id""",
             (
                 uuid7(),
@@ -235,6 +244,7 @@ class JobRepository:
                 jsonb(value["measurementStatus"]),
                 jsonb(value.get("features")),
                 jsonb(pin_split(value)),
+                jsonb(mesh_errors(value)),
             ),
         ).fetchone()
         if row:
