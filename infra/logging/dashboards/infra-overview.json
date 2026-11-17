@@ -666,8 +666,8 @@
     },
     {
       "id": 22,
-      "title": "디스크 · 최대 사용률",
-      "description": "선택한 서버 중 가장 높은 현재 사용률. 서버별 추이는 아래에서 확인합니다.",
+      "title": "디스크 · 최소 여유",
+      "description": "선택 서버 중 가장 적은 루트 디스크 여유. 7GiB 미만이 2분 지속되면 배포 최소 여유 경보가 발생합니다.",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -682,7 +682,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(100 * (1 - node_filesystem_avail_bytes{environment=\"$environment\",server=~\"$server\",mountpoint=\"/\",fstype!~\"tmpfs|overlay|squashfs\"} / node_filesystem_size_bytes{environment=\"$environment\",server=~\"$server\",mountpoint=\"/\",fstype!~\"tmpfs|overlay|squashfs\"}))",
+          "expr": "min(node_filesystem_avail_bytes{environment=\"$environment\",server=~\"$server\",mountpoint=\"/\",fstype!~\"tmpfs|overlay|squashfs\"}) / 1024^3",
           "legendFormat": "선택 서버 중 최대",
           "datasource": {
             "type": "prometheus",
@@ -694,7 +694,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
+          "unit": "gbytes",
           "noValue": "데이터 없음",
           "color": {
             "mode": "thresholds"
@@ -703,20 +703,16 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "value": null,
+                "color": "red"
               },
               {
-                "color": "yellow",
-                "value": 70
-              },
-              {
-                "color": "red",
-                "value": 85
+                "value": 7,
+                "color": "green"
               }
             ]
           },
-          "decimals": 1,
+          "decimals": 2,
           "min": 0,
           "max": 100
         },

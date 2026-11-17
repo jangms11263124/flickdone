@@ -38,6 +38,15 @@ class OverviewTests(unittest.TestCase):
             self.assertEqual(panels[panel_id]["fieldConfig"]["defaults"]["noValue"], "수집 없음")
         self.assertIn("timestamp(up", panels[204]["targets"][0]["expr"])
 
+    def test_disk_color_uses_deployment_free_space_in_gib(self):
+        disk = panels[22]
+        self.assertIn("min(node_filesystem_avail_bytes", disk["targets"][0]["expr"])
+        self.assertIn("/ 1024^3", disk["targets"][0]["expr"])
+        self.assertEqual(disk["fieldConfig"]["defaults"]["unit"], "gbytes")
+        self.assertEqual(disk["fieldConfig"]["defaults"]["decimals"], 2)
+        self.assertEqual(disk["fieldConfig"]["defaults"]["thresholds"]["steps"],
+                         [{"value": None, "color": "red"}, {"value": 7, "color": "green"}])
+
 
 def promql_fixture():
     heartbeat = panels[204]["targets"][0]["expr"]

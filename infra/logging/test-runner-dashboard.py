@@ -9,6 +9,10 @@ class RunnerDashboardTests(unittest.TestCase):
         panels = dashboard["panels"]
         self.assertEqual(len({p["id"] for p in panels}), len(panels))
         cores = next(p for p in panels if p["id"] == 6)
+        disk = next(p for p in panels if p["id"] == 4)
+        self.assertEqual(disk["fieldConfig"]["defaults"]["decimals"], 2)
+        self.assertEqual(disk["fieldConfig"]["defaults"]["thresholds"]["steps"],
+                         [{"value": None, "color": "red"}, {"value": 7, "color": "green"}])
         self.assertEqual(cores["fieldConfig"]["defaults"]["decimals"], 0)
         for index, panel in enumerate(panels):
             for target in panel.get("targets", []):
