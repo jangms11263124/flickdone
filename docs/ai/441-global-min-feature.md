@@ -101,6 +101,7 @@ develop `af78bfc9`(440 포함, `0.2.5`)와 이 브랜치(`0.2.6`)로 각각 분�
 - 고객 문구: 핀 모델은 DFM-11 핀 문구("약 N mm 이하") 대신 일반 MIN_FEATURE 문구와 측정값을 보인다.
 - 버전 `0.2.6`: `integrated_analysis.ANALYZER_VERSION`, `backend/src/files/analysis-request.ts`, `.env.example`. **배포 때 서버 `analysis.env`의 `WORKER_ANALYZER_VERSION=0.2.6`도 같이 바꿔야 한다.** 440(`0.2.5`)을 따로 배포하지 않고 함께 배포하면 0.2.5를 거치지 않고 바로 0.2.6으로 바꾼다. 다르면 워커가 `ANALYZER_VERSION_MISMATCH`로 처리하지 않는다. 배포 파이프라인은 이 파일을 바꾸지 않는다.
 - 옛 `0.2.4`·`0.2.5` 결과는 바꾸지 않는다. 새 업로드·재분석부터 `0.2.6`이 적용된다.
+- 작품 기부 금액은 운영자가 작품을 저장할 때만 분석하므로 배포 직후 모두 '준비 중'(`ANALYSIS_REQUIRED`)이 된다. 운영 화면에서 작품마다 한 번 다시 저장한다([273](273-runtime-guide.md) 5장 2번).
 - 샘플: `samples/441-v2`(인치 정육면체, 미세 피처 25.4mm), `samples/441-fine-pin`(SHP-081, 0.145mm). 265 샘플은 0.2.4 기록으로 보존한다.
 
 **BE 확인 요청**
