@@ -121,6 +121,27 @@ describe('파일 미리보기 좌표계', () => {
     },
   );
 
+  it.each([
+    [{ purpose: 'PREVIEW' }, 300],
+    [{}, 3600],
+  ])(
+    '미리보기는 5분, 원본 내려받기는 1시간짜리 주소를 준다(5차 QA 24번): %j',
+    async (query, seconds) => {
+      const { service, storage } = setup({});
+      const before = Date.now();
+      const response = downloadUrlResponseSchema.parse(
+        await service.downloadUrl({} as Request, 'fil_preview', query),
+      );
+      expect(storage.presignGet).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ expiresInSeconds: seconds }),
+      );
+      const left = Date.parse(response.expiresAt) - before;
+      expect(left).toBeGreaterThanOrEqual(seconds * 1000 - 1000);
+      expect(left).toBeLessThanOrEqual(seconds * 1000 + 1000);
+    },
+  );
+
   it('조회할 수 없는 파일은 축 정보나 서명 주소를 반환하지 않는다', async () => {
     const { service, storage, resultWhere } = setup({ visible: false });
     await expect(

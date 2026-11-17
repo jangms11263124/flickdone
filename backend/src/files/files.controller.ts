@@ -120,7 +120,8 @@ export class FilesController {
   @Get(':fileId/download-url')
   @ApiQuery({ name: 'purpose', required: false, enum: ['PREVIEW'] })
   @ApiOkResponse({
-    description: '서명 GET URL(5분). 응답은 형식별 Content-Type + attachment',
+    description:
+      '서명 GET URL(purpose=PREVIEW는 5분, 원본 내려받기는 1시간). 응답은 형식별 Content-Type + attachment',
     schema: openApiSchema(downloadUrlResponseSchema, 'output'),
   })
   @ApiErrors({

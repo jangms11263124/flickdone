@@ -29,6 +29,11 @@ export const CONTENT_TYPES = {
 } as const satisfies Record<FileFormat, string>;
 
 export const SIGNED_URL_TTL_SECONDS = 300;
+/**
+ * 고객·운영자가 모델 파일을 내려받는 서명 GET URL(원본 다운로드, 5차 QA 24번). 5분이면 큰 파일을 이어 받거나
+ * 주소를 다시 열 때 만료되므로 1시간으로 둔다. 미리보기·업로드·작업 전달은 SIGNED_URL_TTL_SECONDS 그대로다
+ */
+export const DOWNLOAD_URL_TTL_SECONDS = 3600;
 // docs/api.md complete: HEAD 5초, 복사 30초
 const HEAD_TIMEOUT_MS = 5_000;
 const COPY_TIMEOUT_MS = 30_000;
@@ -108,10 +113,16 @@ export abstract class ObjectStorage {
     key: string,
     object: { contentType: string; sizeBytes: number },
   ): Promise<string>;
-  /** 5분짜리 GET URL. 응답은 지정한 Content-Type + attachment. 키가 있는지는 확인하지 않는다 */
+  /**
+   * GET URL(기본 5분, expiresInSeconds로 바꿀 수 있다). 응답은 지정한 Content-Type + attachment. 키가 있는지는 확인하지 않는다
+   */
   abstract presignGet(
     key: string,
-    object: { contentType: string; fileName: string },
+    object: {
+      contentType: string;
+      fileName: string;
+      expiresInSeconds?: number;
+    },
   ): Promise<string>;
   /** 없으면 null */
   abstract head(
@@ -249,7 +260,12 @@ export class S3ObjectStorage extends ObjectStorage {
 
   async presignGet(
     key: string,
-    object: { contentType: string; fileName: string },
+    object: {
+      contentType: string;
+      fileName: string;
+      /** 서명 유효 시간(초). 없으면 SIGNED_URL_TTL_SECONDS(5분) */
+      expiresInSeconds?: number;
+    },
   ): Promise<string> {
     const { signer, signerBucket } = this.connection();
     return getSignedUrl(
@@ -260,7 +276,7 @@ export class S3ObjectStorage extends ObjectStorage {
         ResponseContentType: object.contentType,
         ResponseContentDisposition: attachmentDisposition(object.fileName),
       }),
-      { expiresIn: SIGNED_URL_TTL_SECONDS },
+      { expiresIn: object.expiresInSeconds ?? SIGNED_URL_TTL_SECONDS },
     );
   }
 
