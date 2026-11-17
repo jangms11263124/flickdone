@@ -110,6 +110,21 @@ export function expectedDueText(
     : `제작 기간 ${order.leadTimeBusinessDays}영업일`;
 }
 
+/**
+ * 희망 납기 칸 (5차 QA). 고른 날짜가 없으면 서버가 조회 때 계산한 예상 납기(주문일 + 제작 기간, 재제작이면 새 예상 납기)를
+ * '(기본 납기)'로 보인다. 저장한 값이 아니라 재제작 · 입금에 따라 바뀐다. 둘 다 없으면(끝난 주문 등) '미입력'
+ */
+export function requestedDueText(
+  order: Pick<OrderDetail, 'requestedDueDate' | 'expectedDueDate'>,
+  audience: StatusAudience,
+) {
+  if (order.requestedDueDate)
+    return orderDateText(order.requestedDueDate, audience);
+  return order.expectedDueDate
+    ? `${orderDateText(order.expectedDueDate, audience)} (기본 납기)`
+    : '미입력';
+}
+
 /** 주문 화면의 날짜. 고객 화면은 '11월 20일 (금)'(lib/format-date.ts), 운영자 화면은 '11월 20일' 그대로 */
 export function orderDateText(date: string, audience: StatusAudience) {
   return audience === 'customer' ? formatDate(date) : formatMonthDay(date);

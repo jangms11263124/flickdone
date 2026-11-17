@@ -30,6 +30,19 @@ import {
 } from '../utils/ops-order-query';
 import { OpsOrderFilterForm } from './ops-order-filters';
 
+/**
+ * 희망 납기 칸. 비워 두고 주문했으면 서버가 조회 때 계산한 예상 납기를 '(기본 납기)'로 보인다(저장하지 않음, 5차 QA).
+ * 정렬 · '지난 희망 납기' 필터는 고객이 고른 날짜만 쓴다
+ */
+function dueText(
+  order: Pick<OrderSummary, 'requestedDueDate' | 'expectedDueDate'>,
+) {
+  if (order.requestedDueDate) return order.requestedDueDate;
+  return order.expectedDueDate
+    ? `${order.expectedDueDate} (기본 납기)`
+    : '미입력';
+}
+
 export function OpsOrderList() {
   const params = useSearchParams();
   const url = params.toString();
@@ -248,9 +261,7 @@ function OpsOrderResults({
                 <td className="px-3 py-4 text-center tabular-nums">
                   {order.itemsCount}건
                 </td>
-                <td className="px-3 py-4 tabular-nums">
-                  {order.requestedDueDate ?? '미입력'}
-                </td>
+                <td className="px-3 py-4 tabular-nums">{dueText(order)}</td>
                 <td className="px-3 py-4 text-center tabular-nums">
                   {order.remakeCount}회
                 </td>
@@ -315,7 +326,7 @@ function OpsOrderCard({
         품목 {order.itemsCount}건 · 재제작 {order.remakeCount}회
       </p>
       <p className="flex flex-wrap gap-x-3 text-label text-muted-foreground tabular-nums">
-        <span>희망 납기 {order.requestedDueDate ?? '미입력'}</span>
+        <span>희망 납기 {dueText(order)}</span>
         <span>접수 {formatKstDateTime(order.createdAt)}</span>
       </p>
     </li>

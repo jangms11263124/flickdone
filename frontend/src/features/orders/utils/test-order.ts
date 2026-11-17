@@ -53,6 +53,7 @@ export function orderDetail(patch: Partial<OrderDetail> = {}): OrderDetail {
     vat: 165_560,
     vatRate: 0.1,
     leadTimeBusinessDays: 6,
+    expectedDueDate: null,
     reviewFlags: [],
     dfmWarnAcknowledgedAt: null,
     shipping: null,
