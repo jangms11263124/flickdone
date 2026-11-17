@@ -279,7 +279,7 @@ describe('QuoteOrder', () => {
     await screen.findByRole('heading', { name: '주문 확정' });
     expect(screen.queryByRole('heading', { name: '결제' })).toBeNull();
     // 주문 전에는 계좌를 보이지 않는다(입금만 하고 주문하지 않는 일을 막는다)
-    expect(screen.queryByText('000-0000-0000-00')).toBeNull();
+    expect(screen.queryByText('123-4567-8901-23')).toBeNull();
     expect(screen.queryByRole('button', { name: '계좌번호 복사' })).toBeNull();
     const footer = document.querySelector('footer');
     if (!footer) throw new Error('아래 바가 없어요');

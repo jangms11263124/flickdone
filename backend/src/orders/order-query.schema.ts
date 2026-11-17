@@ -162,6 +162,12 @@ export const memberOrderDetailSchema = z.strictObject({
   vat: money,
   vatRate: z.number().nonnegative(),
   leadTimeBusinessDays: z.int().nonnegative().nullable(),
+  expectedDueDate: z.iso
+    .date()
+    .nullable()
+    .describe(
+      '예상 납기(KST, 저장하지 않고 조회 때 계산). 고객 귀책 재제작이 있으면 그 새 예상 납기, 아니면 주문일 + 리드타임 영업일. 취소·반려·출고면 null. 희망 납기를 비운 주문은 화면·주문서가 이 날짜를 기본 납기로 보인다(5차 QA)',
+    ),
   reviewFlags: z.array(z.string()),
   dfmWarnAcknowledgedAt: timestamp.nullable(),
   shipping: z

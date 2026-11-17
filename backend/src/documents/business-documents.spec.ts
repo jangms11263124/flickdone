@@ -1,6 +1,7 @@
 import type { MemberOrderDetail } from '../orders/order-query.schema';
 import type { FinalizedQuote } from '../quotes/quote.schema';
 import {
+  destinationText,
   issuedQuote,
   orderDocument,
   quoteDocument,
@@ -111,6 +112,7 @@ function order(patch: Partial<MemberOrderDetail> = {}): MemberOrderDetail {
     vat: 2500,
     vatRate: 0.1,
     leadTimeBusinessDays: 5,
+    expectedDueDate: '2026-11-12',
     reviewFlags: [],
     dfmWarnAcknowledgedAt: null,
     shipping: null,
@@ -250,6 +252,30 @@ describe('194 견적서·주문서 PDF 내용', () => {
     ]);
     expect(bare.meta.map(([label]) => label)).not.toContain('공급자');
     expect(bare.seal).toBeUndefined();
+  });
+
+  it('주문서 희망 납기: 고른 날짜, 없으면 예상 납기에 (기본 납기), 그것도 없으면 없음 (5차 QA)', () => {
+    const due = (patch: Partial<MemberOrderDetail>) =>
+      orderDocument(order(patch), names, NOW, PARTIES).meta.find(
+        ([label]) => label === '희망 납기',
+      )?.[1];
+    expect(due({ requestedDueDate: '2026-11-20' })).toBe('2026-11-20');
+    expect(due({ requestedDueDate: null })).toBe('2026-11-12 (기본 납기)');
+    expect(due({ requestedDueDate: null, expectedDueDate: null })).toBe('없음');
+  });
+
+  it('주문서는 공급자 정보가 있어도 공급자 줄을 두지 않는다 (5차 QA)', () => {
+    const doc = orderDocument(order(), names, NOW, {
+      supplier: {
+        name: 'flickdone 주식회사 (더미)',
+        businessNumber: '000-00-00000',
+        address: '서울특별시 강남구 테헤란로 0 (더미)',
+      },
+      buyer: '김구매',
+      recipient: '박받음',
+    });
+    expect(doc.meta.map(([label]) => label)).not.toContain('공급자');
+    expect(doc.meta[0]).toEqual(['구매자', '김구매']);
   });
 
   it('주문서: 품목 번호는 끝자리, 후공정 없음, 할인 없으면 -, 합계 = 청구 금액', () => {
@@ -573,22 +599,45 @@ describe('recipientText (5차 QA 17)', () => {
         { recipientName: '박받음', phone: '01098765432' },
         null,
       ),
+      destination: destinationText({
+        postalCode: '06236',
+        address1: '서울 강남구 테헤란로 212',
+        address2: '멀티캠퍼스 12층',
+      }),
     });
-    expect(doc.meta.slice(0, 2)).toEqual([
+    expect(doc.meta.slice(0, 3)).toEqual([
       ['구매자', '김구매 · 010-1234-5678'],
       ['받는 분', '박받음 · 010-9876-5432'],
+      ['받는 곳', '(06236) 서울 강남구 테헤란로 212 멀티캠퍼스 12층'],
     ]);
   });
 
-  it('배송 정보가 없는 기존 주문은 받는 분을 -로 표시한다', () => {
+  it('받는 곳은 우편번호·주소·상세 주소 순이고 빈 칸은 빼며, 배송 정보가 없으면 null (5차 QA)', () => {
+    expect(
+      destinationText({
+        postalCode: ' 06236 ',
+        address1: ' 서울 강남구 테헤란로 212 ',
+        address2: null,
+      }),
+    ).toBe('(06236) 서울 강남구 테헤란로 212');
+    expect(
+      destinationText({ postalCode: '', address1: '서울', address2: '  ' }),
+    ).toBe('서울');
+    expect(destinationText(null)).toBeNull();
+    expect(destinationText(undefined)).toBeNull();
+  });
+
+  it('배송 정보가 없는 기존 주문은 받는 분·받는 곳을 -로 표시한다', () => {
     const doc = orderDocument(order(), names, NOW, {
       supplier: {},
       buyer: '김구매 · 010-1234-5678',
       recipient: recipientText(null, null),
+      destination: destinationText(null),
     });
-    expect(doc.meta.slice(0, 2)).toEqual([
+    expect(doc.meta.slice(0, 3)).toEqual([
       ['구매자', '김구매 · 010-1234-5678'],
       ['받는 분', '-'],
+      ['받는 곳', '-'],
     ]);
   });
 });

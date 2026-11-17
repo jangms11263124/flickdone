@@ -566,10 +566,10 @@ describe('07 주문 상세 (고객)', () => {
     const head = text(header);
     // 계좌와 '…까지 …원을 입금해주세요'는 제목 아래가 아니라 입금 계좌 카드에 둔다 (QA 99 · 후속)
     expect(head).not.toContain('입금해주세요');
-    expect(head).not.toContain('000-0000-0000-00');
+    expect(head).not.toContain('123-4567-8901-23');
     const deposit = card('입금 계좌');
-    expect(text(deposit)).toContain('0000은행 · 예금주 000');
-    expect(text(deposit)).toContain('000-0000-0000-00');
+    expect(text(deposit)).toContain('지역농축협 · 예금주 김싸피');
+    expect(text(deposit)).toContain('123-4567-8901-23');
     expect(
       within(deposit).getByRole('button', { name: '계좌번호 복사' }),
     ).toBeTruthy();
@@ -577,7 +577,7 @@ describe('07 주문 상세 (고객)', () => {
     // '입금이 확인되면 제작을 시작해요'는 입금 안내 문장으로 바꿨다 (QA 후속 2026-11-13)
     expect(text(deposit)).not.toContain('입금이 확인되면 제작을 시작해요');
     // 같은 계좌를 결제 카드 등 다른 곳에서 다시 보이지 않는다
-    expect(screen.getAllByText('000-0000-0000-00')).toHaveLength(1);
+    expect(screen.getAllByText('123-4567-8901-23')).toHaveLength(1);
     // 입금 계좌 카드는 진행 상황 카드보다 앞에 둔다
     expect(
       deposit.compareDocumentPosition(card('진행 상황')) &
@@ -625,7 +625,7 @@ describe('07 주문 상세 (고객)', () => {
     expect(text(card('입금 계좌'))).toContain('입금 기한이 지났어요');
     // 취소를 뺐으니 취소하라고 하지 않는다 (QA 98)
     expect(document.body.textContent).not.toContain('주문을 취소해주세요');
-    expect(text(card('입금 계좌'))).toContain('000-0000-0000-00');
+    expect(text(card('입금 계좌'))).toContain('123-4567-8901-23');
     expect(heading.querySelector('.bg-warning')).not.toBeNull();
   });
 
@@ -666,7 +666,7 @@ describe('07 주문 상세 (고객)', () => {
     expect(remake).not.toContain('추가 결제가 확인되면');
     const deposit = text(card('입금 계좌'));
     expect(deposit).toContain('추가 금액 92,400원을 입금해주세요');
-    expect(deposit).toContain('000-0000-0000-00');
+    expect(deposit).toContain('123-4567-8901-23');
     expect(text(card('주문 금액'))).not.toContain('재제작 예상 납기');
   });
 
@@ -924,7 +924,7 @@ describe('07 주문 상세 갱신', () => {
 });
 
 describe('07 주문 상세 부분 갱신 실패 (결제 안내가 모순되지 않는다)', () => {
-  const PAID_NOTE = ['1,821,160원을 입금해주세요', '000-0000-0000-00'];
+  const PAID_NOTE = ['1,821,160원을 입금해주세요', '123-4567-8901-23'];
 
   it('결제한 뒤 탭으로 돌아왔는데 상세 요청만 실패하고 결제 내역은 성공하면 결제 안내를 숨기고 최신이 아님을 알린다', async () => {
     let detailFails = false;

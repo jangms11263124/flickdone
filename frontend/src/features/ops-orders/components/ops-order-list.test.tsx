@@ -73,12 +73,21 @@ describe('운영자 주문 목록 · 좁은 화면', () => {
     status: 'CANCELLED',
     paymentStatus: 'REFUND_REQUESTED',
     requestedDueDate: null,
+    expectedDueDate: null,
     remakeCount: 2,
+  };
+  // 비워 두고 주문한 진행 중 주문: 서버가 계산한 예상 납기를 기본 납기로 보인다 (5차 QA)
+  const undated: OrderSummary = {
+    ...sample,
+    orderNo: 'ORD-261022-0010',
+    requestedDueDate: null,
+    expectedDueDate: '2026-10-29',
   };
 
   async function renderList() {
     fakeBackend({
-      'GET /api/v1/orders': () => json(200, page([sample, refundPending])),
+      'GET /api/v1/orders': () =>
+        json(200, page([sample, refundPending, undated])),
     });
     render(<OpsOrderList />);
     await advance();
@@ -88,8 +97,8 @@ describe('운영자 주문 목록 · 좁은 화면', () => {
     await renderList();
     const cards = screen.getByRole('list', { name: '운영자 주문 목록' });
     const table = screen.getByRole('table', { name: '운영자 주문 목록' });
-    expect(within(cards).getAllByRole('listitem')).toHaveLength(2);
-    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    expect(within(cards).getAllByRole('listitem')).toHaveLength(3);
+    expect(within(table).getAllByRole('row')).toHaveLength(4);
     // 표는 휴대폰에서 숨기고(max-md:hidden), 카드는 md 이상에서 숨긴다(md:hidden)
     expect(cards.className).toContain('md:hidden');
     expect(table.closest('[class*="max-md:hidden"]')).not.toBeNull();
@@ -97,7 +106,7 @@ describe('운영자 주문 목록 · 좁은 화면', () => {
 
   it('카드는 표와 같은 주문 상세 주소로 가고 핵심 값을 한 장에 담는다', async () => {
     await renderList();
-    const [card, refundCard] = within(
+    const [card, refundCard, undatedCard] = within(
       screen.getByRole('list', { name: '운영자 주문 목록' }),
     ).getAllByRole('listitem');
     const link = within(card!).getByRole('link', { name: sample.orderNo });
@@ -120,6 +129,9 @@ describe('운영자 주문 목록 · 좁은 화면', () => {
 
     expect(refundCard!.textContent).toContain('환불 대기');
     expect(refundCard!.textContent).toContain('희망 납기 미입력');
+    expect(undatedCard!.textContent).toContain(
+      '희망 납기 2026-10-29 (기본 납기)',
+    );
     expect(refundCard!.textContent).toContain('재제작 2회');
   });
 
@@ -238,6 +250,8 @@ describe('운영자 주문 목록', () => {
               status: 'REJECTED',
               paymentStatus: 'REFUND_REQUESTED',
               requestedDueDate: null,
+              // 반려된 주문은 서버가 예상 납기를 주지 않는다
+              expectedDueDate: null,
             },
           ]),
         ),

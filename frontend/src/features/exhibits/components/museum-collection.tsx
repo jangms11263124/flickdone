@@ -9,6 +9,7 @@ import {
   fetchPublicExhibits,
   type PublicExhibits,
 } from '../api/exhibits-api';
+import { markCollectionVisit } from '../utils/museum-visit';
 import { ExhibitImage } from './exhibit-image';
 
 type Collection =
@@ -122,6 +123,8 @@ export function MuseumCollection() {
               <li key={item.number}>
                 <Link
                   href={`/tactilemuseum/${item.number}`}
+                  // 목록에서 고른 작품은 음성을 저절로 틀지 않는다(QR로 연 작품만 튼다, 5차 QA)
+                  onClick={() => markCollectionVisit(item.number)}
                   className="group grid h-full gap-4 rounded-card border border-transparent p-2 text-foreground transition-colors hover:border-border focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
                 >
                   <ExhibitImage
@@ -140,9 +143,7 @@ export function MuseumCollection() {
                         {item.title}
                       </h3>
                       <p className="text-label text-muted-foreground">
-                        {item.orderable
-                          ? '감상하고 제작 견적 받기'
-                          : '작품 감상하기'}
+                        작품 감상하기
                       </p>
                     </div>
                     <ArrowUpRight

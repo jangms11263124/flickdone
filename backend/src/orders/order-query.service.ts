@@ -40,6 +40,7 @@ import {
   users,
 } from '../db/schema';
 import {
+  destinationText,
   loadMasterNames,
   orderCodes,
   orderDocument,
@@ -555,7 +556,7 @@ export class OrderQueryService {
     config: ConfigReader | undefined,
     orderId: string,
   ) {
-    const { order, buyer, recipient } = await db.transaction(
+    const { order, buyer, recipient, destination } = await db.transaction(
       async (tx) => {
         // 구매자 회원과 배송 수령인을 각각 표시한다 (5차 QA 17 팀 합의).
         const [owner] = await tx
@@ -571,6 +572,7 @@ export class OrderQueryService {
             null,
           ),
           recipient: recipientText(order.shipping, null),
+          destination: destinationText(order.shipping),
         };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
@@ -584,6 +586,7 @@ export class OrderQueryService {
           supplier: supplierFromEnv(config),
           buyer,
           recipient,
+          destination,
         }),
       ),
     };
@@ -727,9 +730,22 @@ export class OrderQueryService {
       },
       paymentDueDate === null ? await calendarHolidays(tx, 'lenient') : [],
     );
+    // 목록의 예상 납기(dueOf)와 같은 규칙. 희망 납기를 비운 주문의 기본 납기로 보인다(저장하지 않음, 5차 QA)
+    const remakeDueDate = lastRemake?.dueDate ?? null;
+    const expectedDue = ENDED.has(row.status)
+      ? null
+      : (remakeDueDate ??
+        (row.leadTimeBusinessDays === null
+          ? null
+          : expectedDueDate(
+              kstDate(row.createdAt),
+              row.leadTimeBusinessDays,
+              await calendarHolidays(tx, 'lenient'),
+            )));
     return memberOrderDetailSchema.parse({
       ...base,
       ...payment,
+      expectedDueDate: expectedDue,
       total,
       vat,
       chargeAmount: chargeAmount(total, vat),
@@ -768,7 +784,7 @@ export class OrderQueryService {
         pending:
           BigInt(paid?.total ?? '0') <
           BigInt(remakeChargeKrw) + BigInt(remakeChargeVatKrw),
-        dueDate: lastRemake?.dueDate ?? null,
+        dueDate: remakeDueDate,
       },
       items: items.map((item) => ({
         ...item,

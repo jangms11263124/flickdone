@@ -136,12 +136,33 @@ export type Supplier = {
   address?: string | undefined;
   sealImage?: string | undefined;
 };
-/** 표 위 공급자·받는 분과 주문서 구매자. 정보가 없으면 `-` */
+/** 표 위 공급자·받는 분과 주문서 구매자·받는 곳. 정보가 없으면 `-` */
 export type Parties = {
   supplier: Supplier;
   recipient: string | null;
   buyer?: string | null;
+  /** 주문서 받는 곳(배송지). 견적서에는 없다 */
+  destination?: string | null;
 };
+
+/**
+ * 주문서 받는 곳 서식: `(우편번호) 주소 상세 주소`. 07 주문 상세 받는 곳 카드와 같은 순서다 (5차 QA).
+ * 배송 정보가 없는 예전 주문·탈퇴로 지운 주문은 null(-)
+ */
+export function destinationText(
+  shipping:
+    | { postalCode: string; address1: string; address2: string | null }
+    | null
+    | undefined,
+): string | null {
+  if (!shipping) return null;
+  const postal = shipping.postalCode.trim();
+  const address = [shipping.address1, shipping.address2]
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join(' ');
+  return [postal && `(${postal})`, address].filter(Boolean).join(' ') || null;
+}
 
 /**
  * 문서에 표시할 사람의 이름 · 연락처 서식.
@@ -177,17 +198,21 @@ export function supplierFromEnv(config?: ConfigReader): Supplier {
   };
 }
 
+/** 표 위 사람 줄. 공급자 줄은 견적서에만 둔다(주문서는 5차 QA로 뺐다) */
 function partyMeta(
   { supplier, recipient }: Parties,
   buyer?: string | null,
+  { withSupplier = true }: { withSupplier?: boolean } = {},
 ): [string, string][] {
-  const line = [
-    supplier.name,
-    supplier.businessNumber && `사업자번호 ${supplier.businessNumber}`,
-    supplier.address,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const line = withSupplier
+    ? [
+        supplier.name,
+        supplier.businessNumber && `사업자번호 ${supplier.businessNumber}`,
+        supplier.address,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
   return [
     ...(line ? [['공급자', line] as [string, string]] : []),
     ...(buyer !== undefined
@@ -293,6 +318,15 @@ export function quoteDocument(
   };
 }
 
+/** 주문서 희망 납기 칸. 고른 날짜가 없으면 기본 납기(예상 납기)에 '(기본 납기)'를 붙이고, 그것도 없으면 '없음' */
+export function dueText(
+  requested: string | null,
+  expected: string | null,
+): string {
+  if (requested) return requested;
+  return expected ? `${expected} (기본 납기)` : '없음';
+}
+
 export function orderCodes(order: MemberOrderDetail) {
   return {
     materials: order.items.map((i) => i.materialCode),
@@ -313,7 +347,10 @@ export function orderDocument(
     number: order.orderNo,
     seal: parties.supplier.sealImage,
     meta: [
-      ...partyMeta(parties, parties.buyer ?? null),
+      // 주문서에는 공급자 줄을 두지 않는다 (5차 QA)
+      ...partyMeta(parties, parties.buyer ?? null, { withSupplier: false }),
+      // 받는 분 바로 아래에 배송지를 둔다 (5차 QA)
+      ['받는 곳', parties.destination ?? '-'],
       ['상태', ORDER_STATUS[order.status]],
       [
         '결제',
@@ -325,7 +362,8 @@ export function orderDocument(
       ['주문일', kst(order.createdAt)],
       ['출력일', kst(now)],
       ['견적번호', `${order.quote.quoteNo} (r${order.quote.revisionNo})`],
-      ['희망 납기', order.requestedDueDate ?? '없음'],
+      // 비워 두고 주문했으면 예상 납기(주문일 + 제작 기간, 재제작이면 새 예상 납기)를 기본 납기로 보인다 (5차 QA, 저장하지 않음)
+      ['희망 납기', dueText(order.requestedDueDate, order.expectedDueDate)],
       // 재제작 추가 청구는 아래 합계(청구 금액)와 따로 받는다
       ...(remake > 0
         ? [

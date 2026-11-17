@@ -6,13 +6,14 @@ export type DepositAccount = {
 };
 
 /**
- * 기업 계좌를 받기 전까지 쓰는 임시 계좌. 실제 은행 · 계좌처럼 보이지 않게 0으로 채운다.
- * 실제 계좌는 저장소에 넣지 않고 배포 환경의 NEXT_PUBLIC_DEPOSIT_* 값으로만 넣는다 (docs/screens.md 4장 '고객 결제 방법')
+ * 기업 계좌를 받기 전까지 쓰는 시연용 계좌 (5차 QA, 팀이 정한 더미 통장).
+ * Docker 이미지 빌드에 NEXT_PUBLIC_DEPOSIT_* 빌드 인자가 아직 없어 배포본은 이 값을 쓴다.
+ * 기업 계좌를 받으면 배포 환경의 NEXT_PUBLIC_DEPOSIT_* 값으로 넣는다 (docs/screens.md 4장 '고객 결제 방법')
  */
 export const TEMPORARY_DEPOSIT_ACCOUNT: DepositAccount = {
-  bank: '0000은행',
-  accountNumber: '000-0000-0000-00',
-  holder: '000',
+  bank: '지역농축협',
+  accountNumber: '123-4567-8901-23',
+  holder: '김싸피',
 };
 
 export type DepositAccountEnv = {

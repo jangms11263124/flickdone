@@ -11,6 +11,7 @@ import {
   paymentLabel,
   phoneText,
   remakeChargeTotal,
+  requestedDueText,
   reviewFlagLabel,
   shouldAskPayment,
   vatPercent,
@@ -124,6 +125,30 @@ describe('검토 표시 · DFM 경고 동의', () => {
 });
 
 describe('금액 · 납기', () => {
+  it('희망 납기: 고른 날짜, 없으면 예상 납기에 (기본 납기), 둘 다 없으면 미입력 (5차 QA)', () => {
+    expect(
+      requestedDueText(
+        orderDetail({
+          requestedDueDate: '2026-11-20',
+          expectedDueDate: '2026-11-24',
+        }),
+        'operator',
+      ),
+    ).toBe('11월 20일');
+    expect(
+      requestedDueText(
+        orderDetail({ requestedDueDate: null, expectedDueDate: '2026-11-24' }),
+        'operator',
+      ),
+    ).toBe('11월 24일 (기본 납기)');
+    expect(
+      requestedDueText(
+        orderDetail({ requestedDueDate: null, expectedDueDate: null }),
+        'customer',
+      ),
+    ).toBe('미입력');
+  });
+
   it('부가세율을 퍼센트로 보인다', () => {
     expect(vatPercent(0.1)).toBe('10%');
     expect(vatPercent(0.075)).toBe('7.5%');

@@ -12,6 +12,7 @@ import type { OrderDetail } from '../api/order-detail-api';
 import {
   expectedDueText,
   orderDateText,
+  requestedDueText,
   vatPercent,
 } from '../utils/order-detail';
 import { OrderPdfDownload } from './order-pdf-download';
@@ -121,9 +122,7 @@ export function OrderAmountCard({
           <div className={AMOUNT_ROW}>
             <dt className="text-muted-foreground">희망 납기</dt>
             <dd className="tabular-nums">
-              {order.requestedDueDate
-                ? orderDateText(order.requestedDueDate, audience)
-                : '미입력'}
+              {requestedDueText(order, audience)}
             </dd>
           </div>
           {expected && (

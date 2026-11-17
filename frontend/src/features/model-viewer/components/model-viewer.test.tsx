@@ -10,6 +10,7 @@ import {
 import { StrictMode } from 'react';
 import { BufferGeometry } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearCachedModels } from '../hooks/use-model-geometry';
 import { ModelViewer } from './model-viewer';
 import { ViewerGesturesProvider } from './viewer-gestures';
 import type { ViewerModel } from '../types';
@@ -67,6 +68,7 @@ function deferred<T>() {
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response()));
   parseModel.mockReset();
+  clearCachedModels();
 });
 afterEach(() => {
   cleanup();
@@ -328,6 +330,51 @@ describe('주소만 새로 받을 때', () => {
     expect(screen.getByTestId('scene')).toBe(scene);
     expect(scene.dataset.geometry).toBe(mesh.uuid);
     expect(mesh.dispose).not.toHaveBeenCalled();
+  });
+
+  it('cacheKey가 같으면 뷰어를 다시 열어도 파일을 다시 받지 않고, 없거나 다르면 받는다 (5차 QA 미술관)', async () => {
+    parseModel.mockImplementation(async () => ({ geometry: geometry() }));
+    const cachedModel = {
+      ...model,
+      key: 'exhibit:1',
+      cacheKey: 'exhibit:1:/a.stl',
+    };
+    const first = render(<ModelViewer model={cachedModel} />);
+    await screen.findByTestId('scene');
+    first.unmount();
+    render(
+      <ModelViewer
+        model={{ ...cachedModel, url: 'https://example.test/a.stl?renewed' }}
+      />,
+    );
+    await screen.findByTestId('scene');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    cleanup();
+    render(
+      <ModelViewer model={{ ...cachedModel, cacheKey: 'exhibit:1:/b.stl' }} />,
+    );
+    await screen.findByTestId('scene');
+    expect(fetch).toHaveBeenCalledTimes(2);
+    cleanup();
+    render(<ModelViewer model={{ ...model, key: 'plain' }} />);
+    await screen.findByTestId('scene');
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('읽지 못한 파일은 기억하지 않아 다시 열면 다시 받는다', async () => {
+    parseModel.mockRejectedValueOnce(new Error('bad'));
+    const cachedModel = {
+      ...model,
+      key: 'exhibit:2',
+      cacheKey: 'exhibit:2:/bad.stl',
+    };
+    const first = render(<ModelViewer model={cachedModel} />);
+    await screen.findByText('3D 미리보기를 불러오지 못했어요.');
+    first.unmount();
+    parseModel.mockImplementation(async () => ({ geometry: geometry() }));
+    render(<ModelViewer model={cachedModel} />);
+    await screen.findByTestId('scene');
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it('받지 못한 모델은 새 주소가 오면 그 주소로 다시 받는다', async () => {
