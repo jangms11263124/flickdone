@@ -217,6 +217,30 @@ def stage_timing(stages):
     }
 
 
+def diagnosis_fields(record):
+    """성공 줄에 붙이는 형상 진단(숫자만): 어느 방향에서 그렸는지, 원본을 격자에 얼마나 채웠는지,
+    디코더 메시가 격자 벽에 눌렸는지, 구운 껍데기가 닫혔는지. 문장·경로는 넣지 않는다(11/16)."""
+    fields = {}
+    edit = record.get("edit") or {}
+    if edit.get("view"):
+        fields["editView"] = edit["view"]
+        fields["editSide"] = edit.get("side") or "DEFAULT"
+        fields["editRoute"] = edit.get("route")
+        fields["normalisedLongest"] = edit.get("normalisedLongest")
+        fields["solidHint"] = edit.get("solidHint")
+    decoder = record.get("decoder") or {}
+    if decoder.get("wallShare"):
+        fields["decoderWallShare"] = decoder["wallShare"]
+        fields["decoderLow"] = decoder.get("low")
+        fields["decoderHigh"] = decoder.get("high")
+    shell = (record.get("bake") or {}).get("shell") or {}
+    if "parts" in shell:
+        fields["bakedParts"] = shell["parts"]
+        fields["bakedPartShares"] = shell.get("partShares")
+        fields["bakedOpenEdges"] = shell.get("openEdges")
+    return fields
+
+
 def log_event(claim, stage, result, seconds=0, **fields):
     # 식별자는 검증한 값만 쓴다. 프롬프트·응답 본문·접속 정보·예외 문자열을 출력하지 않는다.
     # `seconds`는 작업 시작 뒤 누적 시간이다. 단계별 시간은 `timing`에 따로 둔다.

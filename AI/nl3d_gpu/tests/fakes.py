@@ -73,11 +73,16 @@ class FakeTrellis(FakeModel):
         super().__init__()
         self.calls = []
 
-    def run(self, image, seed, pipeline_type):
+    def run(self, image, seed, pipeline_type, **sampler):
         if self.error:
             raise self.error
         self.calls.append(
-            {"mode": image.mode, "seed": seed, "pipeline_type": pipeline_type}
+            {
+                "mode": image.mode,
+                "seed": seed,
+                "pipeline_type": pipeline_type,
+                "sampler": sampler,
+            }
         )
         return ["trellis-mesh"]
 

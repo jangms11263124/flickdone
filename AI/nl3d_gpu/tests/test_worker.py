@@ -233,7 +233,9 @@ class WorkerTests(unittest.TestCase):
                 for value in complete["timingSeconds"].values()
             )
         )
-        self.assertEqual(list(self.config.directory.glob("mjb_*")), [])
+        # A successful job's folder is kept for diagnosis (pruned to the newest folders.keep).
+        kept = list(self.config.directory.glob("mjb_*/*/job.json"))
+        self.assertEqual(len(kept), 1)
 
     def test_shape_edit_propagates_inch_unit_and_original_scale(self):
         path = box_stl(self.root / "input.stl", extents=(1, 0.5, 0.25))
@@ -241,7 +243,9 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(self.run_one(claimed("SHAPE_EDIT", "INCH")), 0)
         self.assertEqual(self.state.counts["get"], 1)
         self.assertAlmostEqual(
-            self.requests("complete")[0]["mmPerUnit"], 25.4 / 0.99999, places=5
+            self.requests("complete")[0]["mmPerUnit"],
+            25.4 / GpuSettings().normalised_longest,
+            places=5,
         )
 
     def test_cancel_and_stale_stop_before_next_model_stage(self):

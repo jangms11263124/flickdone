@@ -13,10 +13,12 @@ from .api import ApiError, NestApi, SignedTransfers
 from .failures import GpuFailure, JobStopped, classify, failure_record
 from .heartbeat import Heartbeat
 from .pipeline import GpuJob, OUTPUT_FILES, run_job
+from .settings import EDIT_ROUTES, EDIT_SIDES
 from .worker_config import ConfigurationError, WorkerConfig
 from .worker_files import (
     WorkFolders,
     close_log_file,
+    diagnosis_fields,
     failure_fields,
     log_event,
     open_log_file,
@@ -51,6 +53,10 @@ def valid_claim(value):
         and gen.get("mode") == kind
         and isinstance(gen.get("promptEn"), str)
         and 4 <= len(gen["promptEn"].split()) <= 80
+        and gen.get("editSide") in (None, *EDIT_SIDES)
+        and (kind == "SHAPE_EDIT" or gen.get("editSide") is None)
+        and gen.get("editRoute") in (None, *EDIT_ROUTES)
+        and (kind == "SHAPE_EDIT" or gen.get("editRoute") in (None, "ALCHEMY"))
         and type(value.get("seed")) is int
         and 0 <= value["seed"] < 2**31
         and type(value.get("leaseSeconds")) is int
@@ -271,6 +277,8 @@ class PullWorker:
                     claim["seed"],
                     source_path=source,
                     source_unit=claim["source"]["unit"] if source else "MM",
+                    edit_side=claim["generative"].get("editSide"),
+                    edit_route=claim["generative"].get("editRoute") or "ALCHEMY",
                 )
 
                 record = run_job(
@@ -339,10 +347,8 @@ class PullWorker:
                                 transient=True,
                             ) from None
                         self.upload(claim, folder, monitor)
-                try:
-                    self.folders.remove(folder)
-                except (OSError, ValueError):
-                    log_event(claim, None, "CLEANUP_FAILED")
+                # 성공한 폴더도 남긴다(최근 folders.keep개, prune). 편집용 렌더·FLUX 그림·배경 제거
+                # 그림·baked.glb·job.json으로 실패가 어느 단계에서 생겼는지 나중에 본다(11/16).
                 log_event(
                     claim,
                     "UPLOADING_RESULT",
@@ -350,6 +356,7 @@ class PullWorker:
                     self.clock() - began,
                     kind=claim["kind"],
                     timing=stage_timing(record["stages"]),
+                    **diagnosis_fields(record),
                 )
             except JobStopped:
                 log_event(

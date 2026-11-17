@@ -31,7 +31,9 @@ def remesh_side(grid, decoder_faces, face_cap):
     """
     if not face_cap or decoder_faces <= face_cap:
         return grid
-    side = max(int(grid * (face_cap / decoder_faces) ** 0.5) // 32 * 32, MIN_REMESH_SIDE)
+    side = max(
+        int(grid * (face_cap / decoder_faces) ** 0.5) // 32 * 32, MIN_REMESH_SIDE
+    )
     while side > 32 and not _halves_to_base(side):
         side -= 32
     return min(side, grid)
@@ -83,4 +85,41 @@ def bake(mesh, folder, settings):
     clock = time.perf_counter()
     glb.export(folder / "baked.glb")
     timings["glb_write"] = round(time.perf_counter() - clock, 3)
-    return {"bake_stages": timings, "decoder_faces": int(mesh.faces.shape[0]), "remesh": remesh}
+    return {
+        "bake_stages": timings,
+        "decoder_faces": int(mesh.faces.shape[0]),
+        "remesh": remesh,
+        "shell": shell_stats(glb.vertices, glb.faces),
+    }
+
+
+def shell_stats(vertices, faces):
+    """The baked surface as the CPU stage will see it, for diagnosis.
+
+    The remesh wraps the decoder surface in a thin double shell (about two decoder voxels). The
+    CPU stage fills the inside only when that shell is closed; an opening wider than about
+    2.6 mm left a 0.7 mm hollow shell (11/16). parts: connected pieces by area share (a closed
+    double shell is two pieces near 0.5 each, one piece holding both walls means they meet at an
+    opening); openEdges: edges used by one face only.
+    """
+    try:
+        import numpy as np
+        import trimesh
+
+        mesh = trimesh.Trimesh(np.asarray(vertices), np.asarray(faces), process=True)
+        pieces = trimesh.graph.connected_components(
+            mesh.face_adjacency, nodes=np.arange(len(mesh.faces)), min_len=1
+        )
+        areas = sorted((float(mesh.area_faces[p].sum()) for p in pieces), reverse=True)
+        total = sum(areas) or 1.0
+        edges = np.sort(mesh.edges, axis=1)
+        _, counts = np.unique(edges, axis=0, return_counts=True)
+        return {
+            "parts": len(pieces),
+            "partShares": [round(a / total, 4) for a in areas[:4]],
+            "openEdges": int((counts == 1).sum()),
+            "watertight": bool(mesh.is_watertight),
+            "extents": [round(float(v), 4) for v in mesh.extents],
+        }
+    except Exception as error:  # diagnosis must not fail the job
+        return {"error": type(error).__name__}
