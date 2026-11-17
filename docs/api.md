@@ -1635,7 +1635,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
   "fileId": "0192f39e-...",
   "storageKey": "files/7c1d4e2a9b3f41c8.stl",
   "unit": "MM",
-  "analyzerVersion": "0.2.5",
+  "analyzerVersion": "0.2.6",
   "settings": { "repair": true, "wallPercentile": 1, "overhangAngleDeg": 45 },
   "settingsHash": "a1b2c3"
 }
@@ -1677,7 +1677,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 
 ```json
 {
-  "analyzerVersion": "0.2.5",
+  "analyzerVersion": "0.2.6",
   "measuredTarget": "ORIGINAL",
   "repairStatus": "NOT_NEEDED",
   "outputStorageKey": null,
@@ -1754,7 +1754,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 
 | 상태 | 기존 `min_feature_mm` | `method` | `reasonCode` | `evidence` | 소비 |
 | --- | --- | --- | --- | --- | --- |
-| `MEASURED` | 유한한 양수 mm | 필수 | null | null | 기존 0.3mm 기본 정책과 비교 |
+| `MEASURED` | 유한한 양수 mm | 필수 | null | null | 기존 0.3mm 기본 정책과 비교. 분석기 0.2.6부터 모든 면 광선 두께·핀 폭·검출기 관측 중 최솟값(S15P31D110-441) |
 | `NONE_DETECTED` | null | 필수 | null | 아래 근거 필수 | 검증 성공 시 MIN_FEATURE만 PASS |
 | `FAILED` | null | 식별자 또는 null | 필수 | null | 워커는 `SUCCEEDED`로 저장(재시도 안 함). 미완료·자동 견적 금지 |
 | `NOT_RUN` | null | 식별자 또는 null | 필수 | null | 워커는 `SUCCEEDED`로 저장(재시도 안 함). MIN_FEATURE **WARN**(측정값 null)으로 판정 완료 — 0.3mm 미만도 WARN뿐이므로 (DFM-10). 문구·주문 동의는 아래 핀 분리 요약으로 나눈다(DFM-11) |
@@ -1778,7 +1778,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 { "state": "APPLIED", "p01State": "APPLIED", "minimumPinWidthMm": 0.145 }
 ```
 
-`minFeatureMm`이 `NOT_RUN`일 때만 쓴다. 판정은 모두 MIN_FEATURE WARN(측정값 null)이고 품목 `dfmVerdict`도 그대로다.
+`minFeatureMm`이 `NOT_RUN`일 때만 쓴다. 판정은 모두 MIN_FEATURE WARN(측정값 null)이고 품목 `dfmVerdict`도 그대로다. 분석기 0.2.6부터 `NOT_RUN`은 국소 벽 미완료·핀 굵기 미확정·검출기 미완료일 때만 남고, 핀 폭이 있으면 `MEASURED`(값 = 핀 폭 이하)로 와서 일반 MIN_FEATURE 규칙(0.3mm 미만 WARN, 동의 필요)으로 판정한다.
 
 | `state` · `p01State` | 문구 | `ackRequired` |
 | --- | --- | --- |

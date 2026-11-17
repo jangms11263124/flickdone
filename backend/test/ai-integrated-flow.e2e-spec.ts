@@ -482,7 +482,6 @@ workerDescribe(
         'SUCCEEDED',
         'SUCCEEDED',
       ]);
-      // 미세 피처는 NOT_RUN(240)이다. PASS로 채우지 않고 측정값 없는 WARN으로 남긴다 (DFM-10, S15P31D110-243)
       for (const item of estimate.items) {
         expect(
           item.dfm.checks
@@ -496,12 +495,17 @@ workerDescribe(
           'MIN_WALL',
           'OVERHANG',
         ]);
-        expect(
-          item.dfm.checks.find((check) => check.ruleCode === 'MIN_FEATURE'),
-        ).toMatchObject({ verdict: 'WARN', measured: null });
       }
-      expect(mesh.minFeatureMm).toBeNull();
-      // 정의서상 0.3mm 미만도 WARN뿐이라 못 잰 것만으로는 검토로 보내지 않고 자동 가격을 낸다
+      // 미세 피처는 국소 벽(모든 면 광선) 최솟값이 전체 최솟값 MEASURED다. 상자라 가장 짧은 변이다 (S15P31D110-441)
+      expect(
+        estimate.items.map((item) =>
+          item.dfm.checks.find((check) => check.ruleCode === 'MIN_FEATURE'),
+        ),
+      ).toMatchObject([
+        { verdict: 'PASS', measured: 20 },
+        { verdict: 'PASS', measured: 6 },
+      ]);
+      expect(Number(mesh.minFeatureMm)).toBe(20);
       expect(estimate.items.map((item) => item.calcStatus)).toEqual([
         'COMPUTED',
         'COMPUTED',
@@ -625,7 +629,7 @@ workerDescribe(
       expect(estimate.reviewRequired).toBe(true);
       await quoteRequest(q, 'finalize', randomUUID()).expect(201);
       const task = await openTask(q.quoteNo);
-      // 분석은 성공했고 미세 피처 미측정은 WARN이라 검토 사유는 AI 미해결만 남는다 (S15P31D110-243)
+      // 분석은 성공했고 DFM 검토 사유가 없어 검토 사유는 AI 미해결만 남는다 (S15P31D110-243·441)
       expect(task?.reasonCodes).toEqual(['AI_UNRESOLVED']);
     });
 

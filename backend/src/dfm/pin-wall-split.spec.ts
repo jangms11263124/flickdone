@@ -9,7 +9,7 @@ import { waivesAck } from './dfm-rules';
 
 // S15P31D110-265: 실제 워커(0.2.4)가 기업 더미 미세 핀 SHP-081을 분석한 결과를
 // DB 행과 같은 모양으로 옮겨 BE 판정까지 이어 본다. BE 판정 코드는 바꾸지 않았다.
-const sample = join(__dirname, '../../../docs/ai/samples/265-fine-pin');
+// S15P31D110-441: 같은 파일의 0.2.6 결과(미세 피처 MEASURED)도 같은 방법으로 판정한다.
 type WorkerResult = {
   analyzerVersion: string;
   measuredTarget: DfmAnalysisRecord['measuredTarget'];
@@ -40,15 +40,24 @@ type WorkerResult = {
     };
   };
 };
-const result = JSON.parse(
-  readFileSync(join(sample, 'result.json'), 'utf8'),
-) as WorkerResult;
-const manifest = JSON.parse(
-  readFileSync(join(sample, 'manifest.json'), 'utf8'),
-) as { expectedOverallDfm: string; analyzerVersion: string };
-
 const text = (value: number | null) => (value === null ? null : String(value));
-const row = (patch: Partial<DfmAnalysisRecord> = {}): DfmAnalysisRecord => ({
+const loadSample = (name: string) => {
+  const dir = join(__dirname, '../../../docs/ai/samples', name);
+  const read = (file: string): unknown =>
+    JSON.parse(readFileSync(join(dir, file), 'utf8'));
+  const result = read('result.json') as WorkerResult;
+  const manifest = read('manifest.json') as {
+    expectedOverallDfm: string;
+    analyzerVersion: string;
+  };
+  const row = (patch: Partial<DfmAnalysisRecord> = {}): DfmAnalysisRecord =>
+    toRow(result, patch);
+  return { result, manifest, row };
+};
+const toRow = (
+  result: WorkerResult,
+  patch: Partial<DfmAnalysisRecord>,
+): DfmAnalysisRecord => ({
   id: 'analysis-265',
   analysisKey: 'key-265',
   analyzerVersion: result.analyzerVersion,
@@ -74,6 +83,7 @@ const row = (patch: Partial<DfmAnalysisRecord> = {}): DfmAnalysisRecord => ({
   measurementStatus: result.measurementStatus,
   ...patch,
 });
+const { result, manifest, row } = loadSample('265-fine-pin');
 const item = {
   itemNo: 1,
   materialCode: 'STD_GREY',
@@ -246,5 +256,64 @@ describe('S15P31D110-331 핀 분리 요약으로 미세 피처 동의 대상을 
     );
     expect(evaluated.complete).toBe(false);
     expect(rule(evaluated, 'MIN_FEATURE')).toBeUndefined();
+  });
+});
+
+describe('S15P31D110-441 미세 피처 전체 최솟값(0.2.6) → BE DFM 판정', () => {
+  const v441 = loadSample('441-fine-pin');
+  const measured = (value: string) =>
+    v441.row({
+      minFeatureMm: value,
+      pinSplit: v441.result.analysisDiagnostics.pinSplit,
+    });
+
+  it('SHP-081 실제 결과: 핀 폭 0.145mm가 측정값인 MIN_FEATURE WARN·동의, 정답 WARN·자동 견적', () => {
+    expect(v441.manifest.analyzerVersion).toBe('0.2.6');
+    expect(v441.result.minFeatureMm).toBe(0.145);
+    const evaluated = evaluateMeshAnalysis(
+      samplePricingPolicy,
+      item,
+      measured('0.145'),
+    );
+    expect(evaluated).toMatchObject({
+      verdict: v441.manifest.expectedOverallDfm,
+      complete: true,
+      autoQuoteAllowed: true,
+      reviewReasons: [],
+      measurementIssues: [],
+    });
+    expect(rule(evaluated, 'MIN_WALL')?.verdict).toBe('PASS');
+    const check = rule(evaluated, 'MIN_FEATURE');
+    expect(check).toMatchObject({ verdict: 'WARN', measured: 0.145 });
+    // 측정값이 있으면 핀 분리 안내 문구(DFM-11) 대신 일반 규칙이고, 동의를 받는다
+    expect(check?.pinSplit).toBeUndefined();
+    expect(waivesAck(check!)).toBe(false);
+  });
+
+  it.each([
+    ['0.299', 'WARN'],
+    ['0.3', 'PASS'],
+    ['0.301', 'PASS'],
+  ])('0.3mm 경계: 측정값 %s → MIN_FEATURE %s', (value, verdict) => {
+    const check = rule(
+      evaluateMeshAnalysis(samplePricingPolicy, item, measured(value)),
+      'MIN_FEATURE',
+    );
+    expect(check?.verdict).toBe(verdict);
+  });
+
+  it('핀 없는 상자(인치 25.4mm)는 미세 피처 PASS로 안내가 사라진다', () => {
+    const cube = loadSample('441-v2');
+    expect(cube.result.minFeatureMm).toBe(25.4);
+    const evaluated = evaluateMeshAnalysis(
+      samplePricingPolicy,
+      item,
+      cube.row(),
+    );
+    expect(rule(evaluated, 'MIN_FEATURE')).toMatchObject({
+      verdict: 'PASS',
+      measured: 25.4,
+    });
+    expect(evaluated.warnRuleCodes).not.toContain('MIN_FEATURE');
   });
 });

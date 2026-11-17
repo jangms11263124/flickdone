@@ -162,6 +162,7 @@ class PinSplitContractTests(unittest.TestCase):
 
     def test_official_sample_matches_the_contract(self):
         data = json.loads(SAMPLE.read_text(encoding="utf-8"))
+        # 기록 당시 버전. 440·441은 핀 분리를 바꾸지 않아 이 핀 분리 요약은 그대로 맞다
         self.assertEqual(data["analyzerVersion"], "0.2.4")
         self.assertEqual(len(data["cases"]), 100)
         counts = {}
