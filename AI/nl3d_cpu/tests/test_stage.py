@@ -11,7 +11,7 @@ from unittest.mock import patch
 import trimesh
 
 import _paths  # noqa: F401
-from fixtures import FAST, box, box_with_fin, to_gltf_y_up
+from fixtures import FAST, box, box_with_fin, open_side_box, to_gltf_y_up
 from nl3d_cpu.__main__ import main
 from nl3d_cpu import stage
 from nl3d_cpu.stage import StageRequest, run_stage
@@ -277,6 +277,40 @@ class StageTests(unittest.TestCase):
         )
         full = 3.14159 * 20.0**2 * 40.0  # 50,265 mm³; the hole takes about 21,200 of it
         self.assertLess(stl.volume, 0.75 * full)
+
+    def test_shape_edit_fills_an_open_shell_with_the_generation_openings(self):
+        """dev 11/16: one opening in an edit's baked shell left a 0.7 mm hollow shell (89.4 ->
+        19.8 cm3). A shape edit is filled like a generation, keeping the openings the original
+        generation declared; unknown (None) keeps the default, which leaves a side door."""
+        mesh = open_side_box()
+        longest = float(mesh.extents.max())
+        mesh.apply_scale(1 / longest)  # normalised like Alchemy3D output
+        source = to_gltf_y_up(mesh, self.dir / "baked.glb")
+        plan = {
+            "generative": {
+                "mode": "SHAPE_EDIT",
+                "promptEn": "Add a small round knob on top.",
+            },
+            "operations": [],
+        }
+        filled = {}
+        for openings in ((), None, ("SIDE",)):
+            with self.subTest(openings=openings):
+                result = run_stage(
+                    StageRequest(
+                        source_path=source,
+                        source_kind="GPU_BAKED",
+                        plan=plan,
+                        mm_per_unit=longest,
+                        source_openings=openings,
+                        printable=FAST,
+                    ),
+                    self.dir / f"out_{openings}",
+                )["result"]
+                filled[openings] = result["printable"]["hollow_filled_mm3"]
+        self.assertGreater(filled[()], 0)
+        self.assertEqual(filled[None], 0)
+        self.assertEqual(filled[("SIDE",)], 0)
 
     def test_thin_wall_after_cleanup_gets_a_second_pass_only_if_it_helps(self):
         # bundle 26: the service measured 0.59 mm (WARN) on walls our cleanup had thickened

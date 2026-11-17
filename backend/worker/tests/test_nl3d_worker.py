@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 from uuid import uuid4
@@ -668,6 +669,70 @@ class CpuDatabaseTests(unittest.TestCase):
                 ],
                 55 if kind == "GENERATE" else 1.25,
             )
+
+    def test_shape_edit_inherits_the_openings_of_its_generation(self):
+        """형태 편집은 원본 사슬 맨 앞 생성 작업의 openings로 속을 채운다(11/16, 껍데기 붕괴)."""
+        owner, other = uuid4(), uuid4()
+        ids = {name: uuid4() for name in ("gen", "edit1", "edit2", "foreign")}
+
+        def insert(conn, job, kind, customer, source, plan):
+            conn.execute(
+                """INSERT INTO model_jobs(id,public_id,customer_id,kind,source_job_id,plan,output,status,job_deadline_at)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,'SUCCEEDED',clock_timestamp()+interval '30 minutes')""",
+                (
+                    job,
+                    "mjb_" + uuid4().hex[:16],
+                    customer,
+                    kind,
+                    source,
+                    Jsonb(plan),
+                    Jsonb({}),
+                ),
+            )
+
+        gen = {"mode": "GENERATE", "promptEn": "A cup.", "openings": ["TOP"]}
+        edit = {"mode": "SHAPE_EDIT", "promptEn": "Add a handle to the cup."}
+        with self.repo.connect() as conn, conn.transaction():
+            for user in (owner, other):
+                conn.execute(
+                    "INSERT INTO users(id,public_id,email,role,status) VALUES (%s,%s,%s,'CUSTOMER','ACTIVE')",
+                    (user, "usr_" + uuid4().hex[:16], uuid4().hex + "@example.invalid"),
+                )
+            insert(
+                conn,
+                ids["gen"],
+                "GENERATE",
+                owner,
+                None,
+                {"generative": gen, "operations": []},
+            )
+            insert(
+                conn,
+                ids["edit1"],
+                "SHAPE_EDIT",
+                owner,
+                ids["gen"],
+                {"generative": edit, "operations": []},
+            )
+            insert(
+                conn,
+                ids["edit2"],
+                "SHAPE_EDIT",
+                owner,
+                ids["edit1"],
+                {"generative": edit, "operations": []},
+            )
+        claim = SimpleNamespace(
+            row={"source_job_id": ids["edit2"], "customer_id": owner}
+        )
+        self.assertEqual(self.repo.generated_openings(claim), ["TOP"])
+        # 남의 사슬·원본 없음은 모름(None): 기본(아래로 난 구멍만 채움)이 적용된다
+        foreign = SimpleNamespace(
+            row={"source_job_id": ids["edit2"], "customer_id": other}
+        )
+        self.assertIsNone(self.repo.generated_openings(foreign))
+        upload = SimpleNamespace(row={"source_job_id": None, "customer_id": owner})
+        self.assertIsNone(self.repo.generated_openings(upload))
 
     def test_actual_subprocess_success_and_outside_hole_failure(self):
         import trimesh

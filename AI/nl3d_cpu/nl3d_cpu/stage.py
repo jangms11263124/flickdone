@@ -68,6 +68,10 @@ class StageRequest:
     unit: str = "MM"
     mm_per_unit: float | None = None
     max_dimension_mm: float | None = None
+    # SHAPE_EDIT: openings of the generation the edited shape comes from (plan.generative.openings
+    # of the GENERATE job at the start of the sourceJob chain). None: not known (an upload, or a
+    # generation before openings existed) and the default (LEGACY_OPENINGS) applies.
+    source_openings: tuple | None = None
     min_wall_mm: float = 0.6
     printable: PrintableSettings = field(default_factory=PrintableSettings)
     rules: DfmRules = field(default_factory=DfmRules)
@@ -253,12 +257,23 @@ def _run(request, workdir, timing):
         ) from error
     # A newly generated model's unseen sides are the generator's guess (bundles 41, 42): the
     # inside of a shell left open where the object should be closed is filled, faces the plan
-    # declares open (openings) are kept. Shape edits and uploads keep their own shape.
+    # declares open (openings) are kept. A shape edit is regenerated the same way (Alchemy3D
+    # output baked into a thin double shell): one opening in it left a 0.7 mm hollow shell,
+    # 89.4 -> 19.8 cm3 (dev 11/16), so it is filled too, keeping the openings of the generation
+    # it comes from. Uploads keep their own shape.
     generative = request.plan.get("generative") or {}
-    fill_hollow = (
-        request.source_kind == "GPU_BAKED" and generative.get("mode") == "GENERATE"
+    mode = generative.get("mode")
+    fill_hollow = request.source_kind == "GPU_BAKED" and mode in (
+        "GENERATE",
+        "SHAPE_EDIT",
     )
-    openings = generative.get("openings")
+    openings = (
+        generative.get("openings")
+        if mode == "GENERATE"
+        else (
+            None if request.source_openings is None else list(request.source_openings)
+        )
+    )
     try:
         printable, report = make_printable(
             mesh,

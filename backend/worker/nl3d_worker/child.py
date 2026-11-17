@@ -15,6 +15,11 @@ def analyze(source, unit, settings, directory, *, remaining_seconds=None):
         plan=settings["plan"],
         unit=unit,
         mm_per_unit=settings.get("mmPerUnit"),
+        source_openings=(
+            None
+            if settings.get("sourceOpenings") is None
+            else tuple(settings["sourceOpenings"])
+        ),
         max_dimension_mm=settings.get("maxDimensionMm"),
         min_wall_mm=settings["minWallMm"],
         rules=DfmRules(**settings.get("rules", {})),
