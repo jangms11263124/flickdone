@@ -29,6 +29,8 @@ export type ModelViewerProps = {
   sizeMm?: ModelDimensionsMm | null;
   onLoadError?: (key: string) => void;
   holdModel?: ViewerModel | null;
+  /** 누르는 동안 보일 처음 모양의 실제 크기(mm, 처음 작업의 result.mesh.bboxMm). 그동안 이 크기로 바닥 눈금을 깐다 (5차 QA 21번) */
+  holdSizeMm?: ModelDimensionsMm | null;
   holding?: boolean;
   corner?: ReactNode;
 };

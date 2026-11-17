@@ -74,6 +74,8 @@ type HoldProps = Pick<
 > & {
   /** 실제 치수(mm). 있으면 3D 무대 바닥에 눈금을 깐다 */
   sizeMm?: ModelDimensionsMm | null;
+  /** 누르는 동안 보일 모델의 실제 치수(mm). 있으면 그동안 이 크기로 눈금을 깐다 */
+  holdSizeMm?: ModelDimensionsMm | null;
 };
 
 function ViewerSession({
@@ -106,6 +108,7 @@ function LoadedViewer({
   holding = false,
   corner,
   sizeMm,
+  holdSizeMm,
   sourceUnitMm,
   markers,
 }: {
@@ -119,11 +122,12 @@ function LoadedViewer({
   const [reset, setReset] = useState(0);
   const hintId = useId();
   const gestures = useViewerGestures();
-  // 눈금은 지금 모양의 치수로 정한다. 누르는 동안 처음 모양을 보일 때는 치수가 달라 눈금을 걷는다.
+  // 눈금은 보이는 모양의 치수로 정한다. 누르는 동안 처음 모양을 보일 때는 처음 모양의 치수로 깔아
+  // 수정한 모양과 크기를 견줄 수 있게 한다(5차 QA 21번). 그 치수를 모르면 그동안 눈금을 걷는다.
   // 서버 치수가 아직 없으면(첫 화면에서 올리는 중) 파일 좌표 크기 × 고른 단위로 깐다 (S15P31D110-370)
   const showingHeld = holding && !!held.preview;
   const grid = showingHeld
-    ? null
+    ? stageGrid(holdSizeMm)
     : stageGrid(sizeMm ?? localSize(preview?.sourceSize, sourceUnitMm));
   if (error) {
     return (
@@ -271,6 +275,7 @@ export function ModelViewer({
   showDimensions = true,
   fillDesktop = false,
   holdModel,
+  holdDimensionsMm,
   holding,
   corner,
   sourceUnitMm,
@@ -311,6 +316,7 @@ export function ModelViewer({
             holding={holding}
             corner={corner}
             sizeMm={dimensionsMm}
+            holdSizeMm={holdDimensionsMm}
             sourceUnitMm={sourceUnitMm}
             markers={markers}
           />
