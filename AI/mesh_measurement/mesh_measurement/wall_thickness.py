@@ -34,7 +34,32 @@ def measure_verified_wall(mesh, inspection, settings=WallSettings(), samples_out
         points, normals, faces = sample_surface(
             mesh, settings.sample_count, settings.seed
         )
-        values, uncertainty = ray_thickness(mesh, points, normals, faces, settings)
+        evidence = {}
+        values, uncertainty = ray_thickness(
+            mesh,
+            points,
+            normals,
+            faces,
+            settings,
+            evidence_out=evidence,
+            defer_refinement_check=True,
+            defer_resolution_check=True,
+        )
+        # 마주 보는 면(법선 내적 ≤ local_normal_dot_max, 두 면 사이 60도 이하)에 맞은 표본만 벽으로 센다.
+        # 날카로운 볼록 모서리(정사면체·원뿔) 옆 표본은 바로 옆 면에 맞아 0에 가깝게 나오지만 벽이 아니다.
+        # 국소 벽 두께와 같은 기준이다 (S15P31D110-436)
+        keep = evidence["normalDotMax"] <= settings.local_normal_dot_max
+        if np.any(keep & evidence["refinementMismatch"]):
+            raise WallMeasurementError("RAY_REFINEMENT_MISMATCH")
+        if np.any(keep & evidence["refinementUnresolved"]):
+            raise WallMeasurementError("RAY_REFINEMENT_OUTSIDE_TRIANGLE")
+        if np.any(keep & evidence["belowNumericResolution"]):
+            raise WallMeasurementError("WALL_BELOW_NUMERIC_RESOLUTION")
+        record["evidence"]["excludedNonOpposingSamples"] = int(np.sum(~keep))
+        if not np.any(keep):
+            record.update(state="NOT_RUN", reasonCode="NO_OPPOSING_WALL_OBSERVATION")
+            return None, record
+        values, faces = np.asarray(values)[keep], np.asarray(faces)[keep]
         summary = summarize_samples(values)
     except WallMeasurementError as exc:
         record.update(state="FAILED", reasonCode=str(exc))

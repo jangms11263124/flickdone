@@ -39,8 +39,9 @@ class WallSettings:
     # FAILED (LOCAL_WALL_TIME_LIMIT) with no measured value and goes to operator review.
     local_max_faces: int = MAX_BINARY_TRIANGLES
     # Provisional resource protection, independent of the upload-to-quote target.
-    # Keep the existing allowed maximum; worker remaining time still takes priority.
-    local_timeout_seconds: float = LOCAL_WALL_RESOURCE_TIMEOUT_SECONDS
+    # 기본값은 60초(2026-11-17 Thingi10K 91개 실측: 최대 36초·p99 21초, 1회 시도로 바꾸며 1분 안으로).
+    # 명시 설정의 허용 최대는 그대로 120초이고, 워커의 남은 시간이 먼저다
+    local_timeout_seconds: float = 60.0
     local_normal_dot_max: float = -0.5
     local_batch_faces: int = 2048
     report_resolution_mm: float = 0.001

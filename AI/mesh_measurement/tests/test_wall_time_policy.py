@@ -23,7 +23,7 @@ class WallTimePolicyTests(unittest.TestCase):
 
     def test_completed_probes_after_performance_target_are_retained(self):
         result = self.measure(31)
-        self.assertEqual(WallSettings().local_timeout_seconds, 120)
+        self.assertEqual(WallSettings().local_timeout_seconds, 60)
         self.assertEqual(result["state"], "PROBED")
         self.assertEqual(result["minimumObservedMm"], 1.0)
         self.assertTrue(result["allFaceProbesCompleted"])

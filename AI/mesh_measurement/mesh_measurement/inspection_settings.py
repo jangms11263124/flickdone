@@ -19,7 +19,9 @@ class InspectionSettings:
     intersection_timeout_seconds: float = 120.0
     intersection_max_tree_nodes: int = 262_143
     intersection_max_node_pairs: int = 5_000_000
-    intersection_max_leaf_blocks: int = 600_000
+    # 넓고 얇은 부조(A4 크기·삼각형 65.8만 개)는 61.6만 개가 필요해 60만에서 '진단 미완료'로 분석 전체가 실패했다.
+    # 300만으로 올려도 같은 파일이 65초에 끝났다(기한 120초는 그대로). 2026-11-17, S15P31D110-436
+    intersection_max_leaf_blocks: int = 3_000_000
     intersection_max_exact_pairs: int = 100_000
     intersection_max_shared_pairs: int = 40_000_000
     intersection_max_vertex_degree: int = 2048

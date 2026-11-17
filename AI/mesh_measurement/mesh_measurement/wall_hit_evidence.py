@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from .vertex_faces import vertex_face_neighbors
 from .wall_settings import WallMeasurementError
 
 
@@ -36,8 +37,7 @@ def recover_hit_evidence(
     for index in np.flatnonzero(~valid):
         if unresolved[index]:
             continue
-        neighbors = np.unique(mesh.vertex_faces[mesh.faces[hit_ids[index]]])
-        neighbors = neighbors[neighbors >= 0]
+        neighbors = vertex_face_neighbors(mesh, mesh.faces[hit_ids[index]])
         options, accepted = candidate_distances(
             mesh,
             np.repeat(points[index : index + 1], len(neighbors), axis=0),
