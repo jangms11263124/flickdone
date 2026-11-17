@@ -198,17 +198,21 @@ export function supplierFromEnv(config?: ConfigReader): Supplier {
   };
 }
 
+/** 표 위 사람 줄. 공급자 줄은 견적서에만 둔다(주문서는 5차 QA로 뺐다) */
 function partyMeta(
   { supplier, recipient }: Parties,
   buyer?: string | null,
+  { withSupplier = true }: { withSupplier?: boolean } = {},
 ): [string, string][] {
-  const line = [
-    supplier.name,
-    supplier.businessNumber && `사업자번호 ${supplier.businessNumber}`,
-    supplier.address,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const line = withSupplier
+    ? [
+        supplier.name,
+        supplier.businessNumber && `사업자번호 ${supplier.businessNumber}`,
+        supplier.address,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
   return [
     ...(line ? [['공급자', line] as [string, string]] : []),
     ...(buyer !== undefined
@@ -334,7 +338,8 @@ export function orderDocument(
     number: order.orderNo,
     seal: parties.supplier.sealImage,
     meta: [
-      ...partyMeta(parties, parties.buyer ?? null),
+      // 주문서에는 공급자 줄을 두지 않는다 (5차 QA)
+      ...partyMeta(parties, parties.buyer ?? null, { withSupplier: false }),
       // 받는 분 바로 아래에 배송지를 둔다 (5차 QA)
       ['받는 곳', parties.destination ?? '-'],
       ['상태', ORDER_STATUS[order.status]],

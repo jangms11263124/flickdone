@@ -253,6 +253,20 @@ describe('194 견적서·주문서 PDF 내용', () => {
     expect(bare.seal).toBeUndefined();
   });
 
+  it('주문서는 공급자 정보가 있어도 공급자 줄을 두지 않는다 (5차 QA)', () => {
+    const doc = orderDocument(order(), names, NOW, {
+      supplier: {
+        name: 'flickdone 주식회사 (더미)',
+        businessNumber: '000-00-00000',
+        address: '서울특별시 강남구 테헤란로 0 (더미)',
+      },
+      buyer: '김구매',
+      recipient: '박받음',
+    });
+    expect(doc.meta.map(([label]) => label)).not.toContain('공급자');
+    expect(doc.meta[0]).toEqual(['구매자', '김구매']);
+  });
+
   it('주문서: 품목 번호는 끝자리, 후공정 없음, 할인 없으면 -, 합계 = 청구 금액', () => {
     const doc = orderDocument(order(), names, NOW, PARTIES);
     expect(doc.number).toBe('ORD-261105-0003');
