@@ -33,20 +33,20 @@ describe('주소의 추이 조건', () => {
 
   it('기본값이 아닌 지표 · 단위만 주소에 싣는다', () => {
     expect(statsHref({ from: '', to: '' }, DEFAULT_TREND)).toBe(
-      '/ops/dashboard',
+      '/backoffice/ops/dashboard',
     );
     expect(
       statsHref(
         { from: '2026-10-01', to: '' },
         { metric: 'REVENUE', granularity: 'DAY' },
       ),
-    ).toBe('/ops/dashboard?from=2026-10-01&metric=REVENUE');
+    ).toBe('/backoffice/ops/dashboard?from=2026-10-01&metric=REVENUE');
     expect(
       statsHref(
         { from: '', to: '' },
         { metric: 'ORDERS', granularity: 'WEEK' },
       ),
-    ).toBe('/ops/dashboard?granularity=WEEK');
+    ).toBe('/backoffice/ops/dashboard?granularity=WEEK');
   });
 });
 

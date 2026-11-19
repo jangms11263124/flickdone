@@ -44,7 +44,7 @@ function renderSelection(
       state={state}
       retry={handlers.retry ?? vi.fn()}
       refresh={handlers.refresh ?? vi.fn()}
-      clearHref="/ops/reviews?status=OPEN"
+      clearHref="/backoffice/ops/reviews?status=OPEN"
     />,
   );
 }
@@ -459,7 +459,7 @@ describe('검토 상세: 조회 실패 안내', () => {
     );
     expect(
       screen.getByRole('link', { name: '선택 해제' }).getAttribute('href'),
-    ).toBe('/ops/reviews?status=OPEN');
+    ).toBe('/backoffice/ops/reviews?status=OPEN');
     expect(screen.queryByRole('button', { name: '다시 불러오기' })).toBeNull();
   });
 
@@ -502,7 +502,7 @@ describe('검토 상세: 조회 실패 안내', () => {
         state={ready(richDetail(), { stale: true, refreshing: true })}
         retry={vi.fn()}
         refresh={refresh}
-        clearHref="/ops/reviews"
+        clearHref="/backoffice/ops/reviews"
       />,
     );
     expect(

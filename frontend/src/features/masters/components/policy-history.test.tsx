@@ -231,7 +231,7 @@ it('재질 관리에서 OPERATOR도 단가 정책·이력 링크로 진입한다
     screen
       .getByRole('link', { name: '단가 정책 · 버전 이력' })
       .getAttribute('href'),
-  ).toBe('/admin/pricing-policies');
+  ).toBe('/backoffice/admin/pricing-policies');
   await screen.findByRole('list', { name: '재질 목록' });
 });
 

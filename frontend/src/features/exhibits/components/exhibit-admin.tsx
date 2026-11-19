@@ -26,7 +26,7 @@ type Notice = { tone: 'success' | 'error'; text: string };
 
 /**
  * 작품 음성 안내 관리 (S15P31D110-313, docs/api.md 15장). 등록·고치기·숨기기와 MP3 올리기.
- * 접근 제어는 (backoffice) 레이아웃의 RequireAuth(OPERATOR · ADMIN)가 맡는다
+ * 접근 제어는 backoffice/(console) 레이아웃의 RequireAuth(OPERATOR · ADMIN)가 맡는다
  */
 export function ExhibitAdmin() {
   const { state, reload } = useExhibitList();

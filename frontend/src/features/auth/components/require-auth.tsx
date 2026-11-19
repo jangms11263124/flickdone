@@ -16,6 +16,7 @@ type RequireAuthProps = {
 
 /**
  * 로그인이 필요한 화면을 감싼다. 비회원이면 `/login?next=<지금 주소>`로(allowGuest면 그대로 보여 준다),
+ * 백오피스 주소면 관리자 로그인 `/backoffice/login?next=<지금 주소>`로 보낸다(loginHref).
  * 역할이 맞지 않으면 그 역할의 기본 화면으로 보낸다. 로그인 상태를 되살리는 중에는 아무것도 그리지 않는다.
  */
 export function RequireAuth({

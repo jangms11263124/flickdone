@@ -29,7 +29,10 @@ import { Sentences } from '@/components/ui/sentences';
 import { ThemeToggle } from '@/features/theme/theme-toggle';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { signOut } from '@/features/auth/stores/session-store';
-import { LOGIN_PATH } from '@/features/auth/utils/login-redirect';
+import {
+  BACKOFFICE_HOME_PATH,
+  BACKOFFICE_LOGIN_PATH,
+} from '@/features/auth/utils/login-redirect';
 import { cn } from '@/lib/utils';
 import { FlickdoneLogo } from './flickdone-logo';
 import {
@@ -95,11 +98,11 @@ function BackofficeSidebarContent() {
   const [logoutFailed, setLogoutFailed] = useState(false);
 
   // 로그아웃은 서버가 refresh 쿠키를 지워야 끝난다. 실패하면 로그인 상태 그대로 다시 시도를 안내하고,
-  // 성공하면 01 로그인으로 새로 연다 (고객 헤더와 같은 처리, frontend/README.md)
+  // 성공하면 관리자 로그인으로 새로 연다 (고객 헤더와 같은 처리, frontend/README.md)
   const logout = () => {
     startLogout(async () => {
       try {
-        await signOut(() => globalThis.location.replace(LOGIN_PATH));
+        await signOut(() => globalThis.location.replace(BACKOFFICE_LOGIN_PATH));
       } catch {
         setLogoutFailed(true);
       }
@@ -249,7 +252,7 @@ function BackofficeSidebarContent() {
 function BrandLink() {
   return (
     <Link
-      href="/ops/reviews"
+      href={BACKOFFICE_HOME_PATH}
       aria-label="flickdone 백오피스 첫 화면"
       className="flex shrink-0 items-center gap-2.5"
     >

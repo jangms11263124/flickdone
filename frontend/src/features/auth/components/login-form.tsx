@@ -7,6 +7,7 @@ import {
   useTransition,
   type ChangeEvent,
   type FormEvent,
+  type ReactNode,
 } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
@@ -19,10 +20,15 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { requestLogin } from '../api/auth-api';
 import { useHandedOverEmail } from '../hooks/use-handed-over-email';
 import { useSignedInRedirect } from '../hooks/use-signed-in-redirect';
-import { startSession, useSessionStore } from '../stores/session-store';
+import {
+  WrongLoginAudienceError,
+  startSession,
+  useSessionStore,
+} from '../stores/session-store';
 import {
   INVALID_CREDENTIALS_MESSAGE,
   LOGIN_FAILED_MESSAGE,
+  WRONG_AUDIENCE_MESSAGE,
   loginFailure,
 } from '../utils/auth-error-message';
 import {
@@ -36,25 +42,49 @@ import {
 import { focusField } from '../utils/focus-field';
 import { loginNotice } from '../utils/login-notice';
 import {
-  PASSWORD_RESET_PATH,
+  audienceOf,
   isLoginReason,
+  loginPathFor,
+  passwordResetPathFor,
   quoteNoFromNext,
   signupHref,
+  type LoginAudience,
 } from '../utils/login-redirect';
-import { AuthCard, FormAlert, FormNotice } from './auth-card';
+import {
+  AuthCard,
+  BackofficeAuthCard,
+  FormAlert,
+  FormNotice,
+} from './auth-card';
 import { SocialSignIn } from './social-sign-in';
 
 /** 비밀번호만 비운다(이메일은 남긴다). 이미 비었으면 그대로 */
 const withoutPassword = (current: LoginValues): LoginValues =>
   current.password ? { ...current, password: '' } : current;
 
+/** 받지 않는 계정 알림 아래에 붙이는, 그 계정이 로그인할 창의 링크 이름 */
+const OTHER_LOGIN_LABEL: Record<LoginAudience, string> = {
+  customer: '관리자 로그인',
+  backoffice: '고객 로그인',
+};
+
+/** 알림 아래 줄 링크. 줄 높이는 두고, 누르는 영역만 위아래로 넓힌다(44px) */
+const ALERT_LINK_CLASS =
+  'relative font-semibold underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5';
+
 /**
  * 01 로그인 (F3-01, F4-04). 이메일 · 비밀번호로 로그인하고 돌아갈 주소(next)나 역할별 기본 화면으로 보낸다.
+ * 로그인 창은 둘이다. audience가 customer면 고객 로그인(/login), backoffice면 관리자 로그인(/backoffice/login)이고
+ * 각자 자기 쪽 계정만 받는다. 다른 쪽 계정이면 로그인시키지 않고 맞는 로그인 창을 알린다.
+ * 관리자 로그인은 가입 · 소셜 로그인 · 비회원 견적 가져오기가 없다(운영자 계정은 초대로만 만든다).
+ * 비밀번호 찾기도 로그인 창마다 자기 쪽 재설정 화면으로 간다(passwordResetPathFor).
  * 비밀번호 찾기는 재설정 화면(/password-reset)으로 간다. 비밀번호 칸 오른쪽 위와, 이메일 · 비밀번호가 틀린 알림 아래에 둔다. 로그인 유지를 체크하면 14일 동안 로그인이 유지되고,
  * 체크하지 않으면 브라우저를 닫을 때 로그아웃된다(늦어도 하루 뒤, docs/api.md 2장 POST /auth/login).
  * 소셜 로그인(기업이 나중에 연결)은 붙일 때까지 숨긴다 (social-sign-in, docs/screens.md 4장 · 5장 15 · 90번)
  */
-export function LoginForm() {
+export function LoginForm({
+  audience = 'customer',
+}: Readonly<{ audience?: LoginAudience }>) {
   const searchParams = useSearchParams();
   const next = searchParams.get('next');
   const reasonParam = searchParams.get('reason');
@@ -130,7 +160,11 @@ export function LoginForm() {
           password: values.password,
           rememberMe,
         });
-        await startSession(accessToken, quoteNoFromNext(next));
+        await startSession(
+          accessToken,
+          audience === 'customer' ? quoteNoFromNext(next) : null,
+          (role) => audienceOf(role) === audience,
+        );
         // 성공이면 useSignedInRedirect가 옮기고, 그동안 버튼은 계속 잠가 둔다.
         // 실패해 이 화면에 머물면 다시 입력하지 않게 비밀번호를 그대로 둔다
         if (useSessionStore.getState().status === 'authenticated') {
@@ -139,6 +173,13 @@ export function LoginForm() {
         }
         setFormError(LOGIN_FAILED_MESSAGE);
       } catch (error) {
+        if (error instanceof WrongLoginAudienceError) {
+          // 맞는 비밀번호였으니 이 화면에 남기지 않는다
+          setValues(withoutPassword);
+          setFormError(WRONG_AUDIENCE_MESSAGE[audience]);
+          submitting.current = false;
+          return;
+        }
         const failure = loginFailure(error);
         flushSync(() => {
           if (failure.field) setErrors({ [failure.field]: failure.message });
@@ -151,10 +192,12 @@ export function LoginForm() {
     });
   };
 
-  return (
-    <AuthCard mode="login">
-      {notice && <FormNotice>{notice}</FormNotice>}
+  const backoffice = audience === 'backoffice';
+  const Card = backoffice ? BackofficeAuthCard : LoginAuthCard;
+  const otherAudience: LoginAudience = backoffice ? 'customer' : 'backoffice';
 
+  return (
+    <Card notice={notice}>
       {/* 화면이 준비되기 전에 제출돼도 비밀번호가 주소(GET)에 붙지 않게 POST로 둔다 */}
       <form
         ref={formRef}
@@ -197,7 +240,7 @@ export function LoginForm() {
             로그인 상태 유지
           </label>
           <Link
-            href={PASSWORD_RESET_PATH}
+            href={passwordResetPathFor(audience)}
             // 줄 높이는 두고, 누르는 영역만 위아래로 넓힌다(44px)
             className="relative text-label text-muted-foreground underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3 hover:text-foreground hover:underline"
           >
@@ -208,15 +251,23 @@ export function LoginForm() {
         {formError && (
           <FormAlert
             action={
-              // 틀렸다는 알림 바로 아래에서 다음 할 일(비밀번호 찾기)을 누를 수 있게 한다
-              formError === INVALID_CREDENTIALS_MESSAGE && (
+              // 알림 바로 아래에서 다음 할 일(비밀번호 찾기 · 맞는 로그인 창)을 누를 수 있게 한다
+              formError === INVALID_CREDENTIALS_MESSAGE ? (
                 <Link
-                  href={PASSWORD_RESET_PATH}
-                  // 문장 아래 줄 링크라 줄 높이는 두고, 누르는 영역만 위아래로 넓힌다(44px)
-                  className="relative font-semibold underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5"
+                  href={passwordResetPathFor(audience)}
+                  className={ALERT_LINK_CLASS}
                 >
                   비밀번호 찾기
                 </Link>
+              ) : (
+                formError === WRONG_AUDIENCE_MESSAGE[audience] && (
+                  <Link
+                    href={loginPathFor(otherAudience)}
+                    className={ALERT_LINK_CLASS}
+                  >
+                    {OTHER_LOGIN_LABEL[audience]}
+                  </Link>
+                )
               )
             }
           >
@@ -235,18 +286,35 @@ export function LoginForm() {
         </Button>
       </form>
 
-      <SocialSignIn action="로그인" />
+      {!backoffice && (
+        <>
+          <SocialSignIn action="로그인" />
 
-      <p className="text-center text-label text-muted-foreground">
-        처음이세요?{' '}
-        <Link
-          href={signupHref(next, reason)}
-          // 문장 안 링크라 줄 높이는 두고, 누르는 영역만 위아래로 넓힌다(44px). 물음과 붙어 보이지 않게 띄운다 (4차 QA 13번)
-          className="relative ml-2 font-semibold text-foreground underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5"
-        >
-          회원가입
-        </Link>
-      </p>
+          <p className="text-center text-label text-muted-foreground">
+            처음이세요?{' '}
+            <Link
+              href={signupHref(next, reason)}
+              // 문장 안 링크라 줄 높이는 두고, 누르는 영역만 위아래로 넓힌다(44px). 물음과 붙어 보이지 않게 띄운다 (4차 QA 13번)
+              className="relative ml-2 font-semibold text-foreground underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5"
+            >
+              회원가입
+            </Link>
+          </p>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** 고객 로그인 카드. 안내(왜 로그인하는지 등)는 폼 위 파란 상자로 둔다. 관리자 로그인은 제목 아래 한 줄로 둔다 */
+function LoginAuthCard({
+  children,
+  notice,
+}: Readonly<{ children: ReactNode; notice: string | null }>) {
+  return (
+    <AuthCard mode="login">
+      {notice && <FormNotice>{notice}</FormNotice>}
+      {children}
     </AuthCard>
   );
 }

@@ -433,10 +433,10 @@ export class AuthService {
   async requestPasswordReset(rawEmail: string, ip: string): Promise<void> {
     await this.consumePasswordResetLimit(ip);
     const email = normalizeEmail(rawEmail);
-    const token = await this.db.transaction(async (tx) => {
+    const issued = await this.db.transaction(async (tx) => {
       // 같은 이메일로 동시에 와도 1시간 3번을 넘지 않게 계정 행을 잠그고 센다
       const [user] = await tx
-        .select({ id: users.id })
+        .select({ id: users.id, role: users.role })
         .from(users)
         .where(
           and(
@@ -458,11 +458,15 @@ export class AuthService {
           ),
         );
       if ((sent?.n ?? 0) >= PASSWORD_RESET_MAILS_PER_HOUR) return null;
-      return issueUserToken(tx, user.id, 'PASSWORD_RESET');
+      return {
+        token: await issueUserToken(tx, user.id, 'PASSWORD_RESET'),
+        role: user.role,
+      };
     });
-    if (!token) return;
+    if (!issued) return;
+    // 메일 링크는 역할에 맞는 재설정 화면으로 간다(고객 · 관리자 로그인이 나뉘어 있다, account-tokens passwordResetLink)
     this.mailer
-      .send(passwordResetMail(this.appOrigin, email, token))
+      .send(passwordResetMail(this.appOrigin, email, issued.role, issued.token))
       .catch((error: unknown) =>
         this.logger.error(`재설정 메일 발송 실패: ${errorCode(error)}`),
       );

@@ -1,7 +1,7 @@
 import type { StatsSummaryQuery } from '../api/stats-api';
 import { DEFAULT_TREND, type TrendOptions } from './stats-trend';
 
-export const DASHBOARD_PATH = '/ops/dashboard';
+export const DASHBOARD_PATH = '/backoffice/ops/dashboard';
 /** API가 받는 가장 이른 날짜 (docs/api.md 9장 통계) */
 export const STATS_MIN_DATE = '2000-01-01';
 
@@ -63,7 +63,7 @@ export function statsQuery(range: StatsRange): StatsSummaryQuery {
 }
 
 /**
- * 그 기간(과 추이 조건)의 주소. 정하지 않았거나 기본값이면 쓰지 않아 기본이면 쿼리 없이 `/ops/dashboard`
+ * 그 기간(과 추이 조건)의 주소. 정하지 않았거나 기본값이면 쓰지 않아 기본이면 쿼리 없이 `/backoffice/ops/dashboard`
  */
 export function statsHref(
   range: StatsRange,

@@ -29,10 +29,11 @@ import {
 } from '../utils/auth-validation';
 import { focusField } from '../utils/focus-field';
 import {
-  LOGIN_PATH,
-  PASSWORD_RESET_PATH,
   homePathFor,
   loginAfterPasswordChangeHref,
+  loginPathFor,
+  passwordResetPathFor,
+  type LoginAudience,
 } from '../utils/login-redirect';
 import { AuthFrame, FormAlert } from './auth-card';
 import { AuthNotice } from './auth-notice';
@@ -49,9 +50,13 @@ const withoutPasswords = (current: NewPasswordValues): NewPasswordValues =>
  * 로그인 화면은 "비밀번호를 바꿨어요"를 안내한다. 링크는 1시간 동안 한 번만 쓸 수 있다 (docs/api.md 2장).
  * 링크를 쓸 수 없으면(400 TOKEN_INVALID) 폼 대신 메일을 다시 받으라는 안내를 보인다.
  * 다른 계정으로 로그인한 채 바꿨으면 로그인 화면이 그 사람을 바로 다른 화면으로 보내 안내를 못 보므로, 여기서 바꿨다고 알린다(docs/screens.md 5장 66번).
- * 토큰이 맞는지 미리 묻는 API가 없어서 이 안내는 제출한 뒤에 나온다
+ * 토큰이 맞는지 미리 묻는 API가 없어서 이 안내는 제출한 뒤에 나온다.
+ * audience가 backoffice면(운영자 · 관리자 메일 링크 `/backoffice/password-reset?token=…`) 바꾼 뒤 관리자 로그인으로 보낸다
  */
-export function PasswordResetChange({ token }: Readonly<{ token: string }>) {
+export function PasswordResetChange({
+  token,
+  audience = 'customer',
+}: Readonly<{ token: string; audience?: LoginAudience }>) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const noticeTitleRef = useRef<HTMLHeadingElement>(null);
@@ -129,7 +134,7 @@ export function PasswordResetChange({ token }: Readonly<{ token: string }>) {
         noticeTitleRef.current?.focus();
         return;
       }
-      router.replace(loginAfterPasswordChangeHref());
+      router.replace(loginAfterPasswordChangeHref(audience));
     });
   };
 
@@ -140,7 +145,11 @@ export function PasswordResetChange({ token }: Readonly<{ token: string }>) {
         icon={MailX}
         title="링크를 쓸 수 없어요"
         description="재설정 메일을 다시 받아주세요"
-        action={{ href: PASSWORD_RESET_PATH, label: '메일 다시 받기' }}
+        action={{
+          href: passwordResetPathFor(audience),
+          label: '메일 다시 받기',
+        }}
+        loginPath={loginPathFor(audience)}
       />
     );
   }
@@ -191,7 +200,7 @@ export function PasswordResetChange({ token }: Readonly<{ token: string }>) {
       {/* 메일 링크로 바로 온 화면이라 바꾸지 않고 나갈 길을 둔다 (재설정 요청 화면과 같음) */}
       <p className="text-center">
         <Link
-          href={LOGIN_PATH}
+          href={loginPathFor(audience)}
           className="inline-flex min-h-11 items-center text-label text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
         >
           로그인으로 돌아가기

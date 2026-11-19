@@ -170,14 +170,14 @@ describe('추이 차트', () => {
       target: { value: 'REVENUE' },
     });
     expect(navigation.router.replace).toHaveBeenLastCalledWith(
-      '/ops/dashboard?from=2026-10-01&to=2026-10-31&metric=REVENUE',
+      '/backoffice/ops/dashboard?from=2026-10-01&to=2026-10-31&metric=REVENUE',
       { scroll: false },
     );
     fireEvent.change(screen.getByLabelText('단위'), {
       target: { value: 'WEEK' },
     });
     expect(navigation.router.replace).toHaveBeenLastCalledWith(
-      '/ops/dashboard?from=2026-10-01&to=2026-10-31&granularity=WEEK',
+      '/backoffice/ops/dashboard?from=2026-10-01&to=2026-10-31&granularity=WEEK',
       { scroll: false },
     );
   });
@@ -196,7 +196,7 @@ describe('추이 차트', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: '조회' }));
     expect(navigation.router.push).toHaveBeenCalledWith(
-      '/ops/dashboard?from=2026-10-01&metric=REVENUE&granularity=WEEK',
+      '/backoffice/ops/dashboard?from=2026-10-01&metric=REVENUE&granularity=WEEK',
       { scroll: false },
     );
   });

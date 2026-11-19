@@ -24,9 +24,11 @@
 
     src/
     ├── app/             라우팅·페이지·레이아웃만
-    │   ├── (auth)/        로그인·가입 01 (고객·운영자 공용)
+    │   ├── (auth)/        고객 로그인·가입 01, 비밀번호 재설정, 초대 수락
     │   ├── (customer)/    고객 화면 02~08
-    │   └── (backoffice)/  운영자 화면 09~13 (/ops, /admin)
+    │   └── backoffice/    백오피스 (/backoffice/…)
+    │       ├── (auth)/      관리자 로그인 · 비밀번호 재설정 (/backoffice/login, /backoffice/password-reset)
+    │       └── (console)/   운영자 화면 09~13 (/backoffice/ops, /backoffice/admin)
     ├── assets/          폰트·아이콘 원본
     ├── components/      공통 컴포넌트 (layout/, ui/)
     ├── features/        기능별 api·components·hooks·stores·types
@@ -34,7 +36,8 @@
     ├── shared/          여러 기능이 함께 쓰는 constants·hooks·types
     └── styles/          전역 스타일·디자인 토큰·글꼴 설정
 
-- `(auth)`, `(customer)`, `(backoffice)`는 주소에 나타나지 않는 라우트 그룹이다. 그룹마다 레이아웃(고객 헤더, 백오피스 사이드바 등)을 따로 둔다.
+- `(auth)`, `(customer)`, `(console)`은 주소에 나타나지 않는 라우트 그룹이다. 그룹마다 레이아웃(고객 헤더, 백오피스 사이드바 등)을 따로 둔다.
+- 백오피스는 고객 화면과 주소 · 로그인 창을 나눈다. 화면은 모두 `/backoffice` 아래에 있고 로그인은 `/backoffice/login`이다. 옮기기 전 주소(`/ops/…`, `/admin/…`)는 `next.config.ts`의 `redirects`가 새 주소로 넘긴다.
 - 화면별 라우트·담당은 [docs/screens.md](../docs/screens.md).
 - 아직 파일이 없는 폴더는 처음 쓰는 작업에서 만든다. 정적 파일은 `src/` 밖의 `public/`에 둔다.
 
@@ -211,7 +214,9 @@
 - 파일(견적서 · 주문서 PDF)은 `apiDownload(path)`로 받는다. 회원은 토큰을 헤더로 보내야 해서 링크(`<a href>`)로 바로 열지 않는다. `{ blob, fileName }`(이름은 `Content-Disposition`, 없으면 `null`)을 돌려주고 실패는 `apiRequest`와 같은 `ApiError`다. 저장은 `@/lib/save-file`의 `saveFile(blob, fileName)`(예: `features/quotes/hooks/use-quote-pdf.ts`).
 - 로그인이 필요한 변경 신호(SSE)는 `openEventStream(path, { onOpen, onMessage, signal })`으로 연다. 브라우저 `EventSource`는 `Authorization` 헤더를 붙일 수 없어 fetch로 읽는다. 다시 연결 · 무신호 감시는 부르는 쪽이 정한다(예: `features/model-jobs/hooks/use-model-job.ts`).
 - 로그인 상태는 `@/features/auth/hooks/use-session`의 `useSession()`(`status`: `loading`·`authenticated`·`guest`, `user.role`)으로 읽는다. 앱을 열 때 루트 레이아웃이 refresh 쿠키로 되살린다.
-- 로그인이 필요한 화면은 `@/features/auth/components/require-auth`의 `<RequireAuth roles={['CUSTOMER']}>`처럼 감싼다. 비회원이면 `/login?next=<지금 주소>`로, 역할이 맞지 않으면 그 역할의 기본 화면(`homePathFor`)으로 보낸다.
+- 로그인이 필요한 화면은 `@/features/auth/components/require-auth`의 `<RequireAuth roles={['CUSTOMER']}>`처럼 감싼다. 비회원이면 `/login?next=<지금 주소>`로(백오피스 주소면 `/backoffice/login?next=<지금 주소>`로, `loginHref`), 역할이 맞지 않으면 그 역할의 기본 화면(`homePathFor`)으로 보낸다.
+- 비밀번호 재설정도 로그인 창마다 자기 쪽 화면을 쓴다(`passwordResetPathFor`, `<PasswordReset audience>`). 메일 링크가 어느 쪽으로 갈지는 백엔드가 계정 역할로 정하고(`passwordResetLink`), 바꾼 뒤에는 그 화면의 로그인 창으로 보낸다.
+- 로그인 창은 둘이다. 고객 로그인(`/login`)은 고객 계정만, 관리자 로그인(`/backoffice/login`)은 운영자 · 관리자 계정만 받는다(`<LoginForm audience>`). 다른 쪽 계정으로 로그인하면 세션을 시작하지 않고 서버 로그인도 끝낸 뒤(`startSession`의 `accepts`, `WrongLoginAudienceError`) 맞는 로그인 창 링크를 알린다. 로그인한 사람이 로그인 화면에 오면 `signedInPath`가 그 역할이 쓰는 쪽 주소로만 보낸다.
 - 로그인 후 이동은 `safeNextPath()`로 우리 사이트(같은 출처) 경로만 허용한다. 문자열로 검사하지 말고 이 함수를 쓴다(탭·줄바꿈·`\` 우회).
 - 로그아웃(`signOut`)은 서버가 refresh 쿠키를 지워야 끝난다. 실패하면 로그인 상태가 그대로이고 오류를 던지므로 화면에서 다시 시도를 안내한다. 성공하면 다른 탭도 함께 로그아웃된다.
 

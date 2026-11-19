@@ -49,7 +49,7 @@ describe('상태 칸', () => {
 
   it('누르면 그 상태의 주문을 납기와 상관없이 목록에서 본다', () => {
     expect(ordersOfStatusHref('PRINTING')).toBe(
-      '/ops/orders?status=PRINTING&due=ALL',
+      '/backoffice/ops/orders?status=PRINTING&due=ALL',
     );
   });
 });

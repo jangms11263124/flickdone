@@ -73,8 +73,6 @@ describe('loginNotice', () => {
     ['/quotes/Q-261027-0001/order?step=2', '로그인하면 이 견적으로'],
     ['/quotes', '내 주문 · 견적을 보려면'],
     ['/orders/ORD-261027-0001', '내 주문 · 견적을 보려면'],
-    ['/ops/reviews', '운영자 계정으로'],
-    ['/admin/masters', '운영자 계정으로'],
   ])('%j → %j로 시작하는 안내', (next, start) => {
     expect(loginNotice(next)).toMatch(new RegExp(`^${start}`));
   });
@@ -86,10 +84,16 @@ describe('loginNotice', () => {
     },
   );
 
-  it.each(['/', '/signup', '/quote/new', '/orders-archive', '/administrator'])(
-    '로그인이 필요한 화면이 아니면(%j) 안내하지 않는다',
-    (next) => {
-      expect(loginNotice(next)).toBeNull();
-    },
-  );
+  // 백오피스 주소는 관리자 로그인으로 가고, 그 카드가 어느 계정으로 로그인하는지 알린다
+  it.each([
+    '/',
+    '/signup',
+    '/quote/new',
+    '/orders-archive',
+    '/administrator',
+    '/backoffice/ops/reviews',
+    '/backoffice/admin/masters',
+  ])('로그인이 필요한 화면이 아니면(%j) 안내하지 않는다', (next) => {
+    expect(loginNotice(next)).toBeNull();
+  });
 });

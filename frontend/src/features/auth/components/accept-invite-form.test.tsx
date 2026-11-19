@@ -52,7 +52,7 @@ describe('AcceptInviteForm', () => {
 
     await waitFor(() =>
       expect(router.replace).toHaveBeenCalledWith(
-        '/login?reason=invite-accepted',
+        '/backoffice/login?reason=invite-accepted',
       ),
     );
     expect(calls).toHaveLength(1);
@@ -110,7 +110,7 @@ describe('AcceptInviteForm', () => {
     expect(document.activeElement).toBe(title);
     expect(
       screen.getByRole('link', { name: '로그인하기' }).getAttribute('href'),
-    ).toBe('/login');
+    ).toBe('/backoffice/login');
     expect(screen.getByText(/관리자에게 초대 메일을 다시 보내/)).toBeTruthy();
     expect(passwordInput('password')).toBeNull();
     expect(router.replace).not.toHaveBeenCalled();
@@ -216,7 +216,7 @@ describe('AcceptInviteForm', () => {
     expect(document.activeElement).toBe(title);
     expect(
       screen.getByRole('link', { name: '계속하기' }).getAttribute('href'),
-    ).toBe('/ops/reviews');
+    ).toBe('/backoffice/ops/reviews');
     expect(
       screen.queryByRole('link', { name: '로그인으로 돌아가기' }),
     ).toBeNull();

@@ -94,7 +94,7 @@ function setup(
       }}
       retry={vi.fn()}
       refresh={vi.fn()}
-      clearHref="/ops/reviews"
+      clearHref="/backoffice/ops/reviews"
     />,
   );
 }

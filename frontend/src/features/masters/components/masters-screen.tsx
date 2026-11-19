@@ -92,7 +92,7 @@ export function MastersScreen() {
       <div className="grid gap-6 p-4 md:p-8">
         <div className="flex justify-end">
           <Link
-            href="/admin/pricing-policies"
+            href="/backoffice/admin/pricing-policies"
             className={buttonVariants({ size: 'sm' })}
           >
             단가 정책 · 버전 이력

@@ -29,7 +29,7 @@ const operator: SessionUser = {
 };
 
 beforeEach(() => {
-  globalThis.history.replaceState(null, '', '/admin/masters?page=2');
+  globalThis.history.replaceState(null, '', '/backoffice/admin/masters?page=2');
   useSessionStore.setState({ status: 'authenticated', user: operator });
   setAccessToken('operator-session');
 });
@@ -53,7 +53,7 @@ describe('백오피스 인증·권한 오류', () => {
       />,
     );
     expect(router.replace).toHaveBeenCalledExactlyOnceWith(
-      '/login?next=%2Fadmin%2Fmasters%3Fpage%3D2',
+      '/backoffice/login?next=%2Fbackoffice%2Fadmin%2Fmasters%3Fpage%3D2',
     );
     expect(screen.queryByRole('alert')).toBeNull();
     expect(reset).not.toHaveBeenCalled();
@@ -100,7 +100,7 @@ describe('백오피스 인증·권한 오류', () => {
     );
     expect(
       screen.getByRole('link', { name: '첫 화면으로' }).getAttribute('href'),
-    ).toBe('/ops/reviews');
+    ).toBe('/backoffice/ops/reviews');
     expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull();
     expect(countCalls(calls, 'POST /api/v1/auth/refresh')).toBe(0);
     expect(countCalls(calls, 'PATCH /api/v1/admin/policy')).toBe(1);

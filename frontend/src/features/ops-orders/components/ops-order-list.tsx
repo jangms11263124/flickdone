@@ -112,13 +112,13 @@ export function OpsOrderList() {
       <div className="grid gap-6 p-4 md:p-8">
         <nav aria-label="주문 목록 바로가기" className="flex flex-wrap gap-2">
           <Link
-            href="/ops/orders"
+            href="/backoffice/ops/orders"
             className={buttonVariants({ variant: 'secondary' })}
           >
             기본 업무
           </Link>
           <Link
-            href="/ops/orders?status=ALL&due=ALL"
+            href="/backoffice/ops/orders?status=ALL&due=ALL"
             className={buttonVariants({ variant: 'secondary' })}
           >
             전체 이력
@@ -184,7 +184,7 @@ function OpsOrderResults({
           첫 페이지
         </Link>
         <Link
-          href="/ops/orders"
+          href="/backoffice/ops/orders"
           className="text-label underline underline-offset-4"
         >
           조회 조건 초기화

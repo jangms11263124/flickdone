@@ -37,7 +37,7 @@ const CARD = 'rounded-card border border-border bg-card p-4';
 /**
  * 주문 현황판 (12, F4-05, GET /admin/stats/summary). 상태별 주문 수(지금 상태)와 기간의 접수 건수·매출(부가세 제외)을 보인다.
  * 기간은 주소(`?from=&to=`)에 두어 새로고침·뒤로 가기에도 유지된다. 운영자·관리자 모두 볼 수 있고
- * 접근 제어는 (backoffice)/layout.tsx의 RequireAuth가 맡는다. 아래에 주문·매출 추이 차트(83, GET /admin/stats/timeseries)가 이어진다. 지표·단위는 주소(`?metric=&granularity=`)에 둔다
+ * 접근 제어는 backoffice/(console)/layout.tsx의 RequireAuth가 맡는다. 아래에 주문·매출 추이 차트(83, GET /admin/stats/timeseries)가 이어진다. 지표·단위는 주소(`?metric=&granularity=`)에 둔다
  */
 export function OpsDashboard() {
   const params = useSearchParams();

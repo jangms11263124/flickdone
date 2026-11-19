@@ -84,7 +84,7 @@ pnpm --filter backend start:dev                # http://localhost:3000/api/v1/he
 1. 마이그레이션은 CI 배포가 미적용 SQL을 보여 주고 승인(`approve-migrations-and-deploy`) 뒤 마이그레이션 이미지로 적용한다([WEB.md](../infra/WEB.md))
 2. 그 DB의 `DATABASE_URL`을 넣고 `db:seed -- <정책 파일 경로>`로 첫 단가 정책 등록. 경로는 꼭 준다(없으면 종료 코드 2). `backend/`에서 실행되므로 저장소 정책 파일은 `../AI/ai_mvp/assets/pricing-policy.json`, 같은 버전이 있으면 건너뛴다
 3. 통계 읽기 로그인 만들기([아래](#자연어-통계-조회-읽기-계정-0021))
-4. 그 DB의 `DATABASE_URL`과 `APP_ORIGIN`을 넣고 `admin:invite -- <이메일>`을 실행해 첫 관리자 초대(`APP_ORIGIN`이 없으면 링크가 localhost로 감). 다음 직원은 화면(`/admin/users`)에서 초대한다
+4. 그 DB의 `DATABASE_URL`과 `APP_ORIGIN`을 넣고 `admin:invite -- <이메일>`을 실행해 첫 관리자 초대(`APP_ORIGIN`이 없으면 링크가 localhost로 감). 다음 직원은 화면(`/backoffice/admin/users`)에서 초대한다
 5. 관리자가 `POST /admin/service-clients`로 GPU 워커(`GPU_WORKER`)·MES(`PRODUCTION_READ`·`PRODUCTION_EVENT_WRITE`·`SHIPMENT_WRITE`) 토큰을 발급해 각 서버에 넣는다([API 8장](../docs/api.md#외부-시스템-토큰--adminservice-clients))
 
 2·4는 저장소 체크아웃에서 대상 DB 환경 값으로 실행한다. 실행 이미지에는 ts-node·`src/`가 없고, 마이그레이션 이미지에는 정책 JSON이 없다.

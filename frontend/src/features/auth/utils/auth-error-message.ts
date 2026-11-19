@@ -29,6 +29,15 @@ export const EMAIL_TAKEN_MESSAGE = '이미 가입한 이메일이에요.';
 export const INVALID_CREDENTIALS_MESSAGE =
   '이메일과 비밀번호를 다시 확인해주세요.';
 /**
+ * 로그인 창이 받지 않는 계정으로 로그인했을 때 (session-store WrongLoginAudienceError).
+ * 고객 로그인은 운영자 · 관리자 계정을, 관리자 로그인은 고객 계정을 받지 않는다.
+ * 로그인 화면은 이 알림 아래에 맞는 로그인 창으로 가는 링크를 붙인다 (login-form)
+ */
+export const WRONG_AUDIENCE_MESSAGE = {
+  customer: '운영자 계정이에요. 관리자 로그인에서 로그인해주세요.',
+  backoffice: '운영자 계정이 아니에요. 고객 로그인에서 로그인해주세요.',
+} as const;
+/**
  * 요청 제한(429). 서버 오류와 같은 '잠시 후'만 보이면 고객이 바로 다시 눌러 계속 막히므로 얼마나 기다릴지 붙인다.
  * 로그인 실패 제한은 30초부터 두 배씩 최대 5분, 가입은 IP당 1시간 10회다 (docs/api.md 2장 호출 제한)
  */

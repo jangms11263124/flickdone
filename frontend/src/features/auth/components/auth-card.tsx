@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Info } from 'lucide-react';
+import { Fragment, type ReactNode } from 'react';
+import { CircleCheck, Info } from 'lucide-react';
 import { Sentences } from '@/components/ui/sentences';
 
 type AuthMode = 'login' | 'signup';
@@ -142,6 +142,50 @@ export function AuthCard({
         {children}
       </AuthFrame>
     </AuthColumns>
+  );
+}
+
+/**
+ * 관리자 로그인(/backoffice/login) 카드. 운영자 · 관리자만 쓰는 화면이라 서비스 소개 없이 카드 하나만 가운데 둔다.
+ * 제목 아래 한 줄로 어느 계정으로 로그인하는지 알린다.
+ * 방금 끝낸 일의 안내(notice: 비밀번호를 바꿨어요 · 계정을 활성화했어요)가 있으면 그 한 줄 자리에 옅은 초록 바탕 · 초록 체크와 함께 둔다.
+ * 둘 다 '로그인하세요'로 끝나 같은 말이 겹쳐서 기본 한 줄은 뺀다. 고객 로그인의 파란 상자(FormNotice)는 문장마다 줄을 바꿔
+ * 짧은 두 줄 옆이 비어 보여, 여기서는 한 줄로 둔다
+ */
+export function BackofficeAuthCard({
+  children,
+  notice,
+}: Readonly<{ children: ReactNode; notice?: string | null }>) {
+  return (
+    <AuthFrame>
+      <div className="grid gap-2">
+        <h1 id="auth-title" className="text-section">
+          관리자 로그인
+        </h1>
+        {notice ? (
+          // 옅은 초록 바탕은 입력 칸과 같은 폭으로 둔다. 글을 한 줄로 두어 바탕 오른쪽이 비지 않는다
+          <p className="mt-1 flex items-start gap-2 rounded-field bg-success-bg px-3 py-2.5 text-label">
+            <CircleCheck
+              className="mt-0.5 size-4 shrink-0 text-success"
+              aria-hidden="true"
+            />
+            {/* 넓으면 한 줄, 좁으면 문장 사이에서만 줄을 바꾼다(문장 중간에서 끊기지 않게) */}
+            <span>
+              {notice.split(/(?<=\.)\s+/).map((sentence) => (
+                <Fragment key={sentence}>
+                  <span className="inline-block">{sentence}</span>{' '}
+                </Fragment>
+              ))}
+            </span>
+          </p>
+        ) : (
+          <p className="text-body text-muted-foreground">
+            관리자 계정으로 로그인하세요
+          </p>
+        )}
+      </div>
+      {children}
+    </AuthFrame>
   );
 }
 

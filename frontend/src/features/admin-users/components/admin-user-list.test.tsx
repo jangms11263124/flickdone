@@ -114,14 +114,14 @@ describe('관리자 사용자 목록', () => {
       target: { value: 'ADMIN' },
     });
     expect(navigation.router.replace).toHaveBeenLastCalledWith(
-      '/admin/users?role=ADMIN&status=INVITED',
+      '/backoffice/admin/users?role=ADMIN&status=INVITED',
       { scroll: false },
     );
     fireEvent.change(screen.getByLabelText('상태'), {
       target: { value: '' },
     });
     expect(navigation.router.replace).toHaveBeenLastCalledWith(
-      '/admin/users?role=OPERATOR',
+      '/backoffice/admin/users?role=OPERATOR',
       { scroll: false },
     );
   });
@@ -135,10 +135,10 @@ describe('관리자 사용자 목록', () => {
     await screen.findByRole('table');
     expect(
       screen.getByRole('link', { name: '다음 페이지' }).getAttribute('href'),
-    ).toBe('/admin/users?role=CUSTOMER&page=3');
+    ).toBe('/backoffice/admin/users?role=CUSTOMER&page=3');
     expect(
       screen.getByRole('link', { name: '이전 페이지' }).getAttribute('href'),
-    ).toBe('/admin/users?role=CUSTOMER');
+    ).toBe('/backoffice/admin/users?role=CUSTOMER');
   });
 
   it('조건에 맞는 사용자가 없으면 안내하고 조건 초기화 링크를 둔다', async () => {
@@ -152,7 +152,7 @@ describe('관리자 사용자 목록', () => {
       screen
         .getByRole('link', { name: '조회 조건 초기화' })
         .getAttribute('href'),
-    ).toBe('/admin/users');
+    ).toBe('/backoffice/admin/users');
     expect(screen.queryByRole('table')).toBeNull();
   });
 
@@ -172,7 +172,7 @@ describe('관리자 사용자 목록', () => {
     ).toBeTruthy();
     expect(
       screen.getByRole('link', { name: '첫 페이지' }).getAttribute('href'),
-    ).toBe('/admin/users?role=ADMIN');
+    ).toBe('/backoffice/admin/users?role=ADMIN');
   });
 
   it('긴 이메일·이름은 칸에서 줄여 보이고 전체는 title로 남긴다', async () => {

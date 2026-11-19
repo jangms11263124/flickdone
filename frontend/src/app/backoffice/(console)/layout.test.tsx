@@ -9,7 +9,10 @@ import {
 } from '@/lib/api/test-backend';
 import type { SessionUser } from '@/features/auth/types/session';
 
-const nav = vi.hoisted(() => ({ pathname: '/ops/reviews', replace: vi.fn() }));
+const nav = vi.hoisted(() => ({
+  pathname: '/backoffice/ops/reviews',
+  replace: vi.fn(),
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => nav,
   usePathname: () => nav.pathname,
@@ -24,13 +27,13 @@ const account = (role: SessionUser['role']): SessionUser => ({
 });
 
 const routes = [
-  '/ops/reviews',
-  '/ops/orders',
-  '/ops/dashboard',
-  '/admin/masters',
-  '/admin/pricing-policies',
-  '/admin/review-rules',
-  '/admin/users',
+  '/backoffice/ops/reviews',
+  '/backoffice/ops/orders',
+  '/backoffice/ops/dashboard',
+  '/backoffice/admin/masters',
+  '/backoffice/admin/pricing-policies',
+  '/backoffice/admin/review-rules',
+  '/backoffice/admin/users',
 ] as const;
 
 async function load() {
@@ -54,8 +57,8 @@ let subject: Awaited<ReturnType<typeof load>>;
 
 beforeEach(async () => {
   vi.resetModules();
-  nav.pathname = '/ops/reviews';
-  globalThis.history.replaceState(null, '', '/ops/reviews');
+  nav.pathname = '/backoffice/ops/reviews';
+  globalThis.history.replaceState(null, '', '/backoffice/ops/reviews');
   globalThis.sessionStorage.clear();
   subject = await load();
 });
@@ -76,7 +79,7 @@ function open(path: string, bootstrap = false) {
     <>
       {bootstrap && <SessionBootstrap />}
       <BackofficeLayout params={params}>
-        {path.startsWith('/admin/users') ? (
+        {path.startsWith('/backoffice/admin/users') ? (
           <UsersLayout params={params}>{content}</UsersLayout>
         ) : (
           content
@@ -105,7 +108,7 @@ describe('백오피스 직접 주소 접근', () => {
       expect(screen.queryByText('보호된 본문')).toBeNull();
       expect(screen.queryByRole('navigation')).toBeNull();
       expect(nav.replace).toHaveBeenCalledExactlyOnceWith(
-        `/login?next=${encodeURIComponent(`${path}?page=2&status=OPEN`)}`,
+        `/backoffice/login?next=${encodeURIComponent(`${path}?page=2&status=OPEN`)}`,
       );
     },
   );
@@ -128,9 +131,11 @@ describe('백오피스 직접 주소 접근', () => {
     });
     open(path);
     expect(screen.queryByRole('link', { name: '사용자 · 역할' })).toBeNull();
-    if (path === '/admin/users') {
+    if (path === '/backoffice/admin/users') {
       expect(screen.queryByText('보호된 본문')).toBeNull();
-      expect(nav.replace).toHaveBeenCalledExactlyOnceWith('/ops/reviews');
+      expect(nav.replace).toHaveBeenCalledExactlyOnceWith(
+        '/backoffice/ops/reviews',
+      );
     } else {
       expect(screen.getByText('보호된 본문')).toBeTruthy();
       expect(nav.replace).not.toHaveBeenCalled();
@@ -156,13 +161,15 @@ describe('백오피스 직접 주소 접근', () => {
       status: 'authenticated',
       user: account('ADMIN'),
     });
-    open('/admin/users');
+    open('/backoffice/admin/users');
     act(() => {
       subject.useSessionStore.setState({ user: account('OPERATOR') });
     });
     expect(screen.queryByText('보호된 본문')).toBeNull();
     expect(screen.queryByRole('link', { name: '사용자 · 역할' })).toBeNull();
-    expect(nav.replace).toHaveBeenCalledExactlyOnceWith('/ops/reviews');
+    expect(nav.replace).toHaveBeenCalledExactlyOnceWith(
+      '/backoffice/ops/reviews',
+    );
   });
 });
 
@@ -179,7 +186,7 @@ describe('공통 세션 복원·API와 백오피스 연결', () => {
             finishMe = resolve;
           }),
       });
-      open('/admin/pricing-policies', true);
+      open('/backoffice/admin/pricing-policies', true);
       await waitFor(() => expect(countCalls(calls, 'GET /api/v1/me')).toBe(1));
       expect(screen.queryByText('보호된 본문')).toBeNull();
       expect(screen.queryByRole('navigation')).toBeNull();
@@ -199,10 +206,10 @@ describe('공통 세션 복원·API와 백오피스 연결', () => {
     fakeBackend({
       'POST /api/v1/auth/refresh': () => apiError(401, 'UNAUTHORIZED'),
     });
-    open('/ops/orders?page=3', true);
+    open('/backoffice/ops/orders?page=3', true);
     await waitFor(() =>
       expect(nav.replace).toHaveBeenCalledWith(
-        '/login?next=%2Fops%2Forders%3Fpage%3D3',
+        '/backoffice/login?next=%2Fbackoffice%2Fops%2Forders%3Fpage%3D3',
       ),
     );
     expect(screen.queryByText('보호된 본문')).toBeNull();
@@ -219,7 +226,7 @@ describe('공통 세션 복원·API와 백오피스 연결', () => {
       status: 'authenticated',
       user: account('OPERATOR'),
     });
-    open('/admin/masters');
+    open('/backoffice/admin/masters');
     await act(async () => {
       await expect(subject.apiRequest('/admin/policy')).rejects.toMatchObject({
         status: 401,
@@ -229,7 +236,7 @@ describe('공통 세션 복원·API와 백오피스 연결', () => {
     expect(screen.queryByText('보호된 본문')).toBeNull();
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(nav.replace).toHaveBeenCalledExactlyOnceWith(
-      '/login?next=%2Fadmin%2Fmasters',
+      '/backoffice/login?next=%2Fbackoffice%2Fadmin%2Fmasters',
     );
   });
 
@@ -237,7 +244,7 @@ describe('공통 세션 복원·API와 백오피스 연결', () => {
     fakeBackend({
       'POST /api/v1/auth/refresh': () => apiError(503, 'INTERNAL_ERROR'),
     });
-    open('/ops/reviews');
+    open('/backoffice/ops/reviews');
     await act(async () => {
       await expect(subject.restoreSession()).rejects.toMatchObject({
         status: 503,

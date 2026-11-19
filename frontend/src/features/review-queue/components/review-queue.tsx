@@ -156,7 +156,7 @@ export function ReviewQueue({
             </NativeSelect>
           </Field>
           <Link
-            href="/ops/reviews"
+            href="/backoffice/ops/reviews"
             className={buttonVariants({ variant: 'quiet' })}
           >
             초기화
@@ -261,7 +261,7 @@ function ReviewListResults({
             href={
               outOfRange
                 ? reviewQueueHref({ ...query, page: 1 })
-                : '/ops/reviews'
+                : '/backoffice/ops/reviews'
             }
             className={cn(buttonVariants(), 'mb-6')}
           >
