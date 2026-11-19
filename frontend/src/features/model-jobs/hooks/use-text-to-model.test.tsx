@@ -512,7 +512,8 @@ describe('useTextToModel', () => {
     });
 
     expect(server.calls[1]?.body).toEqual({
-      text: '귀여운 키링 하얀 고양이',
+      text: '하얀 고양이',
+      previousTexts: ['귀여운 키링'],
       sourceFileId: null,
     });
     // 합친 글로 다시 읽어도 말풍선은 보낸 차례대로 나눈다
@@ -526,29 +527,93 @@ describe('useTextToModel', () => {
       await result.current.appendText('꼬리는 위로');
     });
     expect(server.calls[2]?.body).toMatchObject({
-      text: '귀여운 키링 하얀 고양이 꼬리는 위로',
+      text: '꼬리는 위로',
+      previousTexts: ['귀여운 키링', '하얀 고양이'],
     });
     expect(result.current.state).toMatchObject({
       parts: ['귀여운 키링', '하얀 고양이', '꼬리는 위로'],
     });
   });
 
-  it('덧붙인 글이 500자를 넘으면 보내지 않고 오류만 보인다', async () => {
+  it('앞 요청이 500자여도 다음 요청은 별도로 500자까지 보낸다', async () => {
     const server = sseBackend({
       [INTERPRET]: () => json(200, interpretation()),
     });
     const { result } = renderHook(() => useTextToModel());
     await act(async () => {
-      await result.current.interpret('아기 고양이 키링');
+      await result.current.interpret('나'.repeat(500));
     });
 
     await act(async () => {
       await result.current.appendText('가'.repeat(500));
     });
 
-    expect(countCalls(server.calls, INTERPRET)).toBe(1);
+    expect(countCalls(server.calls, INTERPRET)).toBe(2);
     expect(result.current.state.step).toBe('confirm');
-    expect(result.current.interpretError).toBe('글을 더 짧게 써주세요.');
+    expect(server.calls[1]?.body).toMatchObject({
+      text: '가'.repeat(500),
+      previousTexts: ['나'.repeat(500)],
+    });
+    await act(async () => {
+      await result.current.appendText('가'.repeat(501));
+    });
+    expect(countCalls(server.calls, INTERPRET)).toBe(2);
+    expect(result.current.interpretError).toBe('한 번에 500자까지 보내주세요.');
+  });
+
+  it('첫 요청도 501자면 보내지 않고, 500자로 고친 뒤 보낼 수 있다', async () => {
+    const server = sseBackend({
+      [INTERPRET]: () => json(200, interpretation()),
+    });
+    const { result } = renderHook(() => useTextToModel());
+    await act(async () => {
+      await result.current.send('가'.repeat(501));
+    });
+    expect(countCalls(server.calls, INTERPRET)).toBe(0);
+    expect(result.current.state.step).toBe('idle');
+    await act(async () => {
+      await result.current.send('가'.repeat(500));
+    });
+    expect(countCalls(server.calls, INTERPRET)).toBe(1);
+    expect(result.current.interpretError).toBeNull();
+  });
+
+  it('되물음도 500자씩 따로 받고 누적 이력 보호 한도는 별도로 안내한다', async () => {
+    const server = sseBackend({
+      [INTERPRET]: () =>
+        json(
+          200,
+          interpretation({
+            kind: 'NEEDS_CLARIFICATION',
+            plan: null,
+            questionsKo: ['어떤 모양인가요?'],
+          }),
+        ),
+    });
+    const { result } = renderHook(() => useTextToModel());
+    await act(async () => {
+      await result.current.send('가'.repeat(500));
+    });
+    await act(async () => {
+      await result.current.send('나'.repeat(500));
+    });
+    expect(server.calls[1]?.body).toMatchObject({
+      text: '나'.repeat(500),
+      previousTexts: ['가'.repeat(500)],
+    });
+    for (let i = 2; i < 40; i++) {
+      await act(async () => {
+        await result.current.send('수정');
+      });
+    }
+    expect(countCalls(server.calls, INTERPRET)).toBe(40);
+    await act(async () => {
+      await result.current.send('다시 수정');
+    });
+    expect(countCalls(server.calls, INTERPRET)).toBe(40);
+    expect(result.current.interpretError).toBe(
+      '대화가 길어졌어요. 새로 시작해 주세요.',
+    );
   });
 
   it('수치 고치기 · 그만 만들기: 고른 값이 그대로 있는 확인 카드로 돌아간다', async () => {

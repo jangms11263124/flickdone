@@ -9,6 +9,7 @@ import {
 } from '@/lib/api';
 import {
   MAX_MODEL_TEXT,
+  MAX_MODEL_MESSAGES,
   type ModelInterpretation,
   type ModelJobCreateBody,
 } from '../api/contract';
@@ -342,6 +343,16 @@ export function useTextToModel({
     parts: readonly string[] = [text],
   ): Promise<boolean> => {
     if (busy.current.interpreting) return false;
+    if (
+      parts.some((part) => !part.trim() || part.trim().length > MAX_MODEL_TEXT)
+    ) {
+      setInterpretError('한 번에 500자까지 보내주세요.');
+      return false;
+    }
+    if (parts.length > MAX_MODEL_MESSAGES) {
+      setInterpretError('대화가 길어졌어요. 새로 시작해 주세요.');
+      return false;
+    }
     // 만드는 동안 해석으로 넘어가면 그 작업을 더는 따라가지 않는다(다 만들어도 모양 목록에 붙지 않음)
     // 불러오지 못한 작업(없어짐 등)은 따라갈 수 없으니 막지 않는다
     if (
@@ -360,10 +371,16 @@ export function useTextToModel({
     setCreateError(null);
     sent.current.clear();
     try {
+      const request = {
+        text: parts[parts.length - 1]?.trim() ?? text.trim(),
+        ...(parts.length > 1 && {
+          previousTexts: parts.slice(0, -1).map((part) => part.trim()),
+        }),
+      };
       const interpretation = await interpretModelText(
         source
-          ? { text, sourceFileId: null, sourceJobId: source.job.jobId }
-          : { text, sourceFileId: sourceFileId ?? null },
+          ? { ...request, sourceFileId: null, sourceJobId: source.job.jobId }
+          : { ...request, sourceFileId: sourceFileId ?? null },
       );
       if (preciseWithoutConfirm && interpretation.kind === 'PRECISE_EDIT') {
         // 해석한 계획 그대로 바로 접수한다. 접수가 안 되면 수치 고치기 카드(접수 실패 문구)로 남는다
@@ -419,10 +436,6 @@ export function useTextToModel({
     }
     const parts = [...sentTexts(state.text, state.parts), more.trim()];
     const text = joinTexts(parts);
-    if (text.length > MAX_MODEL_TEXT) {
-      setInterpretError('글을 더 짧게 써주세요.');
-      return Promise.resolve(false);
-    }
     return run(text, state.base, parts);
   };
 
@@ -447,7 +460,7 @@ export function useTextToModel({
 
     /**
      * 처음 글에 더 쓴 글을 덧붙여 다시 해석한다: 되물음의 답, 확인 카드를 본 뒤 입력창에 쓴 "더 바꿀 점" (BE 화면 흐름 문서 ②).
-     * 카드에 '글 고치기'를 두지 않고 입력창으로 고친다. 합친 글이 500자를 넘으면 보내지 않고 오류만 보인다
+     * 현재 문장만 500자로 검사한다. 앞 문장들은 별도 이력으로 보내 문맥을 보존한다.
      */
     appendText,
 

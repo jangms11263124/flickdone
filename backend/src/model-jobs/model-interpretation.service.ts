@@ -28,7 +28,10 @@ import {
   type InterpretationInput,
 } from '../ai/nl3d-interpretation.types';
 import { signInterpretationId } from './interpretation-id';
-import { modelInterpretRequestSchema } from './model-interpretation.schema';
+import {
+  modelInterpretRequestSchema,
+  modelInterpretationText,
+} from './model-interpretation.schema';
 import { storedResultBbox, storedResultFile } from './model-job-stored-result';
 import { findSourceSubject } from './source-subject';
 
@@ -82,7 +85,7 @@ export class ModelInterpretationService {
       );
     const command = parseBody(modelInterpretRequestSchema, body);
     const input: InterpretationInput = {
-      text: command.text,
+      text: modelInterpretationText(command),
       source: command.sourceFileId
         ? await this.source(actor, command.sourceFileId)
         : command.sourceJobId
