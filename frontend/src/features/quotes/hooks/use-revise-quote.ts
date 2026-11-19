@@ -12,14 +12,15 @@ import {
   reviseFailure,
 } from '../utils/revise-error-message';
 import type { ConditionLock } from './use-condition-estimate';
+import type { ReviewReason } from '../utils/review-reasons';
 
 type ReviseOptions = {
   quote: QuoteSheet;
   draft: ConditionDraft;
   /** 바꿔 본 희망 수령일. 견적서 값과 다를 때만 함께 보낸다 */
   dueDate: string | null;
-  /** 미리보기가 지금 조건을 운영자 확인 대상이라고 알렸다. 보내기 전에 확인 창을 띄운다 */
-  reviewKnown: boolean;
+  /** 미리보기가 지금 조건을 운영자 확인 대상이라고 알렸으면 그 사유. 보내기 전에 확인 창을 띄운다 */
+  reviewReasons: readonly ReviewReason[] | null;
   /** 다음 차수 견적을 받았다 (QUOTED 또는 IN_REVIEW) */
   onRevised: (quote: RevisedQuote) => void;
   /** 조건 오류가 난 품목. 그 품목 탭을 연다 */
@@ -36,13 +37,17 @@ export function useReviseQuote({
   quote,
   draft,
   dueDate,
-  reviewKnown,
+  reviewReasons,
   onRevised,
   onFailedItem,
 }: ReviseOptions) {
   const router = useRouter();
   const [sending, setSending] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // 확인 창에 보일 사유: 미리보기 판정 또는 409 details
+  const [confirmReasons, setConfirmReasons] = useState<
+    readonly ReviewReason[] | null
+  >(null);
   const [locked, setLocked] = useState<ConditionLock | null>(null);
   // 다시 보내도 같은 결과인 실패(품목 파일을 읽을 수 없음). 조건을 바꿔도 풀리지 않는다
   const [stuck, setStuck] = useState<string | null>(null);
@@ -94,6 +99,7 @@ export function useReviseQuote({
       const result = reviseFailure(error, nameOf);
       switch (result.kind) {
         case 'confirm':
+          setConfirmReasons(result.reasons);
           setConfirming(true);
           break;
         case 'login':
@@ -130,10 +136,13 @@ export function useReviseQuote({
     stuck: stuck !== null,
     /** 주 버튼: 운영자 확인 대상이면 확인 창부터, 아니면 바로 보낸다 */
     request: () => {
-      if (reviewKnown) setConfirming(true);
-      else void send(false);
+      if (reviewReasons) {
+        setConfirmReasons(reviewReasons);
+        setConfirming(true);
+      } else void send(false);
     },
     confirmOpen: confirming,
+    confirmReasons,
     setConfirmOpen: setConfirming,
     confirm: () => {
       // 닫히는 동안 한 번 더 눌러도 두 번 보내지 않는다

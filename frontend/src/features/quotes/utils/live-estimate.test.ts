@@ -95,6 +95,7 @@ function state(
         reviewRequired: false,
         reviewItemNos: [],
         reviewNotice: null,
+        reviewReasons: [],
       },
       signatures: new Map([
         [1, itemSignature(item(1))],

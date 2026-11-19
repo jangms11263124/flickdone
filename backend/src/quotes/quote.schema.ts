@@ -131,6 +131,40 @@ export const summarySchema = z.strictObject({
   expectedDueDate: z.iso.date().nullable(),
   partial: z.boolean(),
 });
+/** 고객에게 보이는 운영자 확인 사유 코드. 화면에 알릴 것이 없는 내부 사유(키워드 · AI 해석 등)는 OTHER 하나로 접는다 */
+export const CUSTOMER_REVIEW_CODES = [
+  'DFM_FAIL',
+  'MIN_WALL_UNCERTAIN',
+  'ANALYSIS_FAILED',
+  'QUANTITY_LIMIT',
+  'DUE_DATE_TOO_SHORT',
+  'HIGH_AMOUNT',
+  'MANUAL_PRICE_CHANGE',
+  'OTHER',
+] as const;
+export const customerReviewReasonSchema = z
+  .strictObject({
+    code: z.enum(CUSTOMER_REVIEW_CODES),
+    itemNo: z
+      .int()
+      .nullable()
+      .describe('품목 사유면 품목 번호, 견적 전체 사유면 null'),
+    ruleCode: z
+      .enum(dfmRuleCode.enumValues)
+      .nullable()
+      .describe('DFM_FAIL이면 제작 어려움(FAIL) 규칙. 규칙을 모르면 null'),
+    threshold: z
+      .number()
+      .nullable()
+      .describe('DFM_FAIL 규칙의 기준값(MIN_WALL은 mm). 없으면 null'),
+    limitKrw: z
+      .int()
+      .nullable()
+      .describe('HIGH_AMOUNT의 검토 기준 금액(부가세 전, 이상). 그 밖은 null'),
+  })
+  .describe('운영자 확인 사유 (고객 화면 태그용)');
+export type CustomerReviewReason = z.infer<typeof customerReviewReasonSchema>;
+
 export const estimateResponseSchema = z.strictObject({
   currency: z.literal('KRW'),
   items: z.array(
@@ -147,6 +181,7 @@ export const estimateResponseSchema = z.strictObject({
   reviewRequired: z.boolean(),
   reviewItemNos: z.array(z.int()),
   reviewNotice: z.string().nullable(),
+  reviewReasons: z.array(customerReviewReasonSchema),
 });
 export const finalizedQuoteSchema = z.strictObject({
   quoteNo: z.string(),

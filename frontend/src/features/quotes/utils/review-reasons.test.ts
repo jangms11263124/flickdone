@@ -1,73 +1,132 @@
 import { describe, expect, it } from 'vitest';
-import { itemReviewReasons } from './review-reasons';
+import {
+  REVIEW_FALLBACK_TAG,
+  reviewReasonTag,
+  reviewReasonsFromDetails,
+  reviewTags,
+  wonLabel,
+  type ReviewReason,
+} from './review-reasons';
 
-type Check = { ruleCode: string; verdict: 'PASS' | 'WARN' | 'FAIL' };
-type Status = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | null;
-const item = (
-  itemNo: number,
-  verdict: 'PASS' | 'WARN' | 'FAIL' | null,
-  checks: Check[],
-  { materialCode = 'STD_GREY', status = 'SUCCEEDED' as Status } = {},
-) =>
-  ({
-    itemNo,
-    dfm: { verdict, checks },
-    options: { materialCode },
-    analysis: { status },
-  }) as unknown as Parameters<typeof itemReviewReasons>[0][number];
+const reason = (
+  code: ReviewReason['code'],
+  more: Partial<ReviewReason> = {},
+): ReviewReason => ({
+  code,
+  itemNo: null,
+  ruleCode: null,
+  threshold: null,
+  limitKrw: null,
+  ...more,
+});
 
-describe('itemReviewReasons (4차 QA 3번)', () => {
-  it('검토 대상 품목의 제작 어려움 규칙을 무엇이 문제인지 문장으로, 같은 문구는 한 번만', () => {
-    const items = [
-      item(1, 'FAIL', [
-        { ruleCode: 'MESH_ERROR', verdict: 'FAIL' },
-        { ruleCode: 'MIN_FEATURE', verdict: 'WARN' },
-      ]),
-      item(2, 'FAIL', [
-        { ruleCode: 'MIN_WALL', verdict: 'FAIL' },
-        { ruleCode: 'MESH_ERROR', verdict: 'FAIL' },
-      ]),
-      item(3, 'FAIL', [{ ruleCode: 'BUILD_VOLUME', verdict: 'FAIL' }]),
-    ];
-    expect(itemReviewReasons(items, new Set([1, 2]))).toEqual([
-      '파일에 고칠 곳이 있어요',
-      '너무 얇은 부분이 있어요',
-    ]);
-  });
-
-  it('재질을 골랐고 분석이 끝났는데 판정이 없으면 자동으로 검사하지 못했다고 알린다', () => {
-    for (const status of ['SUCCEEDED', 'FAILED', null] as const)
-      expect(
-        itemReviewReasons([item(1, null, [], { status })], new Set([1])),
-      ).toEqual(['파일을 자동으로 검사하지 못했어요']);
-  });
-
-  it('재질이 없거나 분석 중이라 판정이 없는 품목은 제작 조건 확인 (!421 리뷰 P3)', () => {
+describe('reviewReasonTag (2026-11-19 사유 태그)', () => {
+  it('사유마다 고객이 알아듣는 태그 문구', () => {
     expect(
-      itemReviewReasons(
-        [item(1, null, [], { materialCode: null as unknown as string })],
-        new Set([1]),
-      ),
-    ).toEqual(['제작 조건 확인']);
-    for (const status of ['QUEUED', 'RUNNING'] as const)
-      expect(
-        itemReviewReasons([item(1, null, [], { status })], new Set([1])),
-      ).toEqual(['제작 조건 확인']);
+      [
+        reason('DFM_FAIL', { ruleCode: 'MIN_WALL', threshold: 0.4 }),
+        reason('DFM_FAIL', { ruleCode: 'MIN_WALL' }),
+        reason('DFM_FAIL', { ruleCode: 'BUILD_VOLUME' }),
+        reason('DFM_FAIL', { ruleCode: 'MESH_ERROR' }),
+        reason('DFM_FAIL'),
+        reason('MIN_WALL_UNCERTAIN'),
+        reason('ANALYSIS_FAILED'),
+        reason('QUANTITY_LIMIT'),
+        reason('DUE_DATE_TOO_SHORT'),
+        reason('HIGH_AMOUNT', { limitKrw: 3_000_000 }),
+        reason('OTHER'),
+      ].map(reviewReasonTag),
+    ).toEqual([
+      '두께가 0.4mm보다 얇아요',
+      '벽이 너무 얇은 곳이 있어요',
+      '출력하기엔 너무 커요',
+      '면이 겹치거나 끊긴 곳이 있어요',
+      '제작이 어려운 부분이 있어요',
+      '벽 두께를 정확히 재지 못했어요',
+      '파일을 자동으로 검사하지 못했어요',
+      '한 번에 만들기엔 양이 많아요',
+      '희망일이 예상 납기보다 빨라요',
+      '부가세 전 300만 원 이상이라 검토가 필요해요',
+      '운영자가 확인할 내용이 있어요',
+    ]);
   });
 
-  it('제작 검사로 이유를 알 수 없는 품목도 제 몫의 제작 조건 확인을 남긴다 (!421 리뷰 P4)', () => {
-    const items = [
-      item(1, 'FAIL', [{ ruleCode: 'MESH_ERROR', verdict: 'FAIL' }]),
-      item(2, 'WARN', [
-        { ruleCode: 'MIN_WALL', verdict: 'PASS' },
-        { ruleCode: 'MIN_FEATURE', verdict: 'WARN' },
-      ]),
-      item(3, 'FAIL', []),
-    ];
-    expect(itemReviewReasons(items, new Set([1, 2, 3]))).toEqual([
-      '파일에 고칠 곳이 있어요',
-      '제작 조건 확인',
+  it('운영자가 정한 금액은 태그가 아니라 안내라 null', () => {
+    expect(reviewReasonTag(reason('MANUAL_PRICE_CHANGE'))).toBeNull();
+  });
+
+  it('기준 금액은 만 원 단위면 만 원으로 줄인다', () => {
+    expect(wonLabel(3_000_000)).toBe('300만 원');
+    expect(wonLabel(10_000_000)).toBe('1,000만 원');
+    expect(wonLabel(3_000_500)).toBe('3,000,500원');
+  });
+});
+
+describe('reviewTags', () => {
+  it('품목 번호 순으로 묶고 견적 전체 사유는 맨 뒤, 같은 묶음 안 같은 문구는 한 번만', () => {
+    const tags = reviewTags([
+      reason('DUE_DATE_TOO_SHORT'),
+      reason('QUANTITY_LIMIT', { itemNo: 2 }),
+      reason('DFM_FAIL', { itemNo: 1, ruleCode: 'MESH_ERROR' }),
+      reason('DFM_FAIL', { itemNo: 1, ruleCode: 'MESH_ERROR' }),
+      reason('QUANTITY_LIMIT', { itemNo: 1 }),
     ]);
-    expect(itemReviewReasons(items, new Set([2]))).toEqual(['제작 조건 확인']);
+    expect(tags.groups).toEqual([
+      {
+        itemNo: 1,
+        tags: [
+          '면이 겹치거나 끊긴 곳이 있어요',
+          '한 번에 만들기엔 양이 많아요',
+        ],
+      },
+      { itemNo: 2, tags: ['한 번에 만들기엔 양이 많아요'] },
+      { itemNo: null, tags: ['희망일이 예상 납기보다 빨라요'] },
+    ]);
+    expect(tags.flat).toEqual([
+      '면이 겹치거나 끊긴 곳이 있어요',
+      '한 번에 만들기엔 양이 많아요',
+      '희망일이 예상 납기보다 빨라요',
+    ]);
+    expect(tags.manualPrice).toBe(false);
+  });
+
+  it('사유를 받지 못했으면 운영자가 확인할 내용이 있다는 태그 하나', () => {
+    for (const reasons of [null, undefined, []])
+      expect(reviewTags(reasons).flat).toEqual([REVIEW_FALLBACK_TAG]);
+  });
+
+  it('운영자가 정한 금액만 있으면 태그 없이 안내만', () => {
+    expect(reviewTags([reason('MANUAL_PRICE_CHANGE')])).toEqual({
+      groups: [],
+      flat: [],
+      manualPrice: true,
+    });
+  });
+});
+
+describe('reviewReasonsFromDetails (409 details)', () => {
+  it('모양을 확인해 꺼내고, 모르는 코드는 견적 전체 OTHER로 둔다', () => {
+    expect(
+      reviewReasonsFromDetails({
+        reviewReasons: [
+          {
+            code: 'DFM_FAIL',
+            itemNo: 1,
+            ruleCode: 'MIN_WALL',
+            threshold: 0.4,
+            limitKrw: null,
+          },
+          { code: 'SOMETHING_NEW', itemNo: 3 },
+          'garbage',
+        ],
+      }),
+    ).toEqual([
+      reason('DFM_FAIL', { itemNo: 1, ruleCode: 'MIN_WALL', threshold: 0.4 }),
+      reason('OTHER'),
+    ]);
+  });
+
+  it('사유 목록이 없으면 null', () => {
+    expect(reviewReasonsFromDetails({ reviewItemNos: [1] })).toBeNull();
   });
 });

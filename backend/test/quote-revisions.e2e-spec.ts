@@ -733,7 +733,7 @@ describe('202 옵션 변경·리비전 조회', () => {
     },
   );
 
-  it('새 파일의 임베딩이 없으면 잠금 밖에서 만들어 계산한다 (RAG_UNAVAILABLE로 검토하지 않음)', async () => {
+  it('새 파일의 임베딩이 없으면 잠금 밖에서 만들어 계산한다', async () => {
     await history();
     const f = await quoted();
     const added = await newFile(f);

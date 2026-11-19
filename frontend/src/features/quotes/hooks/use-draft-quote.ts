@@ -22,6 +22,10 @@ import {
   removeItemErrorMessage,
 } from '../utils/finalize-error-message';
 import { applyOptionsPatch, replaceItem } from '../utils/item-options';
+import {
+  reviewReasonsFromDetails,
+  type ReviewReason,
+} from '../utils/review-reasons';
 
 /** 견적을 처음 불러오지 못함. 문구는 QuoteLoadError가 정한다(02 · 05 · 05-3 같은 문구) */
 export type DraftLoadError = { notFound: boolean };
@@ -385,7 +389,7 @@ export function useDraftQuote(quoteNo: string) {
    */
   const finalize = (
     acceptReview = false,
-    onReviewConfirmationRequired?: () => void,
+    onReviewConfirmationRequired?: (reasons: ReviewReason[] | null) => void,
   ) =>
     startFinalizing(async () => {
       setFinalizeError(null);
@@ -404,7 +408,7 @@ export function useDraftQuote(quoteNo: string) {
           onReviewConfirmationRequired
         ) {
           finalizeKey.current = null;
-          onReviewConfirmationRequired();
+          onReviewConfirmationRequired(reviewReasonsFromDetails(error.details));
           return;
         }
         // 비회원이 받은 견적이 운영자 검토 대상이면 로그인부터 (docs/api.md 5장 finalize, 질문사항 C11).

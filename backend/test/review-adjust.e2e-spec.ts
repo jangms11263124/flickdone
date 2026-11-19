@@ -386,7 +386,19 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
     const preview = estimateResult(
       (await quoteRequest(context, f, 'estimate').expect(200)).body,
     );
-    expect(preview).toMatchObject({ reviewRequired: true, reviewItemNos: [] });
+    expect(preview).toMatchObject({
+      reviewRequired: true,
+      reviewItemNos: [],
+      reviewReasons: [
+        {
+          code: 'MANUAL_PRICE_CHANGE',
+          itemNo: null,
+          ruleCode: null,
+          threshold: null,
+          limitKrw: null,
+        },
+      ],
+    });
   });
 
   it('권한·없는 건, items가 비면 현재 옵션으로 다시 계산, 동시에 두 번 보내면 하나만 성공', async () => {

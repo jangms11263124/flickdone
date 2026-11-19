@@ -357,7 +357,7 @@ export async function evaluateRag(
             ratio(r.actualMaterialMm3, r.predictedMaterialMm3).toNumber(),
           ),
         ),
-        boundary: line.reviewReasons.includes('RAG_BOUNDARY'),
+        boundary: line.rag.boundary,
         predictedPrintSeconds: t.predictedPrintSeconds,
         actualPrintSeconds: t.actualPrintSeconds,
         predictedMaterialMm3: Number(t.predictedMaterialMm3),

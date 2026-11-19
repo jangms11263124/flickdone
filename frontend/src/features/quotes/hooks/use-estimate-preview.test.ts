@@ -55,7 +55,8 @@ function estimate(
   review: Pick<
     QuoteEstimate,
     'reviewRequired' | 'reviewItemNos' | 'reviewNotice'
-  >,
+  > &
+    Partial<Pick<QuoteEstimate, 'reviewReasons'>>,
   total = 0,
 ): QuoteEstimate {
   return {
@@ -72,6 +73,7 @@ function estimate(
       expectedDueDate: null,
       partial: false,
     },
+    reviewReasons: [],
     ...review,
   };
 }

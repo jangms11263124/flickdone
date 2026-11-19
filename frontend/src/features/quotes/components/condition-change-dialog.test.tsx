@@ -62,6 +62,7 @@ function estimate(
     reviewRequired: false,
     reviewItemNos: [],
     reviewNotice: null,
+    reviewReasons: [],
     ...review,
   };
 }
@@ -806,22 +807,41 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
             reviewRequired: true,
             reviewItemNos: [2],
             reviewNotice: REVIEW_NOTICE,
+            reviewReasons: [
+              {
+                code: 'QUANTITY_LIMIT',
+                itemNo: 2,
+                ruleCode: null,
+                threshold: null,
+                limitKrw: null,
+              },
+            ],
           }),
         ),
       () => json(201, revised('IN_REVIEW')),
     );
     const dialog = await openDialog();
     await changeSecondItem(dialog);
-    await within(dialog).findByRole(
+    const notice = await within(dialog).findByRole(
       'region',
       { name: '이대로 바꾸면 운영자 확인이 필요해요' },
       AFTER_ESTIMATE,
     );
+    // 안내 상자에도 서버 사유의 태그를 보인다 (2026-11-19)
+    expect(
+      within(notice).getByText('한 번에 만들기엔 양이 많아요'),
+    ).toBeTruthy();
 
     fireEvent.click(save(dialog));
     const confirm = await screen.findByRole('dialog', {
       name: '운영자 확인이 필요해요',
     });
+    // 확인 창은 품목이 둘이라 그 품목 이름 아래 태그를 둔다
+    expect(
+      within(confirm).getByRole('list', {
+        name: /운영자 확인 사유$/,
+      }).textContent,
+    ).toBe('한 번에 만들기엔 양이 많아요');
     expect(reviseCalls(calls)).toHaveLength(0);
     // 조건 고치기는 보내지 않고 대화상자로 돌아간다
     fireEvent.click(
@@ -856,6 +876,15 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
         : failure(409, 'REVIEW_CONFIRMATION_REQUIRED', {
             reviewNotice: REVIEW_NOTICE,
             reviewItemNos: [2],
+            reviewReasons: [
+              {
+                code: 'HIGH_AMOUNT',
+                itemNo: null,
+                ruleCode: null,
+                threshold: null,
+                limitKrw: 3_000_000,
+              },
+            ],
           }),
     );
     const dialog = await openDialog();
@@ -863,6 +892,13 @@ describe('다음 차수 견적 받기 (POST /revisions)', () => {
     // 미리보기를 받기 전에 누른다
     fireEvent.click(save(dialog));
 
+    // 409 details의 사유를 확인 창에 보인다 (2026-11-19)
+    const shown = await screen.findByRole('dialog', {
+      name: '운영자 확인이 필요해요',
+    });
+    expect(
+      within(shown).getByText('부가세 전 300만 원 이상이라 검토가 필요해요'),
+    ).toBeTruthy();
     await confirmReview();
 
     expect(

@@ -1,6 +1,6 @@
 'use client';
 import { ReviewReasonTags } from './review-reason-tags';
-import { itemReviewReasons } from '../utils/review-reasons';
+import { MANUAL_PRICE_NOTICE, reviewTags } from '../utils/review-reasons';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -248,7 +248,7 @@ function ConditionChangeContent({
     quote,
     draft,
     dueDate,
-    reviewKnown: review !== null,
+    reviewReasons: review ? review.reviewReasons : null,
     onRevised,
     onFailedItem: setSelectedNo,
   });
@@ -427,7 +427,7 @@ function ConditionChangeContent({
       </DialogBody>
       <DialogFooter divider className="items-end">
         {/* 본문을 내려야 보이면 지나치기 쉬워 합계 바로 위에 둔다 (02 아래 바와 같은 자리) */}
-        {review && <ReviewNotice review={review} requestedDueDate={dueDate} />}
+        {review && <ReviewNotice review={review} />}
         {/* 안내는 계산이 끝난 뒤 새로 생겨, 처음부터 있는 영역에서 읽어 준다 (docs/ui-rules.md 10.4) */}
         <p role="status" className="sr-only">
           {review ? '이대로 바꾸면 운영자 확인이 필요해요' : ''}
@@ -480,6 +480,12 @@ function ConditionChangeContent({
         open={revise.confirmOpen}
         onOpenChange={revise.setConfirmOpen}
         onConfirm={revise.confirm}
+        reasons={revise.confirmReasons}
+        itemCount={quote.items.length}
+        nameOf={(itemNo) =>
+          quote.items.find((item) => item.itemNo === itemNo)?.file.name ??
+          undefined
+        }
       />
     </DialogContent>
   );
@@ -514,15 +520,13 @@ function ItemActions({
   );
 }
 
-/** 이대로 바꾸면 운영자 확인으로 넘어간다 (서버 안내 문구 그대로) */
-function ReviewNotice({
-  review,
-  requestedDueDate,
-}: {
-  review: QuoteEstimate;
-  requestedDueDate: string | null;
-}) {
+/**
+ * 이대로 바꾸면 운영자 확인으로 넘어간다. 사유는 서버가 보낸 사유의 태그, 설명은 서버 문구 그대로.
+ * 운영자가 정한 금액을 다시 정하는 것은 경고가 아니라 태그 대신 안내 문장으로 둔다 (2026-11-19 사용자 결정)
+ */
+function ReviewNotice({ review }: { review: QuoteEstimate }) {
   const headingId = useId();
+  const { flat, manualPrice } = reviewTags(review.reviewReasons);
   return (
     <section
       aria-labelledby={headingId}
@@ -531,18 +535,10 @@ function ReviewNotice({
       <h3 id={headingId} className="text-label font-semibold text-warning">
         이대로 바꾸면 운영자 확인이 필요해요
       </h3>
-      <ReviewReasonTags
-        dueDateReview={
-          !!review.summary.expectedDueDate &&
-          !!requestedDueDate &&
-          review.summary.expectedDueDate > requestedDueDate
-        }
-        itemReview={review.reviewItemNos.length > 0}
-        itemReasons={itemReviewReasons(
-          review.items,
-          new Set(review.reviewItemNos),
-        )}
-      />
+      <ReviewReasonTags tags={flat} />
+      {manualPrice && (
+        <p className="text-caption text-foreground">{MANUAL_PRICE_NOTICE}</p>
+      )}
       {review.reviewNotice && (
         <p className="text-caption text-foreground">
           <Sentences text={review.reviewNotice} />

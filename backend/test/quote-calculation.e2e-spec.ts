@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { and, count, eq } from 'drizzle-orm';
 import request from 'supertest';
@@ -114,6 +115,20 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
           ? '이대로 견적을 받으면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요.'
           : null,
       );
+      // 고객 화면 태그용 사유: 수량 상한은 그 품목 사유로 (2026-11-19)
+      expect(preview.reviewReasons).toEqual(
+        quantity === 100
+          ? [
+              {
+                code: 'QUANTITY_LIMIT',
+                itemNo: 1,
+                ruleCode: null,
+                threshold: null,
+                limitKrw: null,
+              },
+            ]
+          : [],
+      );
       const [draft] = await context.db
         .select()
         .from(s.quotes)
@@ -147,6 +162,15 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
           reviewNotice:
             '이대로 견적을 받으면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요.',
           reviewItemNos: [1],
+          reviewReasons: [
+            {
+              code: 'QUANTITY_LIMIT',
+              itemNo: 1,
+              ruleCode: null,
+              threshold: null,
+              limitKrw: null,
+            },
+          ],
         },
       },
     });
@@ -876,7 +900,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     (['time', 'material'] as const).map((kind) => ({ actual, kind })),
   );
   it.each(ragEdges)(
-    'RAG $kind 원비율 $actual/100000의 경계를 반올림 전에 판정한다',
+    'RAG $kind 원비율 $actual/100000이 경계여도 자른 계수로 자동 견적한다 (2026-11-19 결정)',
     async ({ actual, kind }) => {
       await history({
         predictedPrintSeconds: 100000,
@@ -889,17 +913,13 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       const result = quoteResult(
         (await quoteRequest(context, f, 'finalize').expect(201)).body,
       );
-      const boundary = actual <= 80000 || actual >= 150000;
-      expect(result.status).toBe(boundary ? 'IN_REVIEW' : 'QUOTED');
-      expect(
-        ((await reviewTask(f.quote.id))?.reasons ?? []).some(
-          (r) => r.code === 'RAG_BOUNDARY',
-        ),
-      ).toBe(boundary);
+      // 경계(원값 ≤ 0.8 또는 ≥ 1.5)에 닿아도 검토로 보내지 않는다
+      expect(result.status).toBe('QUOTED');
+      expect(await reviewTask(f.quote.id)).toBeUndefined();
     },
   );
 
-  it('3개 품목의 FAIL·미측정·WARN과 10개 검토 사유를 누락·중복 없이 보존한다', async () => {
+  it('3개 품목의 FAIL·미측정·WARN과 8개 검토 사유를 누락·중복 없이 보존한다', async () => {
     await history({ actualPrintSeconds: 80 });
     await history({
       materialCode: 'HIGH_TEMP',
@@ -948,7 +968,8 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     expect(result.status).toBe('IN_REVIEW');
     // 제작 검사 측정만 빠지면 가격은 먼저 내고 운영자 확인으로 보낸다 (2026-11-17)
     expect(result.summary.partial).toBe(false);
-    expect(result.review?.reviewItemNos).toEqual([1, 2, 3]);
+    // 3번 품목은 출력 이력 검색 불가(옛 버전)뿐이라 검토 대상이 아니다 (RAG_UNAVAILABLE 사유 없앰, 2026-11-19)
+    expect(result.review?.reviewItemNos).toEqual([1, 2]);
     expect(result.items.map((i) => i.price === null)).toEqual([
       false,
       false,
@@ -965,9 +986,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       [
         'DFM_FAIL',
         'QUANTITY_LIMIT',
-        'RAG_BOUNDARY',
         'ANALYSIS_FAILED',
-        'RAG_UNAVAILABLE',
         'AI_UNRESOLVED',
         'HIGH_AMOUNT',
         'DUE_DATE_TOO_SHORT',
@@ -1874,7 +1893,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
   });
 
   it.each([80, 150])(
-    'RAG 시간계수 경계 %s/100은 검토한다',
+    'RAG 시간계수 경계 %s/100도 검토하지 않는다',
     async (actualPrintSeconds) => {
       await history({ actualPrintSeconds });
       const f = await quoteFixture(context);
@@ -1882,13 +1901,12 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       const result = quoteResult(
         (await quoteRequest(context, f, 'finalize').expect(201)).body,
       );
-      expect(result.status).toBe('IN_REVIEW');
-      const task = await reviewTask(f.quote.id);
-      expect(task?.reasons).toContainEqual({ code: 'RAG_BOUNDARY', itemNo: 1 });
+      expect(result.status).toBe('QUOTED');
+      expect(await reviewTask(f.quote.id)).toBeUndefined();
     },
   );
 
-  it('같은 재질 이력은 있지만 다른 버전·차원뿐이면 검색 불가로 검토한다', async () => {
+  it('같은 재질 이력은 있지만 다른 버전·차원뿐이면 계수 1.0으로 자동 견적한다', async () => {
     await history({ embeddingVersion: 'old-version' });
     await history({ embedding: [1, 0, 0] });
     const f = await quoteFixture(context);
@@ -1896,12 +1914,8 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     const result = quoteResult(
       (await quoteRequest(context, f, 'finalize').expect(201)).body,
     );
-    expect(result.status).toBe('IN_REVIEW');
-    const task = await reviewTask(f.quote.id);
-    expect(task?.reasons).toContainEqual({
-      code: 'RAG_UNAVAILABLE',
-      itemNo: 1,
-    });
+    expect(result.status).toBe('QUOTED');
+    expect(await reviewTask(f.quote.id)).toBeUndefined();
   });
 
   it('누락 임베딩은 잠금 밖에서 생성하고 버전이 맞는 결과만 쓴다', async () => {
@@ -1918,7 +1932,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     expect(result.status).toBe('QUOTED');
   });
 
-  it('임베딩 생성 실패도 이력 없음으로 바꾸지 않는다', async () => {
+  it('임베딩 생성 실패는 검토 없이 계수 1.0으로 견적하고 경고 로그를 남긴다 (2026-11-19)', async () => {
     await history();
     const f = await quoteFixture(context);
     await measured(context, f.files[0]!, {
@@ -1928,10 +1942,24 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     provider.embedShape.mockRejectedValueOnce(
       new Error('fixture-only failure'),
     );
-    const result = quoteResult(
-      (await quoteRequest(context, f, 'finalize').expect(201)).body,
-    );
-    expect(result.status).toBe('IN_REVIEW');
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    try {
+      const result = quoteResult(
+        (await quoteRequest(context, f, 'finalize').expect(201)).body,
+      );
+      expect(result.status).toBe('QUOTED');
+      expect(await reviewTask(f.quote.id)).toBeUndefined();
+      // 이력 없음(검색 가능 · 1.0)과 달리 검색 불가로 남는다
+      expect(
+        warn.mock.calls.some((call) =>
+          String(call[0]).startsWith('RAG_UNAVAILABLE'),
+        ),
+      ).toBe(true);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('잘못된 회전 방향도 500 대신 검토로 보낸다', async () => {
@@ -2064,7 +2092,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     expect(result.reviewRequired).toBe(false);
   });
 
-  it('RAG SQL 실패도 업무 트랜잭션을 중단시키지 않고 검토로 저장한다', async () => {
+  it('RAG SQL 실패도 업무 트랜잭션을 중단시키지 않고 계수 1.0으로 저장한다', async () => {
     const f = await quoteFixture(context);
     await measured(context, f.files[0]!);
     const pool = context.app.get<Pool>(PG_POOL);
@@ -2075,12 +2103,8 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       const result = quoteResult(
         (await quoteRequest(context, f, 'finalize').expect(201)).body,
       );
-      expect(result.status).toBe('IN_REVIEW');
-      const task = await reviewTask(f.quote.id);
-      expect(task?.reasons).toContainEqual({
-        code: 'RAG_UNAVAILABLE',
-        itemNo: 1,
-      });
+      expect(result.status).toBe('QUOTED');
+      expect(await reviewTask(f.quote.id)).toBeUndefined();
     } finally {
       await pool.query(
         'ALTER TABLE quote_test_hidden_history RENAME TO print_history',

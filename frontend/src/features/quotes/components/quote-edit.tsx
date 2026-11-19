@@ -908,16 +908,7 @@ function QuoteEditBody({
         <FinalizeStatus
           summary={finalSummary}
           review={review}
-          dueDateReview={
-            totalView?.kind === 'total' &&
-            !totalView.summary.partial &&
-            !!totalView.summary.expectedDueDate &&
-            !!quote.requestedDueDate &&
-            totalView.summary.expectedDueDate > quote.requestedDueDate
-          }
           checkFailed={estimate.checkFailed}
-          // 붙인 사양서는 AI가 읽지 않아 운영자가 확인한다. 사유 표시만 두고 할 일 문구는 두지 않는다 (2026-11-14 2차 QA 37번)
-          specReview={spec.unread}
           className={cn(
             footerRow && 'max-lg:col-span-full',
             statusBelow && 'lg:col-start-1 lg:row-start-3',
@@ -997,6 +988,11 @@ function QuoteEditBody({
         open={gate.confirmOpen}
         onOpenChange={gate.setConfirmOpen}
         onConfirm={gate.confirm}
+        reasons={gate.confirmReasons}
+        itemCount={items.length}
+        nameOf={(itemNo) =>
+          items.find((item) => item.itemNo === itemNo)?.file.name ?? undefined
+        }
       />
     </div>
   );

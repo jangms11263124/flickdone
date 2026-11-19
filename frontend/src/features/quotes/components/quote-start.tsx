@@ -70,7 +70,6 @@ import { createQuoteErrorMessage } from '../utils/create-quote-error-message';
 import { GenSwitchOverlay } from './gen-switch-overlay';
 import { MAX_INTERPRET_TEXT } from '../utils/interpret';
 import { quoteEditPath } from '../utils/quote-route';
-import { startRequestText } from '../utils/start-request';
 import {
   ASSISTANT_COMPOSER,
   AssistantPanel,
@@ -327,14 +326,10 @@ function QuoteStartBody({
         if (!uploaded) return;
         const ready = uploaded.map((item) => item.fileId);
         if (made) ready.push(made.fileId);
+        // 첫 화면 글(조건 글 · 남은 입력)은 요청 글로 보내지 않는다. 제작 조건은 화면에서 고르고, 이 글은 아무도 읽지 않으면서
+        // 서버 키워드 검사로 고객이 모르는 운영자 확인을 만들었다 (2026-11-19 사용자 결정)
         const quote = await createQuote({
           items: ready.map((fileId) => ({ fileId })),
-          // 보내지 않고 입력창에 남은 글도 함께 넘긴다. 다음 화면으로 넘어가면 사라지기 때문이다.
-          // 모양 글은 말로 만들기가 쓰므로 넘기지 않는다(조건 글만)
-          requestText: startRequestText([
-            ...notes.map((note) => note.text),
-            draft,
-          ]),
         });
         // 확정한 모델을 이 견적에 옮겨 적는다(1개 제한 · 분석 전 미리보기). 첫 화면 기록은 지운다
         if (made) {

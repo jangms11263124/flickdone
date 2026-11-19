@@ -13,6 +13,15 @@ type CheckResult = Awaited<ReturnType<ReviewPreviewState['check']>>;
 const REVIEW: ReviewPreview = {
   notice: '운영자가 확인 중입니다. 확인이 끝나면 견적 결과를 안내해 드려요.',
   itemNos: new Set([2]),
+  reasons: [
+    {
+      code: 'QUANTITY_LIMIT',
+      itemNo: 2,
+      ruleCode: null,
+      threshold: null,
+      limitKrw: null,
+    },
+  ],
 };
 
 afterEach(cleanup);
@@ -69,8 +78,7 @@ describe('useFinalizeGate', () => {
     const { result, finalize } = renderGate(known(null));
     act(() => result.current.request());
     const onReviewConfirmationRequired = finalize.mock.calls[0]?.[1] as
-      | (() => void)
-      | undefined;
+      (() => void) | undefined;
     act(() => onReviewConfirmationRequired?.());
     expect(result.current.confirmOpen).toBe(true);
 

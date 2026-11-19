@@ -337,7 +337,7 @@ describe('QuoteStart', () => {
     });
   });
 
-  it('회원 고객의 색 · 조건 글은 조건 글로 들고 있다가 견적 요청 글로 넘긴다', async () => {
+  it('회원 고객의 색 · 조건 글은 대화에 남기고 견적 요청 글로는 넘기지 않는다', async () => {
     customer();
     const server = sseBackend({
       [INTERPRET]: () =>
@@ -362,8 +362,9 @@ describe('QuoteStart', () => {
     rerender(<QuoteStart />);
     goNext();
     await waitFor(() => expect(router.push).toHaveBeenCalled());
+    // 조건 글은 요청 글로 보내지 않는다 (2026-11-19)
     expect(server.calls.find((c) => c.path === '/api/v1/quotes')?.body).toEqual(
-      { items: [{ fileId: 'fil_1' }], requestText: '5개 주세요' },
+      { items: [{ fileId: 'fil_1' }] },
     );
   });
 
@@ -439,7 +440,7 @@ describe('QuoteStart', () => {
     ).toBe('true');
   });
 
-  it('보내지 않고 입력창에 남은 글도 요청 글로 넘긴다 (다음 화면으로 넘어가면 사라지므로)', async () => {
+  it('보내지 않고 입력창에 남은 글은 요청 글로 넘기지 않는다 (2026-11-19)', async () => {
     customer();
     const calls = fakeBackend({
       'POST /api/v1/quotes': () => json(201, { quoteNo: 'Q-3' }),
@@ -450,10 +451,7 @@ describe('QuoteStart', () => {
     goNext();
 
     await waitFor(() => expect(router.push).toHaveBeenCalled());
-    expect(calls[0].body).toEqual({
-      items: [{ fileId: 'fil_1' }],
-      requestText: '표면은 매끈하게',
-    });
+    expect(calls[0].body).toEqual({ items: [{ fileId: 'fil_1' }] });
   });
 
   it('보낸 글이 없으면 요청 글 없이 견적을 만든다', async () => {

@@ -30,6 +30,7 @@ const estimate = (totalWithVat: number): QuoteEstimate => ({
   reviewRequired: false,
   reviewItemNos: [],
   reviewNotice: null,
+  reviewReasons: [],
 });
 
 function renderEstimate(draft: ConditionDraft) {

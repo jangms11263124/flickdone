@@ -353,7 +353,7 @@ RAG 보정의 비교 대상.
 - `history_no`가 같으면 바뀐 칸만 고친다. 다시 실행해도 중복되지 않는다. 특징값이 바뀐 행은 `embedding`·`embedding_version`을 지워 다시 만들게 한다
 - 파일에 없는 이력은 지우지 않는다 (`rag_matches`가 참조)
 - 잘못된 행이 하나라도 있으면 아무것도 넣지 않고 행 번호·칸을 알려 준다. 한 트랜잭션
-- 벡터는 만들지 않는다 (3.15 매일 복구·백필이 만든다). 112 워커 연결(신규 메시 특징값) 전에 넣으면 그 재질 견적은 `RAG_UNAVAILABLE`로 검토로 간다
+- 벡터는 만들지 않는다 (3.15 매일 복구·백필이 만든다). 112 워커 연결(신규 메시 특징값) 전에 넣으면 그 재질 견적은 출력 이력 보정 없이(계수 1.0) 나간다(서버 경고 로그 `RAG_UNAVAILABLE`)
 
 ### 3.2 업로드 파일 고정 (`complete`)
 
@@ -548,7 +548,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
    - 작업당 3번까지 (`post_process_attempts`). 3번을 넘으면 `post_process_completed_at`을 찍고 포기한다
    - 한 건씩 맡고 한 회차에 최대 10건. 한꺼번에 맡으면 뒤쪽 작업이 기다리는 사이 5분이 지나 다른 인스턴스가 또 맡을 수 있다
    - 1~4와 따로 돈다. 임베딩 호출로 몇 분 걸려도 기한 처리·재발행이 밀리지 않게. 서버가 꺼지기 시작하면 하던 한 건만 마치고 새로 맡지 않는다
-   - 포기한 뒤 임베딩이 없으면 견적 때 한 번 더 시도하고, 그래도 없으면 `RAG_UNAVAILABLE`
+   - 포기한 뒤 임베딩이 없으면 견적 때 한 번 더 시도하고, 그래도 없으면 계수 1.0(경고 로그 `RAG_UNAVAILABLE`, 검토 아님)
    - → LISTEN하는 인스턴스가 없던 순간, 임베딩 저장 뒤 화면 알림 전에 인스턴스가 죽은 경우도 복구한다
 
 - 조건부 갱신이라 API 인스턴스가 여러 대여도 같은 작업을 동시에 재발행·실패 처리하지 않는다
@@ -637,7 +637,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 **생성**
 - 분석 성공 후처리에서 `embedding`이 없거나 버전이 다르면 만든다 (3.13)
 - 미리보기·견적 받기·옵션 변경·운영자 조정 때 대상 메시의 활성 버전 임베딩이 없으면, 잠금 밖에서 시간 제한(5초)을 두고 한 번 만든다
-- 그래도 없으면 그 품목은 보정계수 1.0 + 검토 사유 `RAG_UNAVAILABLE` (미리보기는 `reviewRequired: true`). 같은 재질 이력이 있을 때만이다. 이력이 0건이면 임베딩이 없어도 계수 1.0이고 사유는 없다
+- 그래도 없으면 그 품목은 보정계수 1.0으로 계산하고 검토로 보내지 않는다. 같은 재질 이력이 있는데 못 쓴 것이면 서버 경고 로그 `RAG_UNAVAILABLE`을 남긴다(이력 0건이면 로그도 없다). 2026-11-19 결정 전에는 검토 사유 `RAG_UNAVAILABLE`이었다: 고객이 할 일이 없는 서버 문제로 운영자 확인을 받게 해서 뺐다
 - 미리보기와 견적 받기는 같은 판정 함수를 쓴다. 같은 입력·정책·임베딩 버전·이력 상태면 결과가 같다
 - 그 사이 임베딩이 새로 생기거나, 이력·날짜가 바뀌거나, 롤링 배포로 버전이 섞이면 결과가 달라질 수 있다 → "미리보기 = 확정"을 단위 테스트 기준으로 쓰지 않는다
 - 미리보기·견적 경로(후처리도)의 생성은 `ai_call_logs`에 남기지 않는다. 최근 실패면 호출 건너뛰기·같은 메시 동시 호출 합치기는 아직 없다 (지금 제공자는 로컬 계산이라 불필요. 모델 호출 제공자로 바꿀 때 추가)
@@ -646,13 +646,13 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 - 대상 메시와 이력 모두 활성 버전으로 만든 `embedding`끼리만 비교한다 (`WHERE embedding_version = :active AND material_code = :m`)
 - 이력이 적은 동안(수천 건 이하)은 인덱스 없이 정확 검색
 - 커지면 `print_history.embedding`에 부분 인덱스를 둔다. 근사 인덱스는 재질 필터를 검색 뒤에 적용해 후보가 모자랄 수 있으므로, pgvector 0.8 이상의 반복 스캔을 쓰거나 정확 검색을 유지한다
-- 같은 재질 이력이 있는데 활성 버전 후보가 0건이면(이력 임베딩 누락) 보정계수 1.0 + `RAG_UNAVAILABLE` → 조용히 1.0이 되지 않는다
+- 같은 재질 이력이 있는데 활성 버전 후보가 0건이면(이력 임베딩 누락) 보정계수 1.0 + 경고 로그 `RAG_UNAVAILABLE` → 로그 없이 조용히 1.0이 되지 않는다
 
 **버전 바꾸기 (배포 절차)**
 1. 새 버전 코드로 백필 스크립트(`db:backfill-embeddings`)를 먼저 실행한다. 모든 이력과 열린 견적(`DRAFT`·`QUOTED`·`IN_REVIEW`) 품목 파일의 성공한 분석 메시(수리 실패 제외, 3.13 후처리와 같음)의 `embedding`·`embedding_version`을 새 버전으로 갱신 (행 단위 조건부 `UPDATE … WHERE embedding_version IS DISTINCT FROM :new`, 그사이 특징값이 바뀌었거나 이미 새 버전이 된 행은 건너뜀)
 2. 백필이 끝난 뒤 새 버전을 배포한다 (배포 점검 항목). 백필은 활성 버전이 없거나, 하나라도 못 채우거나, "활성 버전 이력 수 ≠ `print_history` 수"면 종료 코드 1로 끝난다
 
-- 롤링 배포 중 옛 버전 인스턴스는 이력 후보가 0건이 되어, 그 시간대의 견적을 `RAG_UNAVAILABLE`로 검토 큐에 보낼 수 있다 → 배포 시간대를 짧게 하고 운영자에게 알린다
+- 롤링 배포 중 옛 버전 인스턴스는 이력 후보가 0건이 되어, 그 시간대의 견적이 보정 없이(계수 1.0) 나갈 수 있다 → 배포 시간대를 짧게 하고 `RAG_UNAVAILABLE` 경고 로그로 확인한다
   - 옛 버전 인스턴스의 매일 복구가 그 사이 돌면 이력을 옛 버전으로 되돌릴 수 있다 → 새 인스턴스의 기동 1분 뒤 복구가 다시 채운다
 - 이력 임베딩 복구: 서버가 기동 1분 뒤와 그 뒤 하루 한 번, 활성 버전이 아닌 이력(가져오기 직후·생성 실패 등)을 한 건씩 채운다 (30초 제한, 연속 3번 실패하면 나머지는 다음 회차, 서버가 멈추면 진행 중인 호출을 끊고 다음 회차로). 활성 버전이 없으면 채우지 않는다. 메시는 감시기 5가 맡는다
 - 백필·복구의 호출마다 `ai_call_logs`에 `EMBED`를 남긴다 (대상 이력·메시, 요청 버전, 지연시간, 실패면 `EMBED_FAILED`)
@@ -1073,8 +1073,8 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 | `DUE_DATE_TOO_SHORT` | 견적서 | 희망 납기 < 예상 납기 (품목 중 최대) |
 | `UNKNOWN_MATERIAL_OR_FINISH` | 품목 | 마스터에 없는 재질·후공정 요청 |
 | `AI_UNRESOLVED` | 견적서 | `needs_review` 켜짐 (4.4: 주의 키워드·사양서 못 읽음·사양서 치수 다름, 또는 회차 상한의 마지막 회차 미해결) |
-| `RAG_BOUNDARY` | 품목 | 자르기·반올림 전 RAG 보정계수(시간·재료 중 하나라도)가 0.8 이하 또는 1.5 이상 ([계산 공식](./pricing-formula.md) 5번) |
-| `RAG_UNAVAILABLE` | 품목 | 같은 재질 이력이 있는데 대상 메시의 임베딩 생성 실패, 또는 활성 버전 이력 임베딩이 없어 보정 불가 (이력 0건이면 사유 없이 계수 1.0) |
+| `RAG_BOUNDARY` | 품목 | **2026-11-19부터 쓰지 않음**(옛 검토 건에만 남음). 자르기·반올림 전 RAG 보정계수가 0.8 이하 또는 1.5 이상이었다. 지금은 계산 내역 `rag.boundary`로만 남기고 자른 계수로 계산한다 ([계산 공식](./pricing-formula.md) 5번) |
+| `RAG_UNAVAILABLE` | 품목 | **2026-11-19부터 쓰지 않음**(옛 검토 건에만 남음). 같은 재질 이력이 있는데 보정을 못 했을 때였다. 지금은 계수 1.0 + 서버 경고 로그 |
 | `KEYWORD` | 견적서 | 주의 키워드(의료·식품·인증 등). 견적 받기 때 요청 글·사양서 해석 결과를 검사. 사양서가 붙었는데 해석 결과가 없어도 같은 `KEYWORD` (따로 상세는 없음) |
 | `PROHIBITED_KEYWORD` | 견적서 | 금지 키워드(총기·무기 등) → 운영자가 반려 (승인·조정은 `409 PROHIBITED_KEYWORD_REJECT_ONLY`) |
 | `ANALYSIS_FAILED` | 품목 | 계산 가능한 형상 분석 결과 없음 (작업 실패·기한 초과·수리 실패·국소 벽 두께 미측정·미세 피처 측정 `FAILED`. 미세 피처 `NOT_RUN`은 사유 없이 WARN) |
@@ -1140,7 +1140,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 - 요청에 `baseRevisionNo` 필수 (오래된 화면에서의 변경 차단)
 
 **다시 평가하는 사유**
-- 옵션·가격에 따라 달라지는 사유만: `DFM_FAIL`·`MIN_WALL_UNCERTAIN`·`HIGH_AMOUNT`·`QUANTITY_LIMIT`·`DUE_DATE_TOO_SHORT`·`RAG_BOUNDARY`·`RAG_UNAVAILABLE`·`ANALYSIS_FAILED`·`MANUAL_PRICE_CHANGE`
+- 옵션·가격에 따라 달라지는 사유만: `DFM_FAIL`·`MIN_WALL_UNCERTAIN`·`HIGH_AMOUNT`·`QUANTITY_LIMIT`·`DUE_DATE_TOO_SHORT`·`ANALYSIS_FAILED`·`MANUAL_PRICE_CHANGE`
 - 옵션 변경은 마스터 재질·후공정만 받으므로, 새 리비전 품목은 `requested_material_text`·`requested_finish_text`를 복사하지 않는다 (`UNKNOWN_MATERIAL_OR_FINISH`는 견적 받기에서만)
 - 요청 글에 대한 판정(`AI_UNRESOLVED`·`KEYWORD`·`PROHIBITED_KEYWORD`)과 `needs_review`는 견적 받기(`DRAFT` → 확정) 때만 보고, 옵션 변경에서는 다시 보지 않는다 → 한 번 검토·확정된 견적이 옵션 변경만으로 다시 걸리지 않는다
 - 미리보기도 견적 상태에 맞는 목록으로 판정한다 (`DRAFT`면 견적 받기 목록, `QUOTED`면 이 목록)
