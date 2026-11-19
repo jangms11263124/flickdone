@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, count, eq, isNull, or, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
@@ -55,6 +55,8 @@ export const notActiveVersion = (
 
 @Injectable()
 export class QuoteRagService {
+  private readonly logger = new Logger(QuoteRagService.name);
+
   constructor(
     @Inject(DRIZZLE) private readonly db: Db,
     private readonly provider: ShapeEmbeddingProvider,
@@ -126,7 +128,7 @@ export class QuoteRagService {
     return saved.length > 0;
   }
 
-  /** AI 생성은 업무 잠금 밖에서 최대 5초. 실패는 검색 시 RAG_UNAVAILABLE로 구분한다. */
+  /** AI 생성은 업무 잠금 밖에서 최대 5초. 실패는 검색 때 available false(계수 1.0, 경고 로그)로 구분한다. */
   async prepare(rows: readonly AnalysisRow[]) {
     const controller = new AbortController();
     const pending = rows.filter((r) => this.needsEmbedding(r));
@@ -166,13 +168,25 @@ export class QuoteRagService {
     row: AnalysisRow,
     materialCode: string,
     topK: number,
+    /** 검색을 못 했을 때 경고 로그를 남긴다. 조건마다 부르는 미리보기는 false */
+    warn = true,
   ): Promise<RagResult> {
     try {
-      return await tx.transaction((savepoint) =>
+      const result = await tx.transaction((savepoint) =>
         this.retrieve(savepoint, row, materialCode, topK),
       );
-    } catch {
-      // 검색 문장 실패는 savepoint로 격리하여 검토 견적 저장을 계속할 수 있게 한다.
+      // 검색을 못 해도 견적은 계수 1.0으로 나가고 검토로 가지 않는다. 운영에서 알 수 있게 로그만 남긴다
+      if (!result.available && warn)
+        this.logger.warn(
+          `RAG_UNAVAILABLE analysis=${row.id} material=${materialCode} version=${result.embeddingVersion ?? 'none'} meshVersion=${row.embeddingVersion ?? 'none'}`,
+        );
+      return result;
+    } catch (error) {
+      // 검색 문장 실패는 savepoint로 격리하여 견적 저장을 계속할 수 있게 한다.
+      if (warn)
+        this.logger.warn(
+          `RAG_SEARCH_FAILED analysis=${row.id} material=${materialCode} error=${error instanceof Error ? error.name : 'unknown'}`,
+        );
       return {
         available: false,
         embeddingVersion: this.activeVersion,

@@ -201,7 +201,7 @@ export async function historyCoverage(
   return row ?? { total: 0, active: 0 };
 }
 
-/** 이력 중 활성 버전 벡터가 없는 것이 있으면 경고 문구. 같은 재질 견적이 RAG_UNAVAILABLE로 검토에 간다 (ERD 3.15) */
+/** 이력 중 활성 버전 벡터가 없는 것이 있으면 경고 문구. 같은 재질 견적은 출력 이력 보정 없이(계수 1.0) 나간다 (ERD 3.15) */
 export function coverageWarning(
   { total, active }: { total: number; active: number },
   version: string | null,
@@ -209,7 +209,7 @@ export function coverageWarning(
   if (active >= total) return null;
   return version
     ? `활성 버전(${version}) 벡터가 있는 출력 이력 ${active}/${total}건. 백필 누락이면 db:backfill-embeddings 실행`
-    : `임베딩 제공자가 없어 출력 이력 ${total}건을 RAG에 쓸 수 없음. 이 재질들의 견적은 RAG_UNAVAILABLE로 검토로 감`;
+    : `임베딩 제공자가 없어 출력 이력 ${total}건을 RAG에 쓸 수 없음. 이 재질들의 견적은 출력 이력 보정 없이(계수 1.0) 나감`;
 }
 
 /**

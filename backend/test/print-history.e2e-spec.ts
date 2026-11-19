@@ -330,7 +330,7 @@ describeIfDb('출력 이력 가져오기·벡터 (e2e)', () => {
   });
 
   describe('매일 복구·경고', () => {
-    it('제공자가 없으면 RAG_UNAVAILABLE 경고를 남긴다 (17)', async () => {
+    it('제공자가 없으면 출력 이력을 RAG에 쓸 수 없다는 경고를 남긴다 (17)', async () => {
       const warn = jest
         .spyOn(Logger.prototype, 'warn')
         .mockImplementation(() => undefined);

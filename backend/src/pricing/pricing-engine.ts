@@ -15,7 +15,7 @@ import { minimumOrder } from './minimum-order';
 const D = Decimal.clone({ rounding: Decimal.ROUND_HALF_UP });
 type Num = Decimal.Value;
 export type DfmVerdict = (typeof dfmVerdict.enumValues)[number];
-export type LineReviewCode = 'DFM_FAIL' | 'QUANTITY_LIMIT' | 'RAG_BOUNDARY';
+export type LineReviewCode = 'DFM_FAIL' | 'QUANTITY_LIMIT';
 
 /** RAG 후보 1건 = 같은 재질 출력 이력 행 + 유사도 (print_history 컬럼 그대로) */
 export type RagHistory = {
@@ -238,7 +238,8 @@ export function calculateLine(
     resinTotalMm3.gt(REVIEW.resin_tank_mm3)
   )
     reviewReasons.push('QUANTITY_LIMIT');
-  if (rag.boundary) reviewReasons.push('RAG_BOUNDARY');
+  // 출력 이력 보정이 경계(0.8 · 1.5)에 닿아도 자른 계수로 금액을 내고 검토로 보내지 않는다 (2026-11-19 사용자 결정).
+  // 경계에 닿았는지는 rag.boundary로 계산 내역에 남는다
 
   return {
     itemNo,

@@ -823,12 +823,17 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
   ],
   "summary": { "itemsTotal": 3660118, "total": 3660100, "vat": 366010, "totalWithVat": 4026110, "minimumOrderMet": true, "shortfallKrw": 0, "leadTimeBusinessDays": 6, "expectedDueDate": "2026-10-28", "partial": false },
   "reviewRequired": true, "reviewItemNos": [],
-  "reviewNotice": "이대로 견적을 받으면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요."
+  "reviewNotice": "이대로 견적을 받으면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요.",
+  "reviewReasons": [{ "code": "HIGH_AMOUNT", "itemNo": null, "ruleCode": null, "threshold": null, "limitKrw": 3000000 }]
 }
 ```
 
 - `items[].itemTotalWithVat`: 그 품목만 견적 받을 때 합계(부가세 포함). `summary`와 같은 규칙(100원 반올림 뒤 부가세)으로 그 품목 `lineTotal` 하나만 더한 값이고, 가격이 없으면 `null`. `summary.totalWithVat`는 안 보낸 품목까지 더한 견적 전체라, 02 재질 금액처럼 모델 하나의 금액을 보일 때 이 값을 쓴다(2026-11-13 QA 87번). 이 필드는 미리보기 응답에만 있다
-- 고객에게는 내부 사유 코드 대신 안내 문구만 준다. 품목 사유(수량 상한·DFM FAIL 등)가 있으면 `reviewItemNos`에 그 품목 번호
+- 품목 사유(수량 상한·DFM FAIL 등)가 있으면 `reviewItemNos`에 그 품목 번호
+- `reviewReasons`: 고객 화면 태그용 사유(2026-11-19). 각 항목은 `{ code, itemNo, ruleCode, threshold, limitKrw }`이고 품목 사유면 `itemNo`, 견적 전체 사유면 `null`. 같은 사유는 한 번만, 검토 대상이 아니면 `[]`
+  - `code`: `DFM_FAIL`(제작 어려움 규칙마다 하나, `ruleCode`·`threshold`(MIN_WALL은 mm). 규칙을 모르면 `ruleCode: null` 하나) · `MIN_WALL_UNCERTAIN` · `ANALYSIS_FAILED` · `QUANTITY_LIMIT` · `DUE_DATE_TOO_SHORT` · `HIGH_AMOUNT`(`limitKrw` = 정책의 검토 기준 금액, 부가세 전 · 이상) · `MANUAL_PRICE_CHANGE` · `OTHER`
+  - 고객에게 알릴 것이 없는 내부 사유(`KEYWORD`·`PROHIBITED_KEYWORD`·`AI_UNRESOLVED`·`UNKNOWN_MATERIAL_OR_FINISH`)는 내부 코드를 드러내지 않고 견적 전체 `OTHER` 하나로 접는다
+  - 화면 문구는 FE `utils/review-reasons.ts`가 정한다(예: `DFM_FAIL`+`MIN_WALL` 0.4 → '두께가 0.4mm보다 얇아요', `HIGH_AMOUNT` → '부가세 전 300만 원 이상이라 검토가 필요해요')
 - `reviewNotice`는 견적 상태에 따라 다르다. 위 예시는 `DRAFT`(견적 받기 전)이고, `QUOTED`(조건 바꾸기 미리보기)는 "이대로 조건을 바꾸면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요."다. `POST /revisions`의 `409 REVIEW_CONFIRMATION_REQUIRED` `details.reviewNotice`도 구현할 때 `QUOTED` 문구를 쓴다
 - 이 응답을 보고 변경하려면 `POST /revisions`에 `acceptReview: true`를 함께 보낸다
 - DFM은 규칙 판정과 기본 안내 문구만. 품목 메시의 활성 버전 임베딩이 없으면 견적 받기와 같이 5초 안에 한 번 만들어 보고 계산한다
@@ -845,7 +850,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 요청 `{ requestedDueDate?, acceptReview? }`
 - `requestedDueDate`: 보내면 견적의 희망 납기를 갱신하고 그 값으로 평가한다(미리보기와 같은 결과).
-- `acceptReview`: 결과가 운영자 검토(`IN_REVIEW`)면 `true`가 있어야 저장한다. 없으면 `409 REVIEW_CONFIRMATION_REQUIRED`(`details.reviewNotice`·`reviewItemNos`, 미리보기의 `DRAFT` 안내 문구)이고 아무것도 저장하지 않는다. 검토 중에는 견적을 고치거나 철회할 수 없어서 고객 확인을 받는다(옵션 변경과 같은 장치, S15P31D110-286). 저장하지 않은 409라 같은 `Idempotency-Key`로 `acceptReview: true`를 붙여 다시 보내도 된다. 검토 대상이 아니면 이 값과 상관없이 `QUOTED`
+- `acceptReview`: 결과가 운영자 검토(`IN_REVIEW`)면 `true`가 있어야 저장한다. 없으면 `409 REVIEW_CONFIRMATION_REQUIRED`(`details.reviewNotice`·`reviewItemNos`·`reviewReasons`, 미리보기의 `DRAFT` 안내 문구 · 같은 사유 모양)이고 아무것도 저장하지 않는다. 검토 중에는 견적을 고치거나 철회할 수 없어서 고객 확인을 받는다(옵션 변경과 같은 장치, S15P31D110-286). 저장하지 않은 409라 같은 `Idempotency-Key`로 `acceptReview: true`를 붙여 다시 보내도 된다. 검토 대상이 아니면 이 값과 상관없이 `QUOTED`
 
 견적 행을 잠그고 `DRAFT`인지 확인한 뒤 처리한다. 동시에 두 번 호출되면 두 번째는 `409 QUOTE_NOT_EDITABLE`, 같은 `Idempotency-Key`면 처음 응답. 품목이 0개면 `400 VALIDATION_FAILED`.
 
@@ -865,7 +870,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 | 견적서 합계(`total`, 공급가) ≥ 300만 원 | 견적은 계산하되 → `IN_REVIEW`, 사유 `HIGH_AMOUNT` (견적 단위) |
 | 키워드 검사에 걸림: 요청 글·되물음 답변·**현재 사양서에 대한** 해석 결과. 붙인 사양서를 읽지 못한 것은 사유가 아니다(2차 QA 39, 11/14) | 견적은 계산하되 검토 요청 → `IN_REVIEW`, 사유 `KEYWORD`. 금지 키워드면 `PROHIBITED_KEYWORD` → 운영자가 반려 |
 | 비회원이고 결과가 검토 대상(`IN_REVIEW`) | 검토를 만들지 않고 `401 LOGIN_REQUIRED` (`details.reason: REVIEW_REQUIRED`). 로그인·가져오기 후 다시 요청 |
-| 회원이고 결과가 검토 대상인데 `acceptReview: true`가 없음 | 저장하지 않고 `409 REVIEW_CONFIRMATION_REQUIRED` (`details.reviewNotice`·`reviewItemNos`) |
+| 회원이고 결과가 검토 대상인데 `acceptReview: true`가 없음 | 저장하지 않고 `409 REVIEW_CONFIRMATION_REQUIRED` (`details.reviewNotice`·`reviewItemNos`·`reviewReasons`) |
 
 - `IN_REVIEW`로 가면 **해당하는 사유를 모두 모아** 검토 건에 기록한다(품목 사유는 품목 번호와 함께). 키워드 검사는 계산 여부와 상관없이 항상 한다 → 계산 없이 검토로 가도 `PROHIBITED_KEYWORD`가 빠지지 않는다
 - **키워드 문맥 판정 (11/10 QA B-01):** 키워드는 공백을 지우고 넓게 찾는다(사양서의 "의 료 기기"도 잡기 위해). 그래서 "장식품"의 "식품", "나무 기둥"의 "무기"처럼 다른 뜻에도 걸린다.
@@ -1593,7 +1598,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `409 QUOTE_NOT_EDITABLE` | `DRAFT`가 아닌 견적에 품목 추가·수정·빼기·확정, `IN_REVIEW`·`ACCEPTED` 견적 버리기, 또는 다른 요청이 먼저 확정함 | |
 | `409 QUOTE_NOT_READY` | 계산 가능한 분석 결과가 없고 분석 대기·처리 중인 품목이 있는데 견적 받기·옵션 변경·검토 조정(미리보기는 그 품목만 `price: null`), 또는 계산하는 동안 품목이 바뀜 | `itemNos` |
 | `409 QUOTE_REVISION_CHANGED` | 구매·옵션 변경의 기준 리비전이 최신이 아님 | 화면 새로고침 |
-| `409 REVIEW_CONFIRMATION_REQUIRED` | 견적 받기·옵션 변경 결과가 검토 대상인데 `acceptReview` 없음 | `reviewNotice`·`reviewItemNos` |
+| `409 REVIEW_CONFIRMATION_REQUIRED` | 견적 받기·옵션 변경 결과가 검토 대상인데 `acceptReview` 없음 | `reviewNotice`·`reviewItemNos`·`reviewReasons` |
 | `409 QUOTE_PDF_UNAVAILABLE` | 가격이 확정되지 않은 견적(`DRAFT`·`IN_REVIEW`·`REJECTED`)의 견적서 PDF | `status` |
 | `409 QUOTE_PRICE_REQUIRED` | 가격 없는 품목이 있는 리비전을 그대로 승인 (조정 필요) | `itemNos` |
 | `409 UNIT_CONVERSION_REQUIRED` | 출력용 mm 파일이 없는 INCH 품목이 있는 견적의 검토 조정(수동 단가 여부와 상관없이 조정 전체를 거절)이나 구매, 출력용 파일 요청 | 재분석 필요 |
@@ -1906,7 +1911,7 @@ interface AiService {
 - pgvector top-k 검색은 백엔드 리포지토리 계층, 보정계수 계산은 단가 엔진이 맡는다
 - 대상 메시와 이력 모두 **활성 버전으로 만든 `embedding` 컬럼끼리만** 비교한다 (`embedding_version` 필터). 이력이 적은 동안은 인덱스 없이 정확 검색한다
 - 버전을 바꿀 때는 백필 스크립트로 컬럼을 새 버전으로 갱신한 뒤 배포한다 ([ERD 설계서](./erd.md) 3 파일·분석의 임베딩)
-- 대상 메시에 활성 버전 임베딩이 없으면 5초 안에 한 번 더 만들어 본다. 그래도 없거나, 같은 재질 이력이 있는데 활성 버전 후보가 0건이면 보정계수 1.0 + 검토 사유 `RAG_UNAVAILABLE`
+- 대상 메시에 활성 버전 임베딩이 없으면 5초 안에 한 번 더 만들어 본다. 그래도 없거나, 같은 재질 이력이 있는데 활성 버전 후보가 0건이거나 검색이 실패하면 보정계수 1.0으로 계산하고 검토로 보내지 않는다(서버 경고 로그 `RAG_UNAVAILABLE`·`RAG_SEARCH_FAILED`). 보정계수가 경계(0.8·1.5)에 닿아도 자른 값으로 계산하고 검토로 보내지 않는다(2026-11-19 결정. 이전에는 `RAG_UNAVAILABLE`·`RAG_BOUNDARY` 검토 사유)
 
 ### 12.3 단가 엔진
 
@@ -1936,7 +1941,7 @@ evaluateDfm(policy, input, options?): { verdict, checks, reviewReasons, canCalcu
 
 **함수 규칙**
 - `calculateQuote`는 견적서 전체(품목 목록)를 받아 품목별 결과와 합계(`itemsTotal`·`total`·`vat`·`minimumOrderMet`·`shortfallKrw`)를 돌려준다
-- 계산한 품목의 사유(`itemNo` 포함)와 견적 사유(`HIGH_AMOUNT`·`DUE_DATE_TOO_SHORT`)는 `calculateQuote`가 `reviewReasons`로 돌려준다. 견적 단위로 모으는 것은 `calculateQuoteResult`(`ANALYSIS_FAILED`·`UNKNOWN_MATERIAL_OR_FINISH`·`RAG_UNAVAILABLE`·`AI_UNRESOLVED` 추가)와 `QuoteService`의 키워드 판정(`KEYWORD`)이다
+- 계산한 품목의 사유(`itemNo` 포함)와 견적 사유(`HIGH_AMOUNT`·`DUE_DATE_TOO_SHORT`)는 `calculateQuote`가 `reviewReasons`로 돌려준다. 견적 단위로 모으는 것은 `calculateQuoteResult`(`ANALYSIS_FAILED`·`UNKNOWN_MATERIAL_OR_FINISH`·`AI_UNRESOLVED` 추가)와 `QuoteService`의 키워드 판정(`KEYWORD`)이다
 - 필수 후공정은 입력에 없어도 엔진이 넣는다. 기본 후처리는 품목당 1번
 - 서포트 제거비 = 15 × 표면적(cm²) × (1 + 오버행 비율 × (2.0 − 1))
 - RAG 재료 보정계수는 `print_history`의 실제/예측 재료량(mm³), 시간 계수는 실제/예측 출력시간(초)으로 낸다. 불량 이력과 유사도 0 이하 이력은 계수에서 빼고 운영자 화면에 표시한다(`excluded`)

@@ -44,8 +44,10 @@ import {
   PREVIEW_REVIEW_NOTICE,
   validateQuoteOptions,
   type CalculationItem,
+  type QuoteCalculation,
   type ReviewReason,
 } from './quote-calculation';
+import { customerReviewReasons } from './customer-review-reasons';
 import { QuoteRagService } from './quote-rag.service';
 import {
   analysisCandidates,
@@ -182,6 +184,7 @@ export class QuoteService {
         reviewRequired: calculation.reasons.length > 0,
         reviewItemNos: this.reviewItems(calculation.reasons),
         reviewNotice: calculation.reasons.length ? notice : null,
+        reviewReasons: customerReviewReasons(policy, calculation),
       };
     });
   }
@@ -225,7 +228,7 @@ export class QuoteService {
       const { reasons } = context.calculation;
       this.assertGuestReview(actor, reasons);
       if (reasons.length && !input.acceptReview)
-        this.reviewConfirmationRequired(reasons, 'DRAFT');
+        this.reviewConfirmationRequired(context, 'DRAFT');
       return this.issue(tx, actor, context);
     });
   }
@@ -249,9 +252,13 @@ export class QuoteService {
 
   /** 검토로 넘어가는 결과를 고객이 확인하지 않았으면 저장하지 않는다 (견적 받기·옵션 변경 공통) */
   private reviewConfirmationRequired(
-    reasons: ReviewReason[],
+    {
+      policy,
+      calculation,
+    }: { policy: PolicySnapshot; calculation: QuoteCalculation },
     stage: keyof typeof PREVIEW_REVIEW_NOTICE,
   ): never {
+    const { reasons } = calculation;
     throw new ApiError(
       409,
       'REVIEW_CONFIRMATION_REQUIRED',
@@ -261,6 +268,7 @@ export class QuoteService {
       {
         reviewNotice: PREVIEW_REVIEW_NOTICE[stage],
         reviewItemNos: this.reviewItems(reasons),
+        reviewReasons: customerReviewReasons(policy, calculation),
       },
     );
   }
@@ -295,7 +303,7 @@ export class QuoteService {
       const { reasons } = context.calculation;
       this.assertGuestReview(actor, reasons);
       if (reasons.length && !input.acceptReview)
-        this.reviewConfirmationRequired(reasons, 'QUOTED');
+        this.reviewConfirmationRequired(context, 'QUOTED');
       await saveRevisedItems(tx, change, clock.now);
       return this.issue(tx, actor, context);
     });
@@ -722,6 +730,8 @@ export class QuoteService {
         entry.analysis,
         options.material.code,
         policy.settings.RAG.top_k,
+        // 미리보기는 조건을 바꿀 때마다 불려 같은 경고가 쌓이므로 견적 받기 · 조건 바꾸기 저장만 로그를 남긴다
+        !preview,
       );
   }
 

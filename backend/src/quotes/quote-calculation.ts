@@ -170,9 +170,8 @@ export function calculateQuoteResult(
       reasons.push({ code: 'ANALYSIS_FAILED', itemNo: item.itemNo });
     if (!options || unknown || item.quantity === null || !dfm?.geometry)
       continue;
-    // 제작 검사가 덜 끝난 품목은 가격만 먼저 내고 출력 이력 검색은 하지 않는다(이미 ANALYSIS_FAILED로 검토)
-    if (!entry.rag.available && entry.analysisComplete)
-      reasons.push({ code: 'RAG_UNAVAILABLE', itemNo: item.itemNo });
+    // 출력 이력 검색을 못 해도(rag.available false) 계수 1.0으로 금액을 내고 검토로 보내지 않는다.
+    // 고객이 할 일이 없는 서버 문제라서다. 실패는 QuoteRagService가 경고 로그로 남긴다 (2026-11-19 사용자 결정)
     inputs.push({
       itemNo: item.itemNo,
       materialCode: options.material.code,

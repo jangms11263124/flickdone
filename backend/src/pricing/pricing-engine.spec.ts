@@ -239,7 +239,7 @@ describe('calculateLine — 경계', () => {
     });
   });
 
-  it('RAG 계수 원값이 경계와 같아도 RAG_BOUNDARY', () => {
+  it('RAG 계수 원값이 경계와 같아도 boundary(계산 내역용, 검토 사유 아님)', () => {
     expect(rag([[1, 0.8, 1]])).toMatchObject({
       timeFactor: 0.8,
       boundary: true,

@@ -4435,6 +4435,36 @@ export interface operations {
             reviewRequired: boolean;
             reviewItemNos: number[];
             reviewNotice: string | null;
+            reviewReasons: {
+              /** @enum {string} */
+              code:
+                | 'DFM_FAIL'
+                | 'MIN_WALL_UNCERTAIN'
+                | 'ANALYSIS_FAILED'
+                | 'QUANTITY_LIMIT'
+                | 'DUE_DATE_TOO_SHORT'
+                | 'HIGH_AMOUNT'
+                | 'MANUAL_PRICE_CHANGE'
+                | 'OTHER';
+              /** @description 품목 사유면 품목 번호, 견적 전체 사유면 null */
+              itemNo: number | null;
+              /**
+               * @description DFM_FAIL이면 제작 어려움(FAIL) 규칙. 규칙을 모르면 null
+               * @enum {string|null}
+               */
+              ruleCode:
+                | 'BUILD_VOLUME'
+                | 'MESH_ERROR'
+                | 'MIN_WALL'
+                | 'MIN_FEATURE'
+                | 'OVERHANG'
+                | 'ENCLOSED_CAVITY'
+                | null;
+              /** @description DFM_FAIL 규칙의 기준값(MIN_WALL은 mm). 없으면 null */
+              threshold: number | null;
+              /** @description HIGH_AMOUNT의 검토 기준 금액(부가세 전, 이상). 그 밖은 null */
+              limitKrw: number | null;
+            }[];
           };
         };
       };
@@ -4828,7 +4858,7 @@ export interface operations {
           };
         };
       };
-      /** @description QUOTE_NOT_READY · QUOTE_NOT_EDITABLE · REVIEW_CONFIRMATION_REQUIRED (details.reviewNotice·reviewItemNos) · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS */
+      /** @description QUOTE_NOT_READY · QUOTE_NOT_EDITABLE · REVIEW_CONFIRMATION_REQUIRED (details.reviewNotice·reviewItemNos·reviewReasons) · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS */
       409: {
         headers: {
           [name: string]: unknown;
@@ -5247,7 +5277,7 @@ export interface operations {
           };
         };
       };
-      /** @description QUOTE_NOT_EDITABLE · QUOTE_REVISION_CHANGED · QUOTE_NOT_READY · REVIEW_CONFIRMATION_REQUIRED (details.reviewNotice·reviewItemNos) · FILE_NOT_READY · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS */
+      /** @description QUOTE_NOT_EDITABLE · QUOTE_REVISION_CHANGED · QUOTE_NOT_READY · REVIEW_CONFIRMATION_REQUIRED (details.reviewNotice·reviewItemNos·reviewReasons) · FILE_NOT_READY · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS */
       409: {
         headers: {
           [name: string]: unknown;
