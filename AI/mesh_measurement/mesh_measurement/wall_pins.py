@@ -16,6 +16,7 @@ verdict less strict than wall-0.4.5 except for faces it positively identified.
 
 import numpy as np
 
+from .wall_pin_skeleton import SkeletonClassifier, chord_and_skeleton
 from .wall_settings import PIN_SPLIT_METHOD  # noqa: F401  (re-exported)
 
 
@@ -171,9 +172,23 @@ class PinSplitter:
         self.pin_probe = np.zeros(len(faces), dtype=bool)
         self.classified = 0
         self._edges = None
+        self.use_chord, self.use_skeleton = chord_and_skeleton(settings.pin_split_mode)
+        # A truncated candidate set cuts thin regions apart, so a region end could
+        # look free: the skeleton then judges nothing (its faces stay walls).
+        self.use_skeleton = self.use_skeleton and not self.truncated
+        self.skeleton = (
+            SkeletonClassifier(
+                mesh, scene, settings, self.c["faceIds"], self.c["values"], check_time
+            )
+            if self.use_skeleton
+            else None
+        )
+        self.skeleton_faces = set()
 
     def _classify(self, faces):
         """Classify every stored probe of these faces in one vectorised pass."""
+        if not self.use_chord:
+            return
         todo = [f for f in dict.fromkeys(faces) if f not in self.strength]
         if not todo:
             return
@@ -231,12 +246,17 @@ class PinSplitter:
     def is_pin_face(self, face):
         face = int(face)
         if face not in self.decided:
-            self._classify([face])
-            strong, weak = self.strength[face]
-            if not strong and weak:
-                neighbours = self._neighbours(face)
-                self._classify(neighbours)
-                strong = any(self.strength[g][0] for g in neighbours)
+            strong = False
+            if self.use_chord:
+                self._classify([face])
+                strong, weak = self.strength[face]
+                if not strong and weak:
+                    neighbours = self._neighbours(face)
+                    self._classify(neighbours)
+                    strong = any(self.strength[g][0] for g in neighbours)
+            if not strong and self.use_skeleton and self.skeleton.is_pin(face):
+                strong = True
+                self.skeleton_faces.add(face)
             self.decided[face] = strong
         return self.decided[face]
 
@@ -271,15 +291,26 @@ class PinSplitter:
     def minimum_pin_width(self):
         faces = self.c["faceIds"]
         decided = np.fromiter(
-            (self.decided.get(int(f), False) for f in faces),
+            (
+                self.decided.get(int(f), False) and int(f) not in self.skeleton_faces
+                for f in faces
+            ),
             dtype=bool,
             count=len(faces),
         )
         rows = np.flatnonzero(decided & self.pin_probe)
-        if not len(rows):
-            return None
-        best = rows[int(np.argmin(self.width[rows]))]
-        return float(self.width[best]), self.c["points"][best].tolist()
+        found = []
+        if len(rows):
+            best = rows[int(np.argmin(self.width[rows]))]
+            found.append((float(self.width[best]), self.c["points"][best].tolist()))
+        if self.skeleton_faces:
+            found += [
+                (float(w), p)
+                for f in self.skeleton_faces
+                for pin, w, p in [self.skeleton.decided[f]]
+                if pin and w is not None
+            ]
+        return min(found, key=lambda item: item[0]) if found else None
 
 
 def split_p01(value, record, samples, splitter, settings):

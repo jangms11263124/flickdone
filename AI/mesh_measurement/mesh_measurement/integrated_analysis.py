@@ -24,7 +24,7 @@ from .wall_settings import WALL_VERSION, WallSettings
 from .wall_thickness import measure_verified_wall
 
 # Keep BE's request constant and WORKER_ANALYZER_VERSION aligned at deployment.
-ANALYZER_VERSION = "0.2.7"
+ANALYZER_VERSION = "0.2.8"
 REQUEST_KEYS = {"repair", "wallPercentile", "overhangAngleDeg"}
 # 미세 피처 전체 최솟값 = 모든 면의 마주 보는 면 광선 두께(108)와 핀 폭(265), 검출기 관측(110) 중 최솟값 (S15P31D110-441)
 GLOBAL_FEATURE_METHOD = "all-faces-opposing-ray-pin-width-min-v1"
