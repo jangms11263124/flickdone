@@ -6,6 +6,7 @@ import {
   type ReviewPreview,
   type ReviewPreviewState,
 } from './use-estimate-preview';
+import type { ReviewReason } from '../utils/review-reasons';
 
 /**
  * 02 "견적 받기": 이대로 받으면 운영자 확인으로 가는 견적이면 확인 창을 먼저 띄우고, 아니면 바로 받는다.
@@ -20,16 +21,21 @@ export function useFinalizeGate(
   review: ReviewPreviewState,
   finalize: (
     acceptReview: boolean,
-    onReviewConfirmationRequired: () => void,
+    onReviewConfirmationRequired: (reasons: ReviewReason[] | null) => void,
   ) => void,
 ) {
   // 견적 받기를 눌렀는데 판정을 기다리는 중
   const [checking, setChecking] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const askConfirm = () => setConfirming(true);
+  // 확인 창에 보일 사유: 미리보기 판정 또는 409 details. 받지 못했으면 null
+  const [reasons, setReasons] = useState<readonly ReviewReason[] | null>(null);
+  const askConfirm = (next: ReviewReason[] | null) => {
+    setReasons(next);
+    setConfirming(true);
+  };
 
   const decide = (preview: ReviewPreview | null) => {
-    if (preview) setConfirming(true);
+    if (preview) askConfirm([...preview.reasons]);
     else finalize(false, askConfirm);
   };
 
@@ -60,6 +66,7 @@ export function useFinalizeGate(
     checking,
     request,
     confirmOpen: confirming,
+    confirmReasons: reasons,
     setConfirmOpen: setConfirming,
     confirm,
   };

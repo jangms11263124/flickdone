@@ -2,13 +2,14 @@ import { NETWORK_ERROR, isApiError } from '@/lib/api';
 import { RATE_LIMITED_MESSAGE } from '@/features/files/utils/upload-error-message';
 import type { ConditionLock } from '../hooks/use-condition-estimate';
 import { itemName } from './finalize-error-message';
+import { reviewReasonsFromDetails, type ReviewReason } from './review-reasons';
 
 /** 다음 차수 견적을 받지 못했을 때 화면이 할 일 */
 export type ReviseFailure =
   /** 더는 바꿀 수 없다. 대화상자 본문이 안내로 바뀐다(만료: 새 견적 받기 · 그 밖: 견적서 다시 불러오기) */
   | { kind: 'locked'; lock: ConditionLock }
-  /** 운영자 확인으로 넘어가는 변경인데 확인을 받지 않았다. 확인 창을 띄운다 */
-  | { kind: 'confirm' }
+  /** 운영자 확인으로 넘어가는 변경인데 확인을 받지 않았다. 확인 창을 띄운다(사유는 details.reviewReasons) */
+  | { kind: 'confirm'; reasons: ReviewReason[] | null }
   /** 비회원이 운영자 확인으로 넘어가는 변경을 받으려 했다. 로그인으로 보낸다 */
   | { kind: 'login' }
   /** 버튼 위 빨간 문구. itemNo가 있으면 그 품목 탭을 연다. canRetry가 false면 다시 눌러도 같아 버튼을 잠근다 */
@@ -44,7 +45,10 @@ export function reviseFailure(
   if (!isApiError(error)) return message(TRY_AGAIN);
   switch (error.code) {
     case 'REVIEW_CONFIRMATION_REQUIRED':
-      return { kind: 'confirm' };
+      return {
+        kind: 'confirm',
+        reasons: reviewReasonsFromDetails(error.details),
+      };
     case 'LOGIN_REQUIRED':
       return { kind: 'login' };
     case 'QUOTE_EXPIRED':

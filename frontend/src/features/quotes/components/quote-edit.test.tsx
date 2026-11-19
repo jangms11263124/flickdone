@@ -356,34 +356,92 @@ it('다시 견적에서 참고 조건은 읽기 전용으로 보이고 금액은
 });
 
 it.each([
-  ['2099-11-12', false, false],
-  ['2099-11-10', false, true],
-  ['2099-11-10', true, false],
+  [[], false],
+  [['DUE_DATE_TOO_SHORT'], true],
 ])(
-  '희망 수령일 %s·부분 합계 %s일 때 빠른 수령일 사유 표시가 %s다',
-  async (requestedDueDate, partial, shown) => {
+  '서버 사유 %j면 빠른 수령일 사유 표시가 %s다 (화면이 날짜로 따로 판정하지 않는다, 2026-11-19)',
+  async (codes, shown) => {
     renderScreen(
       {
         ...readyQuote(null),
-        requestedDueDate,
+        requestedDueDate: '2099-11-10',
       },
       {
         estimate: async (call) => {
           const response = await estimateReply(call).json();
           return json(200, {
             ...response,
-            summary: { ...response.summary, partial },
             reviewRequired: true,
+            reviewReasons: codes.map((code) => ({
+              code,
+              itemNo: null,
+              ruleCode: null,
+              threshold: null,
+              limitKrw: null,
+            })),
           });
         },
       },
     );
-    await screen.findByText('이대로 받으면 운영자 확인이 필요해요');
+    // 미리보기 뒤에 상태 줄이 바뀐다. 여러 시험을 함께 돌리면 1초를 넘길 때가 있어 기다림을 늘린다
+    await screen.findByText(
+      '이대로 받으면 운영자 확인이 필요해요',
+      {},
+      { timeout: 5000 },
+    );
     await waitFor(() =>
       expect(!!screen.queryByText('희망일이 예상 납기보다 빨라요')).toBe(shown),
     );
   },
 );
+
+it('견적 받기를 누르면 확인 창이 품목 이름 아래 그 품목의 사유 태그를 보인다 (2026-11-19)', async () => {
+  const quote = readyQuote(null);
+  renderScreen(quote, {
+    estimate: async (call) => {
+      const response = await estimateReply(call).json();
+      return json(200, {
+        ...response,
+        reviewRequired: true,
+        reviewItemNos: [1],
+        reviewReasons: [
+          {
+            code: 'DFM_FAIL',
+            itemNo: 1,
+            ruleCode: 'MIN_WALL',
+            threshold: 0.4,
+            limitKrw: null,
+          },
+          {
+            code: 'DUE_DATE_TOO_SHORT',
+            itemNo: null,
+            ruleCode: null,
+            threshold: null,
+            limitKrw: null,
+          },
+        ],
+      });
+    },
+  });
+  await screen.findByText(
+    '이대로 받으면 운영자 확인이 필요해요',
+    {},
+    { timeout: 5000 },
+  );
+  fireEvent.click(screen.getByRole('button', { name: /견적 받기/ }));
+  const confirm = await screen.findByRole('dialog', {
+    name: '운영자 확인이 필요해요',
+  });
+  const name = quote.items[0].file.name ?? '';
+  expect(
+    within(confirm).getByRole('list', { name: `${name} 운영자 확인 사유` })
+      .textContent,
+  ).toBe('두께가 0.4mm보다 얇아요');
+  expect(
+    within(confirm).getByRole('list', { name: '견적 전체 운영자 확인 사유' })
+      .textContent,
+  ).toBe('희망일이 예상 납기보다 빨라요');
+});
 
 describe('QuoteEdit 제작 조건에는 AI가 없다 (2차 QA 38 · 3 · 33 · 10 · 29번)', () => {
   it('첫 화면 글 · 지난 해석 회차가 있어도 interpret를 부르지 않고, 대화 · 입력창 · 예시 칩 · 추천 · 파일 추가를 두지 않는다', async () => {
@@ -826,7 +884,7 @@ describe('QuoteEdit 사양서 첨부', () => {
     );
   });
 
-  it('붙인 사양서로 운영자 확인이면 사양서 사유만 보이고 AI 대화로 보내라는 문구는 두지 않는다 (2차 QA 37번)', async () => {
+  it('읽지 못한 사양서가 있어도 사양서 태그를 붙이지 않는다(사양서는 검토 사유가 아님, 2026-11-19)', async () => {
     renderScreen(
       {
         ...readyQuote(null),
@@ -841,7 +899,7 @@ describe('QuoteEdit 사양서 첨부', () => {
     );
 
     await screen.findByText('이대로 받으면 운영자 확인이 필요해요');
-    expect(screen.getByText('사양서 확인')).toBeTruthy();
+    expect(screen.queryByText('사양서 확인')).toBeNull();
     expect(screen.queryByText(/AI 대화로 사양서/)).toBeNull();
   });
 

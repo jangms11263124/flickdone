@@ -34,6 +34,7 @@ function estimateOf(lineTotal: number, totalWithVat: number): QuoteEstimate {
     reviewRequired: false,
     reviewItemNos: [],
     reviewNotice: null,
+    reviewReasons: [],
   };
 }
 

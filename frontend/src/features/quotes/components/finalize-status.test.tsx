@@ -2,19 +2,35 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FinalizeStatus, finalizeStatusKind } from './finalize-status';
+import type { ReviewReason } from '../utils/review-reasons';
 
 const NOTICE =
   '운영자가 확인 중입니다. 확인이 끝나면 견적 결과를 안내해 드려요.';
 
+const reason = (
+  code: ReviewReason['code'],
+  more: Partial<ReviewReason> = {},
+): ReviewReason => ({
+  code,
+  itemNo: null,
+  ruleCode: null,
+  threshold: null,
+  limitKrw: null,
+  ...more,
+});
+
 afterEach(cleanup);
 
 describe('FinalizeStatus', () => {
-  it('예상 납기가 희망 수령일보다 늦어 검토하면 희망일이 예상 납기보다 빠르다는 태그를 표시한다', () => {
+  it('희망일이 예상 납기보다 빠른 사유는 그 태그로 보인다', () => {
     render(
       <FinalizeStatus
         summary={{ allReady: true, hasNote: false, text: '준비됨' }}
-        review={{ notice: NOTICE, itemNos: new Set() }}
-        dueDateReview
+        review={{
+          notice: NOTICE,
+          itemNos: new Set(),
+          reasons: [reason('DUE_DATE_TOO_SHORT')],
+        }}
       />,
     );
     expect(screen.getByText('희망일이 예상 납기보다 빨라요')).toBeTruthy();
@@ -53,49 +69,46 @@ describe('FinalizeStatus', () => {
     render(
       <FinalizeStatus
         summary={{ allReady: true, hasNote: false, text: '준비된 파일 2 / 2' }}
-        review={{ notice: NOTICE, itemNos: new Set([2]) }}
+        review={{
+          notice: NOTICE,
+          itemNos: new Set([2]),
+          reasons: [reason('MIN_WALL_UNCERTAIN', { itemNo: 2 })],
+        }}
       />,
     );
-    const status = screen.getByRole('status');
-    expect(status.textContent).toBe(
-      '이대로 받으면 운영자 확인이 필요해요제작 조건 확인',
+    expect(screen.getByRole('status').textContent).toBe(
+      '이대로 받으면 운영자 확인이 필요해요벽 두께를 정확히 재지 못했어요',
     );
   });
 
-  it('검토 대상 품목의 제작 검사 실패를 제작 조건 확인 대신 문장 태그로 보인다 (4차 QA 3번)', () => {
+  it('여러 품목 · 견적 사유를 품목 이름 없이 태그로, 같은 문구는 한 번만, 둘을 넘으면 외 N개로 줄인다 (2026-11-19)', () => {
     render(
       <FinalizeStatus
         summary={{ allReady: true, hasNote: false, text: '준비된 파일 2 / 2' }}
         review={{
           notice: NOTICE,
-          itemNos: new Set([2]),
-          itemReasons: ['파일에 고칠 곳이 있어요', '너무 얇은 부분이 있어요'],
+          itemNos: new Set([1, 2]),
+          reasons: [
+            reason('HIGH_AMOUNT', { limitKrw: 3_000_000 }),
+            reason('DFM_FAIL', {
+              itemNo: 1,
+              ruleCode: 'MIN_WALL',
+              threshold: 0.4,
+            }),
+            reason('DFM_FAIL', { itemNo: 2, ruleCode: 'MESH_ERROR' }),
+            reason('QUANTITY_LIMIT', { itemNo: 1 }),
+            reason('QUANTITY_LIMIT', { itemNo: 2 }),
+          ],
         }}
-        dueDateReview
       />,
     );
     expect(
       screen.getAllByRole('listitem').map((tag) => tag.textContent),
     ).toEqual([
-      '희망일이 예상 납기보다 빨라요',
-      '파일에 고칠 곳이 있어요',
-      '너무 얇은 부분이 있어요',
+      '두께가 0.4mm보다 얇아요',
+      '한 번에 만들기엔 양이 많아요',
+      '외 2개',
     ]);
-    expect(screen.queryByText('제작 조건 확인')).toBeNull();
-  });
-
-  it('붙인 사양서를 운영자가 확인하면 사양서 사유만 보이고 할 일 문구는 두지 않는다 (2차 QA 37번)', () => {
-    render(
-      <FinalizeStatus
-        summary={{ allReady: true, hasNote: false, text: '준비된 파일 2 / 2' }}
-        review={{ notice: NOTICE, itemNos: new Set([2]) }}
-        specReview
-      />,
-    );
-    expect(screen.getByRole('status').textContent).toBe(
-      '이대로 받으면 운영자 확인이 필요해요사양서 확인제작 조건 확인',
-    );
-    expect(screen.queryByText(/AI 대화로 사양서/)).toBeNull();
   });
 
   it('견적 받기를 눌렀는데 판정을 못 받았으면 한 번 더 누르면 받는다고 알린다', () => {
@@ -125,15 +138,15 @@ describe('FinalizeStatus', () => {
     expect(screen.getByRole('status').className).not.toContain('sr-only');
   });
 
-  it('서버 문구가 없으면 제목만 보인다', () => {
+  it('사유를 받지 못했으면 운영자가 확인할 내용이 있다는 태그 하나를 둔다', () => {
     render(
       <FinalizeStatus
         summary={{ allReady: true, hasNote: false, text: '준비된 파일 1 / 1' }}
-        review={{ notice: null, itemNos: new Set() }}
+        review={{ notice: null, itemNos: new Set(), reasons: [] }}
       />,
     );
     expect(screen.getByRole('status').textContent).toBe(
-      '이대로 받으면 운영자 확인이 필요해요추가 확인',
+      '이대로 받으면 운영자 확인이 필요해요운영자가 확인할 내용이 있어요',
     );
   });
 
@@ -155,25 +168,15 @@ describe('finalizeStatusKind', () => {
 
   it('운영자 확인이면 상자, 할 일 · 확인 실패가 있으면 글, 모두 준비되고 알릴 말이 없으면 읽는 사람에게만', () => {
     expect(
-      finalizeStatusKind(ready, { notice: NOTICE, itemNos: new Set() }),
+      finalizeStatusKind(ready, {
+        notice: NOTICE,
+        itemNos: new Set(),
+        reasons: [],
+      }),
     ).toBe('review');
     expect(finalizeStatusKind(waiting, null)).toBe('text');
     expect(finalizeStatusKind(ready, null, true)).toBe('text');
     expect(finalizeStatusKind({ ...ready, hasNote: true }, null)).toBe('text');
     expect(finalizeStatusKind(ready, null)).toBe('quiet');
   });
-});
-
-it('여러 확인 사유를 각각의 태그로 보인다', () => {
-  render(
-    <FinalizeStatus
-      summary={{ allReady: true, hasNote: false, text: '' }}
-      review={{ notice: null, itemNos: new Set([1]) }}
-      dueDateReview
-      specReview
-    />,
-  );
-  expect(
-    screen.getByRole('list', { name: '운영자 확인 사유' }).children,
-  ).toHaveLength(3);
 });

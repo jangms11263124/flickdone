@@ -10,7 +10,7 @@ import {
 } from '../api/quotes-api';
 import { canFinalize, type ItemReadiness } from '../utils/item-readiness';
 import { isServerAnalyzing, itemSignature } from '../utils/live-estimate';
-import { itemReviewReasons } from '../utils/review-reasons';
+import type { ReviewReason } from '../utils/review-reasons';
 
 /** 마지막으로 바꾼 뒤 미리보기를 부르기까지 기다리는 시간. 연달아 고치는 동안은 부르지 않는다 (미리보기 호출 한도, docs/api.md 0장) */
 export const ESTIMATE_DELAY_MS = 500;
@@ -27,13 +27,13 @@ export const REVIEW_CHECK_TIMEOUT_MS = 10_000;
 /** 견적 받기를 누를 때 판정을 받지 못함 (오류 · 시간 초과) */
 export const CHECK_FAILED = 'failed';
 
-/** 지금 조건으로 견적을 받으면 운영자 확인으로 간다. 안내는 서버 문구만 쓰고 내부 사유 코드는 받지 않는다 */
+/** 지금 조건으로 견적을 받으면 운영자 확인으로 간다. 안내는 서버 문구, 사유는 서버가 고객용으로 보낸 것만 쓴다 */
 export type ReviewPreview = {
   notice: string | null;
   /** 검토 대상 품목. 견적 전체에 대한 사유만 있으면 비어 있다 */
   itemNos: ReadonlySet<number>;
-  /** 검토 대상 품목의 제작 검사 실패 항목 이름 (4차 QA 3번). 없으면 '제작 조건 확인'으로 보인다 */
-  itemReasons?: readonly string[];
+  /** 고객 화면 태그용 사유 (docs/api.md 5장 estimate reviewReasons, 2026-11-19) */
+  reasons: readonly ReviewReason[];
 };
 
 /** 받은 미리보기 하나 */
@@ -143,10 +143,7 @@ async function requestEstimate(
       ? {
           notice: estimate.reviewNotice,
           itemNos: new Set(estimate.reviewItemNos),
-          itemReasons: itemReviewReasons(
-            estimate.items,
-            new Set(estimate.reviewItemNos),
-          ),
+          reasons: estimate.reviewReasons,
         }
       : null,
     analyzingItemNos: new Set(

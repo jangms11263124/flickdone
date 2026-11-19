@@ -14,7 +14,35 @@ describe('reviseFailure (조건 바꾸기 저장 실패)', () => {
   it('확인이 필요하면 확인 창, 비회원 검토 대상이면 로그인', () => {
     expect(
       reviseFailure(error(409, 'REVIEW_CONFIRMATION_REQUIRED'), nameOf),
-    ).toEqual({ kind: 'confirm' });
+    ).toEqual({ kind: 'confirm', reasons: null });
+    // 확인 창에 보일 사유는 details.reviewReasons에서 꺼낸다 (2026-11-19)
+    expect(
+      reviseFailure(
+        error(409, 'REVIEW_CONFIRMATION_REQUIRED', {
+          reviewReasons: [
+            {
+              code: 'MANUAL_PRICE_CHANGE',
+              itemNo: null,
+              ruleCode: null,
+              threshold: null,
+              limitKrw: null,
+            },
+          ],
+        }),
+        nameOf,
+      ),
+    ).toEqual({
+      kind: 'confirm',
+      reasons: [
+        {
+          code: 'MANUAL_PRICE_CHANGE',
+          itemNo: null,
+          ruleCode: null,
+          threshold: null,
+          limitKrw: null,
+        },
+      ],
+    });
     expect(reviseFailure(error(401, 'LOGIN_REQUIRED'), nameOf)).toEqual({
       kind: 'login',
     });
