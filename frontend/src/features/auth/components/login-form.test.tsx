@@ -294,10 +294,10 @@ describe('LoginForm · 관리자 로그인', () => {
     expect(screen.getByText('관리자 계정으로 로그인하세요')).toBeTruthy();
     expect(screen.queryByRole('link', { name: '회원가입' })).toBeNull();
     expect(screen.queryByText('파일 올리기')).toBeNull();
-    // 비밀번호 찾기 · 로그인 상태 유지는 고객 로그인과 같다
+    // 비밀번호 찾기는 관리자 쪽 재설정 화면으로 간다. 로그인 상태 유지는 고객 로그인과 같다
     expect(
       screen.getByRole('link', { name: '비밀번호 찾기' }).getAttribute('href'),
-    ).toBe('/password-reset');
+    ).toBe('/backoffice/password-reset');
     expect(
       screen.getByRole('checkbox', { name: '로그인 상태 유지' }),
     ).toBeTruthy();
@@ -349,5 +349,11 @@ describe('LoginForm · 관리자 로그인', () => {
       await screen.findByText('이메일과 비밀번호를 다시 확인해주세요.'),
     ).toBeTruthy();
     expect(passwordInput().value).toBe(TYPED_PASSWORD);
+    // 알림 아래 비밀번호 찾기도 관리자 쪽 재설정 화면으로 간다
+    expect(
+      within(screen.getByRole('alert'))
+        .getByRole('link', { name: '비밀번호 찾기' })
+        .getAttribute('href'),
+    ).toBe('/backoffice/password-reset');
   });
 });

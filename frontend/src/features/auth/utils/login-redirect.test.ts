@@ -4,8 +4,10 @@ import {
   homePathFor,
   isBackofficePath,
   loginAfterInviteAcceptHref,
+  loginAfterPasswordChangeHref,
   loginHref,
   loginPathFor,
+  passwordResetPathFor,
   quoteNoFromNext,
   safeNextPath,
   signedInPath,
@@ -144,6 +146,19 @@ describe('로그인 창 구분', () => {
     expect(audienceOf('ADMIN')).toBe('backoffice');
     expect(loginPathFor('customer')).toBe('/login');
     expect(loginPathFor('backoffice')).toBe('/backoffice/login');
+  });
+
+  it('비밀번호 재설정도 로그인 창마다 자기 쪽 화면을 쓰고, 바꾼 뒤 그 로그인 창으로 돌아간다', () => {
+    expect(passwordResetPathFor('customer')).toBe('/password-reset');
+    expect(passwordResetPathFor('backoffice')).toBe(
+      '/backoffice/password-reset',
+    );
+    expect(loginAfterPasswordChangeHref()).toBe(
+      '/login?reason=password-changed',
+    );
+    expect(loginAfterPasswordChangeHref('backoffice')).toBe(
+      '/backoffice/login?reason=password-changed',
+    );
   });
 
   it.each(['/backoffice', '/backoffice/login', '/backoffice/ops/reviews'])(

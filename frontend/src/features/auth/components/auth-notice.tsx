@@ -17,6 +17,7 @@ export function AuthNotice({
   description,
   action,
   backToLogin = true,
+  loginPath = LOGIN_PATH,
 }: Readonly<{
   titleRef: RefObject<HTMLHeadingElement | null>;
   icon: LucideIcon;
@@ -24,6 +25,8 @@ export function AuthNotice({
   description: string;
   action: { href: string; label: string };
   backToLogin?: boolean;
+  /** '로그인으로 돌아가기'가 갈 로그인 창. 관리자 쪽 화면은 관리자 로그인을 준다 */
+  loginPath?: string;
 }>) {
   const descriptionId = useId();
   return (
@@ -58,7 +61,7 @@ export function AuthNotice({
         </Link>
         {backToLogin && (
           <Link
-            href={LOGIN_PATH}
+            href={loginPath}
             className="inline-flex min-h-11 items-center text-label text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
           >
             로그인으로 돌아가기

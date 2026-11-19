@@ -94,6 +94,38 @@ describe('PasswordResetChange', () => {
     expect(router.replace).not.toHaveBeenCalled();
   });
 
+  it('관리자 쪽 재설정에서 바꾸면 관리자 로그인으로 보낸다', async () => {
+    fakeBackend({ [RESET]: noContent });
+    render(<PasswordResetChange token="mail-token" audience="backoffice" />);
+
+    fill(PASSWORD);
+    submit();
+
+    await waitFor(() =>
+      expect(router.replace).toHaveBeenCalledWith(
+        '/backoffice/login?reason=password-changed',
+      ),
+    );
+  });
+
+  it('관리자 쪽 재설정에서 링크를 쓸 수 없으면 관리자 쪽에서 메일을 다시 받고 관리자 로그인으로 돌아간다', async () => {
+    fakeBackend({ [RESET]: () => apiError(400, 'TOKEN_INVALID') });
+    render(<PasswordResetChange token="used-token" audience="backoffice" />);
+
+    fill(PASSWORD);
+    submit();
+
+    await screen.findByRole('heading', { name: '링크를 쓸 수 없어요' });
+    expect(
+      screen.getByRole('link', { name: '메일 다시 받기' }).getAttribute('href'),
+    ).toBe('/backoffice/password-reset');
+    expect(
+      screen
+        .getByRole('link', { name: '로그인으로 돌아가기' })
+        .getAttribute('href'),
+    ).toBe('/backoffice/login');
+  });
+
   it('잘린 링크라 token 형식이 틀려도(400 VALIDATION_FAILED token) 같은 안내', async () => {
     fakeBackend({
       [RESET]: () =>

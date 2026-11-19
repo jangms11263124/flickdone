@@ -5,6 +5,11 @@ export const LOGIN_PATH = '/login';
 export const BACKOFFICE_PATH = '/backoffice';
 /** 백오피스 전용 로그인. 운영자 · 관리자 계정만 받는다 (고객 계정은 LOGIN_PATH) */
 export const BACKOFFICE_LOGIN_PATH = `${BACKOFFICE_PATH}/login`;
+/**
+ * 관리자 쪽 비밀번호 재설정. 운영자 · 관리자 계정의 재설정 메일 링크는 `/backoffice/password-reset?token=…`이라
+ * 요청부터 변경, 로그인까지 관리자 쪽에서 끝난다 (backend/src/auth/account-tokens.ts passwordResetLink)
+ */
+export const BACKOFFICE_PASSWORD_RESET_PATH = `${BACKOFFICE_PATH}/password-reset`;
 /** 운영자 · 관리자의 첫 화면 (09 견적 검토 큐) */
 export const BACKOFFICE_HOME_PATH = `${BACKOFFICE_PATH}/ops/reviews`;
 export const SIGNUP_PATH = '/signup';
@@ -25,6 +30,13 @@ export function audienceOf(role: UserRole): LoginAudience {
 
 export function loginPathFor(audience: LoginAudience): string {
   return audience === 'backoffice' ? BACKOFFICE_LOGIN_PATH : LOGIN_PATH;
+}
+
+/** 그 로그인 창의 비밀번호 재설정 화면 */
+export function passwordResetPathFor(audience: LoginAudience): string {
+  return audience === 'backoffice'
+    ? BACKOFFICE_PASSWORD_RESET_PATH
+    : PASSWORD_RESET_PATH;
 }
 
 /** 백오피스 주소(`/backoffice`와 그 아래)인지. `/backofficex`처럼 앞부분만 같은 주소는 아니다 */
@@ -63,9 +75,14 @@ export function loginHref(next: string | null, reason?: LoginReason): string {
   return withReason(withNext(path, next), reason);
 }
 
-/** 비밀번호를 바꾼 뒤 갈 로그인 주소. 링크로 온 화면이라 돌아갈 주소(next)는 없다 */
-export function loginAfterPasswordChangeHref(): string {
-  return `${LOGIN_PATH}?reason=${PASSWORD_CHANGED_REASON}`;
+/**
+ * 비밀번호를 바꾼 뒤 갈 로그인 주소. 링크로 온 화면이라 돌아갈 주소(next)는 없다.
+ * 관리자 쪽 재설정 화면에서 바꿨으면 관리자 로그인으로 보낸다
+ */
+export function loginAfterPasswordChangeHref(
+  audience: LoginAudience = 'customer',
+): string {
+  return `${loginPathFor(audience)}?reason=${PASSWORD_CHANGED_REASON}`;
 }
 
 /** 가입 주소. 로그인 화면과 오갈 때 돌아올 주소와 이유를 이어 붙인다(가입 화면도 같은 안내를 보인다, login-notice) */

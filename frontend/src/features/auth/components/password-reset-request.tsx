@@ -20,7 +20,7 @@ import { requestPasswordResetMail } from '../api/auth-api';
 import { resetMailFailure } from '../utils/auth-error-message';
 import { validateResetEmail } from '../utils/auth-validation';
 import { focusField } from '../utils/focus-field';
-import { LOGIN_PATH } from '../utils/login-redirect';
+import { loginPathFor, type LoginAudience } from '../utils/login-redirect';
 import { AuthFrame, FormAlert } from './auth-card';
 
 /** 계정이 있는지 알려 주지 않도록 이메일이 있든 없든 같은 안내를 보인다 (서버도 같은 202, docs/api.md 2장) */
@@ -41,9 +41,12 @@ export const RESEND_LIMIT_MESSAGE = '메일은 1시간에 3번까지 받을 수 
  * 비밀번호 재설정 메일 요청 (`/password-reset`, 01 "비밀번호 찾기"에서 옴). 이메일을 넣으면 재설정 메일을 요청하고,
  * 폼 카드 대신 상자 없이 가운데에 "메일함을 확인해주세요" 안내를 보인다. 안내에서 같은 주소로 다시 받거나 주소를 고칠 수 있다.
  * 같은 이메일로 1시간에 3번까지만 보내지만 그 뒤에도 서버는 같은 응답이라, 이 화면에서 보낸 횟수를 세어 3번째 뒤에는 다시 받기를 잠그고
- * 알린다(새로고침 전에 보낸 것은 알 수 없다). 보낸 뒤 60초 동안은 다시 받기를 기다리게 한다
+ * 알린다(새로고침 전에 보낸 것은 알 수 없다). 보낸 뒤 60초 동안은 다시 받기를 기다리게 한다.
+ * audience는 '로그인으로 돌아가기'가 갈 로그인 창이다. 메일 링크가 어느 쪽 화면으로 갈지는 서버가 계정 역할로 정한다
  */
-export function PasswordResetRequest() {
+export function PasswordResetRequest({
+  audience = 'customer',
+}: Readonly<{ audience?: LoginAudience }>) {
   const formRef = useRef<HTMLFormElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const sentDescriptionId = useId();
@@ -187,7 +190,7 @@ export function PasswordResetRequest() {
 
   const backToLogin = (
     <Link
-      href={LOGIN_PATH}
+      href={loginPathFor(audience)}
       className="inline-flex min-h-11 items-center text-label text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
     >
       로그인으로 돌아가기
