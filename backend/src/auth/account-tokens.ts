@@ -4,6 +4,7 @@ import { uuidv7 } from '../common/uuid';
 import { refreshFamilies, refreshTokens, userTokens } from '../db/schema';
 import type { Mail } from '../mail/mailer';
 import { randomToken, sha256Hex } from './auth-crypto';
+import type { Role } from './auth.guard';
 import {
   INVITE_TOKEN_TTL_SECONDS,
   PASSWORD_RESET_TOKEN_TTL_SECONDS,
@@ -76,10 +77,27 @@ function tokenLink(appOrigin: string, path: string, token: string): string {
   return url.href;
 }
 
-/** 재설정 화면 주소는 docs/screens.md `/password-reset?token=…` */
+/**
+ * 재설정 화면 주소 (docs/screens.md 4장 메일 링크 주소). 고객은 `/password-reset?token=…`,
+ * 운영자 · 관리자는 관리자 로그인 쪽 `/backoffice/password-reset?token=…`이다.
+ * 프론트는 로그인 창이 둘이라(고객 · 관리자) 계정 역할에 맞는 쪽으로 보내야 바꾼 뒤 그 계정이 로그인할 창으로 이어진다
+ */
+export function passwordResetLink(
+  appOrigin: string,
+  role: Role,
+  token: string,
+): string {
+  return tokenLink(
+    appOrigin,
+    role === 'CUSTOMER' ? '/password-reset' : '/backoffice/password-reset',
+    token,
+  );
+}
+
 export function passwordResetMail(
   appOrigin: string,
   to: string,
+  role: Role,
   token: string,
 ): Mail {
   return {
@@ -90,7 +108,7 @@ export function passwordResetMail(
       '아래 링크에서 새 비밀번호를 정하세요. 링크는 1시간 동안 한 번만 쓸 수 있습니다.',
       '요청하지 않았다면 이 메일을 무시하세요. 비밀번호는 바뀌지 않습니다.',
       '',
-      tokenLink(appOrigin, '/password-reset', token),
+      passwordResetLink(appOrigin, role, token),
     ].join('\n'),
   };
 }

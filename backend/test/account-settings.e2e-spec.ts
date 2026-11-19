@@ -69,6 +69,9 @@ describeIfDb('비밀번호 재설정·내 정보 수정 (e2e)', () => {
     new URL(/https?:\/\/\S+/.exec(mail?.text ?? '')![0]).searchParams.get(
       'token',
     )!;
+  /** 메일 링크가 가리키는 프론트 화면 주소 */
+  const linkPathOf = (mail: Mail | undefined) =>
+    new URL(/https?:\/\/\S+/.exec(mail?.text ?? '')![0]).pathname;
   const resetTokens = (userId: string) =>
     harness.db
       .select()
@@ -130,10 +133,22 @@ describeIfDb('비밀번호 재설정·내 정보 수정 (e2e)', () => {
       expect(res.body).toEqual({});
       expect(mails).toHaveLength(1);
       expect(mails[0]?.text).toContain('/password-reset?token=');
+      // 고객 계정은 고객 재설정 화면으로 간다
+      expect(linkPathOf(mails[0])).toBe('/password-reset');
       const [row] = await resetTokens(account.user.id);
       expect(row?.tokenHash).toBe(sha256Hex(tokenOf(mails[0]))); // DB에는 해시만
       const ttl = row!.expiresAt.getTime() - row!.createdAt.getTime();
       expect(Math.round(ttl / 60_000)).toBe(60);
+    });
+
+    it('운영자·관리자 계정의 재설정 링크는 관리자 쪽 재설정 화면으로 간다', async () => {
+      for (const role of ['OPERATOR', 'ADMIN'] as const) {
+        const account = await registerAndLogin(harness, role);
+        await reset({ email: account.user.email }).expect(202);
+        const mail = mails.at(-1);
+        expect(mail?.to).toBe(account.user.email);
+        expect(linkPathOf(mail)).toBe('/backoffice/password-reset');
+      }
     });
 
     it('없는 이메일, INVITED·DISABLED·탈퇴 계정도 같은 202이고 메일·토큰은 없다', async () => {
