@@ -74,7 +74,7 @@ export function PricingScreen() {
       />
       <div className="grid gap-6 p-4 md:p-8">
         <div className="flex flex-wrap justify-end gap-3">
-          <Link href="/admin/masters" className={buttonVariants()}>
+          <Link href="/backoffice/admin/masters" className={buttonVariants()}>
             재질 · 후공정 · 장비 관리
           </Link>
           <Button

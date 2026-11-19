@@ -34,13 +34,13 @@ describe('검토 목록 주소', () => {
       size: 20,
     });
     expect(reviewQueueHref(query, 'task_123')).toBe(
-      '/ops/reviews?status=ADJUSTED&reason=NEW_REASON&page=2&taskId=task_123',
+      '/backoffice/ops/reviews?status=ADJUSTED&reason=NEW_REASON&page=2&taskId=task_123',
     );
     expect(reviewQueueHref({ ...query, page: 1 })).toBe(
-      '/ops/reviews?status=ADJUSTED&reason=NEW_REASON',
+      '/backoffice/ops/reviews?status=ADJUSTED&reason=NEW_REASON',
     );
     expect(reviewQueueHref(parseReviewQuery(new URLSearchParams()))).toBe(
-      '/ops/reviews',
+      '/backoffice/ops/reviews',
     );
   });
 

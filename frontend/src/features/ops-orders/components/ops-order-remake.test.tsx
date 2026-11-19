@@ -9,7 +9,7 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import OpsOrderDetailPage from '@/app/(backoffice)/ops/orders/[orderNo]/page';
+import OpsOrderDetailPage from '@/app/backoffice/(console)/ops/orders/[orderNo]/page';
 import type { OrderDetail } from '@/features/orders/api/order-detail-api';
 import {
   CATALOG,

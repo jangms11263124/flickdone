@@ -52,25 +52,33 @@ describe('backofficeNavFor', () => {
 
 describe('backofficeNavCurrent', () => {
   it('메뉴 주소 그 화면이면 page', () => {
-    expect(backofficeNavCurrent(reviews, '/ops/reviews')).toBe('page');
-    expect(backofficeNavCurrent(masters, '/admin/masters')).toBe('page');
+    expect(backofficeNavCurrent(reviews, '/backoffice/ops/reviews')).toBe(
+      'page',
+    );
+    expect(backofficeNavCurrent(masters, '/backoffice/admin/masters')).toBe(
+      'page',
+    );
   });
 
   it('메뉴에 속한 다른 화면이면 true', () => {
-    expect(backofficeNavCurrent(orders, '/ops/orders/ORD-261020-0003')).toBe(
-      'true',
-    );
+    expect(
+      backofficeNavCurrent(orders, '/backoffice/ops/orders/ORD-261020-0003'),
+    ).toBe('true');
     // 단가 정책은 재질 · 후공정 · 단가 메뉴에 속한다
-    expect(backofficeNavCurrent(masters, '/admin/pricing-policies')).toBe(
-      'true',
-    );
+    expect(
+      backofficeNavCurrent(masters, '/backoffice/admin/pricing-policies'),
+    ).toBe('true');
   });
 
   it('다른 메뉴의 화면이나 앞부분만 같은 주소는 붙이지 않는다', () => {
-    expect(backofficeNavCurrent(reviews, '/ops/orders')).toBeUndefined();
-    expect(backofficeNavCurrent(reviews, '/ops/reviewsx')).toBeUndefined();
     expect(
-      backofficeNavCurrent(reviewRules, '/admin/pricing-policies'),
+      backofficeNavCurrent(reviews, '/backoffice/ops/orders'),
+    ).toBeUndefined();
+    expect(
+      backofficeNavCurrent(reviews, '/backoffice/ops/reviewsx'),
+    ).toBeUndefined();
+    expect(
+      backofficeNavCurrent(reviewRules, '/backoffice/admin/pricing-policies'),
     ).toBeUndefined();
   });
 });

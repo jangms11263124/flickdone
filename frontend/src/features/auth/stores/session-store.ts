@@ -7,7 +7,7 @@ import {
   setAccessToken,
 } from '@/lib/api';
 import { claimGuestQuote, fetchMe, requestLogout } from '../api/auth-api';
-import type { SessionStatus, SessionUser } from '../types/session';
+import type { SessionStatus, SessionUser, UserRole } from '../types/session';
 
 type SessionState = { status: SessionStatus; user: SessionUser | null };
 
@@ -147,16 +147,30 @@ export async function retryFailedClaim(quoteNo: string): Promise<boolean> {
 }
 
 /**
+ * 이 로그인 창이 받지 않는 역할의 계정으로 로그인했다(고객 로그인에 운영자 계정, 관리자 로그인에 고객 계정).
+ * 세션은 시작하지 않았고 서버의 로그인도 끝냈다(startSession accepts)
+ */
+export class WrongLoginAudienceError extends Error {
+  constructor(readonly role: UserRole) {
+    super('이 로그인 창에서 받지 않는 계정입니다.');
+    this.name = 'WrongLoginAudienceError';
+  }
+}
+
+/**
  * 로그인·가입 응답의 accessToken으로 세션을 시작한다. 끝나면 status가 authenticated이고,
  * 바로 뒤 GET /me가 401이면 guest로 끝난다(오류는 던지지 않음). 네트워크·서버 오류는 토큰을 지우고 던진다.
  * claimQuoteNo가 있으면 비회원으로 만들던 그 견적을 먼저 계정으로 가져온다(claimQuote).
  * 로그인 상태가 되면 곧바로 그 견적 화면으로 옮겨 가 읽으므로 상태를 바꾸기 전에 끝낸다.
  * 가져오기가 연결 · 서버 오류면 로그인을 끝내지 않고 던진다. 서버는 이미 refresh 쿠키를 내렸으므로
- * 새로고침하면 restoreSession이 남겨 둔 견적을 다시 가져온 뒤 로그인 상태로 바꾼다
+ * 새로고침하면 restoreSession이 남겨 둔 견적을 다시 가져온 뒤 로그인 상태로 바꾼다.
+ * accepts를 주면 견적을 가져오기 전에 역할부터 본다. 받지 않는 역할이면 로그인 상태로 바꾸지 않고
+ * 서버의 로그인을 끝낸 뒤(refresh 쿠키 지움) WrongLoginAudienceError를 던진다
  */
 export async function startSession(
   accessToken: string,
   claimQuoteNo?: string | null,
+  accepts?: (role: UserRole) => boolean,
 ): Promise<void> {
   setAccessToken(accessToken);
   // 가져오기로 비회원 세션이 닫힐 수 있어, 로그아웃 뒤 비회원 요청은 세션부터 다시 연다
@@ -165,12 +179,32 @@ export async function startSession(
   setPendingClaim(claimQuoteNo ?? null);
   setFailedClaim(null);
   try {
+    const user = accepts ? await fetchUser() : undefined;
+    if (user === null) return;
+    if (user && accepts && !accepts(user.role)) {
+      await refuseLogin();
+      throw new WrongLoginAudienceError(user.role);
+    }
     await claimQuote(claimQuoteNo ?? null);
-    await loadUser();
+    if (user) useSessionStore.setState({ status: 'authenticated', user });
+    else await loadUser();
   } catch (error) {
     // 화면은 로그인 전인데 토큰만 남아 요청이 로그인한 사람으로 나가지 않게
     setAccessToken(null);
     throw error;
+  }
+}
+
+/**
+ * 받지 않는 역할의 로그인을 끝낸다. 서버가 방금 내린 refresh 쿠키를 지워야 새로고침 때 그 계정으로 되살아나지 않는다.
+ * 로그아웃 요청이 실패해도(연결 오류) 이 탭은 로그인 전 그대로 두고 안내한다. 남은 쿠키는 다음 로그인이 바꾼다
+ */
+async function refuseLogin(): Promise<void> {
+  setPendingClaim(null);
+  try {
+    await requestLogout();
+  } catch {
+    // 위 설명대로 안내를 먼저 보인다
   }
 }
 
@@ -251,13 +285,18 @@ export async function recheckSession(): Promise<void> {
 }
 
 async function loadUser(): Promise<void> {
+  const user = await fetchUser();
+  if (user) useSessionStore.setState({ status: 'authenticated', user });
+}
+
+/** 내 정보. 로그인이 끝났으면(GET /me 401) 비회원으로 바꾸고 null */
+async function fetchUser(): Promise<SessionUser | null> {
   try {
-    const user = await fetchMe();
-    useSessionStore.setState({ status: 'authenticated', user });
+    return await fetchMe();
   } catch (error) {
     if (isApiError(error) && error.status === 401) {
       endLocalSession();
-      return;
+      return null;
     }
     throw error;
   }

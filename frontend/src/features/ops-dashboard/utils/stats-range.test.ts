@@ -31,12 +31,12 @@ describe('주소의 조회 기간', () => {
       from: '2026-11-01',
       to: undefined,
     });
-    expect(statsHref({ from: '', to: '' })).toBe('/ops/dashboard');
+    expect(statsHref({ from: '', to: '' })).toBe('/backoffice/ops/dashboard');
     expect(statsHref({ from: '2026-11-01', to: '2026-11-09' })).toBe(
-      '/ops/dashboard?from=2026-11-01&to=2026-11-09',
+      '/backoffice/ops/dashboard?from=2026-11-01&to=2026-11-09',
     );
     expect(statsHref({ from: '', to: '2026-11-09' })).toBe(
-      '/ops/dashboard?to=2026-11-09',
+      '/backoffice/ops/dashboard?to=2026-11-09',
     );
   });
 });

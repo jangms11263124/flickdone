@@ -2,7 +2,7 @@ import type { AdminUserListQuery } from '../api/admin-users-api';
 import { USER_ROLES, USER_STATUSES } from './user-display';
 
 export const USER_PAGE_SIZE = 20;
-export const USERS_PATH = '/admin/users';
+export const USERS_PATH = '/backoffice/admin/users';
 
 export type UserListFilters = {
   role: NonNullable<AdminUserListQuery['role']> | '';

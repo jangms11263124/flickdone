@@ -45,17 +45,17 @@ describe('사용자 목록 조건', () => {
 describe('사용자 목록 주소', () => {
   it('기본 조건은 주소에 쓰지 않는다', () => {
     expect(userListHref({ role: '', status: '', page: 1 })).toBe(
-      '/admin/users',
+      '/backoffice/admin/users',
     );
   });
 
   it('조건과 2쪽 이후만 주소에 쓰고 쪽을 바꿔도 조건을 유지한다', () => {
     const filters = { role: 'ADMIN', status: 'DISABLED', page: 1 } as const;
     expect(userListHref(filters)).toBe(
-      '/admin/users?role=ADMIN&status=DISABLED',
+      '/backoffice/admin/users?role=ADMIN&status=DISABLED',
     );
     expect(userListHref(filters, 4)).toBe(
-      '/admin/users?role=ADMIN&status=DISABLED&page=4',
+      '/backoffice/admin/users?role=ADMIN&status=DISABLED&page=4',
     );
   });
 });

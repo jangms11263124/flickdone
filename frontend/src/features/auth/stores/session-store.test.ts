@@ -247,6 +247,63 @@ describe('startSession', () => {
     expect(countCalls(calls, 'POST /api/v1/guest-session/claim')).toBe(0);
   });
 
+  it('받는 역할이면 역할을 본 뒤 견적을 가져오고 로그인한다(내 정보는 한 번만 받는다)', async () => {
+    const calls = fakeBackend({
+      'POST /api/v1/guest-session/claim': () =>
+        json(200, { quoteNos: ['Q-1'] }),
+      'GET /api/v1/me': () => json(200, me),
+    });
+    const { startSession, status } = await load();
+    await startSession('login-token', 'Q-1', (role) => role === 'CUSTOMER');
+
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      'GET /api/v1/me',
+      'POST /api/v1/guest-session/claim',
+    ]);
+    expect(status()).toBe('authenticated');
+  });
+
+  it('받지 않는 역할이면 로그인 상태로 바꾸지 않고 서버 로그인을 끝낸 뒤 알린다', async () => {
+    const tab = stubTabStorage();
+    const calls = fakeBackend({
+      'GET /api/v1/me': () => json(200, { ...me, role: 'OPERATOR' }),
+      'POST /api/v1/auth/logout': () => new Response(null, { status: 204 }),
+    });
+    const { startSession, status, getAccessToken, WrongLoginAudienceError } =
+      await load();
+
+    const login = startSession(
+      'login-token',
+      'Q-1',
+      (role) => role === 'CUSTOMER',
+    );
+    await expect(login).rejects.toBeInstanceOf(WrongLoginAudienceError);
+    await expect(login).rejects.toMatchObject({ role: 'OPERATOR' });
+
+    expect(status()).not.toBe('authenticated');
+    expect(getAccessToken()).toBeNull();
+    // 견적은 옮기지 않고, 새로고침 뒤에 옮길 것도 남기지 않는다
+    expect(countCalls(calls, 'POST /api/v1/guest-session/claim')).toBe(0);
+    expect(tab.has(PENDING_CLAIM)).toBe(false);
+    // refresh 쿠키를 지워야 새로고침 때 그 계정으로 되살아나지 않는다
+    expect(countCalls(calls, 'POST /api/v1/auth/logout')).toBe(1);
+  });
+
+  it('받지 않는 역할의 로그아웃 요청이 실패해도 로그인 전 그대로 두고 알린다', async () => {
+    fakeBackend({
+      'GET /api/v1/me': () => json(200, me),
+      'POST /api/v1/auth/logout': () => apiError(503, 'INTERNAL_ERROR'),
+    });
+    const { startSession, status, getAccessToken, WrongLoginAudienceError } =
+      await load();
+
+    await expect(
+      startSession('login-token', null, (role) => role !== 'CUSTOMER'),
+    ).rejects.toBeInstanceOf(WrongLoginAudienceError);
+    expect(status()).not.toBe('authenticated');
+    expect(getAccessToken()).toBeNull();
+  });
+
   it('내 정보를 받지 못하면 토큰을 남기지 않고 오류를 던진다', async () => {
     fakeBackend({ 'GET /api/v1/me': () => apiError(503, 'INTERNAL_ERROR') });
     const { startSession, status, getAccessToken } = await load();

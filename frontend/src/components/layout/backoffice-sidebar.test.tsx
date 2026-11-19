@@ -12,9 +12,9 @@ import { signOut, useSessionStore } from '@/features/auth/stores/session-store';
 import type { SessionUser } from '@/features/auth/types/session';
 import { BackofficeSidebar } from './backoffice-sidebar';
 
-const nav = vi.hoisted(() => ({ pathname: '/ops/reviews' }));
+const nav = vi.hoisted(() => ({ pathname: '/backoffice/ops/reviews' }));
 // 테마 저장소는 처음 쓸 때 주소를 읽는다. 랜딩('/')은 늘 다크라 백오피스 주소에서 시작한다
-window.history.replaceState(null, '', '/ops/reviews');
+window.history.replaceState(null, '', '/backoffice/ops/reviews');
 vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }));
 vi.mock('@/features/auth/stores/session-store', async (importOriginal) => ({
   ...(await importOriginal<
@@ -43,7 +43,7 @@ afterEach(() => {
   localStorage.clear();
   cleanup();
   vi.clearAllMocks();
-  nav.pathname = '/ops/reviews';
+  nav.pathname = '/backoffice/ops/reviews';
 });
 
 function renderAs(
@@ -67,7 +67,7 @@ describe('BackofficeSidebar', () => {
       name: 'flickdone 백오피스 첫 화면',
     });
 
-    expect(home.getAttribute('href')).toBe('/ops/reviews');
+    expect(home.getAttribute('href')).toBe('/backoffice/ops/reviews');
     // 임시 표시('f' 상자 · 'flickdone' 글자) 대신 기업 로고 그림. 그림은 읽지 않는다
     const logo = home.querySelector('svg');
     expect(logo?.getAttribute('aria-hidden')).toBe('true');
@@ -125,7 +125,7 @@ describe('BackofficeSidebar', () => {
   });
 
   it('지금 화면의 메뉴를 표시한다', () => {
-    nav.pathname = '/admin/pricing-policies';
+    nav.pathname = '/backoffice/admin/pricing-policies';
     const menu = renderAs(admin);
     expect(
       within(menu)

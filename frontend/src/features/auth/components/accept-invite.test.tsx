@@ -31,7 +31,7 @@ describe('AcceptInvite', () => {
       ).toBeTruthy();
       expect(
         screen.getByRole('link', { name: '로그인하기' }).getAttribute('href'),
-      ).toBe('/login');
+      ).toBe('/backoffice/login');
       expect(screen.queryByRole('button', { name: '계정 활성화' })).toBeNull();
     },
   );

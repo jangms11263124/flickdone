@@ -275,21 +275,21 @@ describe('견적 검토 큐', () => {
     });
     expect(
       screen.getByRole('link', { name: '다음 페이지' }).getAttribute('href'),
-    ).toBe('/ops/reviews?status=APPROVED&reason=HIGH_AMOUNT&page=3');
+    ).toBe('/backoffice/ops/reviews?status=APPROVED&reason=HIGH_AMOUNT&page=3');
     expect(
       screen.getByRole('link', { name: '이전 페이지' }).getAttribute('href'),
-    ).toBe('/ops/reviews?status=APPROVED&reason=HIGH_AMOUNT');
+    ).toBe('/backoffice/ops/reviews?status=APPROVED&reason=HIGH_AMOUNT');
     fireEvent.change(screen.getByLabelText('검토 상태'), {
       target: { value: 'REJECTED' },
     });
     expect(navigation.router.push).toHaveBeenLastCalledWith(
-      '/ops/reviews?status=REJECTED&reason=HIGH_AMOUNT',
+      '/backoffice/ops/reviews?status=REJECTED&reason=HIGH_AMOUNT',
     );
     fireEvent.change(screen.getByLabelText('검토 사유'), {
       target: { value: 'DFM_FAIL' },
     });
     expect(navigation.router.push).toHaveBeenLastCalledWith(
-      '/ops/reviews?status=APPROVED&reason=DFM_FAIL',
+      '/backoffice/ops/reviews?status=APPROVED&reason=DFM_FAIL',
     );
   });
 
@@ -345,13 +345,13 @@ describe('견적 검토 큐', () => {
     );
     const view = open(source);
     await reviewList();
-    view.navigate('/ops/reviews?taskId=first');
+    view.navigate('/backoffice/ops/reviews?taskId=first');
     expect(
       within(selected()).getByText('검토 상세를 불러오는 중이에요'),
     ).toBeTruthy();
     await act(async () => {});
     const firstSignal = source.detail.mock.calls[0][1];
-    view.navigate('/ops/reviews?taskId=second');
+    view.navigate('/backoffice/ops/reviews?taskId=second');
     expect(firstSignal.aborted).toBe(true);
     await act(async () => second.resolve(detail('second')));
     await within(selected()).findByRole('heading', { name: 'Q-second' });
@@ -373,13 +373,13 @@ describe('견적 검토 큐', () => {
     navigation.search = '?taskId=first';
     const view = open(source);
     await within(selected()).findByRole('heading', { name: 'Q-first' });
-    view.navigate('/ops/reviews?taskId=second');
+    view.navigate('/backoffice/ops/reviews?taskId=second');
     expect(
       within(selected()).queryByRole('heading', { name: 'Q-first' }),
     ).toBeNull();
     await act(async () => {});
     const signal = source.detail.mock.calls[1][1];
-    view.navigate('/ops/reviews');
+    view.navigate('/backoffice/ops/reviews');
     expect(signal.aborted).toBe(true);
     await act(async () => pending.resolve(detail('second')));
     expect(
@@ -436,7 +436,7 @@ describe('견적 검토 큐', () => {
     const view = open(source);
     await act(async () => {});
     const signal = source.list.mock.calls[0][1];
-    view.navigate('/ops/reviews?status=REJECTED');
+    view.navigate('/backoffice/ops/reviews?status=REJECTED');
     expect(signal.aborted).toBe(true);
     expect(screen.queryByRole('list', { name: '견적 검토 목록' })).toBeNull();
     await reviewList();
@@ -455,15 +455,15 @@ describe('견적 검토 큐', () => {
     await screen.findByText('이 페이지에는 검토 건이 없어요');
     expect(
       screen.getByRole('link', { name: '첫 페이지로' }).getAttribute('href'),
-    ).toBe('/ops/reviews?status=ADJUSTED&reason=NEW_REASON');
+    ).toBe('/backoffice/ops/reviews?status=ADJUSTED&reason=NEW_REASON');
     expect(screen.getByLabelText<HTMLSelectElement>('검토 사유').value).toBe(
       'NEW_REASON',
     );
-    view.navigate('/ops/reviews?reason=NEW_REASON');
+    view.navigate('/backoffice/ops/reviews?reason=NEW_REASON');
     await screen.findByText('조건에 맞는 검토 건이 없어요');
     expect(
       screen.getByRole('link', { name: '필터 초기화' }).getAttribute('href'),
-    ).toBe('/ops/reviews');
+    ).toBe('/backoffice/ops/reviews');
   });
 
   it('반려 결과·긴 텍스트·알 수 없는 사유와 선택 URL의 상세를 안전하게 표시한다', async () => {
@@ -550,7 +550,7 @@ describe('조회 실패 종류별 안내', () => {
     for (const link of within(selected()).getAllByRole('link', {
       name: '선택 해제',
     })) {
-      expect(link.getAttribute('href')).toBe('/ops/reviews');
+      expect(link.getAttribute('href')).toBe('/backoffice/ops/reviews');
     }
   });
 
@@ -1027,7 +1027,7 @@ describe('다른 운영자의 처리 반영 (다시 조회)', () => {
     fireEvent.click(refreshButton());
     await act(async () => {});
     const lateSignal = source.detail.mock.calls[1][1];
-    view.navigate('/ops/reviews?taskId=second');
+    view.navigate('/backoffice/ops/reviews?taskId=second');
     await within(selected()).findByRole('heading', { name: 'Q-second' });
     expect(lateSignal.aborted).toBe(true);
 

@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import { MailX } from 'lucide-react';
-import { LOGIN_PATH } from '../utils/login-redirect';
+import { BACKOFFICE_LOGIN_PATH } from '../utils/login-redirect';
 import { AuthNotice } from './auth-notice';
 
 /**
@@ -17,7 +17,7 @@ export function InviteLinkInvalid({
       icon={MailX}
       title="초대 링크를 쓸 수 없어요"
       description="이미 비밀번호를 정했다면 로그인해주세요. 아니면 관리자에게 초대 메일을 다시 보내 달라고 요청해주세요"
-      action={{ href: LOGIN_PATH, label: '로그인하기' }}
+      action={{ href: BACKOFFICE_LOGIN_PATH, label: '로그인하기' }}
       backToLogin={false}
     />
   );

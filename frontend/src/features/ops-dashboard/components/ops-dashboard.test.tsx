@@ -96,7 +96,7 @@ describe('주문 현황판 요약', () => {
     expect(links[0].textContent).toBe('RECEIVED3건');
     expect(links[5].textContent).toBe('SHIPPED5건');
     expect(links[0].getAttribute('href')).toBe(
-      '/ops/orders?status=RECEIVED&due=ALL',
+      '/backoffice/ops/orders?status=RECEIVED&due=ALL',
     );
 
     const period = screen.getByRole('region', { name: '기간 실적' });
@@ -149,7 +149,7 @@ describe('주문 현황판 요약', () => {
     );
     expect(
       screen.getByRole('link', { name: '이번 달로' }).getAttribute('href'),
-    ).toBe('/ops/dashboard');
+    ).toBe('/backoffice/ops/dashboard');
   });
 
   it.each([
@@ -200,7 +200,7 @@ describe('주문 현황판 요약', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: '조회' }));
     expect(navigation.router.push).toHaveBeenCalledWith(
-      '/ops/dashboard?from=2026-10-01&to=2026-10-15',
+      '/backoffice/ops/dashboard?from=2026-10-01&to=2026-10-15',
       { scroll: false },
     );
   });

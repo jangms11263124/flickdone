@@ -40,9 +40,7 @@ export function loginNotice(
   if (isUnder(path, '/quotes') || isUnder(path, '/orders')) {
     return '내 주문 · 견적을 보려면 로그인이 필요해요.';
   }
-  if (isUnder(path, '/ops') || isUnder(path, '/admin')) {
-    return '운영자 계정으로 로그인해주세요.';
-  }
+  // 백오피스 주소에서 왔으면 관리자 로그인으로 가고(loginHref), 그 카드가 어느 계정인지 이미 알린다
   return null;
 }
 

@@ -53,7 +53,7 @@ describe('RequireAuth', () => {
       true,
     );
     expect(screen.queryByText('본문')).toBeNull();
-    expect(router.replace).toHaveBeenCalledWith('/ops/reviews');
+    expect(router.replace).toHaveBeenCalledWith('/backoffice/ops/reviews');
   });
 
   it('로그인 상태를 되살리는 중에는 아무것도 그리지 않는다', () => {

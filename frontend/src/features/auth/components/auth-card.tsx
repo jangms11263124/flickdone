@@ -146,6 +146,28 @@ export function AuthCard({
 }
 
 /**
+ * 관리자 로그인(/backoffice/login) 카드. 운영자 · 관리자만 쓰는 화면이라 서비스 소개 없이 카드 하나만 가운데 둔다.
+ * 제목 아래 한 줄로 어느 계정으로 로그인하는지 알린다
+ */
+export function BackofficeAuthCard({
+  children,
+}: Readonly<{ children: ReactNode }>) {
+  return (
+    <AuthFrame>
+      <div className="grid gap-2">
+        <h1 id="auth-title" className="text-section">
+          관리자 로그인
+        </h1>
+        <p className="text-body text-muted-foreground">
+          관리자 계정으로 로그인하세요
+        </p>
+      </div>
+      {children}
+    </AuthFrame>
+  );
+}
+
+/**
  * 제출 버튼 위 실패 알림 (칸 하나에 붙일 수 없는 서버 오류). 문장마다 줄을 바꾼다.
  * 빨간 바탕과 문구가 이미 알리므로 경고 아이콘은 두지 않는다 (docs/ui-rules.md 5.2).
  * action은 다음에 할 일 링크(로그인 실패의 '비밀번호 찾기')로, 문장 아래 줄에 둔다

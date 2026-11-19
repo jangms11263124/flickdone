@@ -31,6 +31,24 @@ const nextConfig: NextConfig = {
       { source: '/api/v1/:path*', destination: `${API_ORIGIN}/api/v1/:path*` },
     ];
   },
+  redirects() {
+    return [
+      // `/backoffice`만 치고 들어오면 첫 화면(09 견적 검토)으로 보낸다. 로그인 전이면 그 화면이 백오피스 로그인으로 보낸다
+      // (features/auth/utils/login-redirect.ts의 BACKOFFICE_HOME_PATH와 같은 주소)
+      {
+        source: '/backoffice',
+        destination: '/backoffice/ops/reviews',
+        permanent: false,
+      },
+      // 백오피스를 /backoffice 아래로 옮기기 전 주소(/ops, /admin)로 들어오면 새 주소로 넘긴다(즐겨찾기 · 공유한 링크).
+      // API의 /api/v1/admin/…과는 겹치지 않는다(source는 주소 맨 앞부터 맞춘다)
+      ...['ops', 'admin'].map((section) => ({
+        source: `/${section}/:path*`,
+        destination: `/backoffice/${section}/:path*`,
+        permanent: false,
+      })),
+    ];
+  },
   // 보안 응답 헤더. 다른 사이트 iframe에 끼우는 클릭재킹을 막는다. HSTS는 nginx 몫
   headers() {
     return [

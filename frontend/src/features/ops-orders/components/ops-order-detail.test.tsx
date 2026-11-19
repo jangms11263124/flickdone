@@ -9,8 +9,8 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import OpsOrdersPage from '@/app/(backoffice)/ops/orders/page';
-import OpsOrderDetailPage from '@/app/(backoffice)/ops/orders/[orderNo]/page';
+import OpsOrdersPage from '@/app/backoffice/(console)/ops/orders/page';
+import OpsOrderDetailPage from '@/app/backoffice/(console)/ops/orders/[orderNo]/page';
 import {
   orderDetail,
   orderItem,
@@ -194,7 +194,7 @@ describe('10 운영자 주문 상세 (조회)', () => {
 
   it('기존 필터 · 페이지로 목록에 돌아간다', async () => {
     navigation.search = new URLSearchParams({
-      returnTo: '/ops/orders?status=ALL&due=ALL&email=ap&page=2',
+      returnTo: '/backoffice/ops/orders?status=ALL&due=ALL&email=ap&page=2',
     }).toString();
     backend();
     render(<OpsOrderDetailPage />);
@@ -202,7 +202,7 @@ describe('10 운영자 주문 상세 (조회)', () => {
 
     expect(
       screen.getByRole('link', { name: '주문 목록으로' }).getAttribute('href'),
-    ).toBe('/ops/orders?status=ALL&due=ALL&email=ap&page=2');
+    ).toBe('/backoffice/ops/orders?status=ALL&due=ALL&email=ap&page=2');
   });
 
   it('주문 요약: 운영자용 상태 배지와 접수 · 상태 변경 시각(한국 시간)', async () => {
@@ -499,7 +499,7 @@ describe('10 운영자 주문 상세 (오류 · 갱신)', () => {
   });
 });
 
-// 접근 제어는 (backoffice)/layout.tsx가 맡는다 (layout.test.tsx)
+// 접근 제어는 backoffice/(console)/layout.tsx가 맡는다 (layout.test.tsx)
 describe('운영자 주문 목록', () => {
   it('목록 페이지가 주문 목록 API를 한 번 조회한다', async () => {
     const calls = fakeBackend({

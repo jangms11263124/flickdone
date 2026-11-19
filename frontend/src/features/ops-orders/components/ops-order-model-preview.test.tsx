@@ -8,7 +8,7 @@ import {
 } from '@testing-library/react';
 import { BufferGeometry } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import OpsOrderDetailPage from '@/app/(backoffice)/ops/orders/[orderNo]/page';
+import OpsOrderDetailPage from '@/app/backoffice/(console)/ops/orders/[orderNo]/page';
 import { useSessionStore } from '@/features/auth/stores/session-store';
 import {
   previewAnalysis,

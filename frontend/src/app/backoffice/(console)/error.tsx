@@ -5,7 +5,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { useSession } from '@/features/auth/hooks/use-session';
-import { homePathFor, loginHref } from '@/features/auth/utils/login-redirect';
+import {
+  BACKOFFICE_LOGIN_PATH,
+  homePathFor,
+  loginHref,
+} from '@/features/auth/utils/login-redirect';
 import { isApiError } from '@/lib/api';
 
 /** 클라이언트 조회에서 전달된 인증·권한 오류와 일반 화면 오류를 구분한다 */
@@ -51,7 +55,7 @@ export default function BackofficeError({
       </p>
       {forbidden ? (
         <Link
-          href={user ? homePathFor(user.role) : '/login'}
+          href={user ? homePathFor(user.role) : BACKOFFICE_LOGIN_PATH}
           className={buttonVariants({ variant: 'primary' })}
         >
           {user ? '첫 화면으로' : '로그인'}

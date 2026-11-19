@@ -166,7 +166,9 @@ describe('운영자 주문 목록', () => {
       within(table)
         .getByRole('link', { name: sample.orderNo })
         .getAttribute('href'),
-    ).toBe('/ops/orders/ORD-261022-0003?returnTo=%2Fops%2Forders');
+    ).toBe(
+      '/backoffice/ops/orders/ORD-261022-0003?returnTo=%2Fbackoffice%2Fops%2Forders',
+    );
     // 상세 열은 없다. 주문번호 링크 하나로 연다
     expect(
       within(table).queryByRole('columnheader', { name: '상세' }),
@@ -274,7 +276,9 @@ describe('운영자 주문 목록', () => {
     expect(table.textContent).toContain('미입력');
     expect(
       screen.getByRole('link', { name: '환불 대기' }).getAttribute('href'),
-    ).toBe('/ops/orders?status=ALL&paymentStatus=REFUND_REQUESTED&due=ALL');
+    ).toBe(
+      '/backoffice/ops/orders?status=ALL&paymentStatus=REFUND_REQUESTED&due=ALL',
+    );
   });
 
   it('페이지·상세 링크에 조건을 보존하고 뒤로 가기 때 주소의 조건을 복원한다', async () => {
@@ -284,12 +288,14 @@ describe('운영자 주문 목록', () => {
     await advance();
     expect(
       screen.getByRole('link', { name: '다음 페이지' }).getAttribute('href'),
-    ).toBe('/ops/orders?status=SHIPPED&due=ALL&q=0003&email=ap&page=3');
+    ).toBe(
+      '/backoffice/ops/orders?status=SHIPPED&due=ALL&q=0003&email=ap&page=3',
+    );
     const detail = within(screen.getByRole('table'))
       .getByRole('link', { name: sample.orderNo })
       .getAttribute('href')!;
     expect(queryOf(detail).get('returnTo')).toBe(
-      '/ops/orders?status=SHIPPED&due=ALL&q=0003&email=ap&page=2',
+      '/backoffice/ops/orders?status=SHIPPED&due=ALL&q=0003&email=ap&page=2',
     );
     navigation.search = 'status=ALL&due=OVERDUE&page=1';
     view.rerender(<OpsOrderList />);
@@ -396,7 +402,7 @@ describe('운영자 주문 목록', () => {
     expect(screen.getByText('이 페이지에는 주문이 없어요.')).toBeTruthy();
     expect(
       screen.getByRole('link', { name: '첫 페이지' }).getAttribute('href'),
-    ).toBe('/ops/orders?status=ALL&due=ALL&email=ap');
+    ).toBe('/backoffice/ops/orders?status=ALL&due=ALL&email=ap');
     expect(screen.queryByRole('table')).toBeNull();
   });
 
@@ -411,7 +417,7 @@ describe('운영자 주문 목록', () => {
       fireEvent.change(field('주문·품목 번호'), { target: { value: '00' } });
       await advance();
       expect(navigation.router.replace).toHaveBeenLastCalledWith(
-        '/ops/orders?q=00',
+        '/backoffice/ops/orders?q=00',
         { scroll: false },
       );
       // 주소가 바뀌기 전에 다음 글자를 입력하고, 그 뒤에 이전 주소가 도착한다
@@ -422,7 +428,7 @@ describe('운영자 주문 목록', () => {
       // 도착한 주소 때문에 기다리던 반영이 취소되지 않고, 계속 입력해도 값이 남는다
       await advance();
       expect(navigation.router.replace).toHaveBeenLastCalledWith(
-        '/ops/orders?q=001',
+        '/backoffice/ops/orders?q=001',
         { scroll: false },
       );
       fireEvent.change(field('주문·품목 번호'), { target: { value: '0012' } });
@@ -442,7 +448,7 @@ describe('운영자 주문 목록', () => {
       fireEvent.change(field('고객 이메일'), { target: { value: 'Ap ' } });
       await advance();
       expect(navigation.router.replace).toHaveBeenLastCalledWith(
-        '/ops/orders?email=ap',
+        '/backoffice/ops/orders?email=ap',
         { scroll: false },
       );
       navigation.search = 'email=ap';

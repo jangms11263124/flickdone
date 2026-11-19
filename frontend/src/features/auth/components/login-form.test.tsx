@@ -9,7 +9,13 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
+import {
+  apiError,
+  countCalls,
+  fakeBackend,
+  json,
+} from '@/lib/api/test-backend';
+import type { UserRole } from '../types/session';
 import { useSessionStore } from '../stores/session-store';
 import { LoginForm } from './login-form';
 
@@ -55,6 +61,14 @@ function renderLogin() {
     );
   return { hide, show };
 }
+
+const user = (role: UserRole) => ({
+  publicId: 'usr_1',
+  email: 'buyer@example.com',
+  role,
+  name: null,
+  phone: null,
+});
 
 function fillAndSubmit() {
   fireEvent.change(emailInput(), { target: { value: 'buyer@example.com' } });
@@ -214,6 +228,39 @@ describe('LoginForm', () => {
     expect(calls[0]?.body).toMatchObject({ rememberMe: true });
   });
 
+  it('운영자 · 관리자 계정이면 로그인시키지 않고 관리자 로그인을 알린다', async () => {
+    const calls = fakeBackend({
+      'POST /api/v1/auth/login': () =>
+        json(200, { accessToken: 'token', expiresIn: 900 }),
+      'GET /api/v1/me': () => json(200, user('OPERATOR')),
+      'POST /api/v1/auth/logout': () => new Response(null, { status: 204 }),
+    });
+    renderLogin();
+    fillAndSubmit();
+
+    expect(
+      await screen.findByText('운영자 계정이에요.', { exact: false }),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole('alert'))
+        .getByRole('link', { name: '관리자 로그인' })
+        .getAttribute('href'),
+    ).toBe('/backoffice/login');
+    expect(useSessionStore.getState().status).not.toBe('authenticated');
+    // 맞는 비밀번호였으니 남기지 않고, 서버 로그인도 끝낸다
+    expect(passwordInput().value).toBe('');
+    expect(countCalls(calls, 'POST /api/v1/auth/logout')).toBe(1);
+    // 비회원 견적을 운영자 계정으로 옮기려 하지 않는다
+    expect(countCalls(calls, 'POST /api/v1/guest-session/claim')).toBe(0);
+    // 다시 로그인할 수 있게 버튼이 풀린다
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('button', { name: '로그인' }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+  });
+
   it('다른 화면으로 옮겨 숨으면 로그인 유지 체크도 끈다', () => {
     const { hide, show } = renderLogin();
     fireEvent.click(screen.getByRole('checkbox', { name: '로그인 상태 유지' }));
@@ -226,5 +273,81 @@ describe('LoginForm', () => {
         }) as HTMLInputElement
       ).checked,
     ).toBe(false);
+  });
+});
+
+describe('LoginForm · 관리자 로그인', () => {
+  const login = (role: UserRole) =>
+    fakeBackend({
+      'POST /api/v1/auth/login': () =>
+        json(200, { accessToken: 'token', expiresIn: 900 }),
+      'GET /api/v1/me': () => json(200, user(role)),
+      'POST /api/v1/auth/logout': () => new Response(null, { status: 204 }),
+    });
+
+  it('제목으로 관리자 로그인임을 알리고, 가입 · 소개는 두지 않는다', () => {
+    render(<LoginForm audience="backoffice" />);
+
+    expect(
+      screen.getAllByRole('heading', { name: '관리자 로그인' }),
+    ).toHaveLength(1);
+    expect(screen.getByText('관리자 계정으로 로그인하세요')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: '회원가입' })).toBeNull();
+    expect(screen.queryByText('파일 올리기')).toBeNull();
+    // 비밀번호 찾기 · 로그인 상태 유지는 고객 로그인과 같다
+    expect(
+      screen.getByRole('link', { name: '비밀번호 찾기' }).getAttribute('href'),
+    ).toBe('/password-reset');
+    expect(
+      screen.getByRole('checkbox', { name: '로그인 상태 유지' }),
+    ).toBeTruthy();
+  });
+
+  it.each(['OPERATOR', 'ADMIN'] as const)(
+    '%s 계정은 로그인한다',
+    async (role) => {
+      const calls = login(role);
+      render(<LoginForm audience="backoffice" />);
+      fillAndSubmit();
+
+      await waitFor(() =>
+        expect(useSessionStore.getState().status).toBe('authenticated'),
+      );
+      expect(useSessionStore.getState().user?.role).toBe(role);
+      expect(countCalls(calls, 'POST /api/v1/auth/logout')).toBe(0);
+      // 돌아갈 주소가 견적 화면이어도 관리자 로그인은 견적을 가져오지 않는다
+      expect(countCalls(calls, 'POST /api/v1/guest-session/claim')).toBe(0);
+    },
+  );
+
+  it('고객 계정이면 로그인시키지 않고 고객 로그인을 알린다', async () => {
+    const calls = login('CUSTOMER');
+    render(<LoginForm audience="backoffice" />);
+    fillAndSubmit();
+
+    expect(
+      await screen.findByText('운영자 계정이 아니에요.', { exact: false }),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole('alert'))
+        .getByRole('link', { name: '고객 로그인' })
+        .getAttribute('href'),
+    ).toBe('/login');
+    expect(useSessionStore.getState().status).not.toBe('authenticated');
+    expect(passwordInput().value).toBe('');
+    expect(countCalls(calls, 'POST /api/v1/auth/logout')).toBe(1);
+  });
+
+  it('틀린 비밀번호는 고객 로그인과 같은 문구로 알린다', async () => {
+    fakeBackend({
+      'POST /api/v1/auth/login': () => apiError(401, 'INVALID_CREDENTIALS'),
+    });
+    render(<LoginForm audience="backoffice" />);
+    fillAndSubmit();
+
+    expect(
+      await screen.findByText('이메일과 비밀번호를 다시 확인해주세요.'),
+    ).toBeTruthy();
+    expect(passwordInput().value).toBe(TYPED_PASSWORD);
   });
 });
