@@ -1,5 +1,5 @@
 /**
- * 보낸 글들을 해석에 보낼 한 글로 잇는다(띄어쓰기 한 칸). 덧붙이기 · 길이 검사 · 말풍선 나누기가 모두 이 규칙을 쓴다
+ * 보낸 글들을 해석에 보낼 한 글로 잇는다(띄어쓰기 한 칸). 덧붙이기 · 말풍선 나누기가 모두 이 규칙을 쓴다
  */
 export function joinTexts(parts: readonly string[]): string {
   return parts.join(' ');

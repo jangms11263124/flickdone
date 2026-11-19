@@ -11805,6 +11805,7 @@ export interface operations {
           text: string;
           sourceFileId: string | null;
           sourceJobId?: string | null;
+          previousTexts?: string[];
         };
       };
     };

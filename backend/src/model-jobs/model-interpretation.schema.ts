@@ -6,7 +6,13 @@ import { interpretationRequestSchema } from '../ai/nl3d-interpretation.types';
  * 원본 작업이면 `sourceFileId`는 null이고, 원본 크기는 그 작업의 결과 bbox(mm)다
  */
 export const modelInterpretRequestSchema = interpretationRequestSchema
-  .extend({ sourceJobId: z.string().min(1).max(24).nullable().optional() })
+  .extend({
+    sourceJobId: z.string().min(1).max(24).nullable().optional(),
+    previousTexts: z
+      .array(z.string().trim().min(1).max(500))
+      .max(39)
+      .optional(),
+  })
   .superRefine((body, ctx) => {
     if (body.sourceFileId && body.sourceJobId)
       ctx.addIssue({
@@ -15,3 +21,10 @@ export const modelInterpretRequestSchema = interpretationRequestSchema
         message: '원본 파일과 원본 작업 중 하나만 보냅니다',
       });
   });
+
+/** 안전 검사·모델 호출·로그에는 이전 요청을 포함한 동일한 문맥을 사용한다. */
+export function modelInterpretationText(
+  command: z.infer<typeof modelInterpretRequestSchema>,
+): string {
+  return [...(command.previousTexts ?? []), command.text].join(' ');
+}

@@ -302,9 +302,10 @@ describe('QuoteStart', () => {
     await waitFor(() => expect(server.calls).toHaveLength(3));
     await screen.findByRole('heading', { name: '이렇게 만들게요' });
 
-    // 해석 API는 앞 회차를 기억하지 않아 합친 글을 보낸다
+    // 현재 문장과 앞 회차를 나누어 보내되 서버가 전체 문맥을 읽는다
     expect(server.calls[2]?.body).toEqual({
-      text: '귀여운 하늘다람쥐 만들어줘 꼬리는 크게 새 모델로 만들어줘',
+      text: '새 모델로 만들어줘',
+      previousTexts: ['귀여운 하늘다람쥐 만들어줘', '꼬리는 크게'],
       sourceFileId: null,
     });
     // 말풍선은 합친 글 하나가 아니라 보낸 글마다 (QA '컨텍스트가 계속 쌓여서 입력됨')

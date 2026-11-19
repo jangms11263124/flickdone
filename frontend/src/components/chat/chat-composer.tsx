@@ -62,7 +62,11 @@ export function ChatComposer({
   const errorId = useId();
   const countId = useId();
   const text = value.trim();
-  const canSend = !disabled && !sending && text.length > 0;
+  const canSend =
+    !disabled &&
+    !sending &&
+    text.length > 0 &&
+    (maxLength === undefined || text.length <= maxLength);
   // 글을 쓰기 시작하면 남은 양을 보인다. 한도가 아주 크면(해석 2만 자) 거의 찼을 때만
   const countLimit =
     maxLength !== undefined &&

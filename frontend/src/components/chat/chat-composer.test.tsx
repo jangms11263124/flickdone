@@ -35,6 +35,32 @@ const input = () => screen.getByRole('textbox', { name: 'AI에게 보낼 글' })
 const sendButton = () => screen.getByRole('button', { name: '보내기' });
 
 describe('ChatComposer', () => {
+  it('입력값이 외부에서 한도보다 길게 채워져도 버튼·Enter로 전송하지 않는다', () => {
+    const onSend = vi.fn();
+    const { rerender } = render(
+      <ChatComposer
+        label="AI에게 보낼 글"
+        value={'가'.repeat(501)}
+        onValueChange={vi.fn()}
+        onSend={onSend}
+        maxLength={500}
+      />,
+    );
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    fireEvent.click(sendButton());
+    expect(onSend).not.toHaveBeenCalled();
+    rerender(
+      <ChatComposer
+        label="AI에게 보낼 글"
+        value={'가'.repeat(500)}
+        onValueChange={vi.fn()}
+        onSend={onSend}
+        maxLength={500}
+      />,
+    );
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(onSend).toHaveBeenCalledWith('가'.repeat(500));
+  });
   it('쓰기 시작하면 쓴 글자 수와 한도를 보이고, 다 차면 빨간 글로 바꾼다 (QA 글자 수 표시)', () => {
     const Limited = ({ max }: { max: number }) => {
       const [value, setValue] = useState('');

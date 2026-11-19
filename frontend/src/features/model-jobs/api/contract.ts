@@ -53,6 +53,8 @@ export type ModelInterpretation = {
 
 /** 해석에 보내는 글 길이 상한 (BE 화면 흐름 문서 ② "고객 문장 1~500자") */
 export const MAX_MODEL_TEXT = 500;
+/** 모델에 전달하는 문맥의 보호 한도. 문장별 500자 제한과 별개다. */
+export const MAX_MODEL_MESSAGES = 40;
 
 /**
  * 해석 요청. 문장(1~MAX_MODEL_TEXT자)과 고칠 올린 파일(새로 만들면 null)은 생성 타입 그대로다

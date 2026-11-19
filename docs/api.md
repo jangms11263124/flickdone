@@ -2007,6 +2007,7 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
 | 요청 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `text` | string | O | 앞뒤 공백 제거 후 1~500자 |
+| `previousTexts` | string[] | X | 앞서 보낸 고객 문장. 각 1~500자, 최대 39개. 현재 `text`와 분리해 전달하며 순서대로 이어 안전 검사·해석한다. 현재 문장 포함 최대 40개. |
 | `sourceFileId` | string 또는 null | O | 편집할 본인 MODEL 파일의 공개 ID. 새로 만들기·원본 작업으로 고치기는 null |
 | `sourceJobId` | string 또는 null |  | 다 만든 결과를 다시 고칠 때 원본으로 쓸 본인 `SUCCEEDED` 작업(178, 계약 8.2). `sourceFileId`와 함께 보내면 400. 원본 크기는 그 작업 결과의 `mesh.bboxMm`(mm, STL). 원본이 무엇인지(대상)도 함께 해석에 넘긴다(아래) |
 
