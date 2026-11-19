@@ -27,7 +27,7 @@
     │   ├── (auth)/        고객 로그인·가입 01, 비밀번호 재설정, 초대 수락
     │   ├── (customer)/    고객 화면 02~08
     │   └── backoffice/    백오피스 (/backoffice/…)
-    │       ├── login/       관리자 로그인 (운영자·관리자 계정만)
+    │       ├── (auth)/      관리자 로그인 · 비밀번호 재설정 (/backoffice/login, /backoffice/password-reset)
     │       └── (console)/   운영자 화면 09~13 (/backoffice/ops, /backoffice/admin)
     ├── assets/          폰트·아이콘 원본
     ├── components/      공통 컴포넌트 (layout/, ui/)
@@ -215,6 +215,7 @@
 - 로그인이 필요한 변경 신호(SSE)는 `openEventStream(path, { onOpen, onMessage, signal })`으로 연다. 브라우저 `EventSource`는 `Authorization` 헤더를 붙일 수 없어 fetch로 읽는다. 다시 연결 · 무신호 감시는 부르는 쪽이 정한다(예: `features/model-jobs/hooks/use-model-job.ts`).
 - 로그인 상태는 `@/features/auth/hooks/use-session`의 `useSession()`(`status`: `loading`·`authenticated`·`guest`, `user.role`)으로 읽는다. 앱을 열 때 루트 레이아웃이 refresh 쿠키로 되살린다.
 - 로그인이 필요한 화면은 `@/features/auth/components/require-auth`의 `<RequireAuth roles={['CUSTOMER']}>`처럼 감싼다. 비회원이면 `/login?next=<지금 주소>`로(백오피스 주소면 `/backoffice/login?next=<지금 주소>`로, `loginHref`), 역할이 맞지 않으면 그 역할의 기본 화면(`homePathFor`)으로 보낸다.
+- 비밀번호 재설정도 로그인 창마다 자기 쪽 화면을 쓴다(`passwordResetPathFor`, `<PasswordReset audience>`). 메일 링크가 어느 쪽으로 갈지는 백엔드가 계정 역할로 정하고(`passwordResetLink`), 바꾼 뒤에는 그 화면의 로그인 창으로 보낸다.
 - 로그인 창은 둘이다. 고객 로그인(`/login`)은 고객 계정만, 관리자 로그인(`/backoffice/login`)은 운영자 · 관리자 계정만 받는다(`<LoginForm audience>`). 다른 쪽 계정으로 로그인하면 세션을 시작하지 않고 서버 로그인도 끝낸 뒤(`startSession`의 `accepts`, `WrongLoginAudienceError`) 맞는 로그인 창 링크를 알린다. 로그인한 사람이 로그인 화면에 오면 `signedInPath`가 그 역할이 쓰는 쪽 주소로만 보낸다.
 - 로그인 후 이동은 `safeNextPath()`로 우리 사이트(같은 출처) 경로만 허용한다. 문자열로 검사하지 말고 이 함수를 쓴다(탭·줄바꿈·`\` 우회).
 - 로그아웃(`signOut`)은 서버가 refresh 쿠키를 지워야 끝난다. 실패하면 로그인 상태가 그대로이고 오류를 던지므로 화면에서 다시 시도를 안내한다. 성공하면 다른 탭도 함께 로그아웃된다.
