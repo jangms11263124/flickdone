@@ -5,6 +5,7 @@ import {
 } from '../../test/support/dfm-measurement-status.fixture';
 import { samplePricingPolicy } from '../../test/support/pricing-policy.sample';
 import type { DfmMeasurements } from './dfm.schema';
+import { waivesAck } from './dfm-rules';
 import { evaluateDfm } from './evaluate-dfm';
 import { readWallExcludedObservation } from './wall-local-measurement';
 
@@ -139,50 +140,71 @@ describe('MIN_WALL v2: min(P01, 인정 국소값)', () => {
   });
 });
 
-describe('제외 관측 때문에 판정이 좋아지면 MIN_WALL_UNCERTAIN', () => {
+describe('제외 관측이 짧으면 검토 대신 동의 없는 안내', () => {
   it.each([
-    [1, 0.3, 'PASS'], // 제외 포함 FAIL → PASS
-    [1, 0.5, 'PASS'], // 제외 포함 WARN → PASS
-    [0.5, 0.3, 'WARN'], // 제외 포함 FAIL → WARN
+    [1, 0.3], // 제외 포함 FAIL
+    [1, 0.5], // 제외 포함 WARN
   ] as const)(
-    '국소 %s · 제외 %s → 판정 %s 유지 + 검토',
-    (local, excluded, verdict) => {
+    '국소 %s · 제외 %s → MIN_WALL 안내(WARN · 동의 없음), 자동 견적',
+    (local, excluded) => {
       const result = run(wallStatus('PROBED', excluded), local);
-      expect(minWall(result)?.verdict).toBe(verdict);
+      expect(minWall(result)).toMatchObject({
+        verdict: 'WARN',
+        measured: 1,
+        threshold: 0.6,
+        wallNotice: 'EXCLUDED_SHORT',
+      });
+      expect(minWall(result)?.explanation).toContain('둥글게');
+      expect(waivesAck(minWall(result)!)).toBe(true); // 주문 동의 대상 아님
       expect(result).toMatchObject({
         complete: true,
         canCalculate: true,
-        autoQuoteAllowed: false,
-        reviewReasons: ['MIN_WALL_UNCERTAIN'],
+        autoQuoteAllowed: true,
+        reviewReasons: [],
       });
+      expect(result.warnRuleCodes).toContain('MIN_WALL');
     },
   );
 
   it.each([
-    [1, 0.9], // 같은 PASS
-    [0.5, 0.45], // 같은 WARN
-    [0.3, 0.1], // 이미 FAIL
-  ])(
-    '국소 %s · 제외 %s처럼 판정이 같으면 추가 검토하지 않는다',
-    (local, excluded) => {
-      const result = run(wallStatus('PROBED', excluded), local);
-      expect(result.reviewReasons).not.toContain('MIN_WALL_UNCERTAIN');
+    [1, 0.9, 'PASS'], // 같은 PASS
+    [0.5, 0.45, 'WARN'], // 같은 WARN
+    [0.5, 0.3, 'WARN'], // 인정값이 이미 WARN이면 동의가 필요한 경고 그대로
+    [0.3, 0.1, 'FAIL'], // 이미 FAIL
+  ] as const)(
+    '국소 %s · 제외 %s → 판정 %s 그대로, 안내를 붙이지 않는다',
+    (local, excluded, verdict) => {
+      const wall = minWall(run(wallStatus('PROBED', excluded), local));
+      expect(wall?.verdict).toBe(verdict);
+      expect(wall?.wallNotice).toBeUndefined();
+      expect(waivesAck(wall!)).toBe(false);
     },
   );
 
   it('국소 미완료의 제외 관측은 저장만 하고 판정에 쓰지 않는다', () => {
     const result = run(wallStatus('NOT_RUN', 0.1), null);
     expect(result.reviewReasons).toEqual(['ANALYSIS_FAILED']);
+    expect(minWall(result)).toBeUndefined();
   });
 
-  it('P01이 국소값보다 작으면 min(P01, 국소값)과 비교한다', () => {
+  it('P01이 국소값보다 작으면 min(P01, 국소값)으로 판정하고 안내는 붙이지 않는다', () => {
     const p01 = { wallThicknessP01Mm: 0.5 }; // WARN
-    expect(
-      run(wallStatus('PROBED', 0.3), 1, p01).reviewReasons, // 제외 포함 FAIL
-    ).toEqual(['MIN_WALL_UNCERTAIN']);
-    expect(
-      run(wallStatus('PROBED', 0.45), 1, p01).reviewReasons, // 제외 포함도 WARN
-    ).toEqual([]);
+    const wall = minWall(run(wallStatus('PROBED', 0.3), 1, p01));
+    expect(wall).toMatchObject({ verdict: 'WARN', measured: 0.5 });
+    expect(wall?.wallNotice).toBeUndefined();
+  });
+
+  it('재질 기준으로 다시 본다: 같은 제외 관측도 기준이 높은 재질에서는 인정값 WARN이 먼저다', () => {
+    const std = minWall(run(wallStatus('PROBED', 0.5), 0.7));
+    expect(std).toMatchObject({
+      verdict: 'WARN',
+      wallNotice: 'EXCLUDED_SHORT',
+    });
+    const highTemp = minWall(
+      run(wallStatus('PROBED', 0.5), 0.7, {}, 'HIGH_TEMP'),
+    );
+    expect(highTemp?.verdict).toBe('WARN');
+    expect(highTemp?.wallNotice).toBeUndefined();
   });
 });
 

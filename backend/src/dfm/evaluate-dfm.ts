@@ -13,6 +13,7 @@ import {
 import {
   checkResult,
   checkMinWall,
+  checkMinWallNotice,
   checkMinFeature,
   checkUnmeasuredFeature,
   checkVerifiedFeatureAbsence,
@@ -121,21 +122,32 @@ function minWallCheck(
   return complete || check.verdict === 'FAIL' ? check : null;
 }
 
-/** 제외 관측 때문에 판정이 좋아졌는지 (제외 최솟값을 넣어 다시 판정하면 더 나쁨: FAIL→WARN·PASS, WARN→PASS) */
-function excludedImprovesVerdict(
+/**
+ * 인정 벽 두께가 PASS인데 제외 관측(마주 보지 않는 면까지의 짧은 거리)을 넣으면 판정이 나빠지면
+ * MIN_WALL을 동의 없는 안내(WARN, 고객 화면 '안내')로 바꾼다. 검토 사유(MIN_WALL_UNCERTAIN)는 더 이상 만들지 않는다.
+ * 실측(공식 100 · 공개 142 · 합성 119 · Dev 검토 11건)에서 이런 곳은 모두 몸통 겉면의 주름 · 모서리 · 뾰족한 끝이었고
+ * 얇은 영역 폭이 0.2mm 안팎이라 운영자 검토가 거짓 경보였다. 이미 WARN · FAIL이면 인정값 판정이 먼저 알리므로 그대로 둔다
+ */
+function applyWallNotice(
   checks: DfmCheck[],
   excludedMm: number | null,
   policy: PolicySnapshot,
   materialWall: number,
 ) {
-  const wall = checks.find((c) => c.ruleCode === 'MIN_WALL');
-  if (excludedMm === null || !wall?.rawMeasured) return false;
+  const index = checks.findIndex((c) => c.ruleCode === 'MIN_WALL');
+  const wall = checks[index];
+  if (excludedMm === null || wall?.verdict !== 'PASS' || !wall.rawMeasured)
+    return;
   const unfiltered = checkMinWall(
     Decimal.min(wall.rawMeasured, excludedMm),
     new Decimal(policy.settings.DFM.min_wall_fail_mm),
     new Decimal(materialWall),
   );
-  return VERDICT_RANK[unfiltered.verdict] > VERDICT_RANK[wall.verdict];
+  if (VERDICT_RANK[unfiltered.verdict] > VERDICT_RANK[wall.verdict])
+    checks[index] = checkMinWallNotice(
+      new Decimal(wall.rawMeasured),
+      new Decimal(materialWall),
+    );
 }
 
 function scalarChecks(
@@ -421,26 +433,18 @@ export function evaluateDfm(
     analysis !== null &&
     analysis.repairStatus !== 'FAILED' &&
     [...missing].every((name) => inspectionOnly(name, analysis));
+  applyWallNotice(checks, wall?.excludedMm ?? null, policy, material.minWallMm);
   const verdict = aggregate(checks, complete);
-  const uncertain = excludedImprovesVerdict(
-    checks,
-    wall?.excludedMm ?? null,
-    policy,
-    material.minWallMm,
-  );
   const limits = analysis
     ? resourceLimits(analysis, issues, feature?.notRunReason)
     : { incomplete: false, extra: false };
   // 상한으로 못 잰 미완료는 실패가 아니라 복잡한 모델이다. 끝까지 잰 판정에 상한이 섞였으면 판정은 두고 검토만 더한다
   const complexModel = (!complete && limits.incomplete) || limits.extra;
-  const reviewReasons: (
-    'ANALYSIS_FAILED' | 'COMPLEX_MODEL' | 'DFM_FAIL' | 'MIN_WALL_UNCERTAIN'
-  )[] = [];
+  const reviewReasons: ('ANALYSIS_FAILED' | 'COMPLEX_MODEL' | 'DFM_FAIL')[] =
+    [];
   if (!complete && !limits.incomplete) reviewReasons.push('ANALYSIS_FAILED');
   if (complexModel) reviewReasons.push('COMPLEX_MODEL');
   if (verdict === 'FAIL') reviewReasons.push('DFM_FAIL');
-  // 판정은 그대로 두고 관리자가 제외된 짧은 거리를 확인한다 (108 BE 회신)
-  if (uncertain) reviewReasons.push('MIN_WALL_UNCERTAIN');
   return {
     itemNo,
     materialCode,
@@ -452,8 +456,7 @@ export function evaluateDfm(
     verdict,
     complete,
     canCalculate: complete,
-    autoQuoteAllowed:
-      complete && verdict !== 'FAIL' && !uncertain && !complexModel,
+    autoQuoteAllowed: complete && verdict !== 'FAIL' && !complexModel,
     checks,
     warnRuleCodes: checks
       .filter((c) => c.verdict === 'WARN')

@@ -1046,7 +1046,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 - 측정 상태 v1·상태 없는 행: 두께 분포 하위 1% 값(`wall_thickness_p01_mm`)을 쓴다
 - 측정 상태 v2: `min(P01, 인정 국소 최솟값 wall_local_min_mm)`으로 판정한다. P01이 작은 얇은 구간을 가리는 것을 막는다 (S15P31D110-108·208)
   - 국소 측정이 `NOT_RUN`·`FAILED`면 P01로 완료 판정을 대신하지 않는다 → `ANALYSIS_FAILED`. P01이 FAIL이면 그 FAIL은 남긴다 (`DFM_FAIL`도)
-  - 제외 관측(마주 보지 않는 면까지의 짧은 거리)을 넣어 다시 판정했을 때 더 나쁘면(FAIL→WARN·PASS, WARN→PASS로 좋아진 경우) 판정은 그대로 두고 품목에 `MIN_WALL_UNCERTAIN` → 관리자가 확인
+  - 인정값 판정이 PASS인데 제외 관측(마주 보지 않는 면까지의 짧은 거리)을 넣어 다시 판정하면 더 나쁜 경우: `MIN_WALL`을 동의 없는 안내로 바꾼다(`verdict` WARN, `ack_required` false, 측정값·기준은 그대로, 고객 화면 '안내'). 검토 사유는 붙이지 않는다 (2026-11-20, [AI 문서](./ai/min-wall-excluded-notice.md)). 그 전에는 판정을 두고 `MIN_WALL_UNCERTAIN`으로 관리자가 확인했다
 - FAIL = 전역 `DFM.min_wall_fail_mm`(0.4mm) 미만
 - WARN = 선택한 재질의 `materials.min_wall_mm` 미만 (스탠다드 0.6, Tough·Durable·High Temp 0.8, Flexible 1.0)
 - `dfm_results.threshold`에는 FAIL이면 0.4, 아니면 그 재질의 WARN 기준(`min_wall_mm`)을 기록한다
@@ -1079,7 +1079,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 | `PROHIBITED_KEYWORD` | 견적서 | 금지 키워드(총기·무기 등) → 운영자가 반려 (승인·조정은 `409 PROHIBITED_KEYWORD_REJECT_ONLY`) |
 | `ANALYSIS_FAILED` | 품목 | 계산 가능한 형상 분석 결과 없음 (작업 실패·기한 초과·수리 실패·국소 벽 두께 미측정·미세 피처 측정 `FAILED`. 미세 피처 `NOT_RUN`은 사유 없이 WARN) |
 | `COMPLEX_MODEL` | 품목 | 측정을 시간·메모리 상한으로 끝까지 못 한 복잡한 모델 (2026-11-19). 분석 작업이 `MODEL_TOO_COMPLEX`·`ANALYZER_MEMORY_LIMIT`로 실패했거나, 결과의 측정 상태 사유가 `_TIME_LIMIT`·`_TIMEOUT`·`_MEMORY_LIMIT`·`_MEMORY_ESTIMATE_LIMIT`·`_DEADLINE_EXCEEDED`로 끝나거나, 온전한 메시에서 자기 교차·내부 빈 공간을 확인하지 못함. 이때는 `ANALYSIS_FAILED`를 넣지 않는다. 판정을 끝낸 품목도 미세 피처 `NOT_RUN`(시간 상한)·핀 분리 포기(`PIN_TIME_LIMIT`·`PIN_CANDIDATE_LIMIT`)면 판정은 두고 이 사유를 더한다 ([AI 복잡한 모델 검토](./ai/complex-model-review.md)) |
-| `MIN_WALL_UNCERTAIN` | 품목 | 벽 두께 제외 관측 때문에 `MIN_WALL` 판정이 좋아짐 (4.12 벽 두께). 가격은 계산한다 |
+| `MIN_WALL_UNCERTAIN` | 품목 | 벽 두께 제외 관측 때문에 `MIN_WALL` 판정이 좋아짐 (4.12 벽 두께). 가격은 계산한다. 2026-11-20부터 새로 만들지 않고 안내로 바꿨다(옛 검토 건 표시용으로 코드는 남김) |
 | `MANUAL_PRICE_CHANGE` | 견적서 | 운영자 수동 단가 견적의 옵션 변경 |
 
 **키워드 검사** (`KEYWORD`·`PROHIBITED_KEYWORD`)
@@ -1141,7 +1141,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 - 요청에 `baseRevisionNo` 필수 (오래된 화면에서의 변경 차단)
 
 **다시 평가하는 사유**
-- 옵션·가격에 따라 달라지는 사유만: `DFM_FAIL`·`MIN_WALL_UNCERTAIN`·`HIGH_AMOUNT`·`QUANTITY_LIMIT`·`DUE_DATE_TOO_SHORT`·`ANALYSIS_FAILED`·`COMPLEX_MODEL`·`MANUAL_PRICE_CHANGE`
+- 옵션·가격에 따라 달라지는 사유만: `DFM_FAIL`·`MIN_WALL_UNCERTAIN`(옛 건)·`HIGH_AMOUNT`·`QUANTITY_LIMIT`·`DUE_DATE_TOO_SHORT`·`ANALYSIS_FAILED`·`COMPLEX_MODEL`·`MANUAL_PRICE_CHANGE`
 - 옵션 변경은 마스터 재질·후공정만 받으므로, 새 리비전 품목은 `requested_material_text`·`requested_finish_text`를 복사하지 않는다 (`UNKNOWN_MATERIAL_OR_FINISH`는 견적 받기에서만)
 - 요청 글에 대한 판정(`AI_UNRESOLVED`·`KEYWORD`·`PROHIBITED_KEYWORD`)과 `needs_review`는 견적 받기(`DRAFT` → 확정) 때만 보고, 옵션 변경에서는 다시 보지 않는다 → 한 번 검토·확정된 견적이 옵션 변경만으로 다시 걸리지 않는다
 - 미리보기도 견적 상태에 맞는 목록으로 판정한다 (`DRAFT`면 견적 받기 목록, `QUOTED`면 이 목록)

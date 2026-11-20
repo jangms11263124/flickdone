@@ -162,6 +162,52 @@ describe('DFM 설명 차례 처리 (공용 AI 대기열 보호)', () => {
     expect(requests[0]).not.toContain('MIN_FEATURE');
   });
 
+  it('벽 두께 제외 관측 안내는 설명하지 않는다 (수치는 PASS라 AI 입력 계약과 모순)', async () => {
+    const notice: DfmCheck = {
+      ruleCode: 'MIN_WALL',
+      verdict: 'WARN',
+      measured: 1,
+      threshold: 0.6,
+      rawMeasured: '1',
+      unit: 'MM',
+      explanation: '벽 두께는 선택한 재질 기준을 충족해요.',
+      wallNotice: 'EXCLUDED_SHORT',
+    };
+    const overhang: DfmCheck = {
+      ruleCode: 'OVERHANG',
+      verdict: 'WARN',
+      measured: 0.41,
+      threshold: 0.3,
+      rawMeasured: '0.41',
+      unit: 'RATIO',
+      explanation: '기본 문구',
+    };
+    const requests: string[] = [];
+    const model = {
+      complete: (request: ExplanationRequest) => {
+        requests.push(JSON.stringify(request));
+        return Promise.resolve({
+          rawOutput: request.requestId,
+          model: 'm',
+          latencyMs: 1,
+        });
+      },
+    };
+    const runner = new DfmExplanationRunner(db, model);
+    const onlyNotice = job(1);
+    onlyNotice.items[0]!.checks = [notice];
+    runner.start(onlyNotice);
+    await runner.settled();
+    expect(requests).toEqual([]);
+    const mixed = job(1);
+    mixed.items[0]!.checks = [notice, overhang];
+    runner.start(mixed);
+    await runner.settled();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toContain('OVERHANG');
+    expect(requests[0]).not.toContain('MIN_WALL');
+  });
+
   it('밀린 설명이 상한이면 새 품목은 부르지 않고 기본 문구로 둔다', async () => {
     const { model, state, release } = gatedModel();
     const runner = new DfmExplanationRunner(db, model);

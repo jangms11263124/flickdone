@@ -1654,20 +1654,33 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       expect(saved?.check.measuredValue).toBe('0.3999999999999999999');
     });
 
-    it('제외 관측 때문에 판정이 좋아지면 가격은 내고 MIN_WALL_UNCERTAIN으로 검토한다', async () => {
+    it('제외 관측이 짧아도 검토하지 않고 MIN_WALL 안내(동의 없는 WARN)로 견적을 낸다', async () => {
       const f = await quoteFixture(context);
       await measured(context, f.files[0]!, {
         measurementStatus: wallStatus('PROBED', 0.3),
         wallLocalMinMm: '1',
       });
       const result = await finalize(f);
-      expect(result.status).toBe('IN_REVIEW');
+      expect(result.status).toBe('QUOTED');
       expect(result.items[0]?.price).not.toBeNull();
-      expect(result.review?.reviewItemNos).toEqual([1]);
-      expect((await reviewTask(f.quote.id))?.reasons).toContainEqual({
-        code: 'MIN_WALL_UNCERTAIN',
-        itemNo: 1,
-      });
+      expect(
+        result.items[0]?.dfm.checks.find((c) => c.ruleCode === 'MIN_WALL'),
+      ).toMatchObject({ verdict: 'WARN', ackRequired: false });
+      expect(await reviewTask(f.quote.id)).toBeUndefined();
+      const [saved] = await context.db
+        .select({ ackRequired: s.dfmResults.ackRequired })
+        .from(s.dfmResults)
+        .innerJoin(
+          s.quoteRevisionItems,
+          eq(s.dfmResults.quoteRevisionItemId, s.quoteRevisionItems.id),
+        )
+        .where(
+          and(
+            eq(s.quoteRevisionItems.quoteId, f.quote.id),
+            eq(s.dfmResults.ruleCode, 'MIN_WALL'),
+          ),
+        );
+      expect(saved?.ackRequired).toBe(false);
     });
   });
 

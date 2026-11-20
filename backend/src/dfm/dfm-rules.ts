@@ -13,10 +13,14 @@ export type DfmCheck = {
   explanation: string;
   /** 미측정 MIN_FEATURE를 핀 분리 결과로 나눈 종류. 있으면 기본 문구를 AI 설명으로 바꾸지 않는다 (DFM-11) */
   pinSplit?: 'NO_PIN_REMOVED' | 'PIN_BELOW_LIMIT' | 'PIN_UNSIZED';
+  /** 인정 벽 두께는 통과했지만 제외 관측(마주 보지 않는 면까지)이 짧아 붙인 MIN_WALL 안내. 기본 문구를 AI 설명으로 바꾸지 않는다 */
+  wallNotice?: 'EXCLUDED_SHORT';
 };
-/** WARN이어도 주문 동의를 받지 않는 항목: 뺀 핀이 없는 미측정 미세 피처 안내뿐 (DFM-11) */
-export function waivesAck(check: Pick<DfmCheck, 'pinSplit'>) {
-  return check.pinSplit === 'NO_PIN_REMOVED';
+/** WARN이어도 주문 동의를 받지 않는 안내: 뺀 핀이 없는 미측정 미세 피처(DFM-11) · 벽 두께 제외 관측 */
+export function waivesAck(check: Pick<DfmCheck, 'pinSplit' | 'wallNotice'>) {
+  return (
+    check.pinSplit === 'NO_PIN_REMOVED' || check.wallNotice === 'EXCLUDED_SHORT'
+  );
 }
 
 export function checkResult(
@@ -58,6 +62,24 @@ export function checkMinWall(value: Decimal, fail: Decimal, warn: Decimal) {
     warn,
     'MM',
   );
+}
+/**
+ * 인정 벽 두께는 기준을 넘지만, 마주 보지 않는 면까지의 짧은 거리(제외 관측)를 넣으면 판정이 나빠질 때의 안내.
+ * 실측에서 이런 곳은 두꺼운 몸통 겉면의 주름 · 모서리 · 뾰족한 끝이라 검토로 막지 않고 동의 없는 WARN(고객 화면 '안내')으로 알린다.
+ * 측정값 · 기준은 인정 벽 두께 판정 그대로 둔다
+ */
+export function checkMinWallNotice(value: Decimal, warn: Decimal): DfmCheck {
+  return {
+    ...checkResult(
+      'MIN_WALL',
+      'WARN',
+      '벽 두께는 선택한 재질 기준을 충족해요. 다만 뾰족한 끝이나 접힌 모서리처럼 가는 곳은 출력할 때 조금 둥글게 나올 수 있어요.',
+      value,
+      warn,
+      'MM',
+    ),
+    wallNotice: 'EXCLUDED_SHORT',
+  };
 }
 export function checkMinFeature(value: Decimal, limit: Decimal) {
   return checkResult(
