@@ -5,16 +5,36 @@ import { parseModel } from './parse-model';
 
 const encode = (text: string) => new TextEncoder().encode(text).buffer;
 
-/** 삼각형 mesh만 담은 최소 GLB (JSON 덩어리 + BIN 덩어리) */
-function glb(meshes: { positions: number[]; translation: number[] }[]) {
+/** 삼각형 mesh만 담은 최소 GLB (JSON 덩어리 + BIN 덩어리). indices가 있으면 색인(공유 정점) mesh */
+function glb(
+  meshes: { positions: number[]; translation: number[]; indices?: number[] }[],
+) {
   const floats = meshes.flatMap((mesh) => mesh.positions);
-  const bin = new Float32Array(floats).buffer;
+  const indices = meshes.flatMap((mesh) => mesh.indices ?? []);
+  const bin = new ArrayBuffer((floats.length + indices.length) * 4);
+  new Float32Array(bin, 0, floats.length).set(floats);
+  new Uint32Array(bin, floats.length * 4, indices.length).set(indices);
   let offset = 0;
   const views = meshes.map((mesh) => {
     const byteLength = mesh.positions.length * 4;
     const view = { buffer: 0, byteOffset: offset, byteLength };
     offset += byteLength;
     return view;
+  });
+  const indexViews: Record<number, number> = {};
+  const indexAccessors: object[] = [];
+  meshes.forEach((mesh, index) => {
+    if (!mesh.indices) return;
+    const byteLength = mesh.indices.length * 4;
+    views.push({ buffer: 0, byteOffset: offset, byteLength });
+    offset += byteLength;
+    indexViews[index] = meshes.length + indexAccessors.length;
+    indexAccessors.push({
+      bufferView: views.length - 1,
+      componentType: 5125,
+      count: mesh.indices.length,
+      type: 'SCALAR',
+    });
   });
   const json = JSON.stringify({
     asset: { version: '2.0' },
@@ -25,19 +45,28 @@ function glb(meshes: { positions: number[]; translation: number[] }[]) {
       translation: mesh.translation,
     })),
     meshes: meshes.map((_, index) => ({
-      primitives: [{ attributes: { POSITION: index } }],
+      primitives: [
+        {
+          attributes: { POSITION: index },
+          ...(index in indexViews ? { indices: indexViews[index] } : {}),
+        },
+      ],
     })),
-    accessors: meshes.map((mesh, index) => {
-      const axis = (n: number) => mesh.positions.filter((_, i) => i % 3 === n);
-      return {
-        bufferView: index,
-        componentType: 5126,
-        count: mesh.positions.length / 3,
-        type: 'VEC3',
-        min: [0, 1, 2].map((n) => Math.min(...axis(n))),
-        max: [0, 1, 2].map((n) => Math.max(...axis(n))),
-      };
-    }),
+    accessors: [
+      ...meshes.map((mesh, index) => {
+        const axis = (n: number) =>
+          mesh.positions.filter((_, i) => i % 3 === n);
+        return {
+          bufferView: index,
+          componentType: 5126,
+          count: mesh.positions.length / 3,
+          type: 'VEC3',
+          min: [0, 1, 2].map((n) => Math.min(...axis(n))),
+          max: [0, 1, 2].map((n) => Math.max(...axis(n))),
+        };
+      }),
+      ...indexAccessors,
+    ],
     bufferViews: views,
     buffers: [{ byteLength: bin.byteLength }],
   });
@@ -160,6 +189,50 @@ describe('실제 샘플 모델 파싱', () => {
       1.5, 1.5, 3,
     ]);
     expect(geometry.getAttribute('color')).toBeUndefined();
+  });
+
+  it('정점을 공유하는 GLB는 색인을 그대로 두고 이웃 법선을 두 번 평균낸다', async () => {
+    // 공유 모서리(정점 0·1)를 따라 90° 접힌 두 삼각형
+    const { geometry } = await parseModel(
+      glb([
+        {
+          positions: [0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2],
+          indices: [0, 1, 2, 1, 0, 3],
+          translation: [0, 0, 0],
+        },
+      ]),
+      'glb',
+    );
+    owned.push(geometry);
+    expect(geometry.getAttribute('position').count).toBe(4);
+    expect(geometry.getIndex()!.count).toBe(6);
+    const normals = geometry.getAttribute('normal');
+    expect(normals.count).toBe(4);
+    // 공유 정점은 두 면(+z, +y) 법선의 중간. 공유하지 않는 정점(+z 면)도 이웃 평균으로
+    // 공유 모서리 쪽으로 기운다: (0,0,1) → 1회 (0,0.505,0.863) → 2회 (0,0.645,0.765)
+    const shared = new Vector3().fromBufferAttribute(normals, 0);
+    expect(shared.toArray().map((value) => +value.toFixed(3))).toEqual([
+      0, 0.707, 0.707,
+    ]);
+    const own = new Vector3().fromBufferAttribute(normals, 2);
+    expect(own.toArray().map((value) => +value.toFixed(3))).toEqual([
+      0, 0.645, 0.765,
+    ]);
+  });
+
+  it('GLB 색인이 정점 범위를 벗어나면 거절한다', async () => {
+    await expect(
+      parseModel(
+        glb([
+          {
+            positions: [0, 0, 0, 2, 0, 0, 0, 2, 0],
+            indices: [0, 1, 5],
+            translation: [0, 0, 0],
+          },
+        ]),
+        'glb',
+      ),
+    ).rejects.toThrow('INVALID_MODEL');
   });
 
   it('GLB가 아니면 거절한다', async () => {
