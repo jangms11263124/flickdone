@@ -10,6 +10,7 @@ import {
   notifications,
   orders,
   quotes,
+  userAddresses,
   users,
 } from '../db/schema';
 import { FINAL_ORDER_STATUSES } from '../orders/order-final-status';
@@ -181,6 +182,8 @@ export class AccountWithdrawal {
         shippingNote: null,
       })
       .where(eq(orders.customerId, actor.id));
+    // 저장해 둔 배송지도 개인정보라 행째 지운다 (ERD 5.11 · 5.14). 배송지 쓰기도 회원 행을 잠그므로 겹치지 않는다
+    await tx.delete(userAddresses).where(eq(userAddresses.userId, actor.id));
     await this.purgeFiles(tx, actor.id);
     // 여러 견적은 id 순으로 잠근다 (ERD 1.5)
     const open = await tx
