@@ -3419,6 +3419,7 @@
                           "enum": [
                             "SLOW",
                             "ANALYSIS_FAILED",
+                            "COMPLEX_MODEL",
                             "PARSE_ERROR",
                             "REPAIR_FAILED"
                           ]
@@ -4057,6 +4058,7 @@
                           "enum": [
                             "SLOW",
                             "ANALYSIS_FAILED",
+                            "COMPLEX_MODEL",
                             "PARSE_ERROR",
                             "REPAIR_FAILED"
                           ]
@@ -4453,6 +4455,7 @@
                           "enum": [
                             "SLOW",
                             "ANALYSIS_FAILED",
+                            "COMPLEX_MODEL",
                             "PARSE_ERROR",
                             "REPAIR_FAILED"
                           ]
@@ -7406,6 +7409,69 @@
                     "reviewNotice": {
                       "nullable": true,
                       "type": "string"
+                    },
+                    "reviewReasons": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "DFM_FAIL",
+                              "MIN_WALL_UNCERTAIN",
+                              "ANALYSIS_FAILED",
+                              "COMPLEX_MODEL",
+                              "QUANTITY_LIMIT",
+                              "DUE_DATE_TOO_SHORT",
+                              "HIGH_AMOUNT",
+                              "MANUAL_PRICE_CHANGE",
+                              "OTHER"
+                            ]
+                          },
+                          "itemNo": {
+                            "nullable": true,
+                            "description": "품목 사유면 품목 번호, 견적 전체 사유면 null",
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "ruleCode": {
+                            "nullable": true,
+                            "description": "DFM_FAIL이면 제작 어려움(FAIL) 규칙. 규칙을 모르면 null",
+                            "type": "string",
+                            "enum": [
+                              "BUILD_VOLUME",
+                              "MESH_ERROR",
+                              "MIN_WALL",
+                              "MIN_FEATURE",
+                              "OVERHANG",
+                              "ENCLOSED_CAVITY"
+                            ]
+                          },
+                          "threshold": {
+                            "nullable": true,
+                            "description": "DFM_FAIL 규칙의 기준값(MIN_WALL은 mm). 없으면 null",
+                            "type": "number"
+                          },
+                          "limitKrw": {
+                            "nullable": true,
+                            "description": "HIGH_AMOUNT의 검토 기준 금액(부가세 전, 이상). 그 밖은 null",
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "itemNo",
+                          "ruleCode",
+                          "threshold",
+                          "limitKrw"
+                        ],
+                        "additionalProperties": false,
+                        "description": "운영자 확인 사유 (고객 화면 태그용)"
+                      }
                     }
                   },
                   "required": [
@@ -7414,7 +7480,8 @@
                     "summary",
                     "reviewRequired",
                     "reviewItemNos",
-                    "reviewNotice"
+                    "reviewNotice",
+                    "reviewReasons"
                   ],
                   "additionalProperties": false
                 }
@@ -8455,7 +8522,7 @@
             }
           },
           "409": {
-            "description": "QUOTE_NOT_READY · QUOTE_NOT_EDITABLE · REVIEW_CONFIRMATION_REQUIRED (details.reviewNotice·reviewItemNos) · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS",
+            "description": "QUOTE_NOT_READY · QUOTE_NOT_EDITABLE · REVIEW_CONFIRMATION_REQUIRED (details.reviewNotice·reviewItemNos·reviewReasons) · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS",
             "content": {
               "application/json": {
                 "schema": {
@@ -9411,7 +9478,7 @@
             }
           },
           "409": {
-            "description": "QUOTE_NOT_EDITABLE · QUOTE_REVISION_CHANGED · QUOTE_NOT_READY · REVIEW_CONFIRMATION_REQUIRED (details.reviewNotice·reviewItemNos) · FILE_NOT_READY · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS",
+            "description": "QUOTE_NOT_EDITABLE · QUOTE_REVISION_CHANGED · QUOTE_NOT_READY · REVIEW_CONFIRMATION_REQUIRED (details.reviewNotice·reviewItemNos·reviewReasons) · FILE_NOT_READY · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS",
             "content": {
               "application/json": {
                 "schema": {
@@ -29246,6 +29313,15 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 24
+                  },
+                  "previousTexts": {
+                    "maxItems": 39,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
                   }
                 },
                 "required": [

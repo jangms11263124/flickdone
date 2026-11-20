@@ -217,12 +217,15 @@ describe('F2-03 DFM 정책·측정 계약', () => {
     '제작 검사 측정 %s 미측정은 판정 없이 운영자 확인으로 보내되 가격 형상은 넘긴다',
     (field) => {
       const result = run({ [field]: null });
+      // 온전한 메시에서 자기 교차 · 빈 공간을 못 쟀으면 시간 · 면 수 상한이다(복잡한 모델)
+      const limited =
+        field === 'hasEnclosedCavity' || field === 'hasSelfIntersection';
       expect(result).toMatchObject({
         verdict: null,
         complete: false,
         autoQuoteAllowed: false,
         canCalculate: false,
-        reviewReasons: ['ANALYSIS_FAILED'],
+        reviewReasons: [limited ? 'COMPLEX_MODEL' : 'ANALYSIS_FAILED'],
       });
       expect(result.geometry).toMatchObject({ volumeMm3: '1000' });
       expect(result.incompleteMeasurements).toContain(field);

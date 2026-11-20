@@ -1,3 +1,4 @@
+import { isComplexFailure } from '../dfm/complex-model';
 import type { analysisJobs, meshAnalyses, uploadedFiles } from '../db/schema';
 import { ANALYZER_VERSION } from './analysis-request';
 import type { AnalysisResponse, analysisNoticeCodes } from './files.schema';
@@ -35,6 +36,12 @@ const NOTICES: Record<NoticeCode, { member: string; guest?: string }> = {
     guest:
       '분석하지 못했어요. 다시 분석하거나(하루 3번), 로그인하고 이 파일을 가져온 뒤 검토를 요청할 수 있어요',
   },
+  COMPLEX_MODEL: {
+    member:
+      '모델이 복잡하여 운영자 검토가 필요해요. 검토를 요청하면 운영자가 확인해요',
+    guest:
+      '모델이 복잡하여 운영자 검토가 필요해요. 로그인하고 이 파일을 가져온 뒤 검토를 요청하면 운영자가 확인해요',
+  },
   PARSE_ERROR: {
     member: '파일을 읽을 수 없어요. 파일을 확인해 다시 올려주세요',
     guest:
@@ -68,13 +75,15 @@ function outdated(job: AnalysisJob | null): boolean {
 
 /**
  * 고객 재분석 대상: 계산 가능한 결과가 없고, 워커 오류·대기 시간 초과로 실패했거나 옛 버전으로만 분석됨 (ERD 3.12).
+ * 시간 · 메모리 상한으로 끝나지 않은 복잡한 모델은 다시 분석해도 같아 제외하고 검토 요청으로 안내한다.
  * 하루 한도는 따로 본다
  */
 export function customerRetryable(state: AnalysisState): boolean {
   const reason = state.current?.failureReason;
   const failed =
     state.current?.status === 'FAILED' &&
-    (reason === 'WORKER_ERROR' || reason === 'QUEUE_TIMEOUT');
+    (reason === 'WORKER_ERROR' || reason === 'QUEUE_TIMEOUT') &&
+    !isComplexFailure(state.current);
   return (failed || outdated(state.current)) && !computableOf(state);
 }
 
@@ -88,9 +97,8 @@ function noticeOf(current: AnalysisJob | null, now: number): NoticeCode | null {
     case 'RUNNING':
       return now - current.queuedAt.getTime() > SLOW_AFTER_MS ? 'SLOW' : null;
     case 'FAILED':
-      return current.failureReason === 'PARSE_ERROR'
-        ? 'PARSE_ERROR'
-        : 'ANALYSIS_FAILED';
+      if (current.failureReason === 'PARSE_ERROR') return 'PARSE_ERROR';
+      return isComplexFailure(current) ? 'COMPLEX_MODEL' : 'ANALYSIS_FAILED';
     // 성공했는데 계산 가능한 결과가 없으면 수리 실패. 옛 버전 결과뿐이면 다시 분석하라고 안내
     case 'SUCCEEDED':
       return outdated(current) ? 'ANALYSIS_FAILED' : 'REPAIR_FAILED';

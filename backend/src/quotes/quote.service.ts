@@ -685,18 +685,20 @@ export class QuoteService {
     candidates: Awaited<ReturnType<typeof analysisCandidates>>,
   ): CalculationItem {
     const file = files.find((f) => f.id === item.fileId)!;
-    const { selected, material, job, pending } = resolveQuoteAnalysis(
-      policy,
-      item,
-      file,
-      jobs.find((j) => j.id === file.currentAnalysisJobId),
-      candidates,
-    );
+    const { selected, material, job, pending, complexModel } =
+      resolveQuoteAnalysis(
+        policy,
+        item,
+        file,
+        jobs.find((j) => j.id === file.currentAnalysisJobId),
+        candidates,
+      );
     return {
       item,
       file,
       analysis: selected.analysis,
       analysisComplete: selected.complete,
+      complexModel,
       // 분석 중이면 이전 시도의 DFM 판정을 보여 주지 않는다.
       dfm: material && !pending ? selected.dfm : null,
       analysisStatus: job?.status ?? (pending ? 'QUEUED' : null),

@@ -442,7 +442,7 @@ PATCH /files/fil_8Kd2xQ0aZp
 - `status`·`attempts`·`failureReason`는 가장 최근 작업, 측정값은 가장 최근 계산 가능한 결과(없으면 가장 최근 성공 결과). "최근"은 작업 완료 시각 기준 ([ERD 설계서](./erd.md) 3.6). 측정값은 mm, 아직 없으면 `null`
 - `overhangRatio`(0~1)는 원본 방향 값이다. 출력 방향은 재질(장비)을 고른 뒤에 정해지므로, 출력 방향 값은 견적 DFM의 `OVERHANG` 항목 `measured`로 본다
 - `status`: `QUEUED` · `RUNNING` · `SUCCEEDED` · `FAILED`. 업로드 완료 전이라 작업이 없으면 오류 대신 `null`. `FAILED`면 `failureReason`(`PARSE_ERROR` · `WORKER_ERROR` · `QUEUE_TIMEOUT`)
-- `notice`: 계산 가능한 결과가 없을 때만 `{ code, message }`. `code`는 `SLOW`(작업이 생긴 지 60초 넘음) · `ANALYSIS_FAILED` · `PARSE_ERROR` · `REPAIR_FAILED`, `message`는 아래 [고객 안내](#고객-안내) 문구(비회원은 로그인·가져오기 안내가 붙은 문구)
+- `notice`: 계산 가능한 결과가 없을 때만 `{ code, message }`. `code`는 `SLOW`(작업이 생긴 지 60초 넘음) · `ANALYSIS_FAILED` · `COMPLEX_MODEL`(시간·메모리 상한으로 분석을 끝내지 못함) · `PARSE_ERROR` · `REPAIR_FAILED`, `message`는 아래 [고객 안내](#고객-안내) 문구(비회원은 로그인·가져오기 안내가 붙은 문구)
 - `canRetry`: 고객 재분석을 지금 할 수 있는지(대상 조건 + 하루 3번 포함). 운영자·관리자 응답에서는 항상 `false`
 - 수리 실패(세 조건 중 하나라도 남음)는 `SUCCEEDED`여도 계산하지 않고 검토로 보낸다
 - 옛 분석기 버전의 결과는 계산 가능한 결과로 치지 않는다. 그 결과뿐이면 `computable: false`, `notice.code: ANALYSIS_FAILED`, 고객 재분석 가능 ([12.1 측정 상태 v2](#121-형상-분석--nestjs--pubsub--python-워커))
@@ -497,6 +497,7 @@ PATCH /files/fil_8Kd2xQ0aZp
 |---|---|
 | 분석이 60초를 넘김 | "평소보다 오래 걸리고 있어요. 화면을 닫아도 분석은 계속되고, 견적 목록에서 이어서 볼 수 있어요" (재조회는 계속) |
 | `QUEUE_TIMEOUT`·`WORKER_ERROR`로 끝남 | "분석하지 못했어요" + 재분석 버튼(하루 3번) + 그대로 검토를 요청할 수 있다는 안내. 비회원은 "로그인하고 이 파일을 가져온 뒤 검토 요청" |
+| 시간·메모리 상한으로 끝남(`last_error` `MODEL_TOO_COMPLEX`·`ANALYZER_MEMORY_LIMIT`) | "모델이 복잡하여 운영자 검토가 필요해요. 검토를 요청하면 운영자가 확인해요" (비회원은 로그인하고 이 파일을 가져온 뒤). 다시 분석해도 같아 재분석 버튼은 두지 않는다(`canRetry: false`) |
 | `PARSE_ERROR` | 파일을 다시 올려 달라는 안내. 비회원은 실패한 파일도 20개 상한에 포함된다는 안내를 함께 |
 | 수리 실패 (분석은 끝났지만 계산 불가) | "자동 견적이 어려운 형상이에요. 검토를 요청하면 운영자가 확인해요" (비회원은 로그인하고 이 파일을 가져온 뒤) |
 
@@ -831,9 +832,9 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - `items[].itemTotalWithVat`: 그 품목만 견적 받을 때 합계(부가세 포함). `summary`와 같은 규칙(100원 반올림 뒤 부가세)으로 그 품목 `lineTotal` 하나만 더한 값이고, 가격이 없으면 `null`. `summary.totalWithVat`는 안 보낸 품목까지 더한 견적 전체라, 02 재질 금액처럼 모델 하나의 금액을 보일 때 이 값을 쓴다(2026-11-13 QA 87번). 이 필드는 미리보기 응답에만 있다
 - 품목 사유(수량 상한·DFM FAIL 등)가 있으면 `reviewItemNos`에 그 품목 번호
 - `reviewReasons`: 고객 화면 태그용 사유(2026-11-19). 각 항목은 `{ code, itemNo, ruleCode, threshold, limitKrw }`이고 품목 사유면 `itemNo`, 견적 전체 사유면 `null`. 같은 사유는 한 번만, 검토 대상이 아니면 `[]`
-  - `code`: `DFM_FAIL`(제작 어려움 규칙마다 하나, `ruleCode`·`threshold`(MIN_WALL은 mm). 규칙을 모르면 `ruleCode: null` 하나) · `MIN_WALL_UNCERTAIN` · `ANALYSIS_FAILED` · `QUANTITY_LIMIT` · `DUE_DATE_TOO_SHORT` · `HIGH_AMOUNT`(`limitKrw` = 정책의 검토 기준 금액, 부가세 전 · 이상) · `MANUAL_PRICE_CHANGE` · `OTHER`
+  - `code`: `DFM_FAIL`(제작 어려움 규칙마다 하나, `ruleCode`·`threshold`(MIN_WALL은 mm). 규칙을 모르면 `ruleCode: null` 하나) · `MIN_WALL_UNCERTAIN` · `ANALYSIS_FAILED` · `COMPLEX_MODEL`(시간·메모리 상한으로 측정을 끝까지 못 함, 2026-11-19) · `QUANTITY_LIMIT` · `DUE_DATE_TOO_SHORT` · `HIGH_AMOUNT`(`limitKrw` = 정책의 검토 기준 금액, 부가세 전 · 이상) · `MANUAL_PRICE_CHANGE` · `OTHER`
   - 고객에게 알릴 것이 없는 내부 사유(`KEYWORD`·`PROHIBITED_KEYWORD`·`AI_UNRESOLVED`·`UNKNOWN_MATERIAL_OR_FINISH`)는 내부 코드를 드러내지 않고 견적 전체 `OTHER` 하나로 접는다
-  - 화면 문구는 FE `utils/review-reasons.ts`가 정한다(예: `DFM_FAIL`+`MIN_WALL` 0.4 → '두께가 0.4mm보다 얇아요', `HIGH_AMOUNT` → '부가세 전 300만 원 이상이라 검토가 필요해요')
+  - 화면 문구는 FE `utils/review-reasons.ts`가 정한다(예: `DFM_FAIL`+`MIN_WALL` 0.4 → '두께가 0.4mm보다 얇아요', `HIGH_AMOUNT` → '부가세 전 300만 원 이상이라 검토가 필요해요', `COMPLEX_MODEL` → '모델이 복잡하여 운영자 검토가 필요해요')
 - `reviewNotice`는 견적 상태에 따라 다르다. 위 예시는 `DRAFT`(견적 받기 전)이고, `QUOTED`(조건 바꾸기 미리보기)는 "이대로 조건을 바꾸면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요."다. `POST /revisions`의 `409 REVIEW_CONFIRMATION_REQUIRED` `details.reviewNotice`도 구현할 때 `QUOTED` 문구를 쓴다
 - 이 응답을 보고 변경하려면 `POST /revisions`에 `acceptReview: true`를 함께 보낸다
 - DFM은 규칙 판정과 기본 안내 문구만. 품목 메시의 활성 버전 임베딩이 없으면 견적 받기와 같이 5초 안에 한 번 만들어 보고 계산한다
@@ -945,6 +946,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 **분석 상태에 따른 처리**
 - 분석이 대기·처리 중인 품목이 있는 견적: 견적 받기·옵션 변경·검토 조정은 `409 QUOTE_NOT_READY` (`details.itemNos`). 미리보기는 그 품목만 `price: null`(`analysis.status: QUEUED`·`RUNNING`)로 두고 나머지를 계산한다(`summary.partial: true`)
 - 분석이 끝났는데 계산 가능한 결과가 없는 품목(작업 실패·기한 초과·수리 실패): 미리보기는 그 품목을 계산하지 않고 `calcStatus: NOT_COMPUTED`, 견적 전체 `reviewRequired: true` + 안내 문구. 제작 검사 측정만 덜 끝난 품목은 가격을 계산하고(`COMPUTED`) `reviewRequired: true`
+- 측정을 시간·메모리 상한으로 끝까지 못 한 품목(분석 작업 `MODEL_TOO_COMPLEX`·단독 실행 `ANALYZER_MEMORY_LIMIT` 실패, 또는 저장된 결과에 시간 상한으로 빠진 측정)은 `ANALYSIS_FAILED` 대신 `COMPLEX_MODEL`로 운영자 검토에 보낸다. 거부하지 않는다. 다른 측정을 끝까지 했으면 판정은 그대로 두고 사유만 더한다(자동 견적 안 함). 고객이 확인 창에서 한 번 확인(`acceptReview`)해야 검토로 넘어가는 것은 같다 ([AI 복잡한 모델 검토](./ai/complex-model-review.md))
 - 파일이 `INVALID`면 미리보기도 `422 FILE_INVALID`
 
 **만료 확인**
@@ -981,7 +983,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 품목의 `meshErrors`는 대상 리비전 품목 계산에 쓴 분석 결과의 메시 오류 개수다(`{ boundaryEdgeCount, holeCount, nonManifoldEdgeCount, nonManifoldVertexCount, selfIntersection, selfIntersectionPointMm }`, [AI 422](./ai/422-mesh-error-counts.md)). 열린 구멍 수(`holeCount`, 열린 모서리 묶음)와 열린 모서리 수, 면 세 개 이상이 함께 쓰는 모서리 수, 잘못 이어진 꼭짓점 수를 센다. 교차 면은 첫 한 쌍에서 검사를 멈춰 개수 없이 `FOUND`(있음, 그 쌍 첫 면의 중심 `selfIntersectionPointMm`) · `NONE`(끝까지 찾았고 없음) · `NOT_CHECKED`(확인 못 함)만 준다. 기준 메시는 `MESH_ERROR`를 판정한 메시(수리 실패면 원본, 성공이면 수리본)이고 좌표는 `wallExcludedObservation`과 같다. 판정과 검토 사유 계산에는 쓰지 않는다. 수리에 성공하면(`MESH_ERROR` WARN) 고친 메시를 세어 거의 0이므로 검토 화면은 `MESH_ERROR`가 FAIL일 때만 개수를 보인다. 이 필드를 저장하기 전에 만든 분석 결과이거나 형식이 맞지 않으면 `null`이며, 같은 파일을 다시 분석하면 워커가 한 번 다시 계산해 채운다.
 
-`reasons[].detail`은 형상 사유의 근거 한 줄(운영자용)이다. 상세 응답에서 품목 사유 `MIN_WALL_UNCERTAIN`(제외 관측 · 기준 · 판정에 쓴 측정값), `DFM_FAIL`(실패 규칙마다 측정 · 기준, `MESH_ERROR`는 `meshErrors` 개수. 개수가 모두 0이고 교차 면이 `FOUND`가 아니면 면 방향 · 찌그러진 면처럼 개수로 잡히지 않는 문제라고 적음), `ANALYSIS_FAILED`(계산에 쓸 분석 결과 없음 → 메시 수리 실패 → 측정하지 못한 국소 벽 · 미세 피처 상태 순, 지금 파일의 분석 작업 실패 이유는 재분석 뒤 바뀌어 쓰지 않음)만 채우고, 근거가 없거나 다른 사유면 생략한다. 저장된 사유를 바꾸지 않고 응답할 때 품목 근거로 만든다(목록 응답에는 없다).
+`reasons[].detail`은 형상 사유의 근거 한 줄(운영자용)이다. 상세 응답에서 품목 사유 `MIN_WALL_UNCERTAIN`(제외 관측 · 기준 · 판정에 쓴 측정값), `DFM_FAIL`(실패 규칙마다 측정 · 기준, `MESH_ERROR`는 `meshErrors` 개수. 개수가 모두 0이고 교차 면이 `FOUND`가 아니면 면 방향 · 찌그러진 면처럼 개수로 잡히지 않는 문제라고 적음), `ANALYSIS_FAILED`(계산에 쓸 분석 결과 없음 → 메시 수리 실패 → 측정하지 못한 국소 벽 · 미세 피처 상태 순, 지금 파일의 분석 작업 실패 이유는 재분석 뒤 바뀌어 쓰지 않음), `COMPLEX_MODEL`(분석 결과가 없으면 '형상 분석이 시간 · 메모리 상한 안에 끝나지 않아…', 있으면 시간 · 메모리 상한으로 빠진 국소 벽 · 미세 피처 상태, 자기 교차 · 내부 빈 공간 미확인, 핀 분리 중단 사유)만 채우고, 근거가 없거나 다른 사유면 생략한다. 저장된 사유를 바꾸지 않고 응답할 때 품목 근거로 만든다(목록 응답에는 없다).
 
 ### `POST /admin/review-tasks/{taskId}/approve` — 승인
 
@@ -1653,7 +1655,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 1. Pull로 받은 뒤 메시지의 `analyzerVersion`이 워커 버전과 다르면 점유도 ACK도 하지 않고 예외로 끝내며, 워커는 5초 뒤 다시 Pull한다(그 작업의 기한은 감시기가 처리). 같으면 **작업 점유를 한 문장으로 시도**한다. 대상은 재시도 대기 시간이 지난 `QUEUED`(첫 시도는 첫 대기 기한 안) 또는 점유가 만료된 `RUNNING`(시도 한도·작업 전체 기한 안)이고, 파일이 삭제되지 않았고 `storage_key`·`unit`·`analyzer_version`과 outbox `ANALYSIS_REQUESTED`의 payload가 메시지와 같아야 한다. `RUNNING`, 새 `attempt_id`, `attempt_started_at`, `attempt_deadline_at`(시작 + 15분, 전체 기한 이하), `lease_until`(실제 시각 + 3분, 전체 기한 이하), `attempts + 1`을 설정하고 결과로 `attempt_id`·남은 시간(시도 기한까지)·파일 형식·크기를 받는다
 2. 점유 실패(이미 끝남, 다른 실행이 유효하게 점유 중, 재시도 대기 전, 한도·기한 초과)면 처리하지 않고 ACK
 3. 점유 문장이 **커밋된 뒤 ACK**한다 (Pub/Sub ACK 기한 연장에 기대지 않음). 분석은 DB 트랜잭션 밖 별도 프로세스로 실행하고, 점유가 유효하고 시도 기한 안일 때만 1분마다 `lease_until`을 연장한다. 연장이 0행이거나 시도 기한이 되면 분석 프로세스를 강제 종료하고 아무것도 쓰지 않는다. 시도 기한은 점유 결과의 남은 시간을 워커의 단조 시계로 잰다
-4. **불변 키**에서 파일을 읽으며 sha256 계산. 같은 `analysis_key`의 성공 결과가 있으면 측정 없이 연결, 없으면 측정. 측정 마감 시각은 시도 기한 − 업로드·저장 여유 60초이고, 측정 함수를 부르기 직전에 잰 남은 초를 `remaining_seconds`로 넘긴다(그 인자를 선언한 함수만. 자식 프로세스 시작 시간이 빠짐). 이 값이 60초보다 적으면(자식을 띄우기 전과 측정 함수 호출 직전에 확인) 측정하지 않고 일시 오류 `ANALYSIS_TIME_EXHAUSTED`로 끝낸다 → 짧은 시간에 잰 미측정 결과가 성공으로 저장돼 같은 파일에 재사용되지 않게 (S15P31D110-221)
+4. **불변 키**에서 파일을 읽으며 sha256 계산. 같은 `analysis_key`의 성공 결과가 있으면 측정 없이 연결, 없으면 측정. 측정 마감 시각은 min(시도 기한 − 업로드·저장 여유 60초, 시작 + 240초)이고(마감 + 30초에 강제 종료, `MODEL_TOO_COMPLEX`), 측정 함수를 부르기 직전에 잰 남은 초를 `remaining_seconds`로 넘긴다(그 인자를 선언한 함수만. 자식 프로세스 시작 시간이 빠짐). 이 값이 60초보다 적으면(자식을 띄우기 전과 측정 함수 호출 직전에 확인) 측정하지 않고 일시 오류 `ANALYSIS_TIME_EXHAUSTED`로 끝낸다 → 짧은 시간에 잰 미측정 결과가 성공으로 저장돼 같은 파일에 재사용되지 않게 (S15P31D110-221)
 5. 출력용 파일 저장: 입력 단위가 `INCH`이거나 수리했으면 **mm 기준 출력용 파일**, 원본이 10MiB를 넘으면 **간략화한 미리보기 메시**. 경로는 `analyses/{analysisKey}/{attemptId}/`(시도마다 다름)이고 결과 저장 때 그 키를 `outputStorageKey`·`previewStorageKey`로 기록. DB 커밋에 실패한 시도의 객체는 고아 객체 정리 대상
 6. **모든 쓰기는 짧은 한 트랜잭션**으로, 조건 `status = RUNNING AND attempt_id = 내 것 AND lease_until > 실제 시각 AND 실제 시각 < attempt_deadline_at`을 건다 (실제 시각 = `clock_timestamp()`). 갱신이 0행이면 트랜잭션 전체를 버린다
 
@@ -1941,7 +1943,7 @@ evaluateDfm(policy, input, options?): { verdict, checks, reviewReasons, canCalcu
 
 **함수 규칙**
 - `calculateQuote`는 견적서 전체(품목 목록)를 받아 품목별 결과와 합계(`itemsTotal`·`total`·`vat`·`minimumOrderMet`·`shortfallKrw`)를 돌려준다
-- 계산한 품목의 사유(`itemNo` 포함)와 견적 사유(`HIGH_AMOUNT`·`DUE_DATE_TOO_SHORT`)는 `calculateQuote`가 `reviewReasons`로 돌려준다. 견적 단위로 모으는 것은 `calculateQuoteResult`(`ANALYSIS_FAILED`·`UNKNOWN_MATERIAL_OR_FINISH`·`AI_UNRESOLVED` 추가)와 `QuoteService`의 키워드 판정(`KEYWORD`)이다
+- 계산한 품목의 사유(`itemNo` 포함)와 견적 사유(`HIGH_AMOUNT`·`DUE_DATE_TOO_SHORT`)는 `calculateQuote`가 `reviewReasons`로 돌려준다. 견적 단위로 모으는 것은 `calculateQuoteResult`(`ANALYSIS_FAILED`·`COMPLEX_MODEL`·`UNKNOWN_MATERIAL_OR_FINISH`·`AI_UNRESOLVED` 추가)와 `QuoteService`의 키워드 판정(`KEYWORD`)이다
 - 필수 후공정은 입력에 없어도 엔진이 넣는다. 기본 후처리는 품목당 1번
 - 서포트 제거비 = 15 × 표면적(cm²) × (1 + 오버행 비율 × (2.0 − 1))
 - RAG 재료 보정계수는 `print_history`의 실제/예측 재료량(mm³), 시간 계수는 실제/예측 출력시간(초)으로 낸다. 불량 이력과 유사도 0 이하 이력은 계수에서 빼고 운영자 화면에 표시한다(`excluded`)

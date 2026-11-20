@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import sysconfig
+import time
 
 from .joblog import JobLog
 from .models import ParseFailure, WorkerError, compact_json
@@ -20,6 +21,16 @@ ANALYZER_RESERVE_SECONDS = 60
 # 이보다 짧으면 측정을 시작하지 않는다. 짧은 예산의 미측정이 성공으로 저장돼 같은 파일에 재사용되지 않게 (S15P31D110-219)
 MIN_ANALYZER_SECONDS = 60
 MAX_PROGRESS_BYTES = 64 * 1024
+# 형상 분석 한 번의 최대 시간. 측정 단계 90초(분석기 MEASUREMENT_SECONDS) + 결과 파일 p99 86초 + 여유.
+# 이 시간을 넘기는 모델은 거부하지 않고 운영자 검토(MODEL_TOO_COMPLEX)로 보낸다 (docs/ai/complex-model-review.md)
+ANALYZER_HARD_SECONDS = 240
+# 분석기 기한을 넘기고도 자식이 끝나지 않으면 이만큼 더 기다린 뒤 죽인다(시간 확인이 없는 단계 대비)
+ANALYZER_KILL_GRACE_SECONDS = 30
+# 측정을 끝까지 못 한 모델. 자기 교차 검사 상한(분석기 ANALYSIS_DIAGNOSTICS_INCOMPLETE)·분석 기한 초과·
+# 부모가 죽인 경우다. BE는 실패 사유 대신 운영자 검토(COMPLEX_MODEL)로 보낸다
+MODEL_TOO_COMPLEX = "MODEL_TOO_COMPLEX"
+_COMPLEX_CODES = frozenset({"ANALYSIS_DIAGNOSTICS_INCOMPLETE"})
+_COMPLEX_EXCEPTIONS = frozenset({"AnalysisDeadlineExceeded"})
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,31}")
 _REASON = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")  # 사유 코드는 32자를 넘기도 한다
 
@@ -105,7 +116,14 @@ def run_analyzer(
     memory_limit_bytes=None,
     metrics=None,
     direct_python=False,
+    kill_after=None,
+    complex_failures=False,
 ):
+    """kill_after: 이 time.monotonic() 시각을 넘기면 자식을 죽인다(형상 분석의 하드 상한).
+    complex_failures: 측정을 끝까지 못 한 실패를 MODEL_TOO_COMPLEX로 낸다. 분석기가 하드 상한 전체를
+    받았을 때만 켠다(대기로 시도 시간이 줄어 못 끝낸 것은 모델 탓이 아니다).
+    말로 만들기 CPU 워커도 이 함수를 쓰므로 둘 다 기본은 꺼져 있다.
+    """
     if memory_limit_bytes is None and analyzer == MESH_ANALYZER:
         memory_limit_bytes = MESH_MAX_RSS_BYTES
     if memory_limit_bytes is not None and (
@@ -194,14 +212,35 @@ def run_analyzer(
             metrics,
             claim,
             progress,
+            kill_after,
+            complex_failures,
         )
     except WorkerError as exc:
         # 어느 분석 단계에서 멈췄는지 붙인다(메모리 상한·점유 끊김 포함)
         raise _with_detail(exc, {"stage": progress.stage})
 
 
+def _complex_failure(result):
+    detail = result.get("detail") if isinstance(result, dict) else None
+    if not isinstance(detail, dict):
+        return False
+    return (
+        detail.get("code") in _COMPLEX_CODES
+        or detail.get("exception") in _COMPLEX_EXCEPTIONS
+    )
+
+
 def _run(
-    command, env, result_path, lease, memory_limit_bytes, metrics, claim, progress
+    command,
+    env,
+    result_path,
+    lease,
+    memory_limit_bytes,
+    metrics,
+    claim,
+    progress,
+    kill_after=None,
+    complex_failures=False,
 ):
     oom_before = oom_kill_count()
     with subprocess.Popen(
@@ -216,6 +255,13 @@ def _run(
             while True:
                 progress.poll()
                 lease.check()
+                if kill_after is not None and time.monotonic() > kill_after:
+                    # finally가 자식을 죽인다. 대기로 줄어든 시도면 모델 탓이 아니라 시간 부족이다
+                    raise WorkerError(
+                        MODEL_TOO_COMPLEX
+                        if complex_failures
+                        else "ANALYSIS_TIME_EXHAUSTED"
+                    )
                 if memory_limit_bytes is not None and process.poll() is None:
                     try:
                         rss = resident_bytes(process.pid)
@@ -266,6 +312,10 @@ def _run(
         raise ParseFailure("ANALYZER_PARSE_ERROR")
     if result.get("error") == "TIME_EXHAUSTED":
         raise WorkerError("ANALYSIS_TIME_EXHAUSTED")
+    if "error" in result and complex_failures and _complex_failure(result):
+        raise _with_detail(
+            WorkerError(MODEL_TOO_COMPLEX), _failure_detail(result, progress.stage)
+        )
     if "error" in result:
         raise _with_detail(
             WorkerError("ANALYZER_EXECUTION_FAILED"),

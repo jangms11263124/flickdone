@@ -211,6 +211,19 @@ def options_analyze(source, unit, settings, directory, **options):
     return measurement() | {"options": options}
 
 
+def incomplete_diagnostics(*_):
+    """메시 검사(자기 교차)를 상한 안에 못 끝낸 분석기 (mesh_measurement ANALYSIS_DIAGNOSTICS_INCOMPLETE)."""
+    raise StageError("ANALYSIS_DIAGNOSTICS_INCOMPLETE", "private text")
+
+
+class AnalysisDeadlineExceeded(TimeoutError):
+    """mesh_measurement.analysis_budget과 같은 이름의 예외(부모는 예외 종류 이름으로 구분한다)."""
+
+
+def deadline_exceeded(*_):
+    raise AnalysisDeadlineExceeded("ANALYSIS_DEADLINE_EXCEEDED")
+
+
 def slow_analyze(*_):
     import time
 

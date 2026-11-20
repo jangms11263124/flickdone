@@ -80,6 +80,34 @@ describe('견적 검토 사유에서 분석 완료와 재질 확정을 구분한
   );
 });
 
+describe('측정을 끝까지 못 한 복잡한 모델 (COMPLEX_MODEL)', () => {
+  it('재질이 미확정이라 DFM을 숨겨도 ANALYSIS_FAILED 대신 COMPLEX_MODEL 하나로 보낸다', () => {
+    const result = calculateQuoteResult(
+      samplePricingPolicy,
+      '2026-10-27',
+      null,
+      [{ ...unresolvedItem(false, false), complexModel: true }],
+      false,
+      [],
+      true, // 미리보기: 재질 미확정도 400 없이 사유만 본다
+    );
+    expect(result.reasons).toEqual([{ code: 'COMPLEX_MODEL', itemNo: 1 }]);
+  });
+
+  it('분석이 끝났어도 복잡한 모델이면 검토 사유를 더한다', () => {
+    const result = calculateQuoteResult(
+      samplePricingPolicy,
+      '2026-10-27',
+      null,
+      [{ ...unresolvedItem(false, true), complexModel: true }],
+      false,
+      [],
+      true, // 미리보기: 재질 미확정도 400 없이 사유만 본다
+    );
+    expect(result.reasons).toEqual([{ code: 'COMPLEX_MODEL', itemNo: 1 }]);
+  });
+});
+
 describe('운영자 수동 단가 (ERD 4.15 MANUAL)', () => {
   const policy = samplePricingPolicy;
   const date = '2026-10-27';

@@ -19,8 +19,9 @@ BE 담당과 정한 방향(판정 세부는 BE 이슈에서 확정): 워커가 `
 | `pinFaceCount`      | 0 이상 정수      | 국소 단계에서 핀으로 뺀 면 수. `APPLIED`가 아니면 0                         |
 | `minimumPinWidthMm` | 양수 또는 null   | 국소 단계에서 잰 가장 가는 핀 굵기(mm). `APPLIED`가 아니면 null. 한계는 5절 |
 | `p01State`          | 문자열           | P01(표본 1% 값) 단계의 핀 분리 결과(4절)                                    |
+| `p01Reason`         | 문자열 또는 null | `p01State = ABANDONED`일 때만 이유. 그 밖에는 null (2026-11-19 추가)        |
 
-키 다섯 개는 항상 있다. 이 필드나 상태 이름을 바꾸려면 BE 판정을 먼저 바꾸고 분석기 버전을 올린다(`tests/test_pinsplit_contract.py`가 막는다).
+키 여섯 개는 항상 있다. 이 필드나 상태 이름을 바꾸려면 BE 판정을 먼저 바꾸고 분석기 버전을 올린다(`tests/test_pinsplit_contract.py`가 막는다). `p01Reason`은 기존 필드를 바꾸지 않고 더한 것이라 버전을 올리지 않았다. 워커는 `reasonCode`·`p01Reason`을 `mesh_analyses.pin_split`에 함께 저장하고, BE는 `PIN_TIME_LIMIT`·`PIN_CANDIDATE_LIMIT`이면 판정은 두고 운영자 검토(`COMPLEX_MODEL`)를 더한다. 사유가 없는 옛 요약은 지금처럼 본다 ([복잡한 모델 검토](./complex-model-review.md)).
 
 ## 3. `state` (국소 벽 단계)
 

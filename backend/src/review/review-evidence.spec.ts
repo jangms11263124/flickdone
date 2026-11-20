@@ -141,6 +141,37 @@ describe('reasonDetail (형상 사유 근거 한 줄)', () => {
     expect(reasonDetail('ANALYSIS_FAILED', item())).toBeUndefined();
   });
 
+  it('COMPLEX_MODEL: 분석 결과 없음, 또는 시간 · 메모리 상한으로 빠진 측정만', () => {
+    expect(reasonDetail('COMPLEX_MODEL', item({ hasAnalysis: false }))).toBe(
+      '형상 분석이 시간 · 메모리 상한 안에 끝나지 않아 계산에 쓸 결과가 없었어요',
+    );
+    const wall = wallStatus('NOT_RUN', null, 'LOCAL_WALL_TIME_LIMIT');
+    expect(
+      reasonDetail(
+        'COMPLEX_MODEL',
+        item({
+          measurementStatus: wall,
+          hasSelfIntersection: null,
+          hasEnclosedCavity: null,
+          pinSplit: {
+            state: 'ABANDONED',
+            p01State: 'NOT_APPLIED',
+            reasonCode: 'PIN_TIME_LIMIT',
+          },
+        }),
+      ),
+    ).toBe(
+      '시간 · 메모리 상한으로 끝까지 재지 못한 항목: 국소 벽 두께 NOT_RUN(LOCAL_WALL_TIME_LIMIT), 자기 교차 확인 못 함, 내부 빈 공간 확인 못 함, 핀 분리 중단(PIN_TIME_LIMIT)',
+    );
+    // 상한이 아닌 미측정(면 수 상한)은 COMPLEX_MODEL 근거에 넣지 않는다
+    expect(
+      reasonDetail(
+        'COMPLEX_MODEL',
+        item({ measurementStatus: wallStatus('NOT_RUN') }),
+      ),
+    ).toBeUndefined();
+  });
+
   it('형상 사유가 아니거나 품목이 없으면 비운다', () => {
     expect(reasonDetail('QUANTITY_LIMIT', item())).toBeUndefined();
     expect(reasonDetail('DFM_FAIL', undefined)).toBeUndefined();

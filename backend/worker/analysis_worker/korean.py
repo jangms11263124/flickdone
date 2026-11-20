@@ -136,6 +136,7 @@ REASONS = {
     "WALL_REFINEMENT_EVIDENCE_REQUIRED": "벽 정밀 계산 근거가 필요함",
     "WALL_SCENE_CONTEXT_MISMATCH": "벽 계산 장면이 메시와 맞지 않음",
     # 워커가 저장하는 코드
+    "MODEL_TOO_COMPLEX": "모델이 복잡해 시간 안에 측정을 끝내지 못함(운영자 검토)",
     "ANALYZER_MEMORY_LIMIT": "메모리 상한을 넘어 분석을 멈춤",
     "ANALYZER_RESOURCE_CHECK_FAILED": "메모리 사용량을 확인하지 못함",
     "INVALID_SOURCE_SIZE": "원본 파일 크기가 잘못됨",
