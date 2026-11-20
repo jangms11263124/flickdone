@@ -8,6 +8,8 @@ from unittest.mock import Mock
 from analysis_worker.lease import Lease
 from analysis_worker.models import LeaseLost, ParseFailure, WorkerError
 from analysis_worker.process import (
+    ANALYZER_HARD_SECONDS,
+    ANALYZER_KILL_GRACE_SECONDS,
     ANALYZER_RESERVE_SECONDS,
     MIN_ANALYZER_SECONDS,
     run_analyzer,
@@ -61,7 +63,7 @@ class LeaseTests(unittest.TestCase):
 
 
 class ProcessTests(unittest.TestCase):
-    def invoke(self, name, remaining=5, budget=None):
+    def invoke(self, name, remaining=5, budget=None, **options):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
             source = directory / "source.stl"
@@ -71,9 +73,51 @@ class ProcessTests(unittest.TestCase):
             deadline = None if budget is None else time.monotonic() + budget
             with Lease(Mock(), c) as lease:
                 result = run_analyzer(
-                    f"tests.fixtures:{name}", source, c, directory, lease, deadline
+                    f"tests.fixtures:{name}",
+                    source,
+                    c,
+                    directory,
+                    lease,
+                    deadline,
+                    **options,
                 )
             return result, deadline
+
+    def test_unfinished_measurement_is_model_too_complex_only_when_opted_in(self):
+        # 메시 검사 상한·분석 기한 초과는 하드 상한을 다 받은 형상 분석에서만 복잡한 모델이다
+        for name in ("incomplete_diagnostics", "deadline_exceeded"):
+            for opted, code in (
+                (True, "MODEL_TOO_COMPLEX"),
+                (False, "ANALYZER_EXECUTION_FAILED"),
+            ):
+                with (
+                    self.subTest(name=name, opted=opted),
+                    self.assertRaises(WorkerError) as error,
+                ):
+                    self.invoke(name, complex_failures=opted)
+                self.assertEqual(error.exception.code, code)
+        # 다른 실행 실패는 그대로 실행 실패다
+        with self.assertRaises(WorkerError) as error:
+            self.invoke("crash", complex_failures=True)
+        self.assertEqual(error.exception.code, "ANALYZER_EXECUTION_FAILED")
+
+    def test_child_past_the_hard_deadline_is_killed(self):
+        # 시간 확인이 없는 단계에서 멈춘 자식도 하드 상한 + 유예에서 죽인다(15분 점유까지 기다리지 않음)
+        for opted, code in (
+            (True, "MODEL_TOO_COMPLEX"),
+            (False, "ANALYSIS_TIME_EXHAUSTED"),
+        ):
+            with self.subTest(opted=opted):
+                started = time.monotonic()
+                with self.assertRaises(WorkerError) as error:
+                    self.invoke(
+                        "slow_analyze",
+                        remaining=30,
+                        kill_after=started + 0.5,
+                        complex_failures=opted,
+                    )
+                self.assertEqual(error.exception.code, code)
+                self.assertLess(time.monotonic() - started, 5)
 
     def test_separate_process_result(self):
         self.assertEqual(self.invoke("analyze")[0], measurement())
@@ -173,7 +217,7 @@ class ServiceTests(unittest.TestCase):
             self.storage,
             "tests.fixtures:analyze",
             ANALYZER_VERSION,
-            execute=lambda *_: measurement(),
+            execute=lambda *_, **__: measurement(),
         )
 
     def test_ack_after_committed_claim(self):
@@ -228,13 +272,40 @@ class ServiceTests(unittest.TestCase):
         self.repository.succeed.assert_not_called()
         self.repository.fail.assert_not_called()
 
-    def test_analyzer_deadline_is_attempt_deadline_minus_upload_reserve(self):
+    def test_analyzer_deadline_is_hard_cap_inside_attempt_deadline(self):
+        # 15분 시도라도 분석기는 240초까지만 돈다. 넘으면 30초 유예 뒤 죽이고 운영자 검토로 보낸다
         self.worker.execute = Mock(return_value=measurement())
         started = time.monotonic()
         self.assertEqual(self.worker.handle(message()), "SUCCEEDED")
-        deadline = self.worker.execute.call_args.args[5]
-        expected = started + 900 - ANALYZER_RESERVE_SECONDS
-        self.assertAlmostEqual(deadline, expected, delta=5)
+        call = self.worker.execute.call_args
+        deadline = call.args[5]
+        self.assertAlmostEqual(deadline, started + ANALYZER_HARD_SECONDS, delta=5)
+        self.assertEqual(
+            call.kwargs,
+            {
+                "kill_after": deadline + ANALYZER_KILL_GRACE_SECONDS,
+                "complex_failures": True,
+            },
+        )
+
+    def test_short_attempt_keeps_upload_reserve_and_is_not_complex(self):
+        # 대기로 시도 시간이 줄었으면 업로드 여유를 뺀 시도 기한까지만, 못 끝내도 모델 탓으로 보지 않는다
+        remaining = ANALYZER_RESERVE_SECONDS + MIN_ANALYZER_SECONDS + 30
+        self.repository.claim.return_value = replace(self.claim, remaining=remaining)
+        self.worker.execute = Mock(return_value=measurement())
+        started = time.monotonic()
+        self.assertEqual(self.worker.handle(message()), "SUCCEEDED")
+        call = self.worker.execute.call_args
+        expected = started + remaining - ANALYZER_RESERVE_SECONDS
+        self.assertAlmostEqual(call.args[5], expected, delta=5)
+        self.assertFalse(call.kwargs["complex_failures"])
+
+    def test_model_too_complex_is_stored_as_its_own_code(self):
+        # BE가 last_error로 '모델이 복잡하여 운영자 검토'를 구분한다(실행 실패로 뭉개지 않음)
+        self.worker.execute = Mock(side_effect=WorkerError("MODEL_TOO_COMPLEX"))
+        self.worker.handle(message())
+        self.assertEqual(self.repository.fail.call_args.args[1], "MODEL_TOO_COMPLEX")
+        self.assertFalse(self.repository.fail.call_args.kwargs["extra_attempt"])
 
     def test_too_little_time_fails_the_attempt_without_measuring(self):
         # 짧은 예산의 미측정이 성공으로 저장·재사용되지 않게 측정하지 않고 재시도로 넘긴다
@@ -281,7 +352,7 @@ class ServiceTests(unittest.TestCase):
         )
         self.repository.claim.return_value = self.claim
 
-        def execute(_, source, claim, directory, lease, deadline):
+        def execute(_, source, claim, directory, lease, deadline, **__):
             (directory / "output.stl").write_bytes(b"output")
             value = measurement_v2("FAILED")
             value["wallThicknessP01Mm"] = None
@@ -312,7 +383,7 @@ class ServiceTests(unittest.TestCase):
         )
 
     def test_artifacts_are_namespaced_by_attempt_and_do_not_trust_plugin_keys(self):
-        def execute(_, source, claim, directory, lease, deadline):
+        def execute(_, source, claim, directory, lease, deadline, **__):
             (directory / "output.stl").write_bytes(b"output")
             return measurement() | {
                 "outputPath": "output.stl",

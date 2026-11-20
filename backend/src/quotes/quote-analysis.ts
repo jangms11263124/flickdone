@@ -5,6 +5,7 @@ import type {
   uploadedFiles,
 } from '../db/schema';
 import { ApiError } from '../common/api-error';
+import { isComplexFailure } from '../dfm/complex-model';
 import { evaluateMeshAnalysis } from '../dfm/mesh-analysis-adapter';
 import type { DfmEvaluationOptions } from '../dfm/measurement-status.schema';
 import {
@@ -132,5 +133,11 @@ export function resolveQuoteAnalysis(
   const pending =
     !selected.complete &&
     (!job || job.status === 'QUEUED' || job.status === 'RUNNING');
-  return { selected, material, job, pending };
+  // 측정을 끝까지 못 한 복잡한 모델: 상한으로 빠진 측정이 있거나, 분석 작업이 시간 · 메모리 상한으로 끝났다.
+  // 재질 미확정이라 DFM을 숨겨도 사유는 남긴다 (COMPLEX_MODEL, docs/ai/complex-model-review.md)
+  const complexModel =
+    !pending &&
+    (selected.dfm.reviewReasons.includes('COMPLEX_MODEL') ||
+      (!selected.complete && isComplexFailure(job)));
+  return { selected, material, job, pending, complexModel };
 }

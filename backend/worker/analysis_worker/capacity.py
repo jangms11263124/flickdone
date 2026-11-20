@@ -96,7 +96,7 @@ class AnalysisCapacity:
                 yield claim
                 return
 
-    def __call__(self, analyzer, source, claim, directory, lease, deadline):
+    def __call__(self, analyzer, source, claim, directory, lease, deadline, **options):
         exclusive = self.needs_exclusive(claim.size_bytes, (claim.attempt or 1) - 1)
         try:
             return self.execute(
@@ -106,6 +106,7 @@ class AnalysisCapacity:
                 directory,
                 lease,
                 deadline,
+                **options,
                 memory_limit_bytes=MESH_MAX_RSS_BYTES
                 if exclusive
                 else PARALLEL_RSS_BYTES,

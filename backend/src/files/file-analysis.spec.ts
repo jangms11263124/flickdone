@@ -205,6 +205,35 @@ describe('analysisView', () => {
     }
   });
 
+  it('시간 · 메모리 상한으로 끝난 복잡한 모델: 재분석 대신 검토 요청 안내, canRetry 없음', () => {
+    for (const lastError of ['MODEL_TOO_COMPLEX', 'ANALYZER_MEMORY_LIMIT']) {
+      const current = job({
+        status: 'FAILED',
+        failureReason: 'WORKER_ERROR',
+        lastError,
+      });
+      const view = analysisView(state({ current }), 'CUSTOMER', NOW);
+      expect(view.notice).toEqual({
+        code: 'COMPLEX_MODEL',
+        message:
+          '모델이 복잡하여 운영자 검토가 필요해요. 검토를 요청하면 운영자가 확인해요',
+      });
+      expect(view.canRetry).toBe(false);
+      expect(
+        analysisView(state({ current }), 'GUEST', NOW).notice?.message,
+      ).toContain('로그인하고 이 파일을 가져온 뒤 검토를 요청하면');
+    }
+    // 대기 때문에 시작하지 못한 실패는 지금처럼 다시 분석할 수 있다
+    const waited = job({
+      status: 'FAILED',
+      failureReason: 'WORKER_ERROR',
+      lastError: 'ANALYSIS_TIME_EXHAUSTED',
+    });
+    expect(
+      analysisView(state({ current: waited }), 'CUSTOMER', NOW),
+    ).toMatchObject({ notice: { code: 'ANALYSIS_FAILED' }, canRetry: true });
+  });
+
   it('비회원은 로그인·가져오기 안내가 붙은 문구', () => {
     const current = job({ status: 'FAILED', failureReason: 'WORKER_ERROR' });
     const member = analysisView(state({ current }), 'CUSTOMER', NOW).notice;

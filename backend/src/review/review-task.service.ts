@@ -213,6 +213,9 @@ export class ReviewTaskService {
         measurementStatus: meshAnalyses.measurementStatus,
         meshErrors: meshAnalyses.meshErrors,
         repairStatus: meshAnalyses.repairStatus,
+        hasSelfIntersection: meshAnalyses.hasSelfIntersection,
+        hasEnclosedCavity: meshAnalyses.hasEnclosedCavity,
+        pinSplit: meshAnalyses.pinSplit,
       })
       .from(quoteRevisionItems)
       .innerJoin(uploadedFiles, eq(uploadedFiles.id, quoteRevisionItems.fileId))
@@ -255,15 +258,18 @@ export class ReviewTaskService {
         }));
     // 품목별 형상 근거: 응답 품목과 사유 근거 한 줄(reasons[].detail)이 같은 값을 쓴다 (S15P31D110-435)
     const evidence = new Map<number, ItemEvidence>(
-      items.map(({ item: i, measurementStatus, meshErrors, repairStatus }) => [
+      items.map(({ item: i, measurementStatus, meshErrors, ...analysis }) => [
         i.itemNo,
         {
           checks: checksOf(i.id),
           wallExcluded: readWallExcludedObservation(measurementStatus),
           meshErrors: readMeshErrors(meshErrors),
           hasAnalysis: i.meshAnalysisId !== null,
-          repairStatus,
+          repairStatus: analysis.repairStatus,
           measurementStatus,
+          hasSelfIntersection: analysis.hasSelfIntersection,
+          hasEnclosedCavity: analysis.hasEnclosedCavity,
+          pinSplit: analysis.pinSplit,
         },
       ]),
     );

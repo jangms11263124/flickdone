@@ -196,13 +196,15 @@ describe('DFM-01~05 측정 상태 소비·모순 검증', () => {
       const metadata = featureStatus('NOT_RUN');
       metadata.minFeatureMm.reasonCode = reasonCode;
       const result = run(metadata);
+      // 시간 상한(FEATURE_TIMEOUT)은 판정은 그대로 두고 복잡한 모델로 운영자 검토를 더한다
+      const limited = reasonCode === 'FEATURE_TIMEOUT';
       expect(result).toMatchObject({
         complete: true,
         canCalculate: true,
-        autoQuoteAllowed: true,
+        autoQuoteAllowed: !limited,
         verdict: 'WARN',
         warnRuleCodes: ['MIN_FEATURE'],
-        reviewReasons: [],
+        reviewReasons: limited ? ['COMPLEX_MODEL'] : [],
         incompleteMeasurements: [],
         measurementIssues: [],
       });

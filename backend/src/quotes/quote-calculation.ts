@@ -29,6 +29,8 @@ export type CalculationItem = {
   analysisStatus: QuoteResultItem['analysis']['status'];
   // 미리보기에서만 true: 분석이 대기·처리 중이라 계산하지 않은 품목. ANALYSIS_FAILED로 세지 않는다.
   analysisPending?: boolean;
+  // 시간 · 메모리 상한으로 측정을 끝까지 못 한 모델. 미완료면 ANALYSIS_FAILED 대신 COMPLEX_MODEL로 검토한다
+  complexModel?: boolean;
   rag: RagResult;
 };
 export type PricedLine = ReturnType<typeof calculateQuote>['lines'][number];
@@ -159,14 +161,21 @@ export function calculateQuoteResult(
   for (const entry of entries) {
     const { item, dfm } = entry;
     const options = validateQuoteOptions(policy, item, needsReview || preview);
+    // 분석 작업이 시간 · 메모리 상한으로 끝나 결과가 없으면, 결과 없음(ANALYSIS_FAILED)은 COMPLEX_MODEL이 설명한다
+    const jobComplex =
+      entry.complexModel && !dfm?.reviewReasons.includes('COMPLEX_MODEL');
     for (const code of dfm?.reviewReasons ?? [])
-      reasons.push({ code, itemNo: item.itemNo });
+      if (!(jobComplex && code === 'ANALYSIS_FAILED'))
+        reasons.push({ code, itemNo: item.itemNo });
     const unknown = Boolean(
       item.requestedMaterialText?.trim() || item.requestedFinishText?.trim(),
     );
     if (unknown)
       reasons.push({ code: 'UNKNOWN_MATERIAL_OR_FINISH', itemNo: item.itemNo });
-    if (!entry.analysisComplete && !entry.analysisPending)
+    // DFM에서 이미 COMPLEX_MODEL이 나왔으면 아래 Map이 같은 사유를 하나로 합친다
+    if (entry.complexModel)
+      reasons.push({ code: 'COMPLEX_MODEL', itemNo: item.itemNo });
+    else if (!entry.analysisComplete && !entry.analysisPending)
       reasons.push({ code: 'ANALYSIS_FAILED', itemNo: item.itemNo });
     if (!options || unknown || item.quantity === null || !dfm?.geometry)
       continue;

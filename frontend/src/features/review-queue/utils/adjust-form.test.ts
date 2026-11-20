@@ -148,6 +148,12 @@ describe('초기 입력', () => {
     expect(
       adjustItemKind(item, [{ code: 'ANALYSIS_FAILED', itemNo: 7 }]).manual,
     ).toBe(false);
+    // 측정을 끝까지 못 한 복잡한 모델도 접수 당시 사유로는 수동 단가다(옛 응답에 adjustmentMode가 없을 때)
+    expect(
+      adjustItemKind({ ...item, adjustmentMode: undefined }, [
+        { code: 'COMPLEX_MODEL', itemNo: item.itemNo },
+      ]).manual,
+    ).toBe(true);
   });
 
   it('원본이 삭제됐어도 입력은 만들 수 있다(조정은 막히지만 입력 로직은 같다)', () => {

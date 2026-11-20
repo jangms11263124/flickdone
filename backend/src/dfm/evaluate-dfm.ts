@@ -21,10 +21,11 @@ import {
   type DfmCheck,
   type DfmVerdict,
 } from './dfm-rules';
+import { isResourceLimit } from './complex-model';
 import { dfmMeasurementsSchema, dfmSourceSchema } from './dfm.schema';
 import type { DfmEvaluationOptions } from './measurement-status.schema';
 import { assessMinFeature } from './min-feature-measurement';
-import { assessPinSplit } from './pin-split';
+import { assessPinSplit, pinSplitLimit } from './pin-split';
 import { VERIFIED_FEATURE_PROFILES } from './verified-feature-profiles';
 import { assessWallLocal } from './wall-local-measurement';
 
@@ -232,6 +233,33 @@ function aggregate(checks: DfmCheck[], complete: boolean): DfmVerdict | null {
   return checks.some((c) => c.verdict === 'WARN') ? 'WARN' : 'PASS';
 }
 
+/**
+ * 시간 · 메모리 상한으로 끝까지 재지 못한 측정 (COMPLEX_MODEL, docs/ai/complex-model-review.md).
+ * - incomplete: 판정을 보류하게 만든 상한(국소 벽 · 미세 피처 상태 사유, 자기 교차 · 닫힌 빈 공간 미확인)
+ * - extra: 판정은 그대로 두는 상한(미세 피처 NOT_RUN 시간 상한, 핀 분리 포기)
+ * 메시를 수리하지 못했거나 열린 · 교차 메시라 못 잰 것은 복잡한 모델이 아니다(MESH_ERROR가 판정한다)
+ */
+function resourceLimits(
+  a: Analysis,
+  issues: readonly { reasonCode: string | null }[],
+  featureNotRunReason: string | null | undefined,
+) {
+  if (a.repairStatus === 'FAILED') return { incomplete: false, extra: false };
+  const validMesh =
+    a.isWatertight === true &&
+    a.isManifold === true &&
+    a.hasSelfIntersection !== true;
+  const incomplete =
+    issues.some((issue) => isResourceLimit(issue.reasonCode)) ||
+    // 워커는 닫힌 다양체일 때만 자기 교차 미확인을 저장한다(검사 상한)
+    (validMesh && a.hasSelfIntersection === null) ||
+    // 빈 공간 사유는 DB에 없다. 온전한 메시에서 못 쟀으면 시간 · 면 수 상한으로 본다
+    (validMesh && a.hasEnclosedCavity === null);
+  const extra =
+    isResourceLimit(featureNotRunReason) || pinSplitLimit(a.pinSplit) !== null;
+  return { incomplete, extra };
+}
+
 /** 제작 검사 측정이 빠진 것뿐인지(가격 형상은 온전함). 형상·출력 파일·방향 누락은 가격도 막는다 */
 const INSPECTION_MEASUREMENTS = new Set([
   'wallThicknessP01Mm',
@@ -400,10 +428,16 @@ export function evaluateDfm(
     policy,
     material.minWallMm,
   );
+  const limits = analysis
+    ? resourceLimits(analysis, issues, feature?.notRunReason)
+    : { incomplete: false, extra: false };
+  // 상한으로 못 잰 미완료는 실패가 아니라 복잡한 모델이다. 끝까지 잰 판정에 상한이 섞였으면 판정은 두고 검토만 더한다
+  const complexModel = (!complete && limits.incomplete) || limits.extra;
   const reviewReasons: (
-    'ANALYSIS_FAILED' | 'DFM_FAIL' | 'MIN_WALL_UNCERTAIN'
+    'ANALYSIS_FAILED' | 'COMPLEX_MODEL' | 'DFM_FAIL' | 'MIN_WALL_UNCERTAIN'
   )[] = [];
-  if (!complete) reviewReasons.push('ANALYSIS_FAILED');
+  if (!complete && !limits.incomplete) reviewReasons.push('ANALYSIS_FAILED');
+  if (complexModel) reviewReasons.push('COMPLEX_MODEL');
   if (verdict === 'FAIL') reviewReasons.push('DFM_FAIL');
   // 판정은 그대로 두고 관리자가 제외된 짧은 거리를 확인한다 (108 BE 회신)
   if (uncertain) reviewReasons.push('MIN_WALL_UNCERTAIN');
@@ -418,7 +452,8 @@ export function evaluateDfm(
     verdict,
     complete,
     canCalculate: complete,
-    autoQuoteAllowed: complete && verdict !== 'FAIL' && !uncertain,
+    autoQuoteAllowed:
+      complete && verdict !== 'FAIL' && !uncertain && !complexModel,
     checks,
     warnRuleCodes: checks
       .filter((c) => c.verdict === 'WARN')

@@ -51,6 +51,11 @@ def event(logs, name):
     return next(r for r in logs.records if r.getMessage().startswith(name + " "))
 
 
+def say(record):
+    """줄 앞에 붙는 한국어 설명(JobLineFormatter의 대괄호 안)."""
+    return getattr(record, "say", None)
+
+
 class FormatTests(unittest.TestCase):
     def test_line_is_event_then_safe_key_values(self):
         with self.assertLogs("worker.job", "INFO") as logs:
@@ -98,7 +103,7 @@ class AnalysisLogTests(unittest.TestCase):
             self.storage,
             "tests.fixtures:analyze",
             ANALYZER_VERSION,
-            execute=lambda *_: measurement(),
+            execute=lambda *_, **__: measurement(),
         )
 
     def handle(self):
@@ -323,6 +328,75 @@ class CpuLogTests(unittest.TestCase):
         self.assertIn("job=mjb_log1", aborted.getMessage())
         self.assertIn("code=LEASE_LOST", aborted.getMessage())
         self.queue.ack.assert_not_called()  # 진행 중인 작업은 ACK하지 않는다
+        self.assertEqual(
+            say(aborted), "처리 중 오류로 중단 · 요청이 다시 배달됨 · 작업 점유가 끊김"
+        )
+
+    def test_korean_prefix_for_each_step_keeps_message(self):
+        """말로 만들기 CPU 줄도 앞에 한국어 설명이 붙고 뒤 EVENT key=value는 그대로다."""
+        _, logs = self.handle()
+        formatter = JobLineFormatter()
+        for record in logs.records:
+            self.assertEqual(
+                formatter.format(record),
+                f"{record.levelname} [{say(record)}] {record.getMessage()}",
+            )
+        found = [say(record) for record in logs.records]
+        self.assertEqual(found[0], "말로 만들기 후처리 요청 받음")
+        self.assertEqual(
+            found[1], "말로 만들기 후처리 재시도 중 · 3회차 · 남은 시간 600초"
+        )
+        self.assertEqual(found[2], "작업 준비 시작")
+        self.assertRegex(found[3], r"^작업 준비 통과 · \d+\.\d초$")
+        self.assertIn("출력용 모델 정리 시작 · GPU에서 만든 모델", found)
+        self.assertIn("결과 올리기 시작", found)
+        self.assertRegex(
+            found[-1], r"^말로 만들기 후처리 완료 · \d+\.\d초 · 출력 검사 통과$"
+        )
+
+    def test_korean_prefix_for_retry_failure_and_fence(self):
+        self.runner.side_effect = WorkerError("CPU_ATTEMPT_TIMEOUT")
+        self.repository.retry.return_value = "WAITING_CPU"
+        _, logs = self.handle()
+        self.assertRegex(
+            say(event(logs, "JOB_RETRY")),
+            r"^말로 만들기 후처리 실패 · 시도 시간 상한을 넘음 · \d+\.\d초 · 다시 시도\(4회차\)$",
+        )
+        self.assertRegex(
+            say(event(logs, "STAGE_FAILED")), r"^출력용 모델 정리 실패 · \d+\.\d초$"
+        )
+        self.runner.side_effect = None
+        self.runner.return_value = {"stage": {"failure": {"code": "NOT_REPAIRABLE"}}}
+        self.repository.finish.return_value = True
+        _, logs = self.handle()
+        self.assertRegex(
+            say(event(logs, "JOB_FAILED")),
+            r"^말로 만들기 후처리 최종 실패 · 출력 가능한 모델로 정리하지 못함 · 3회차 · "
+            r"\d+\.\d초 · 더 시도하지 않음$",
+        )
+        self.runner.side_effect = LeaseLost()
+        self.repository.fenced_out.return_value = True
+        _, logs = self.handle()
+        self.assertRegex(
+            say(event(logs, "JOB_FENCED")),
+            r"^이 시도 중단 · 작업 점유가 끊김\(취소됐거나 시도 시간이 끝남\) · \d+\.\d초$",
+        )
+
+    def test_korean_prefix_never_carries_private_text_or_logfmt_marks(self):
+        with self.assertLogs("worker.job", "INFO") as logs:
+            log = JobLog(worker="nl3d", job="mjb_1").bind(attempt=1)
+            for text in PRIVATE:
+                log.error("JOB_FAILED", code=text, error=text)
+                log.warning("JOB_FENCED", reason=text)
+                log.info("STAGE_STARTED", stage=text, source_kind=text)
+                log.info("JOB_COMPLETED", dfm=text, warnings=text)
+        for record in logs.records:
+            text = say(record)
+            self.assertTrue(text)
+            self.assertNotIn("=", text)
+            self.assertNotIn('"', text)
+            for private in PRIVATE:
+                self.assertNotIn(private, text)
 
 
 if __name__ == "__main__":
@@ -462,7 +536,7 @@ class KoreanLineTests(unittest.TestCase):
             FakeStorage(),
             "tests.fixtures:analyze",
             ANALYZER_VERSION,
-            execute=lambda *_: value,
+            execute=lambda *_, **__: value,
         )
         with self.assertLogs("worker.job", "INFO") as logs:
             self.assertEqual(
@@ -484,13 +558,17 @@ class KoreanLineTests(unittest.TestCase):
 
     def test_other_workers_and_unknown_events_have_no_prefix(self):
         with self.assertLogs("worker.job", "INFO") as logs:
-            JobLog(worker="nl3d", job="mjb_1").info("JOB_RECEIVED")
+            JobLog(worker="other", job="mjb_1").info("JOB_RECEIVED")
+            JobLog().warning("LEASE_RENEW_FAILED")
             JobLog(worker="analysis").info("SOMETHING_NEW")
+            JobLog(worker="nl3d").info("SOMETHING_NEW")
         self.assertEqual(
             self.formatted(logs),
             [
-                "INFO JOB_RECEIVED worker=nl3d job=mjb_1",
+                "INFO JOB_RECEIVED worker=other job=mjb_1",
+                "WARNING LEASE_RENEW_FAILED",
                 "INFO SOMETHING_NEW worker=analysis",
+                "INFO SOMETHING_NEW worker=nl3d",
             ],
         )
 

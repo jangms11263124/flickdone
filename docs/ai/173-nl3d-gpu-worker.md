@@ -78,6 +78,7 @@ kill -TERM "$worker_launcher_pid"
 | ------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | 대기 작업 없음                        | 5초 뒤 claim                                                                                     |
 | claim 네트워크/5xx/429                | 2·4·8초부터 최대 60초, 작은 흔들림. 성공 시 초기화                                               |
+| claim 그 밖 4xx(배포 중 404 등)       | `CLAIM_REJECTED`(ERROR) 후 위와 같은 간격으로 다시 claim. 끄지 않고 `--once`만 2로 종료          |
 | API 401·403                           | 설정 오류 2로 종료. 같은 토큰을 무한 재시도하지 않음                                             |
 | 취소·404·ATTEMPT_STALE·자기 기한 만료 | 다음 단계/업로드/보고 전에 중단. complete·fail을 보내지 않음                                     |
 | 서명 URL 403                          | transfer-urls를 다시 받아 전송                                                                   |
@@ -95,8 +96,14 @@ kill -TERM "$worker_launcher_pid"
 
 `worker_files.log_event`가 한 줄 JSON을 표준 출력에 찍는다. `NL3D_GPU_LOG_FILE`(절대 경로)을 주면 같은 줄을 그 파일에도 쓴다. 파일에는 이 구조화 줄만 들어가고, 10MB가 차면 `.1`~`.5`로 넘겨 최대 6개 파일을 둔다. 중앙 로그 수집기는 이 파일만 읽는다. 표준 출력(`worker.log`·tmux 화면)에는 torch·diffusers 경고와 진행 막대가 섞이므로 수집하지 않는다. 작업 폴더의 `cutout_*.log`(사이드카 예외 원문)와 `job.json`도 수집하지 않는다.
 
+```text
+{"say": "3D 만들기 시작 · 42.1초째", "time": "2026-11-20T14:03:21+0900", "level": "INFO", "jobId": "mjb_…", "attempt": "0a1b2c3d", "stage": "BUILDING_3D", "result": "RUNNING", "seconds": 42.1}
+{"say": "말로 만들기 GPU 작업 실패 · 3D 만들기 단계 · GPU 메모리 부족 · 51.3초 · 시도가 남았으면 서버가 다시 맡김", "time": "…", "level": "ERROR", …, "result": "FAILED", "code": "OUT_OF_MEMORY", "transient": true}
+```
+
 | 키                     | 뜻                                                                                              |
 | ---------------------- | ----------------------------------------------------------------------------------------------- |
+| `say`                  | 맨 앞. 운영자가 읽는 한국어 설명(`log_korean.py` 고정 표). 표에 없는 `result`면 키가 없다       |
 | `time`                 | 서버 시간대가 붙은 시각(`2026-11-12T14:03:21+0900`)                                             |
 | `level`                | `INFO` · `WARN` · `ERROR`(`result`로 정한다)                                                    |
 | `jobId` · `attempt`    | 검증한 작업 ID, 시도 ID 앞 8자. 작업과 무관한 줄은 빈 문자열                                    |
@@ -116,6 +123,7 @@ kill -TERM "$worker_launcher_pid"
 
 - 작업 한 건은 `CLAIMED → RUNNING(단계마다) → SUCCEEDED` 또는 `… → FAILED`로 끝난다. 실패 줄은 서버 보고 전에 남겨 보고가 실패해도 원래 코드가 남는다. 이때 보고 실패가 `FAILED`(`error: ApiError`) 한 줄로 더 남을 수 있다.
 - 추가 키의 값은 숫자·참거짓과 `[A-Za-z0-9_.:-]` 64자 이하 글자만 남기고 나머지는 버린다. 프롬프트·서명 URL·토큰·주소·예외 문구는 넣지 않는다.
+- `say`는 이렇게 걸러진 값과 고정 문구로만 만든다. 나머지 키는 그대로라 `result`·`stage`로 찾는 조회는 바뀌지 않는다. Grafana에서는 `| json | line_format "{{.say}}"`로 한국어만 볼 수 있다.
 - `BAKE_REMESH_WARNING`은 굽기 함수에서 찍어 작업 ID가 비어 있다. 바로 앞의 `BAKING` 줄로 작업을 찾는다.
 - `run_worker.sh`의 재시작 줄(`PROCESS_RESTARTING`)은 표준 출력에만 나온다. 파일에는 직전 프로세스의 `WORKER_STOPPED`(`exitCode: 75`)와 다음 `WORKER_STARTED`가 남는다.
 

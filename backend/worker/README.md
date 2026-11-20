@@ -111,6 +111,7 @@ def analyze(source_path, unit, settings, workdir, *, remaining_seconds):
 - `remaining_seconds` = 측정 마감 시각(시도 기한 − 업로드·저장 여유 60초)까지 남은 초. 워커가 마감 시각(`time.monotonic()` 기준, 같은 머신의 프로세스가 공유)을 넘기고, 자식이 측정 함수를 부르기 직전에 잰다 → 파이썬 시작·모듈 불러오기 시간이 빠진다. 이 인자(또는 `**kwargs`)를 선언한 함수에만 넘긴다. 112 통합 분석기는 반드시 선언한다. 선언하지 않은 4개 인자 함수(검사 도구·104)는 지금처럼 불리고, 시간이 다 되면 강제 종료될 뿐이다
 - 선택 인자 `progress`(이름으로 선언한 함수에만, `**kwargs`로는 넘기지 않음): `progress({"stage": …, "state": …, "reason": …, "seconds": …})`로 단계 진행을 알리면 워커가 `ANALYZER_STAGE` 줄로 남긴다. 실패하면 마지막으로 시작한 단계와 예외의 상수 `code`·종류·위치가 `JOB_RETRY`·`JOB_FAILED`에 붙는다(아래 [작업 흐름 로그](#작업-흐름-로그-두-워커-공통), S15P31D110-436)
 - 남은 측정 시간이 60초보다 적으면 측정을 시작하지 않고(워커가 자식을 띄우기 전에 한 번, 자식이 측정 함수를 부르기 직전에 다시 확인) 일시 오류 `ANALYSIS_TIME_EXHAUSTED`로 재시도한다. 짧은 예산으로 잰 미측정 결과가 성공으로 저장돼 같은 분석 키로 계속 재사용되는 것을 막는다
+- 형상 분석 한 번은 240초(`ANALYZER_HARD_SECONDS`)까지만 돈다. 분석기 기한 = min(시도 기한 − 업로드 여유 60초, 시작 + 240초)이고, 기한 + 30초가 지나도 자식이 안 끝나면 죽인다. 분석기 안에서 시간 상한이 있는 측정 단계(자기 교차 · 국소 벽 · 미세 피처 · 내부 빈 공간)는 합쳐 90초 안에서만 돈다. 240초를 다 받은 분석이 메시 검사 상한 · 분석 기한 초과 · 강제 종료로 끝나면 `MODEL_TOO_COMPLEX`를 저장하고, BE는 실패 대신 운영자 검토(`COMPLEX_MODEL`)로 보낸다 ([복잡한 모델 검토](../../docs/ai/complex-model-review.md))
 - 소프트 기한을 넘긴 단계는 `FAILED`로 내고 사유를 `*_TIMEOUT`처럼 구분한다. 형식이 맞는 미측정은 재시도 없이 저장·재사용되므로(결정 DFM-08) 단계 기한을 너무 짧게 잡지 않는다. 시도 기한 강제 종료는 그대로다
 
 - 반환값은 API 12.1의 최종 측정 JSON에 `analyzerVersion`·`triangleCount`·`measurementStatus`를 포함한다. 함수와 요청 버전이 다르면 실행·저장을 중단한다.
@@ -284,7 +285,7 @@ INFO JOB_COMPLETED worker=nl3d job=mjb_AbC123 attempt=2 seconds=58.90 dfm=WARN w
 
 형상 분석 워커 줄은 레벨 뒤에 사람이 읽는 한국어 설명을 대괄호로 붙인다. 뒤의 `이벤트 key=value`는 위 형식
 그대로라 이벤트 이름으로 찾는 조회·대시보드·경보는 바뀌지 않는다. 설명은 출력할 때 붙이므로
-(`joblog.JobLineFormatter`) 로그 메시지 자체와 시험은 예전과 같다. nl3d 워커 줄에는 붙지 않는다.
+(`joblog.JobLineFormatter`) 로그 메시지 자체와 시험은 예전과 같다. 말로 만들기 CPU 워커는 아래 별도 절을 본다.
 
 ```text
 INFO [형상 분석 시작 · 1/1회차 · 파일 52.3MB] JOB_CLAIMED worker=analysis job=… attempt=1 max_attempts=1 format=STL size_bytes=…
@@ -313,6 +314,23 @@ INFO [형상 분석 재시도 중 · 2/2회차 · 파일 8.3MB] JOB_CLAIMED … 
   메모리 상한·점유 끊김(`JOB_FENCED`)에도 `step`이 붙는다.
 - 한국어 문장은 `analysis_worker/korean.py`의 고정 표로만 만든다. 표에 없는 코드는 `사유 코드 XXX`처럼 영문 코드 그대로
   붙이고, 고객 글·주소·예외 원문은 들어가지 않는다. `=`·`"`를 쓰지 않아 logfmt 해석이 깨지지 않는다.
+
+### 말로 만들기 CPU 워커: 한국어 설명
+
+`worker=nl3d` 줄도 같은 방식으로 앞에 한국어 설명이 붙는다(`nl3d_worker/korean.py`, `joblog.add_describer`로 등록).
+뒤의 `이벤트 key=value`와 필드는 바뀌지 않는다.
+
+```text
+INFO [말로 만들기 후처리 요청 받음] JOB_RECEIVED worker=nl3d job=mjb_…
+INFO [말로 만들기 후처리 시작 · 1회차 · 남은 시간 600초] JOB_CLAIMED worker=nl3d job=mjb_… attempt=1 limit_s=600.00
+INFO [출력용 모델 정리 시작 · GPU에서 만든 모델] STAGE_STARTED … stage=cpu_stage source_kind=GPU_BAKED
+INFO [말로 만들기 후처리 완료 · 18.4초 · 출력 검사 통과] JOB_COMPLETED … seconds=18.40 dfm=PASS warnings=0
+WARNING [말로 만들기 후처리 실패 · 시도 시간 상한을 넘음 · 601.2초 · 다시 시도(2회차)] JOB_RETRY … code=CPU_ATTEMPT_TIMEOUT …
+ERROR [말로 만들기 후처리 최종 실패 · 출력 가능한 모델로 정리하지 못함 · 1회차 · 9.8초 · 더 시도하지 않음] JOB_FAILED … code=NOT_REPAIRABLE …
+```
+
+- 단계: `prepare`(작업 준비)·`download`(원본 받기)·`cpu_stage`(출력용 모델 정리)·`upload`(결과 올리기).
+- `LEASE_RENEW_FAILED`·`PUBSUB_ACK_RENEW_*`·설정 확인 줄은 작업 줄이 아니어서 그대로(영문)다.
 
 Grafana Explore(Loki)에서 찾는 예시:
 

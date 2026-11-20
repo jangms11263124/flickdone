@@ -34,6 +34,12 @@ GLOBAL_FEATURE_REASONS = frozenset(
 )
 # 핀 분리 뒤 벽 값에 핀이 남아 있거나(ABANDONED) 애초에 핀이 없는 상태
 PIN_FREE_STATES = frozenset({"NOT_NEEDED", "NO_PIN", "ABANDONED"})
+# 견적이 몇 분씩 걸리지 않게 시간 상한이 있는 측정 단계(자기 교차·국소 벽·미세 피처·내부 빈 공간)는
+# 분석 시작부터 이 시간 안에서만 돈다. 다 쓰면 각 단계의 시간 상한 결과로 끝나고 BE가 운영자 검토로 보낸다.
+# 결과 파일 만들기는 시도 예산을 그대로 쓴다 (근거: docs/ai/complex-model-review.md)
+MEASUREMENT_SECONDS = 90.0
+# 측정 시간을 다 쓴 단계에 넘기는 최소 상한. 단계 설정은 0초를 받지 않는다
+MIN_STAGE_SECONDS = 0.001
 
 
 def request_settings(value):
@@ -56,6 +62,7 @@ def _pin_split_summary(local, wall_record):
         "pinFaceCount": split.get("pinFaceCount", 0),
         "minimumPinWidthMm": split.get("minimumPinWidthMm"),
         "p01State": (wall_record.get("pinSplit") or {}).get("state"),
+        "p01Reason": (wall_record.get("pinSplit") or {}).get("reasonCode"),
     }
 
 
@@ -158,6 +165,12 @@ def analyze_file(source, unit, settings, directory, *, budget, progress=None):
     inspection_settings = request_settings(settings)
     limits = Limits()
     phases = {}
+    measure_until = budget.clock() + MEASUREMENT_SECONDS
+
+    def stage_seconds(maximum):
+        # 시도 기한을 넘었으면 budget이 AnalysisDeadlineExceeded를 낸다(지금과 같다)
+        allowed = min(budget.stage_seconds(maximum), measure_until - budget.clock())
+        return max(allowed, MIN_STAGE_SECONDS)
 
     def report(**event):
         if progress is not None:
@@ -187,15 +200,17 @@ def analyze_file(source, unit, settings, directory, *, budget, progress=None):
         return result
 
     geometry, metadata = phase("load", lambda: load_geometry_file(source, unit, limits))
-    inspection_settings = replace(
+    # 단계에는 남은 측정 시간으로 줄인 상한을 넘기고, 분석 설정 해시는 정해 둔 설정으로 낸다
+    # (실행마다 남은 시간이 달라 해시가 흔들리지 않게)
+    inspection_stage = replace(
         inspection_settings,
-        intersection_timeout_seconds=budget.stage_seconds(
+        intersection_timeout_seconds=stage_seconds(
             inspection_settings.intersection_timeout_seconds
         ),
     )
     inspection, target = phase(
         "inspection",
-        lambda: _inspect_geometry(geometry, unit, inspection_settings, limits),
+        lambda: _inspect_geometry(geometry, unit, inspection_stage, limits),
     )
     if inspection["repairStatus"] is None:
         # Do not label unfinished diagnostics as a completed repair failure.
@@ -210,28 +225,28 @@ def analyze_file(source, unit, settings, directory, *, budget, progress=None):
             target, inspection, wall_settings, samples_out=p01_samples
         ),
     )
-    wall_settings = replace(
+    wall_stage = replace(
         wall_settings,
-        local_timeout_seconds=budget.stage_seconds(wall_settings.local_timeout_seconds),
+        local_timeout_seconds=stage_seconds(wall_settings.local_timeout_seconds),
     )
     pin_out = {}
     local = phase(
         "localWall",
-        lambda: inspect_local_wall(target, inspection, wall_settings, pin_out=pin_out),
+        lambda: inspect_local_wall(target, inspection, wall_stage, pin_out=pin_out),
     )
     p01, wall_record = phase(
         "pinSplit",
         lambda: split_p01(
-            p01, wall_record, p01_samples, pin_out.get("splitter"), wall_settings
+            p01, wall_record, p01_samples, pin_out.get("splitter"), wall_stage
         ),
     )
     p01, wall_record, local = apply_report_resolution(
         p01, wall_record, local, wall_settings.report_resolution_mm
     )
     feature_settings = FeatureSettings()
-    feature_settings = replace(
+    feature_stage = replace(
         feature_settings,
-        timeout_seconds=budget.stage_seconds(feature_settings.timeout_seconds),
+        timeout_seconds=stage_seconds(feature_settings.timeout_seconds),
     )
     feature = phase(
         "feature",
@@ -240,7 +255,7 @@ def analyze_file(source, unit, settings, directory, *, budget, progress=None):
             _inspect_feature_geometry(
                 target,
                 "MM",
-                feature_settings,
+                feature_stage,
                 limits,
                 measured_target=inspection["measuredTarget"],
                 diagnostics=selected_diagnostics,
@@ -250,16 +265,16 @@ def analyze_file(source, unit, settings, directory, *, budget, progress=None):
     )
     _guard_pin_feature_evidence(local, wall_record, feature)
     cavity_settings = CavitySettings()
-    cavity_settings = replace(
+    cavity_stage = replace(
         cavity_settings,
-        timeout_seconds=budget.stage_seconds(cavity_settings.timeout_seconds),
+        timeout_seconds=stage_seconds(cavity_settings.timeout_seconds),
     )
     cavity = phase(
         "cavity",
         lambda: _inspect_cavity_geometry(
             target,
             "MM",
-            cavity_settings,
+            cavity_stage,
             limits,
             source_size_bytes=metadata["sourceSizeBytes"],
             diagnostics=selected_diagnostics,
@@ -310,6 +325,7 @@ def analyze_file(source, unit, settings, directory, *, budget, progress=None):
         "wall": asdict(wall_settings),
         "feature": asdict(feature_settings),
         "cavity": asdict(cavity_settings),
+        "measurementSeconds": MEASUREMENT_SECONDS,
     }
     fields["analysisDiagnostics"] = {
         "sourceSha256": metadata["sourceSha256"],

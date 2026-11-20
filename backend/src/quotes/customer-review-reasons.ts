@@ -6,6 +6,7 @@ import type { CustomerReviewReason } from './quote.schema';
 const SAME_CODES = [
   'MIN_WALL_UNCERTAIN',
   'ANALYSIS_FAILED',
+  'COMPLEX_MODEL',
   'QUANTITY_LIMIT',
   'DUE_DATE_TOO_SHORT',
   'MANUAL_PRICE_CHANGE',
