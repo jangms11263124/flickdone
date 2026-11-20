@@ -85,7 +85,10 @@ const countCallPaths = (calls: BackendCall[]) =>
 /** 상태 칸(선택 상자의 열기 칸) */
 const statusSelect = () => screen.getByRole('combobox', { name: '상태' });
 
-/** 기간 칸(달력, QA 106)에서 날을 고른다. 그 날이 보이는 달까지 넘긴 뒤 누른다 */
+/**
+ * 기간 칸(달력, QA 106)에서 날을 고른다. 그 날이 보이는 달까지 넘긴 뒤 누른다.
+ * 달력은 오늘 달에서 열려, 부르는 시험은 fixToday()로 오늘을 먼저 고정한다
+ */
 function pickDate(label: string, day: string) {
   fireEvent.click(screen.getByLabelText(label));
   for (
@@ -103,6 +106,12 @@ function pickDate(label: string, day: string) {
   fireEvent.click(document.querySelector(`[data-day="${day}"]`)!);
 }
 
+/** 달력이 여는 오늘을 고정한다. 해가 지나도 2026-10 날짜를 몇 달만 넘겨 고른다(타이머는 그대로) */
+function fixToday() {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-20T03:00:00Z'));
+}
+
 fillSelectDom();
 beforeEach(() => {
   setAccessToken('token');
@@ -110,6 +119,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -484,6 +494,7 @@ describe('OrderHistory', () => {
   });
 
   it('기간이 거꾸로인 채 상태를 고르면 조회하지 않고, 목록이 닫힌 뒤 기간 종료로 포커스를 옮긴다', async () => {
+    fixToday();
     backend(() => json(200, page([order('ORD-1')])));
     render(<OrderHistory />);
     await screen.findByRole('table', { name: '주문 목록' });
@@ -510,6 +521,7 @@ describe('OrderHistory', () => {
   });
 
   it('기간 시작이 종료보다 늦으면 조회하지 않고 기간 종료에 안내를 붙인다', async () => {
+    fixToday();
     backend(() => json(200, page([order('ORD-1')])));
     render(<OrderHistory />);
     await screen.findByRole('table', { name: '주문 목록' });

@@ -13,7 +13,7 @@ const amountText = () =>
 
 describe('주문 금액 카드 (S15P31D110-326)', () => {
   const order = orderDetail({
-    requestedDueDate: '2026-11-20',
+    requestedDueDate: '2099-11-20',
     remakeCharge: { ...orderDetail().remakeCharge, dueDate: '2026-11-14' },
   });
 

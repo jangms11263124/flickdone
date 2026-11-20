@@ -536,7 +536,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     const calls = backend(twoItems());
     const dialog = await openDialog();
 
-    // 견적서의 희망 수령일(2026-11-20)을 비운다
+    // 견적서의 희망 수령일(2099-11-20)을 비운다
     fireEvent.click(
       within(dialog).getByRole('button', { name: /희망 수령일/ }),
     );

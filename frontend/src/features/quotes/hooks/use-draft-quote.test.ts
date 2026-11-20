@@ -229,7 +229,7 @@ describe('useDraftQuote', () => {
 
     let added: Promise<boolean> | undefined;
     act(() => {
-      void result.current.setDueDate('2026-11-20');
+      void result.current.setDueDate('2099-11-20');
       added = result.current.addFile('fil_3');
     });
     // 다시 읽기는 희망일 저장이 처리되기 전에 읽어 예전 날짜(null)를 들고 있다
@@ -238,14 +238,14 @@ describe('useDraftQuote', () => {
     );
 
     await act(async () => saveDue.open());
-    await waitFor(() => expect(server.requestedDueDate).toBe('2026-11-20'));
+    await waitFor(() => expect(server.requestedDueDate).toBe('2099-11-20'));
     await act(async () => {
       staleGet.open();
       await added;
     });
 
     expect(result.current.quote?.items).toHaveLength(3);
-    expect(result.current.quote?.requestedDueDate).toBe('2026-11-20');
+    expect(result.current.quote?.requestedDueDate).toBe('2099-11-20');
   });
 
   it('사양서를 붙이면 서버가 읽어 넣은 조건 · 희망 수령일로 화면을 맞추고, 붙이는 사이 고친 품목은 지킨다 (2차 QA 39)', async () => {
