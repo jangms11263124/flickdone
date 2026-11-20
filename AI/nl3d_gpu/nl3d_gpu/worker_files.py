@@ -10,6 +10,8 @@ import re
 import shutil
 import time
 
+from .log_korean import describe
+
 MESSAGES = {
     "GENERATION_FAILED": "3D 모델 처리 또는 결과 전송에 실패했습니다.",
     "SOURCE_UNREADABLE": "원본 파일을 읽을 수 없습니다.",
@@ -254,10 +256,17 @@ def log_event(claim, stage, result, seconds=0, **fields):
         "seconds": round(seconds, 3),
     }
     for key, value in fields.items():
-        if key not in line and SAFE_TEXT.fullmatch(key):
+        if key not in line and key != "say" and SAFE_TEXT.fullmatch(key):
             value = _safe(value)
             if value is not None:
                 line[key] = value
+    try:
+        # 걸러진 값으로만 만든 한국어 설명을 맨 앞에 둔다(log_korean.py). 못 만들어도 원래 줄은 남긴다.
+        say = describe(line["stage"], line["result"], line["seconds"], line)
+    except Exception:
+        say = None
+    if say:
+        line = {"say": say, **line}
     text = json.dumps(line, ensure_ascii=False, allow_nan=False)
     try:
         print(text, flush=True)

@@ -24,7 +24,7 @@ while [[ "$stop_requested" -eq 0 ]]; do
   if [[ "$stop_requested" -ne 0 ]]; then exit 0; fi
   if [[ "$code" -ne 75 ]]; then exit "$code"; fi
   # 표준 출력용 한 줄. 수집 파일에는 직전 프로세스의 WORKER_STOPPED(exitCode 75)가 남는다.
-  printf '{"time": "%s", "level": "WARN", "jobId": "", "attempt": "", "stage": null, "result": "PROCESS_RESTARTING", "seconds": 0}\n' "$(date +%Y-%m-%dT%H:%M:%S%z)"
+  printf '{"say": "GPU 실행 환경 오류로 워커를 3초 뒤 다시 시작", "time": "%s", "level": "WARN", "jobId": "", "attempt": "", "stage": null, "result": "PROCESS_RESTARTING", "seconds": 0}\n' "$(date +%Y-%m-%dT%H:%M:%S%z)"
   sleep 3
 done
 exit 0

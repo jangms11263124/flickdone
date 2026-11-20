@@ -405,6 +405,42 @@ class WorkerTests(unittest.TestCase):
         )
         self.assertTrue(failed[0]["transient"])
         self.assertIn("GENERATING_IMAGE", failed[0]["timing"])
+        self.assertRegex(
+            failed[0]["say"],
+            r"^말로 만들기 GPU 작업 실패 · 3D 만들기 단계 · GPU 메모리 부족 · "
+            r"(\d+\.\d초 · )?시도가 남았으면 서버가 다시 맡김$",
+        )
+
+    def test_each_line_starts_with_korean_say_and_keeps_fields(self):
+        """줄 맨 앞 `say`는 사람이 읽는 한국어, 나머지 필드는 예전과 같다."""
+        claim = claimed()
+        self.assertEqual(self.run_one(claim), 0)
+        raw = [
+            line
+            for line in self.output.getvalue().splitlines()
+            if line.startswith("{") and claim["jobId"] in line
+        ]
+        self.assertTrue(all(line.startswith('{"say": "') for line in raw))
+        lines = [e for e in self.events() if e["jobId"] == claim["jobId"]]
+        says = [e["say"] for e in lines]
+        self.assertEqual(says[0], "말로 만들기 GPU 작업 받음 · 새로 만들기")
+        self.assertRegex(says[1], r"^그림 만들기 시작( · \d+\.\d초째)?$")
+        self.assertRegex(says[3], r"^3D 만들기 시작( · \d+\.\d초째)?$")
+        self.assertRegex(says[-1], r"^말로 만들기 GPU 작업 성공 · 새로 만들기")
+        for line in lines:
+            self.assertEqual(
+                list(line)[:8],
+                [
+                    "say",
+                    "time",
+                    "level",
+                    "jobId",
+                    "attempt",
+                    "stage",
+                    "result",
+                    "seconds",
+                ],
+            )
 
     def test_transfer_failure_logs_status_not_response_code(self):
         self.state.responses["transfer-urls", 1] = (
@@ -529,6 +565,10 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(
             [(e["level"], e["httpStatus"], e["retry"]) for e in rejected],
             [("ERROR", 404, 1), ("ERROR", 400, 2), ("ERROR", 404, 3)],
+        )
+        self.assertEqual(
+            rejected[0]["say"],
+            "작업 가져오기 거절됨 · HTTP 404 · 잠시 뒤 다시 시도(1번째)",
         )
 
     def test_claim_rejection_ends_one_shot_run(self):
@@ -807,9 +847,36 @@ class LogFileTests(unittest.TestCase):
         self.assertEqual((line["result"], line["level"]), ("UNKNOWN", "WARN"))
         self.assertEqual(line["httpStatus"], 503)
         self.assertEqual(line["timing"], {"BAKING": 1.5})
-        for key in ("error", "note", "ratio"):
-            self.assertNotIn(key, line)
+        for key in ("error", "note", "ratio", "say"):
+            self.assertNotIn(key, line)  # 모르는 결과에는 한국어 설명을 붙이지 않는다
         self.assertNotIn("signature", output.getvalue())
+
+    def test_korean_say_uses_only_filtered_values(self):
+        output = io.StringIO()
+        claim = {"jobId": "mjb_test", "attemptId": "0" * 36}
+        with redirect_stdout(output):
+            log_event(
+                claim,
+                "BAKING",
+                "STOPPED",
+                12.34,
+                reason="https://storage.invalid/a?signature=secret",
+            )
+            log_event(claim, None, "CLAIM_RETRY", httpStatus=503, retry=2)
+            log_event(claim, "https://x", "RUNNING", 0, say="내 강아지 이름")
+            log_event({}, None, "WORKER_FAILED", error="free text with spaces")
+        says = [json.loads(line)["say"] for line in output.getvalue().splitlines()]
+        self.assertEqual(
+            says,
+            [
+                "작업 중단 · 굽기 단계 · 12.3초째",
+                "작업 가져오기 실패 · HTTP 503 · 잠시 뒤 다시 시도(2번째)",
+                "다음 단계 시작",
+                "GPU 워커 실행 실패",
+            ],
+        )
+        self.assertNotIn("signature", output.getvalue())
+        self.assertNotIn("강아지", output.getvalue())
 
     def test_failure_code_outside_allowlist_is_generic(self):
         self.assertEqual(
