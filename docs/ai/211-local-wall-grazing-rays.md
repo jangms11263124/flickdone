@@ -45,5 +45,5 @@ AI 고도화 트랙이 원인 분석·재현 자료를 주었고, 최신 develop
 
 ## 남은 것
 
-- `WALL_BELOW_NUMERIC_RESOLUTION`·`RAY_REFINEMENT_OUTSIDE_TRIANGLE`도 "하나라도 있으면 전체 실패" 구조다. 이번 재현에서는 나타나지 않아 바꾸지 않았다. 사례가 나오면 같은 방식으로 인정 대상에만 적용할지 검토한다.
+- `WALL_BELOW_NUMERIC_RESOLUTION`·`RAY_REFINEMENT_OUTSIDE_TRIANGLE`도 "하나라도 있으면 전체 실패" 구조다. 이번 재현에서는 나타나지 않아 바꾸지 않았다. 사례가 나오면 같은 방식으로 인정 대상에만 적용할지 검토한다. (2026-11-20: `RAY_REFINEMENT_OUTSIDE_TRIANGLE`은 215에서, `WALL_BELOW_NUMERIC_RESOLUTION`은 [해상도·수리 넓이 수정](wall-resolution-repair-area-fix.md)에서 인정 표본만 실패하도록 바꿨다.)
 - 국소 측정 시간은 30만 면에서 약 20초다. 더 큰 메시는 기존 `LOCAL_WALL_TIME_LIMIT`(미측정)로 끝난다. 100MiB 근처 운영 자원 검증은 112 통합 때 함께 한다.

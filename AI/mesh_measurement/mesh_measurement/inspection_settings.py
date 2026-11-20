@@ -7,7 +7,7 @@ import math
 
 from .measurement import Limits
 
-INSPECTOR_VERSION = "inspection-0.4.3"
+INSPECTOR_VERSION = "inspection-0.4.4"
 
 
 @dataclass(frozen=True)
