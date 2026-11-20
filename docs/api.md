@@ -208,7 +208,9 @@ sequenceDiagram
 { "accessToken": "eyJ…", "expiresIn": 900, "user": { "publicId": "usr_8Kd2xQ0aZp", "email": "kim@example.com", "role": "CUSTOMER", "name": "김오리" } }
 ```
 
-- 쿠키: `refresh_token`(`Path=/api/v1/auth`), `trusted_device_{이메일 해시}`(90일, 같은 경로). 둘 다 httpOnly·Secure·SameSite=Strict
+- 쿠키: refresh 쿠키(`Path=/api/v1/auth`), `trusted_device_{이메일 해시}`(90일, 같은 경로). 둘 다 httpOnly·Secure·SameSite=Strict
+- **고객 · 관리자 로그인 분리**: refresh 쿠키 이름은 계정 역할로 정한다. 고객은 `refresh_token`, 운영자 · 관리자는 `refresh_token_staff`. 한 브라우저에서 관리자 창(`/backoffice/…`)과 고객 창이 각자 로그인을 유지하고, 한쪽 로그인 · 로그아웃이 다른 쪽을 덮어쓰거나 끊지 않는다. 프론트는 모든 요청에 탭의 쪽을 `X-Auth-Audience: customer | backoffice`로 싣는다
+- **로그인 창 검사**: `X-Auth-Audience`를 주면 그쪽 계정만 받는다. 비밀번호가 맞아도 다른 쪽 계정(고객 창에 운영자 · 관리자, 관리자 창에 고객)이면 로그인 묶음과 쿠키를 만들기 전에 `403 WRONG_LOGIN_AUDIENCE`(`details.role`: 그 계정의 역할). 비밀번호는 맞았으므로 실패로 세지 않는다. 헤더가 없으면 검사하지 않는다
 - **로그인 유지**(`rememberMe`): true면 `refresh_token`에 `Max-Age` 14일(브라우저를 닫아도 유지), 서버 refresh 만료도 14일. false·생략이면 `Max-Age` 없는 세션 쿠키(브라우저를 닫으면 삭제)이고 서버 refresh 만료는 로그인 시각 + 1일로 고정(갱신해도 늘지 않음) → 탭을 열어 둬도 하루 뒤엔 다시 로그인. 선택은 로그인 묶음(`refresh_families.remember_me`)에 남아 `/auth/refresh`가 같은 종류로 다시 준다. 브라우저의 "이전 세션 복원" 기능은 세션 쿠키를 되살릴 수 있어 완전한 로그아웃을 보장하진 않는다. 가입 직후 세션은 로그인 유지와 같다(가입 화면엔 체크박스가 없어 예전처럼 14일). 이 칸이 생기기 전 로그인 묶음은 마이그레이션 0024에서 로그인 유지로 둔다
 
 **실패 제한** (계정은 잠그지 않음)
@@ -216,15 +218,16 @@ sequenceDiagram
 - IP·(이메일, IP) 단위 한도를 넘으면 최대 5분 동안 `429 RATE_LIMITED`. 이메일 단위 한도를 넘으면 **신뢰 기기 쿠키**가 없는 시도만 `429` (신뢰 기기 = 전에 이 계정으로 로그인에 성공한 브라우저. 계정 `publicId`·`tokenVersion`에 묶인다)
 - 실패 수는 비밀번호 확인 전에 먼저 올린다 → 동시 요청으로 한도를 넘기지 못한다
 
-**에러**: `401 INVALID_CREDENTIALS` (비밀번호가 틀림, 계정이 `ACTIVE`가 아님. 계정이 있든 없든 같은 응답이고 실패로 센다) · `403 FORBIDDEN` (`X-Requested-With` 헤더 없음, [CSRF](#인증)) · `429 RATE_LIMITED` (`details.reason: LOGIN_THROTTLED`)
+**에러**: `401 INVALID_CREDENTIALS` (비밀번호가 틀림, 계정이 `ACTIVE`가 아님. 계정이 있든 없든 같은 응답이고 실패로 센다) · `403 FORBIDDEN` (`X-Requested-With` 헤더 없음, [CSRF](#인증)) · `403 WRONG_LOGIN_AUDIENCE` (다른 쪽 로그인 창) · `429 RATE_LIMITED` (`details.reason: LOGIN_THROTTLED`)
 
 ### `POST /auth/refresh` — accessToken 재발급
 
-accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이 `refresh_token` 쿠키로 보낸다. 응답 `{ accessToken, expiresIn }` + 새 `refresh_token` 쿠키. 쿠키 종류(영속 14일 / 세션)와 서버 만료(갱신 + 14일 / 로그인 + 1일 고정)는 로그인 때 고른 로그인 유지를 따른다.
+accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이 refresh 쿠키로 보낸다. `X-Auth-Audience: backoffice`면 `refresh_token_staff`, 없거나 `customer`면 `refresh_token`을 읽고, 응답 `{ accessToken, expiresIn }`과 함께 같은 이름의 새 쿠키를 준다. 쿠키 종류(영속 14일 / 세션)와 서버 만료(갱신 + 14일 / 로그인 + 1일 고정)는 로그인 때 고른 로그인 유지를 따른다.
 
 - 로그인 묶음 행을 잠근다. 묶음이 폐기됐으면 `401 UNAUTHORIZED`. 토큰의 발급 시점 `tokenVersion`이 현재 값과 다르면(비밀번호 재설정·역할 변경 등과 동시에 발급된 토큰 포함) 그 묶음을 폐기하고 `401 UNAUTHORIZED`
 - 이미 교체에 쓴 토큰이 30초 안에 다시 오면(탭 동시 갱신) 폐기하지 않고 `401 REFRESH_TOKEN_ROTATED` → 프론트가 한 번 다시 시도. 이 유예는 **토큰당 1번**. 또 오거나 30초가 지나 다시 오면 탈취로 보고 그 로그인 묶음 전체를 폐기 → `401 UNAUTHORIZED`
 - 유예 안에서도 새 토큰은 주지 않는다. 첫 응답이 유실돼 쿠키가 바뀌지 않았다면 다시 로그인해야 한다(보안 우선)
+- 토큰 주인의 역할이 요청한 쪽이 아니면(관리자 쿠키가 생기기 전에 받은 운영자의 `refresh_token` 등) 그 묶음을 폐기하고 `401 UNAUTHORIZED` → 그쪽 로그인 창에서 다시 로그인한다
 
 **에러**: `401 UNAUTHORIZED` · `401 REFRESH_TOKEN_ROTATED` · `403 FORBIDDEN` (`X-Requested-With` 헤더 없음, [CSRF](#인증))
 
@@ -232,7 +235,7 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 현재 refresh 토큰의 로그인 묶음(`family_id`) 전체를 폐기한다. 묶음 행을 잠가 동시 교체로 새로 생긴 토큰까지 막는다. 이미 교체에 쓴 토큰으로 와도 같은 묶음을 끊으므로, 탈취한 쪽이 먼저 교체했어도 함께 끊긴다.
 
-- 응답 `204`, `refresh_token` 쿠키를 지운다. 쿠키가 없거나 모르는 토큰이어도 `204`
+- 응답 `204`, `X-Auth-Audience` 쪽 쿠키(`backoffice`면 `refresh_token_staff`, 아니면 `refresh_token`)만 지운다. 다른 쪽 로그인은 그대로다. 쿠키가 없거나 모르는 토큰이어도 `204`
 - `X-Requested-With` 헤더가 없으면 `403 FORBIDDEN` ([CSRF](#인증))
 
 ### `POST /auth/accept-invite` — 초대 수락
@@ -1576,6 +1579,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `401 GUEST_SESSION_REQUIRED` | 로그인도 유효한 비회원 세션도 없이 비회원 가능 API(업로드 URL 발급·견적 API 등) 요청 | `POST /guest-session` 후 다시 요청 |
 | `402 PAYMENT_FAILED` | 결제 실패 (실제 PG 연동 때, P2. 미구현) | |
 | `403 FORBIDDEN` | 역할 권한 없음, 외부 시스템 허용 범위(`scopes`) 밖, `X-Requested-With` 헤더 없음 ([CSRF](#인증)) | |
+| `403 WRONG_LOGIN_AUDIENCE` | 로그인 창(`X-Auth-Audience`)과 계정 쪽이 다름. 고객 창에 운영자 · 관리자, 관리자 창에 고객. 쿠키를 주지 않는다 | `role` |
 | `404 NOT_FOUND` | 리소스 없음. 남의 리소스, 외부 시스템 조회 범위 밖도 항상 `404` | |
 | `409 EMAIL_ALREADY_EXISTS` | 이미 가입된 이메일 | |
 | `409 EXHIBIT_NUMBER_TAKEN` | 작품 등록·수정에서 이미 쓰는 작품 번호(숨긴 작품 포함) | |
