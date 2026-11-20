@@ -34,6 +34,7 @@ import {
 } from './model-interpretation.schema';
 import { storedResultBbox, storedResultFile } from './model-job-stored-result';
 import { findSourceSubject } from './source-subject';
+import { MasterModeService } from './master-mode/master-mode.service';
 
 export const MODEL_INTERPRET_HOURLY_LIMIT = 30;
 function unavailable() {
@@ -55,6 +56,7 @@ export class ModelInterpretationService {
     private readonly rateLimit: RateLimitService,
     private readonly provider: Nl3dInterpretationProvider,
     private readonly keys: AuthKeys,
+    private readonly demo: MasterModeService,
   ) {}
 
   async interpret(request: Request, body: unknown) {
@@ -84,6 +86,12 @@ export class ModelInterpretationService {
         '고객만 3D 해석을 요청할 수 있습니다',
       );
     const command = parseBody(modelInterpretRequestSchema, body);
+    // 시연 모드: 지정한 고객의 새로 만들기·다 만든 모양 고치기는 어떤 문장이든 관리자가 정한 모델을 만든다.
+    // 올린 파일 고치기는 평소대로 해석한다. Qwen을 부르지 않으므로 해석 한도도 세지 않는다
+    if (!command.sourceFileId) {
+      const ready = await this.demo.forCustomer(this.db, actor.id);
+      if (ready) return this.demo.interpretation(actor, ready);
+    }
     const input: InterpretationInput = {
       text: modelInterpretationText(command),
       source: command.sourceFileId

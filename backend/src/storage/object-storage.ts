@@ -41,6 +41,8 @@ const DELETE_TIMEOUT_MS = 5_000;
 const LIST_TIMEOUT_MS = 10_000;
 // 사양서 읽기(F1-04). 20MiB 이하만 받으므로 30초면 충분하다
 const READ_TIMEOUT_MS = 30_000;
+// 서버가 만든 작은 파일 쓰기(시연 모델 미리보기 GLB 등)
+const WRITE_TIMEOUT_MS = 30_000;
 
 /** Stop before reading a known oversized body, or as soon as streaming exceeds the cap. */
 export async function readBoundedObject(
@@ -135,6 +137,8 @@ export abstract class ObjectStorage {
    * 없으면 null, maxBytes보다 크면 OBJECT_TOO_LARGE를 던진다
    */
   abstract read(key: string, maxBytes: number): Promise<Buffer | null>;
+  /** 서버가 만든 내용을 그대로 쓴다(덮어씀). 메모리에 든 작은 파일만 */
+  abstract write(key: string, body: Buffer, contentType: string): Promise<void>;
   /** 없는 키도 성공 */
   abstract delete(key: string): Promise<void>;
   /** 접두어 아래 객체 한 쪽(최대 1000개, 키 순). `next`를 다시 넘기면 다음 쪽, 마지막 쪽이면 null */
@@ -340,6 +344,21 @@ export class S3ObjectStorage extends ObjectStorage {
       if (isMissing(error)) return null;
       throw error;
     }
+  }
+
+  async write(key: string, body: Buffer, contentType: string): Promise<void> {
+    await this.run('PUT', WRITE_TIMEOUT_MS, (s3, abortSignal) =>
+      s3.client.send(
+        new PutObjectCommand({
+          Bucket: s3.bucket,
+          Key: key,
+          Body: body,
+          ContentType: contentType,
+          ContentLength: body.length,
+        }),
+        { abortSignal },
+      ),
+    );
   }
 
   async delete(key: string): Promise<void> {

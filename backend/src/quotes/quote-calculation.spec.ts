@@ -108,6 +108,70 @@ describe('측정을 끝까지 못 한 복잡한 모델 (COMPLEX_MODEL)', () => {
   });
 });
 
+describe('말로 만들기 시연 결과 파일', () => {
+  const demo = (entry: CalculationItem): CalculationItem => ({
+    ...entry,
+    file: {
+      ...entry.file,
+      uploadKey: 'master-mode-result:model-jobs/mjb_1/attempt/result.stl',
+    },
+  });
+
+  it('모델에서 나온 사유(DFM 불가 · 복잡한 모델 · 분석 실패)는 운영자 확인으로 보내지 않는다', () => {
+    const entry = {
+      ...unresolvedItem(false, false),
+      complexModel: true,
+      dfm: {
+        verdict: 'FAIL',
+        complete: true,
+        autoQuoteAllowed: false,
+        checks: [],
+        warnRuleCodes: [],
+        reviewReasons: ['DFM_FAIL', 'COMPLEX_MODEL'],
+      } as unknown as CalculationItem['dfm'],
+    };
+    const normal = calculateQuoteResult(
+      samplePricingPolicy,
+      '2026-10-27',
+      null,
+      [entry],
+      false,
+      [],
+      true,
+    );
+    expect(normal.reasons.map((r) => r.code)).toEqual([
+      'DFM_FAIL',
+      'COMPLEX_MODEL',
+    ]);
+    const shown = calculateQuoteResult(
+      samplePricingPolicy,
+      '2026-10-27',
+      null,
+      [demo(entry)],
+      false,
+      [],
+      true,
+    );
+    expect(shown.reasons).toEqual([]);
+  });
+
+  it('분석이 끝나지 않아도 ANALYSIS_FAILED를 더하지 않고, 고객 선택 사유는 남긴다', () => {
+    const result = calculateQuoteResult(
+      samplePricingPolicy,
+      '2026-10-27',
+      null,
+      [demo(unresolvedItem(true, false))],
+      false,
+      [{ code: 'HIGH_AMOUNT' }],
+      true,
+    );
+    expect(result.reasons).toEqual([
+      { code: 'HIGH_AMOUNT' },
+      { code: 'UNKNOWN_MATERIAL_OR_FINISH', itemNo: 1 },
+    ]);
+  });
+});
+
 describe('운영자 수동 단가 (ERD 4.15 MANUAL)', () => {
   const policy = samplePricingPolicy;
   const date = '2026-10-27';

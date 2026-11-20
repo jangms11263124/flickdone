@@ -14,12 +14,21 @@ import { ModelJobWatcher } from './model-job-watcher';
 import { ModelJobsController } from './model-jobs.controller';
 import { ModelJobsService } from './model-jobs.service';
 import { ModelJobResultsService } from './model-job-results.service';
+import { MasterModeAdminController } from './master-mode/master-mode-admin.controller';
+import { MasterModeAdminService } from './master-mode/master-mode-admin.service';
+import { MasterModeService } from './master-mode/master-mode.service';
 
-/** 자연어 3D 작업 (ERD 10장): 고객·GPU API, 점유·마감 감시기, CPU 단계 전용 발행기 */
+/** 자연어 3D 작업 (ERD 10장): 고객·GPU API, 점유·마감 감시기, CPU 단계 전용 발행기, 시연 모드 */
 @Module({
   imports: [AuthModule, StorageModule, PubSubModule],
-  controllers: [ModelJobsController, GpuJobsController],
+  controllers: [
+    ModelJobsController,
+    GpuJobsController,
+    MasterModeAdminController,
+  ],
   providers: [
+    MasterModeService,
+    MasterModeAdminService,
     ModelJobsService,
     ModelJobResultsService,
     GpuJobsService,
