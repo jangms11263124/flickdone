@@ -99,6 +99,7 @@ command -p gzip "$@"
         python = self.bin / 'python3'
         python.write_text('''#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$TEST_ROOT/maintenance.log"
+if [[ $* == *--reclaim* ]]; then exit "${MOCK_RECLAIM_EXIT:-0}"; fi
 exit "${MOCK_MAINT_EXIT:-0}"
 ''')
         python.chmod(0o700)
@@ -143,6 +144,18 @@ exit "${MOCK_MAINT_EXIT:-0}"
                 cleanup_command = "python3 - worker 'aaaaaaaa' '100'"
                 self.assertLess(log.index(cleanup_command), log.index("python3 - worker 'dev'"))
                 self.assertIn('deploy-worker-release.sh', log)
+
+        # 끝난 뒤 정리(--reclaim)가 실패해도 배포 결과를 바꾸지 않는다: 성공은 성공, 실패는 원래 코드 (MR !452 리뷰 P4)
+        # 성공(0)과, 끝난 뒤 정리가 걸린 다음의 실패(이미지 저장 실패 43)
+        for code in [0, 43]:
+            (self.root / 'docker.log').unlink(missing_ok=True)
+            (self.root / 'maintenance.log').unlink(missing_ok=True)
+            result = subprocess.run(['bash', str(script), 'dev', '100'], capture_output=True, text=True,
+                                    env={**environment, 'MOCK_SAVE_EXIT': str(code), 'MOCK_RECLAIM_EXIT': '47'},
+                                    timeout=20)
+            self.assertEqual(result.returncode, code, result.stderr)
+            self.assertTrue((self.root / 'maintenance.log').read_text().rstrip().endswith('--reclaim'))
+            self.assertIn('Runner 정리 실패(배포 결과와 무관)', result.stderr)
 
 
 if __name__ == '__main__':
