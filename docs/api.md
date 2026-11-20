@@ -179,6 +179,10 @@ sequenceDiagram
 | GET | `/me` | 내 정보 | C O A |
 | PATCH | `/me` | 내 정보 수정 (P1) | C O A |
 | DELETE | `/me` | 탈퇴 (P1) | C |
+| GET | `/me/addresses` | 내 배송지 목록 | C |
+| POST | `/me/addresses` | 배송지 추가 | C |
+| PATCH | `/me/addresses/{addressId}` | 배송지 수정·기본 지정 | C |
+| DELETE | `/me/addresses/{addressId}` | 배송지 삭제 | C |
 | POST | `/guest-session` | 비회원 세션 시작 | 공개 |
 | POST | `/guest-session/claim` | 비회원 견적 가져오기 (로그인 직후) | C |
 
@@ -277,11 +281,27 @@ accessToken을 다시 발급하고 refresh 토큰을 교체한다. 본문 없이
 
 - 사용자 행을 배타 잠금한 뒤 비밀번호를 확인한다(로그인 실패와 같은 단위로 셈). 틀리면 아래 409보다 먼저 `401` → 비밀번호 없이 주문·검토 여부가 드러나지 않는다
 - 개인정보 익명화: 이메일 → `deleted+{publicId}@withdrawn.invalid`(형식이 맞는 고유 주소, 같은 이메일로 다시 가입 가능. 이 도메인은 가입·초대에 쓸 수 없다. 막기 전에 같은 주소로 가입한 계정이 있으면 `deleted+{publicId}.{무작위 hex 12자}@withdrawn.invalid`), 이름·전화·비밀번호 → 비움, `deletedAt` 기록. 알림의 받는 주소도 같은 익명 주소로
+- 주문의 받는 분·배송지를 비우고, 저장해 둔 배송지([`/me/addresses`](#meaddresses--내-배송지-목록))를 모두 지운다
 - 주문 품목이 참조하지 않는 견적의 고객 원문을 비운다 (리비전 원문·AI 호출 기록 포함). 주문 품목도, 주문된 견적의 현재 사양서도 아닌 회원 파일은 종류와 상관없이 원본을 삭제한다(파일 이름도 비움)
 - 보내지 않은 알림(`PENDING`·`SENDING`)을 취소하고 메일에 붙인 PDF 저장본을 지우며(발송기의 보내기 직전 확인보다 먼저 취소된 것만 안 보낸다. 그 확인을 지나 보내는 중이던 메일은 탈퇴 뒤에 도착할 수 있고, 메일 서버가 받은 메일은 회수하지 않는다) `tokenVersion` +1, 모든 로그인 묶음·refresh·초대/재설정 토큰 폐기, 그 회원의 멱등성 키 삭제. 주문 기록과 가입 때의 약관 동의 기록(개인정보 없음, [ERD 5.13](./erd.md#513-약관-동의))은 유지한다
 - 탈퇴 뒤에는 같은 access·refresh 토큰과 로그인이 모두 `401`. 다시 보내도 `401`이다
 
 **에러**: `400 VALIDATION_FAILED` · `401 INVALID_CREDENTIALS` (로그인 실패로 센다) · `403 FORBIDDEN` · `409 ACCOUNT_HAS_ACTIVE_ITEMS` (`details.reason`: 끝나지 않은 주문 `ORDER_IN_PROGRESS`(출고·취소·반려 전) → 환불 대기 주문 `REFUND_PENDING` → 검토 중 견적 `QUOTE_IN_REVIEW`. 여러 개면 이 순서로 첫 번째) · `429 RATE_LIMITED` (로그인 실패 제한)
+
+### `/me/addresses` — 내 배송지 목록
+
+회원이 배송지를 미리 저장해 두고 주문할 때(05-3) 골라 쓴다. 고객만(운영자·관리자 `403`), 본인 것만 다룬다. 없거나 남의 `addressId`는 `404 NOT_FOUND`. 저장 한도는 회원당 10개.
+
+- 주문은 고른 배송지의 값을 `POST /orders`의 `shipping`으로 **복사해** 보낸다. 주문과 배송지는 연결되지 않으므로 배송지를 고치거나 지워도 이미 한 주문의 받는 분·배송지는 바뀌지 않는다
+- 배송지 한 건: `{ addressId, label, recipientName, phone, postalCode, address1, address2, note, isDefault }`. `label`(배송지 이름)·`note`(배송 요청)는 없으면 `null`. `phone`은 숫자만
+- `GET /me/addresses` → `{ items: [배송지], limit: 10 }`. 기본 배송지가 맨 앞, 그다음은 최근에 추가한 순
+- `POST /me/addresses` 요청 `{ recipientName, phone, postalCode, address1, address2, note?, label?, isDefault? }` → `201` 배송지 한 건. 받는 분·연락처·주소 규칙은 [`POST /orders`의 `shipping`](#post-orders--주문하기)과 같다(같은 검증 스키마). `label`은 0~30자, 빈 칸(`""`·공백)은 없음. **첫 배송지는 `isDefault`와 상관없이 기본 배송지**가 되고, 그 뒤로는 `isDefault: true`일 때만 기본 배송지를 옮긴다. 이미 10개면 `409 ADDRESS_LIMIT_REACHED`(`details.limit`)
+- `PATCH /me/addresses/{addressId}` 요청은 위 항목 중 바꿀 것만 → `200` 배송지 한 건. `label`·`note`는 `null`·빈 칸이면 지운다. 그 밖의 항목은 비울 수 없다(`400`). `isDefault`는 `true`만 받는다: 기본 배송지는 다른 배송지를 기본으로 지정해서만 바뀐다(`false`는 `400`). 빈 본문·모르는 필드도 `400 VALIDATION_FAILED`
+- `DELETE /me/addresses/{addressId}` → `204`. 기본 배송지를 지우면 가장 최근에 추가한 배송지가 기본이 된다 → 배송지가 하나라도 있으면 기본 배송지가 있다
+- 쓰기(추가·수정·삭제)는 요청자 행을 **배타 잠금**으로 잡고 계정 상태를 다시 확인한 뒤 한다([동시성](#동시성), [ERD 5.14](./erd.md)) → 동시에 추가해도 10개를 넘지 않고 기본 배송지는 하나다. 탈퇴가 먼저 끝나면 `401 UNAUTHORIZED`
+- 탈퇴(`DELETE /me`)하면 저장한 배송지를 모두 지운다
+
+**에러**: `400 VALIDATION_FAILED` (`details.fields[].path`는 `phone`·`postalCode`처럼 항목 이름) · `401 LOGIN_REQUIRED`·`UNAUTHORIZED` · `403 FORBIDDEN` (고객 아님) · `404 NOT_FOUND` · `409 ADDRESS_LIMIT_REACHED`
 
 ### `POST /guest-session` — 비회원 세션 시작
 
@@ -1070,6 +1090,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - `shipping`을 보냈는데 `consents.shippingPrivacy`가 `true`가 아니면 `400 VALIDATION_FAILED`(`details.fields[path: consents.shippingPrivacy]`)이고 주문을 만들지 않는다. 동의하면 주문에 동의 시각을 남긴다
 - `statusNotifications: false`면 진행 알림(출력 시작·제작 완료·출고) 메일을 보내지 않는다. 주문 접수·결제 확인·환불·재제작 청구·취소·반려 메일은 거래 안내라 이 값과 상관없이 보낸다 (8장 알림)
 - 탈퇴하면 받는 분·배송지를 지우고 동의 시각은 남긴다 ([ERD 5.11](./erd.md#511-탈퇴))
+- 저장한 배송지([`/me/addresses`](#meaddresses--내-배송지-목록))를 골라 주문해도 요청은 같다: 화면이 그 값을 `shipping`에 복사해 보내고, 주문은 배송지를 참조하지 않는다. 05-3에서 '이 배송지를 배송지 목록에 저장'을 체크하면 화면이 주문에 성공한 뒤 `POST /me/addresses`를 따로 부른다(주문 트랜잭션과 별개라 저장이 실패해도 주문은 그대로다)
 
 ```json
 201 Created
@@ -1584,6 +1605,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `403 WRONG_LOGIN_AUDIENCE` | 로그인 창(`X-Auth-Audience`)과 계정 쪽이 다름. 고객 창에 운영자 · 관리자, 관리자 창에 고객. 쿠키를 주지 않는다 | `role` |
 | `404 NOT_FOUND` | 리소스 없음. 남의 리소스, 외부 시스템 조회 범위 밖도 항상 `404` | |
 | `409 EMAIL_ALREADY_EXISTS` | 이미 가입된 이메일 | |
+| `409 ADDRESS_LIMIT_REACHED` | 저장한 배송지가 이미 10개인데 추가 | `limit`. 쓰지 않는 배송지를 지운 뒤 다시 |
 | `409 EXHIBIT_NUMBER_TAKEN` | 작품 등록·수정에서 이미 쓰는 작품 번호(숨긴 작품 포함) | |
 | `409 GUEST_SESSION_NOT_CLAIMABLE` | 가져오기인데 비회원 쿠키가 없거나 모르는 토큰, 만료·닫힌 세션 | |
 | `409 LAST_ADMIN` | 관리자가 자기 자신의 역할·상태를 바꾸려 함(활성 관리자 수는 세지 않고 자기 변경을 막아 1명 이상 남김) | |
