@@ -129,7 +129,7 @@ describe('금액 · 납기', () => {
     expect(
       requestedDueText(
         orderDetail({
-          requestedDueDate: '2026-11-20',
+          requestedDueDate: '2099-11-20',
           expectedDueDate: '2026-11-24',
         }),
         'operator',

@@ -210,7 +210,7 @@ describe('useEstimatePreview', () => {
   it('적층 두께 · 희망 수령일도 화면 값으로 보내고, 재질 · 수량이 빈 품목은 빼 저장된 값으로 계산하게 한다', async () => {
     const calls = fakeBackend({ [ESTIMATE]: () => json(200, NO_REVIEW) });
     const quote = draft();
-    quote.requestedDueDate = '2026-11-20';
+    quote.requestedDueDate = '2099-11-20';
     quote.items[0].options.layerHeightMm = 0.05;
     quote.items[1].options.materialCode = null;
     renderPreview({ quote });
@@ -226,7 +226,7 @@ describe('useEstimatePreview', () => {
           layerHeightMm: 0.05,
         },
       ],
-      requestedDueDate: '2026-11-20',
+      requestedDueDate: '2099-11-20',
     });
   });
 
