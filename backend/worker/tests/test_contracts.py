@@ -378,7 +378,7 @@ class MeasurementTests(unittest.TestCase):
         with self.assertRaises(WorkerError):
             validate_measurements(value)
 
-    def test_pin_split_keeps_three_fields_and_never_fails(self):
+    def test_pin_split_keeps_summary_fields_and_never_fails(self):
         split = {
             "state": "APPLIED",
             "reasonCode": None,
@@ -389,8 +389,29 @@ class MeasurementTests(unittest.TestCase):
         value = {"analysisDiagnostics": {"pinSplit": split}}
         self.assertEqual(
             pin_split(value),
-            {"state": "APPLIED", "p01State": "NOT_NEEDED", "minimumPinWidthMm": 0.145},
+            {
+                "state": "APPLIED",
+                "p01State": "NOT_NEEDED",
+                "minimumPinWidthMm": 0.145,
+                "reasonCode": None,
+                "p01Reason": None,
+            },
         )
+        # 포기 사유는 BE가 복잡한 모델(시간·후보 상한)을 가르는 데 쓴다. 코드 모양이 아니면 그 값만 null
+        abandoned = pin_split(
+            {
+                "analysisDiagnostics": {
+                    "pinSplit": {
+                        **split,
+                        "state": "ABANDONED",
+                        "reasonCode": "PIN_TIME_LIMIT",
+                        "p01Reason": "private text",
+                    }
+                }
+            }
+        )
+        self.assertEqual(abandoned["reasonCode"], "PIN_TIME_LIMIT")
+        self.assertIsNone(abandoned["p01Reason"])
         # 처음 보는 상태 이름·null은 그대로 둔다(해석은 BE)
         for state in ("SOMETHING_NEW", None):
             with self.subTest(state=state):

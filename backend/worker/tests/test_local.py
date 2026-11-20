@@ -133,7 +133,7 @@ class LocalSubscriptionTests(unittest.TestCase):
 
     def test_retry_wait_is_honored_and_three_failures_end_the_job(self):
         value = self.database.fixture()
-        worker = self.worker(execute=lambda *_: {"status": "BASIC_MEASURED"})
+        worker = self.worker(execute=lambda *_, **__: {"status": "BASIC_MEASURED"})
         for attempt in (1, 2, 3):
             status = worker.handle(self.queue.pull()[0])
             self.assertEqual(status, "FAILED" if attempt == 3 else "QUEUED")
@@ -163,7 +163,7 @@ class LocalSubscriptionTests(unittest.TestCase):
     def test_unmeasured_feature_succeeds_on_first_attempt_and_is_reused(self):
         value = self.database.fixture()
         result = with_pin_split(unmeasured_feature())
-        worker = self.worker(execute=lambda *_: result)
+        worker = self.worker(execute=lambda *_, **__: result)
         self.assertEqual(worker.handle(self.queue.pull()[0]), "SUCCEEDED")
         row = self.database.row(value["jobId"])
         self.assertEqual((row["status"], row["attempts"]), ("SUCCEEDED", 1))
@@ -174,7 +174,9 @@ class LocalSubscriptionTests(unittest.TestCase):
         self.assertEqual(stored["measurement_status"], result["measurementStatus"])
         # 같은 파일을 다시 분석하면 측정하지 않고 저장된 미측정 결과를 쓴다
         again = self.database.fixture()
-        worker = self.worker(execute=lambda *_: self.fail("측정을 다시 하면 안 됨"))
+        worker = self.worker(
+            execute=lambda *_, **__: self.fail("측정을 다시 하면 안 됨")
+        )
         self.assertEqual(worker.handle(self.queue.pull()[0]), "REUSED")
         self.assertEqual(self.database.row(again["jobId"])["status"], "SUCCEEDED")
 
@@ -182,7 +184,7 @@ class LocalSubscriptionTests(unittest.TestCase):
         """같은 파일을 두 번 분석한다. 두 번째 작업이 다시 분석했는지(분석 횟수)를 돌려준다"""
         runs = []
 
-        def execute(*_):
+        def execute(*_, **__):
             runs.append(1)
             return copy.deepcopy(result)
 
@@ -250,7 +252,7 @@ class LocalSubscriptionTests(unittest.TestCase):
                 "p01State": "NOT_APPLIED",
             }
         }
-        worker = self.worker(execute=lambda *_: result)
+        worker = self.worker(execute=lambda *_, **__: result)
         self.assertEqual(worker.handle(self.queue.pull()[0]), "SUCCEEDED")
         stored = self.sql("SELECT pin_split FROM mesh_analyses").fetchone()
         self.assertEqual(
@@ -259,12 +261,14 @@ class LocalSubscriptionTests(unittest.TestCase):
                 "state": "NOT_NEEDED",
                 "p01State": "NOT_APPLIED",
                 "minimumPinWidthMm": None,
+                "reasonCode": None,
+                "p01Reason": None,
             },
         )
         # 진단값이 없는 결과도 성공 저장하고 칸은 비운다
         self.sql("TRUNCATE mesh_analyses CASCADE")
         self.database.fixture()
-        worker = self.worker(execute=lambda *_: unmeasured_feature())
+        worker = self.worker(execute=lambda *_, **__: unmeasured_feature())
         self.assertEqual(worker.handle(self.queue.pull()[0]), "SUCCEEDED")
         stored = self.sql("SELECT pin_split FROM mesh_analyses").fetchone()
         self.assertIsNone(stored["pin_split"])
@@ -275,7 +279,7 @@ class LocalSubscriptionTests(unittest.TestCase):
     def reuse_old_row(self, execute):
         """저장 전 분석 행(pin_split null)을 만든 뒤 같은 파일을 다시 처리한다"""
         self.database.fixture()
-        old = self.worker(execute=lambda *_: unmeasured_feature())
+        old = self.worker(execute=lambda *_, **__: unmeasured_feature())
         self.assertEqual(old.handle(self.queue.pull()[0]), "SUCCEEDED")
         self.assertIsNone(self.stored_pin_split())
         again = self.database.fixture()
@@ -285,27 +289,29 @@ class LocalSubscriptionTests(unittest.TestCase):
         self.assertEqual(self.database.count(), 1)
 
     def test_reuse_fills_missing_pin_split_when_measurements_match(self):
-        self.reuse_old_row(lambda *_: with_pin_split(unmeasured_feature()))
+        self.reuse_old_row(lambda *_, **__: with_pin_split(unmeasured_feature()))
         self.assertEqual(
             self.stored_pin_split(),
             {
                 "state": "NOT_NEEDED",
                 "p01State": "NOT_APPLIED",
                 "minimumPinWidthMm": None,
+                "reasonCode": None,
+                "p01Reason": None,
             },
         )
 
     def test_reuse_keeps_null_when_rerun_differs_or_fails(self):
-        def changed(*_):
+        def changed(*_, **__):
             # 핀 분리가 기한 등으로 달라지면 벽 값도 달라진다 → 채우지 않는다
             value = with_pin_split(unmeasured_feature(), "ABANDONED")
             value["wallThicknessP01Mm"] = 0.9
             return value
 
-        def broken(*_):
+        def broken(*_, **__):
             raise WorkerError("ANALYZER_FAILED")
 
-        def other_version(*_):
+        def other_version(*_, **__):
             value = with_pin_split(unmeasured_feature())
             value["analyzerVersion"] = "0.0.0"
             return value
@@ -325,7 +331,7 @@ class LocalSubscriptionTests(unittest.TestCase):
         """메시 오류 개수는 저장하고, 모양이 다르면 분석은 성공시키고 칸만 비운다 (S15P31D110-435)"""
         self.database.fixture()
         result = with_mesh_errors(with_pin_split(unmeasured_feature()))
-        worker = self.worker(execute=lambda *_: result)
+        worker = self.worker(execute=lambda *_, **__: result)
         self.assertEqual(worker.handle(self.queue.pull()[0]), "SUCCEEDED")
         self.assertEqual(self.stored_mesh_errors(), MESH_ERRORS)
         self.database.reset()
@@ -333,21 +339,21 @@ class LocalSubscriptionTests(unittest.TestCase):
         broken = with_mesh_errors(
             with_pin_split(unmeasured_feature()), {**MESH_ERRORS, "holeCount": -1}
         )
-        worker = self.worker(execute=lambda *_: broken)
+        worker = self.worker(execute=lambda *_, **__: broken)
         self.assertEqual(worker.handle(self.queue.pull()[0]), "SUCCEEDED")
         self.assertIsNone(self.stored_mesh_errors())
 
     def test_reuse_fills_missing_mesh_errors_and_keeps_pin_split(self):
         """핀 분리는 있고 메시 오류 개수만 없는 옛 행도 한 번 다시 분석해 채운다"""
         self.database.fixture()
-        old = self.worker(execute=lambda *_: with_pin_split(unmeasured_feature()))
+        old = self.worker(execute=lambda *_, **__: with_pin_split(unmeasured_feature()))
         self.assertEqual(old.handle(self.queue.pull()[0]), "SUCCEEDED")
         pin = self.stored_pin_split()
         self.assertIsNotNone(pin)
         self.assertIsNone(self.stored_mesh_errors())
         again = self.database.fixture()
         worker = self.worker(
-            execute=lambda *_: with_mesh_errors(
+            execute=lambda *_, **__: with_mesh_errors(
                 with_pin_split(unmeasured_feature(), "ABANDONED")
             )
         )
@@ -358,14 +364,14 @@ class LocalSubscriptionTests(unittest.TestCase):
         self.assertEqual(self.stored_pin_split(), pin)
         # 다 채운 행은 다시 분석하지 않는다
         self.database.fixture()
-        worker = self.worker(execute=lambda *_: self.fail("다시 분석하면 안 됨"))
+        worker = self.worker(execute=lambda *_, **__: self.fail("다시 분석하면 안 됨"))
         self.assertEqual(worker.handle(self.queue.pull()[0]), "REUSED")
 
     def test_unmeasured_feature_with_copied_number_is_retried(self):
         value = self.database.fixture()
         result = unmeasured_feature()
         result["minFeatureMm"] = 0.27
-        worker = self.worker(execute=lambda *_: result)
+        worker = self.worker(execute=lambda *_, **__: result)
         self.assertEqual(worker.handle(self.queue.pull()[0]), "QUEUED")
         row = self.database.row(value["jobId"])
         self.assertEqual((row["status"], row["attempts"]), ("QUEUED", 1))
@@ -476,5 +482,5 @@ class LocalSubscriptionTests(unittest.TestCase):
             FakeStorage(),
             "tests.fixtures:analyze",
             ANALYZER_VERSION,
-            **({"execute": lambda *_: measurement()} | kwargs),
+            **({"execute": lambda *_, **__: measurement()} | kwargs),
         )

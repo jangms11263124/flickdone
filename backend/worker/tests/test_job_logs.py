@@ -103,7 +103,7 @@ class AnalysisLogTests(unittest.TestCase):
             self.storage,
             "tests.fixtures:analyze",
             ANALYZER_VERSION,
-            execute=lambda *_: measurement(),
+            execute=lambda *_, **__: measurement(),
         )
 
     def handle(self):
@@ -536,7 +536,7 @@ class KoreanLineTests(unittest.TestCase):
             FakeStorage(),
             "tests.fixtures:analyze",
             ANALYZER_VERSION,
-            execute=lambda *_: value,
+            execute=lambda *_, **__: value,
         )
         with self.assertLogs("worker.job", "INFO") as logs:
             self.assertEqual(

@@ -9,7 +9,14 @@ import time
 from .joblog import JobLog, error_fields, since
 from .lease import Lease
 from .models import LeaseLost, ParseFailure, WorkerError, analysis_key, job_only_key
-from .process import ANALYZER_RESERVE_SECONDS, MIN_ANALYZER_SECONDS, run_analyzer
+from .process import (
+    ANALYZER_HARD_SECONDS,
+    ANALYZER_KILL_GRACE_SECONDS,
+    ANALYZER_RESERVE_SECONDS,
+    MIN_ANALYZER_SECONDS,
+    MODEL_TOO_COMPLEX,
+    run_analyzer,
+)
 from .results import (
     PIN_DEPENDENT_FIELDS,
     artifact_path,
@@ -203,14 +210,7 @@ class AnalysisWorker:
             if lease.remaining() - ANALYZER_RESERVE_SECONDS < MIN_ANALYZER_SECONDS:
                 raise WorkerError("ANALYSIS_TIME_EXHAUSTED")
             with log.stage("analyze"):
-                result = self.execute(
-                    self.analyzer,
-                    source,
-                    claim,
-                    directory,
-                    lease,
-                    lease.deadline - ANALYZER_RESERVE_SECONDS,
-                )
+                result = self._analyze(claim, source, directory, lease)
             if result.get("analyzerVersion") != self.analyzer_version:
                 raise WorkerError("ANALYZER_VERSION_MISMATCH")
             measurements = dict(validate_measurements(result))
@@ -224,6 +224,26 @@ class AnalysisWorker:
             self.repository.succeed(claim, key, measurements)
             return "SUCCEEDED", measurements
 
+    def _analyze(self, claim, source, directory, lease):
+        """분석기 한 번. 기한은 시도 기한(업로드 여유 제외)과 하드 상한(240초) 중 이른 쪽이다.
+
+        하드 상한을 다 받은 분석만 '측정을 끝까지 못 함'을 MODEL_TOO_COMPLEX로 낸다(운영자 검토).
+        대기로 시도 시간이 줄어 못 끝낸 분석은 모델 탓이 아니라 지금처럼 실패로 둔다.
+        """
+        attempt = lease.deadline - ANALYZER_RESERVE_SECONDS
+        hard = time.monotonic() + ANALYZER_HARD_SECONDS
+        deadline = min(attempt, hard)
+        return self.execute(
+            self.analyzer,
+            source,
+            claim,
+            directory,
+            lease,
+            deadline,
+            kill_after=deadline + ANALYZER_KILL_GRACE_SECONDS,
+            complex_failures=hard <= attempt,
+        )
+
     def _fill_diagnostics(self, claim, previous, source, directory, lease):
         """저장 전 분석의 빈 진단값(pin_split · mesh_errors)만 한 번 다시 분석해 채운다 (S15P31D110-331 · 435).
 
@@ -234,14 +254,7 @@ class AnalysisWorker:
         if lease.remaining() - ANALYZER_RESERVE_SECONDS < MIN_ANALYZER_SECONDS:
             return
         try:
-            result = self.execute(
-                self.analyzer,
-                source,
-                claim,
-                directory,
-                lease,
-                lease.deadline - ANALYZER_RESERVE_SECONDS,
-            )
+            result = self._analyze(claim, source, directory, lease)
             if result.get("analyzerVersion") != self.analyzer_version:
                 return
             measurements = validate_measurements(result)
@@ -358,6 +371,8 @@ def failure_fields(exc):
 
 SAFE_ERRORS = frozenset(
     {
+        # 측정을 끝까지 못 한 복잡한 모델. BE가 실패 대신 운영자 검토(COMPLEX_MODEL)로 보낸다
+        MODEL_TOO_COMPLEX,
         "ANALYZER_MEMORY_LIMIT",
         "ANALYZER_RESOURCE_CHECK_FAILED",
         "INVALID_SOURCE_SIZE",
