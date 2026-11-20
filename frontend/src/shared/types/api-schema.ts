@@ -1299,6 +1299,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/master-mode': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['MasterModeAdminController_view'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['MasterModeAdminController_update'];
+    trace?: never;
+  };
+  '/api/v1/admin/master-mode/model-url': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['MasterModeAdminController_modelUrl'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/master-mode/model/complete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['MasterModeAdminController_completeModel'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/exhibits': {
     parameters: {
       query?: never;
@@ -14532,6 +14580,510 @@ export interface operations {
       };
       /** @description ATTEMPT_STALE */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  MasterModeAdminController_view: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 마스터 모드 설정 · 모델 · 미리 돌린 형상 분석 판정 · 켤 수 없는 까닭 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            enabled: boolean;
+            delaySeconds: number;
+            subjectKo: string | null;
+            customers: {
+              email: string;
+              name: string | null;
+            }[];
+            model: {
+              fileName: string | null;
+              bboxMm: {
+                x: number;
+                y: number;
+                z: number;
+              };
+              triangleCount: number;
+              /** @enum {string|null} */
+              analysisStatus:
+                | 'QUEUED'
+                | 'RUNNING'
+                | 'SUCCEEDED'
+                | 'FAILED'
+                | null;
+            } | null;
+            /** @description 켤 수 없는 까닭. 비어 있으면 켤 수 있다 */
+            blockers: (
+              | 'NO_MODEL'
+              | 'ANALYZING'
+              | 'ANALYSIS_FAILED'
+              | 'NO_NAME'
+              | 'NO_CUSTOMERS'
+            )[];
+            /** Format: date-time */
+            updatedAt: string | null;
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (관리자가 아닌 계정) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  MasterModeAdminController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          enabled?: boolean;
+          /** @description 결과를 띄우기까지 기다릴 초 (5~600) */
+          delaySeconds?: number;
+          /** @description 확인 카드 · 요약 · 모델 칩 · 등록 파일 이름에 보일 이름 (예: 자동차) */
+          subjectKo?: string;
+          /** @description 시연 결과를 받을 고객 계정 이메일. 고객 계정만 */
+          customerEmails?: string[];
+        };
+      };
+    };
+    responses: {
+      /** @description 켜기 · 끄기, 기다릴 초, 이름, 고객 (보낸 값만) */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            enabled: boolean;
+            delaySeconds: number;
+            subjectKo: string | null;
+            customers: {
+              email: string;
+              name: string | null;
+            }[];
+            model: {
+              fileName: string | null;
+              bboxMm: {
+                x: number;
+                y: number;
+                z: number;
+              };
+              triangleCount: number;
+              /** @enum {string|null} */
+              analysisStatus:
+                | 'QUEUED'
+                | 'RUNNING'
+                | 'SUCCEEDED'
+                | 'FAILED'
+                | null;
+            } | null;
+            /** @description 켤 수 없는 까닭. 비어 있으면 켤 수 있다 */
+            blockers: (
+              | 'NO_MODEL'
+              | 'ANALYZING'
+              | 'ANALYSIS_FAILED'
+              | 'NO_NAME'
+              | 'NO_CUSTOMERS'
+            )[];
+            /** Format: date-time */
+            updatedAt: string | null;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED (고객 계정이 아닌 이메일 포함) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (관리자가 아닌 계정) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description MASTER_MODE_NOT_READY (details.blockers: 켤 수 없는 까닭) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  MasterModeAdminController_modelUrl: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          sizeBytes: number;
+        };
+      };
+    };
+    responses: {
+      /** @description mm STL(50MB 이하)을 올릴 5분짜리 서명 PUT 주소 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @description PUT 뒤 complete에 그대로 보낸다 */
+            uploadKey: string;
+            uploadUrl: string;
+            /** @description PUT에 그대로 쓸 Content-Type */
+            contentType: string;
+            /** Format: date-time */
+            expiresAt: string;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (관리자가 아닌 계정) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description STORAGE_UNAVAILABLE */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  MasterModeAdminController_completeModel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          uploadKey: string;
+          fileName: string;
+        };
+      };
+    };
+    responses: {
+      /** @description 올린 STL로 시연 모델을 바꾼다: 크기 측정 · 미리보기 생성 · 형상 분석 요청. 분석이 끝날 때까지 마스터 모드는 꺼진다 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            enabled: boolean;
+            delaySeconds: number;
+            subjectKo: string | null;
+            customers: {
+              email: string;
+              name: string | null;
+            }[];
+            model: {
+              fileName: string | null;
+              bboxMm: {
+                x: number;
+                y: number;
+                z: number;
+              };
+              triangleCount: number;
+              /** @enum {string|null} */
+              analysisStatus:
+                | 'QUEUED'
+                | 'RUNNING'
+                | 'SUCCEEDED'
+                | 'FAILED'
+                | null;
+            } | null;
+            /** @description 켤 수 없는 까닭. 비어 있으면 켤 수 있다 */
+            blockers: (
+              | 'NO_MODEL'
+              | 'ANALYZING'
+              | 'ANALYSIS_FAILED'
+              | 'NO_NAME'
+              | 'NO_CUSTOMERS'
+            )[];
+            /** Format: date-time */
+            updatedAt: string | null;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (관리자가 아닌 계정) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description UPLOAD_NOT_FOUND */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_TOO_LARGE */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FILE_INVALID (STL이 아니거나 가장 긴 변이 5~200mm 밖) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description STORAGE_UNAVAILABLE */
+      503: {
         headers: {
           [name: string]: unknown;
         };
