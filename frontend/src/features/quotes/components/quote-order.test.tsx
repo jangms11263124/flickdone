@@ -730,3 +730,189 @@ describe('QuoteOrder 변경 신호 (DFM 설명이 AI 문구로 바뀜, F2-04)', 
     },
   );
 });
+
+describe('QuoteOrder 저장한 배송지 (내 정보의 배송지 목록)', () => {
+  const home = {
+    addressId: 'adr_home',
+    label: '집',
+    recipientName: '박받음',
+    phone: '01098765432',
+    postalCode: '04524',
+    address1: '서울 중구 세종대로 110',
+    address2: '3층',
+    note: '문 앞에 놓아주세요',
+    isDefault: true,
+  };
+  const office = {
+    ...home,
+    addressId: 'adr_office',
+    label: null,
+    recipientName: '최회사',
+    phone: '021234567',
+    address2: '9층',
+    note: null,
+    isDefault: false,
+  };
+  const HOME_SENT = {
+    recipientName: '박받음',
+    phone: '010-9876-5432',
+    postalCode: '04524',
+    address1: '서울 중구 세종대로 110',
+    address2: '3층',
+    note: '문 앞에 놓아주세요',
+  };
+
+  /** 견적서 · 주문에 더해 저장한 배송지를 돌려주고 배송지 추가를 받는다 */
+  function backendWithAddresses(
+    items: object[],
+    saveAddress: () => Response = () => json(201, office),
+    limit = 10,
+  ) {
+    return fakeBackend({
+      'GET /api/v1/quotes/Q-1': () => json(200, quoteSheetFixture()),
+      'POST /api/v1/orders': () => json(201, { orderNo: 'ORD-1' }),
+      'GET /api/v1/me/addresses': () => json(200, { items, limit }),
+      'POST /api/v1/me/addresses': saveAddress,
+    });
+  }
+  const field = (name: string) => screen.getByRole('textbox', { name });
+  const SAVE_LABEL = '이 배송지를 배송지 목록에 저장';
+  const saveBox = () => screen.queryByRole('checkbox', { name: SAVE_LABEL });
+  const agree = () => {
+    fireEvent.click(screen.getByRole('checkbox', { name: /품목 · 수량/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /배송 정보 수집/ }));
+  };
+
+  it('기본 배송지를 미리 채우고 그대로 주문한다. 저장한 배송지라 저장 체크박스는 두지 않는다', async () => {
+    const calls = backendWithAddresses([home, office]);
+    render(<QuoteOrder />);
+    await screen.findByRole('heading', { name: '주문 확정' });
+
+    await waitFor(() =>
+      expect(field('받는 분')).toHaveProperty('value', '박받음'),
+    );
+    expect(field('연락처')).toHaveProperty('value', '010-9876-5432');
+    expect(field('우편번호')).toHaveProperty('value', '04524');
+    expect(field('주소')).toHaveProperty('value', '서울 중구 세종대로 110');
+    expect(field('상세 주소 (필수)')).toHaveProperty('value', '3층');
+    expect(field('배송 요청 (선택)')).toHaveProperty(
+      'value',
+      '문 앞에 놓아주세요',
+    );
+    expect(saveBox()).toBeNull();
+
+    agree();
+    fireEvent.click(confirmButton());
+    await waitFor(() => expect(router.push).toHaveBeenCalled());
+    expect(
+      calls.find((call) => call.path === '/api/v1/orders')?.body,
+    ).toMatchObject({ shipping: HOME_SENT });
+    expect(countCalls(calls, 'POST /api/v1/me/addresses')).toBe(0);
+  });
+
+  it('배송지 목록에서 다른 배송지를 고르면 칸을 그 값으로 바꾼다', async () => {
+    backendWithAddresses([home, office]);
+    render(<QuoteOrder />);
+    await screen.findByRole('heading', { name: '주문 확정' });
+
+    fireEvent.click(await screen.findByRole('button', { name: '배송지 목록' }));
+    const dialog = await screen.findByRole('dialog', { name: '배송지 목록' });
+    // 지금 칸에 채워진 배송지를 알린다
+    expect(
+      within(dialog).getByRole('button', { name: /집/, pressed: true }),
+    ).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: /최회사/ }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(field('받는 분')).toHaveProperty('value', '최회사');
+    expect(field('연락처')).toHaveProperty('value', '02-123-4567');
+    expect(field('상세 주소 (필수)')).toHaveProperty('value', '9층');
+    // 고른 배송지에 배송 요청이 없으면 앞 배송지의 요청을 남기지 않는다
+    expect(field('배송 요청 (선택)')).toHaveProperty('value', '');
+    expect(saveBox()).toBeNull();
+  });
+
+  it('먼저 손댄 칸은 늦게 온 기본 배송지로 덮어쓰지 않는다', async () => {
+    let release: (response: Response) => void = () => {};
+    fakeBackend({
+      'GET /api/v1/quotes/Q-1': () => json(200, quoteSheetFixture()),
+      'GET /api/v1/me/addresses': () =>
+        new Promise<Response>((resolve) => {
+          release = resolve;
+        }),
+    });
+    render(<QuoteOrder />);
+    await screen.findByRole('heading', { name: '주문 확정' });
+    fireEvent.change(field('받는 분'), { target: { value: '직접 입력' } });
+
+    await act(async () => {
+      release(json(200, { items: [home], limit: 10 }));
+    });
+    await screen.findByRole('button', { name: '배송지 목록' });
+    expect(field('받는 분')).toHaveProperty('value', '직접 입력');
+    expect(field('우편번호')).toHaveProperty('value', '');
+  });
+
+  it('새 배송지는 체크했을 때만 주문한 뒤 목록에 저장한다', async () => {
+    const calls = backendWithAddresses([]);
+    render(<QuoteOrder />);
+    await screen.findByRole('heading', { name: '주문 확정' });
+
+    // 저장한 배송지가 없으면 목록 버튼을 두지 않는다
+    const box = await screen.findByRole('checkbox', { name: SAVE_LABEL });
+    expect(screen.queryByRole('button', { name: '배송지 목록' })).toBeNull();
+    expect(box).toHaveProperty('checked', false);
+    fireEvent.click(screen.getByRole('checkbox', { name: /품목 · 수량/ }));
+    await fillShipping();
+    fireEvent.click(box);
+    fireEvent.click(confirmButton());
+
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith('/orders/ORD-1?placed=1'),
+    );
+    // 주문이 먼저, 배송지 저장이 그다음이다
+    const sent = calls.filter((call) => call.method === 'POST');
+    expect(sent.map((call) => call.path)).toEqual([
+      '/api/v1/orders',
+      '/api/v1/me/addresses',
+    ]);
+    expect(sent[1]?.body).toEqual(SHIPPING_SENT.shipping);
+  });
+
+  it('체크하지 않으면 저장하지 않는다', async () => {
+    const calls = backendWithAddresses([]);
+    render(<QuoteOrder />);
+    await screen.findByRole('heading', { name: '주문 확정' });
+    await screen.findByRole('checkbox', { name: SAVE_LABEL });
+    fireEvent.click(screen.getByRole('checkbox', { name: /품목 · 수량/ }));
+    await fillShipping();
+    fireEvent.click(confirmButton());
+    await waitFor(() => expect(router.push).toHaveBeenCalledTimes(1));
+    expect(countCalls(calls, 'POST /api/v1/me/addresses')).toBe(0);
+  });
+
+  it('배송지 저장에 실패해도 주문 상세로 간다', async () => {
+    const calls = backendWithAddresses([], () =>
+      apiError(409, 'ADDRESS_LIMIT_REACHED', { limit: 10 }),
+    );
+    render(<QuoteOrder />);
+    await screen.findByRole('heading', { name: '주문 확정' });
+    fireEvent.click(await screen.findByRole('checkbox', { name: SAVE_LABEL }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /품목 · 수량/ }));
+    await fillShipping();
+    fireEvent.click(confirmButton());
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith('/orders/ORD-1?placed=1'),
+    );
+    expect(countCalls(calls, 'POST /api/v1/me/addresses')).toBe(1);
+  });
+
+  it('목록이 가득 차면 저장 체크박스를 잠그고 까닭을 적는다', async () => {
+    backendWithAddresses([{ ...home, isDefault: false }], undefined, 1);
+    render(<QuoteOrder />);
+    await screen.findByRole('heading', { name: '주문 확정' });
+    const box = await screen.findByRole('checkbox', { name: SAVE_LABEL });
+    expect(box).toHaveProperty('disabled', true);
+    expect(screen.getByText(/배송지는 1개까지 저장할 수 있어요/)).toBeTruthy();
+  });
+});

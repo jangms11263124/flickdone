@@ -46,6 +46,8 @@ function renderPage(routes: Routes = {}, user: SessionUser = customer) {
   useSessionStore.setState({ status: 'authenticated', user });
   const calls = fakeBackend({
     'GET /api/v1/me': () => json(200, user),
+    // 배송지 카드가 열 때 한 번 받는다 (동작은 address-book-card.test.tsx)
+    'GET /api/v1/me/addresses': () => json(200, { items: [], limit: 10 }),
     ...routes,
   });
   render(<MyAccount />);

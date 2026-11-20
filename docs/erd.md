@@ -46,6 +46,7 @@
 ### 1.3 삭제
 
 - 물리 삭제 금지. 주문·견적·이벤트는 상태 또는 `deleted_at`·`removed_at`으로만 처리한다
+  - 예외: 저장한 배송지(`user_addresses`)는 업무 기록이 아닌 개인정보라 삭제·탈퇴 때 행을 지운다 (5.14)
 - 원본 파일 삭제 순서
   1. 업무 트랜잭션에서는 `deleted_at`만 기록한다
   2. 커밋 후 비동기 작업이 `deleted_at`이 있고 `purged_at`이 없는 행을 주기적으로 집어 객체를 지운다 (5분마다 삭제 시각 순 100개. 저장소 장애면 그 회차를 멈추고, 권한 등 그 밖의 오류는 그 파일을 빼고 대상을 끝까지 한 바퀴 본 뒤 다시 시도한다 → 실패 파일이 100개를 넘어도 뒤 파일이 밀리지 않는다)
@@ -126,6 +127,7 @@
 erDiagram
     users ||--o{ refresh_families : "로그인"
     users ||--o{ user_consents : "약관 동의"
+    users ||--o{ user_addresses : "저장한 배송지"
     refresh_families ||--o{ refresh_tokens : "교체"
     users ||--o{ user_tokens : "초대·비밀번호 재설정"
     users |o--o{ uploaded_files : "업로드 (회원)"
@@ -938,6 +940,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 | 비회원 세션당 파일 | 20개 |
 | 진행 중 `DRAFT` (버리지 않은 것) | 회원 계정당 50개, 비회원 세션당 20개 |
 | 견적당 품목 | 99개 |
+| 회원 계정당 저장한 배송지 | 10개 (5.14) |
 | 견적 생성 (하루, 만들어진 견적만·버린 견적 포함) | 회원 계정당 100건, 비회원 세션·IP당 50건 (IP는 해시, 견적을 만드는 트랜잭션 안에서 센다) |
 | AI 해석·가입·로그인 | IP·계정 기준 호출 제한 |
 
@@ -1205,6 +1208,28 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 | `version` | varchar(40) | 동의 당시 서버의 약관 버전 (`CONSENT_VERSIONS`) |
 | `agreed_at` | timestamptz | 동의 시각 = 가입 시각 |
 
+#### `user_addresses` — 저장한 배송지
+
+회원이 미리 저장해 두고 주문할 때 골라 쓰는 배송지(5.14). 회원당 10개까지. 주문은 값을 복사해 가므로(`orders`의 받는 분·배송지 칸) 이 표를 참조하는 FK는 없다.
+
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| `id` | uuid PK | |
+| `public_id` | varchar(24) UK | API의 `addressId` (`adr_…`) |
+| `user_id` | uuid FK → users | 인덱스 `user_addresses_user_idx` |
+| `label` | varchar(30) | 배송지 이름(집·회사). 선택 |
+| `recipient_name` | varchar(50) | 받는 분 |
+| `recipient_phone` | varchar(20) | 받는 분 연락처 (숫자만, `orders.recipient_phone`과 같음) |
+| `postal_code` | varchar(5) | 우편번호 |
+| `address1` | varchar(200) | 기본 주소 |
+| `address2` | varchar(200) | 상세 주소 (필수) |
+| `note` | varchar(200) | 배송 요청. 선택 |
+| `is_default` | boolean | 기본 배송지. 회원당 하나 |
+| `created_at` | timestamptz | |
+| `updated_at` | timestamptz | |
+
+> 부분 UNIQUE `user_addresses_default_uq`: `(user_id)` where `is_default` → 회원당 기본 배송지는 하나 (마이그레이션 0032)
+
 #### `refresh_families` — 로그인 묶음
 
 로그인 1번 = 묶음 1개. 같은 로그인에서 이어진 refresh 토큰을 묶는다.
@@ -1414,6 +1439,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 **회원**
 - 모든 쓰기 요청(업로드·견적 수정·확정·옵션 변경·가져오기·구매 등)은 업무 트랜잭션 안에서 `users` 행을 공유 잠금으로 잡는다
 - 견적 생성·다시 견적(재주문)·3D 작업 접수는 상한·진행 중 1건을 세므로 `users` 행을 처음부터 `FOR UPDATE`로 잡는다
+- 배송지 추가·수정·삭제도 상한(10개)과 기본 배송지 하나를 지키려고 `users` 행을 처음부터 `FOR UPDATE`로 잡는다 (5.14)
 - 그 안에서 `ACTIVE`·탈퇴 여부·`token_version`을 다시 확인한다. 어긋나면 `401 UNAUTHORIZED`
 - 내 정보 수정은 먼저 잠그지 않고, 계정 상태·역할·`token_version`을 조건으로 건 `UPDATE` 한 문장으로 한다 (0행이면 `401`) → 공유 → 배타 승격 교착이 없다
 - 탈퇴·비활성화·역할 변경은 같은 행을 배타 잠금으로 잡는다 → 쓰기 요청과 동시에 진행되지 않음
@@ -1436,7 +1462,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 4. 개인정보를 익명화한다 (`notifications.recipient_email` 포함): 이메일 → `deleted+{public_id}@withdrawn.invalid`(고유·형식 유지, 같은 이메일 재가입 가능. 이 도메인은 가입·초대 이메일 검증에서 거부한다. 거부 전에 같은 주소로 가입한 계정이 있으면 `deleted+{public_id}.{무작위 hex 12자}@withdrawn.invalid`), 이름·전화·비밀번호 해시 → null, `deleted_at`, `token_version` +1. `status`는 그대로 두고 탈퇴 여부는 `deleted_at`으로 본다
 5. 보내지 않은 `PENDING`·`SENDING` 알림은 `CANCELLED`. 그 회원 알림의 PDF 저장본(`notification_documents`, 받는 분 이름이 들어 있음)은 모두 지운다
    - 보장 범위: 발송기의 보내기 직전 점유 연장(7.4 보내기 2)보다 먼저 취소된 알림만 보내지 않는다. 이미 그 확인을 지나 보내는 중이던 메일은 탈퇴 뒤에 도착할 수 있고, 메일 서버가 받은 메일은 회수하지 않는다
-6. 그 회원 주문의 받는 분·배송지(`recipient_name`·`recipient_phone`·`shipping_postal_code`·`shipping_address1`·`shipping_address2`·`shipping_note`)를 null로 지운다. 동의 기록인 `shipping_privacy_agreed_at`은 남긴다. 탈퇴는 끝난 주문만 있을 때 되므로 이 쓰기는 다른 주문 쓰기와 겹치지 않는다 (S15P31D110-287)
+6. 그 회원 주문의 받는 분·배송지(`recipient_name`·`recipient_phone`·`shipping_postal_code`·`shipping_address1`·`shipping_address2`·`shipping_note`)를 null로 지운다. 동의 기록인 `shipping_privacy_agreed_at`은 남긴다. 탈퇴는 끝난 주문만 있을 때 되므로 이 쓰기는 다른 주문 쓰기와 겹치지 않는다 (S15P31D110-287). 저장해 둔 배송지(`user_addresses`)는 그 회원의 행을 모두 지운다(물리 삭제, 5.14). 배송지 쓰기도 `users` 행을 배타 잠금으로 잡으므로 탈퇴와 겹치지 않고, 탈퇴 뒤에 온 쓰기는 재확인에서 `401`
 7. 아래 표대로 고객이 쓴 글과 파일을 정리한다
 
 | 대상 | 처리 |
@@ -1551,6 +1577,20 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 - 회원 행과 `user_consents` 행(종류별 1행)을 한 트랜잭션으로 만든다. 버전은 요청으로 받지 않고 서버 상수 `CONSENT_VERSIONS`(`backend/src/auth/auth.constants.ts`)를 기록한다. 약관 본문은 기업에서 받기 전이라 임시 버전 `2026-11-draft`. 본문을 받으면 시행일로 바꾸고 약관이 바뀔 때마다 올린다
 - 운영자 초대 수락은 직원 계정이라 동의를 받지 않는다. 이 기능 전에 가입한 회원은 기록이 없고, 재동의 흐름은 범위 밖
 - 탈퇴해도 지우지 않는다(5.11). 기록에는 개인정보가 없고(회원 `id`·종류·버전·시각) 익명화된 회원 행에 매달려 동의 근거로 남는다. **미정**: 보관 기간(개인정보 보유 기간과 함께 기업 확인)
+
+### 5.14 저장한 배송지
+
+- 고객(`CUSTOMER`)만 쓰고 본인 행만 다룬다. 조회·수정·삭제 조건에 `user_id`를 넣어 남의 배송지는 `404`
+- **주문과 연결하지 않는다**: 주문은 화면이 고른 값을 `orders`의 받는 분·배송지 칸에 복사해 저장한다. 배송지를 고치거나 지워도 지난 주문은 그대로이고, 주문이 있어도 배송지를 지울 수 있다
+- 받는 분·연락처·우편번호·주소 규칙은 주문의 `shipping`과 같은 검증 스키마를 쓴다 → 저장한 배송지는 그대로 주문에 쓸 수 있다. 연락처는 숫자만 저장
+- 쓰기(추가·수정·삭제)는 `users` 행을 `FOR UPDATE`로 잡고 계정을 재확인한 뒤(5.10) 한다. 한 회원의 배송지 쓰기는 차례로 실행된다
+  - 추가: 그 회원의 행을 세어 10개면 `409 ADDRESS_LIMIT_REACHED`. 첫 배송지는 늘 기본 배송지
+  - 기본 지정: 그 회원의 기존 기본 표시를 내린 뒤 올린다. 부분 UNIQUE `user_addresses_default_uq`가 한 번 더 막는다
+  - 삭제: 행을 지운다(1.3 예외). 기본 배송지를 지우면 가장 최근에 추가한 행(`created_at`, 같으면 `id` 내림차순)을 기본으로 올린다 → 배송지가 있으면 기본 배송지도 있다
+- 목록은 기본 배송지 먼저, 그다음 `created_at` 내림차순
+- 탈퇴하면 그 회원의 행을 모두 지운다 (5.11)
+- 05-3의 '이 배송지를 배송지 목록에 저장'은 주문 트랜잭션에 넣지 않았다. 주문 생성은 `users` 행을 공유 잠금으로만 잡아 그 안에서는 상한을 셀 수 없고, 저장 실패가 주문을 되돌리면 안 되기 때문이다. 화면이 주문 성공 뒤 `POST /me/addresses`를 따로 부른다
+- **미정**: 배송지 보관 기간(개인정보 보유 기간과 함께 기업 확인). 지금은 고객이 지우거나 탈퇴할 때까지. 내 정보의 배송지 추가 · 수정 창은 수집 · 이용 고지(항목 · 목적 · 보유 기간)만 보이고 동의는 따로 받지 않는다. 고지 문구와 동의를 받을지도 함께 확인한다
 
 ## 6. 주문
 
@@ -2177,6 +2217,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `quote_items (quote_id, item_no)` unique, `quote_revision_items (quote_revision_id, item_no)` unique. 주문 품목은 `order_items.item_no`가 전체 번호라 전역 unique | 견적·리비전·주문 안 품목 번호 중복 방지 |
 | `review_tasks (quote_id)` 부분 unique (`status = OPEN`인 행만) | 한 견적에 열린 검토는 1건만 |
 | `exhibits (number)` unique | 작품 번호 중복 방지(숨긴 작품 포함) |
+| `user_addresses (user_id)` 부분 unique (`is_default`인 행만) | 회원당 기본 배송지는 하나 |
 | `pricing_policies (status)` 부분 unique (`status = ACTIVE`인 행만) | 활성 정책은 최대 1개. 정확히 1개는 초기 데이터 입력과 정책 교체(이전 행 `RETIRED` + 새 행 `ACTIVE`)를 한 트랜잭션에서 처리해 보장 |
 | `refresh_tokens`, `user_tokens`, `guest_sessions`, `service_clients`의 `token_hash` unique | 토큰 조회·충돌 방지 |
 | `notifications (dedupe_key)` unique | 같은 알림 행 중복 생성 방지 (발송 중복은 7.4) |

@@ -227,7 +227,11 @@ export const SHIPPING_PRIVACY_ITEMS: readonly PrivacyItem[] = [
     detail:
       '필수: 받는 분 이름, 연락처, 우편번호, 주소, 상세 주소. 선택: 배송 요청 사항',
   },
-  { term: '이용 목적', detail: '주문 상품 배송 및 배송 관련 연락' },
+  {
+    term: '이용 목적',
+    detail:
+      '주문 상품 배송 및 배송 관련 연락. 배송지 목록에 저장을 선택한 경우 다음 주문의 배송지 입력',
+  },
   { term: '보유 기간', detail: '회원 탈퇴 시까지 보관합니다.' },
   {
     term: '동의를 거부할 권리',

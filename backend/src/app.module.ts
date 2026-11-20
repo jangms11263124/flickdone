@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AddressesModule } from './addresses/addresses.module';
 import { AiIntakeModule } from './ai/ai-intake.module';
 import { AuthModule } from './auth/auth.module';
 import { CommonModule } from './common/common.module';
@@ -28,6 +29,7 @@ import { QuotesModule } from './quotes/quotes.module';
     DrizzleModule,
     CommonModule,
     AuthModule,
+    AddressesModule,
     FilesModule,
     HealthModule,
     NotificationsModule,
