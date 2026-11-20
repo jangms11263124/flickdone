@@ -47,6 +47,9 @@ export function reviewReasonTag(reason: ReviewReason): string | null {
       return '벽 두께를 정확히 재지 못했어요';
     case 'ANALYSIS_FAILED':
       return '파일을 자동으로 검사하지 못했어요';
+    // 시간 · 메모리 상한으로 끝까지 재지 못함. 출력할 수 없다는 뜻이 아니다 (2026-11-19 사용자 결정)
+    case 'COMPLEX_MODEL':
+      return '모델이 복잡하여 운영자 검토가 필요해요';
     case 'QUANTITY_LIMIT':
       return '한 번에 만들기엔 양이 많아요';
     case 'DUE_DATE_TOO_SHORT':
@@ -112,6 +115,7 @@ const CODES = new Set<string>([
   'DFM_FAIL',
   'MIN_WALL_UNCERTAIN',
   'ANALYSIS_FAILED',
+  'COMPLEX_MODEL',
   'QUANTITY_LIMIT',
   'DUE_DATE_TOO_SHORT',
   'HIGH_AMOUNT',

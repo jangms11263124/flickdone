@@ -2992,6 +2992,7 @@ export interface operations {
               code:
                 | 'SLOW'
                 | 'ANALYSIS_FAILED'
+                | 'COMPLEX_MODEL'
                 | 'PARSE_ERROR'
                 | 'REPAIR_FAILED';
               message: string;
@@ -3260,6 +3261,7 @@ export interface operations {
               code:
                 | 'SLOW'
                 | 'ANALYSIS_FAILED'
+                | 'COMPLEX_MODEL'
                 | 'PARSE_ERROR'
                 | 'REPAIR_FAILED';
               message: string;
@@ -3421,6 +3423,7 @@ export interface operations {
               code:
                 | 'SLOW'
                 | 'ANALYSIS_FAILED'
+                | 'COMPLEX_MODEL'
                 | 'PARSE_ERROR'
                 | 'REPAIR_FAILED';
               message: string;
@@ -4441,6 +4444,7 @@ export interface operations {
                 | 'DFM_FAIL'
                 | 'MIN_WALL_UNCERTAIN'
                 | 'ANALYSIS_FAILED'
+                | 'COMPLEX_MODEL'
                 | 'QUANTITY_LIMIT'
                 | 'DUE_DATE_TOO_SHORT'
                 | 'HIGH_AMOUNT'

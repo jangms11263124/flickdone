@@ -31,6 +31,7 @@ describe('reviewReasonTag (2026-11-19 사유 태그)', () => {
         reason('DFM_FAIL'),
         reason('MIN_WALL_UNCERTAIN'),
         reason('ANALYSIS_FAILED'),
+        reason('COMPLEX_MODEL'),
         reason('QUANTITY_LIMIT'),
         reason('DUE_DATE_TOO_SHORT'),
         reason('HIGH_AMOUNT', { limitKrw: 3_000_000 }),
@@ -44,6 +45,7 @@ describe('reviewReasonTag (2026-11-19 사유 태그)', () => {
       '제작이 어려운 부분이 있어요',
       '벽 두께를 정확히 재지 못했어요',
       '파일을 자동으로 검사하지 못했어요',
+      '모델이 복잡하여 운영자 검토가 필요해요',
       '한 번에 만들기엔 양이 많아요',
       '희망일이 예상 납기보다 빨라요',
       '부가세 전 300만 원 이상이라 검토가 필요해요',
@@ -116,12 +118,14 @@ describe('reviewReasonsFromDetails (409 details)', () => {
             threshold: 0.4,
             limitKrw: null,
           },
+          { code: 'COMPLEX_MODEL', itemNo: 2 },
           { code: 'SOMETHING_NEW', itemNo: 3 },
           'garbage',
         ],
       }),
     ).toEqual([
       reason('DFM_FAIL', { itemNo: 1, ruleCode: 'MIN_WALL', threshold: 0.4 }),
+      reason('COMPLEX_MODEL', { itemNo: 2 }),
       reason('OTHER'),
     ]);
   });

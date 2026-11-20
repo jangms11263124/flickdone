@@ -56,6 +56,9 @@ export type AdjustItemKind = {
   manualPrice: boolean;
 };
 
+/** 접수 당시 사유로 수동 단가를 고를 때: 분석 실패 · 측정을 끝까지 못 한 복잡한 모델 */
+const MANUAL_REASONS = new Set(['ANALYSIS_FAILED', 'COMPLEX_MODEL']);
+
 /**
  * 현재 조정에 필요한 입력은 서버의 최신 분석 판정을 따른다.
  * 이전 서버의 상세 응답에는 adjustmentMode가 없어 접수 당시 사유를 쓴다.
@@ -70,7 +73,7 @@ export function adjustItemKind(
       (item.adjustmentMode == null &&
         reasons.some(
           (reason) =>
-            reason.code === 'ANALYSIS_FAILED' && reason.itemNo === item.itemNo,
+            MANUAL_REASONS.has(reason.code) && reason.itemNo === item.itemNo,
         )),
     needsOptions: Boolean(
       item.requestedMaterialText?.trim() || item.requestedFinishText?.trim(),
