@@ -143,13 +143,15 @@ class CpuValidationTests(unittest.TestCase):
             "STORAGE_SECRET_KEY": "test",
         }
         with patch.dict(os.environ, env, clear=True):
-            self.assertEqual(Settings.from_env(mode="local").attempt_seconds, 600)
+            settings = Settings.from_env(mode="local")
+            self.assertEqual(settings.attempt_seconds, 600)
+            self.assertEqual(settings.rss_limit_bytes, 7 * 1024**3)
             for changes in (
                 {"NODE_ENV": "production"},
                 {"DATABASE_URL": "postgresql://remote.invalid/test"},
                 {"PGHOSTADDR": "remote.invalid"},
                 {"NL3D_WORKER_ATTEMPT_SECONDS": "601"},
-                {"NL3D_WORKER_RSS_LIMIT_MIB": "5121"},
+                {"NL3D_WORKER_RSS_LIMIT_MIB": "7169"},
             ):
                 with (
                     patch.dict(os.environ, changes),

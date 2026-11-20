@@ -194,7 +194,7 @@ Linux에서는 venv의 `bin/python`과 `PYTHONPATH` 구분자 `:`를 쓴다. `ba
 | `PUBSUB_MODEL_JOB_SUBSCRIPTION_ID`                          | Python CPU Pull/ACK 구독. 기존 `PUBSUB_SUBSCRIPTION_ID`와 같은 값 거절                 |
 | `PUBSUB_ENDPOINT`, `PUBSUB_ACCESS_KEY`, `PUBSUB_SECRET_KEY` | 공통 인증 키 이름. API에는 CPU 토픽 발행, 워커에는 CPU 구독 Pull/ACK 권한만 부여       |
 | `NL3D_WORKER_ATTEMPT_SECONDS`                               | 기본 600초, 설정 범위 120~600. 작업 마감까지 남은 시간과 이른 쪽                       |
-| `NL3D_WORKER_RSS_LIMIT_MIB`                                 | 기본 5120MiB, 설정 범위 256~5120. 자식 RSS 감시용 잠정값                               |
+| `NL3D_WORKER_RSS_LIMIT_MIB`                                 | 기본 7168MiB, 설정 범위 256~7168. 자식 RSS 감시용 잠정값                               |
 
 `WORKER_ANALYZER`·`WORKER_ANALYZER_VERSION`은 기존 형상 분석 워커용이다. CPU 워커는 고정 어댑터 `nl3d_worker.child:analyze`와 `nl3d_cpu.STAGE_VERSION`을 쓰므로 이 두 값을 요구하지 않는다.
 
@@ -222,7 +222,7 @@ Linux에서는 venv의 `bin/python`과 `PYTHONPATH` 구분자 `:`를 쓴다. `ba
 - 산출물은 시도별 키에 업로드하고 로컬 경로를 제거한다. 취소·DB 실패 뒤 남은 객체는 즉시 삭제하지 않는다. 175번의 시도별 객체 정리 정책에 넘기며, 공유 키를 지우지 않는다.
 - 활성 가격 정책의 `snapshot.settings.DFM`와 기본 장비 크기를 사용한다. 활성 정책이 **없는 개발 DB만** DfmRules 기본값(0.4mm·0.3mm·0.3·200×125×210mm)을 쓴다. 존재하는 정책이 손상되면 임의 기본값으로 성공시키지 않는다.
 - 자식에는 DB·S3·Pub/Sub·Qwen 비밀을 주지 않는다. Windows venv 실행기 아래 생기는 실제 Python PID를 직접 실행하도록 CPU 경로만 선택 옵션을 사용한다. RSS 감시·강제 종료가 실행기만 감시하는 일을 막는다.
-- 5GiB RSS는 기존 3.3~3.8GB 관측에 여유를 둔 잠정값이다. 16GB VM에서 두 워커를 같이 돌릴 때 하드 컨테이너 한도·동시 실행·임시 디스크·CPU 스레드는 C10으로 확정해야 한다. 각 워커 동시 처리 1건이라도 두 워커 합계는 2건이다.
+- 7GiB RSS는 잠정값이다(2026-11-20 5GiB에서 올림. 기존 관측 3.3~3.8GB, 150mm 키링 구멍 찾기 약 6GiB). 후처리 컨테이너 한도는 8GiB, 형상 분석 컨테이너는 5GiB다(`infra/compose.worker.yml`). 16GB VM에서 두 워커를 같이 돌릴 때 동시 실행·임시 디스크·CPU 스레드는 C10으로 확정해야 한다. 각 워커 동시 처리 1건이라도 두 워커 합계는 2건이다.
 
 ### CPU 작업의 Pub/Sub ACK 갱신
 

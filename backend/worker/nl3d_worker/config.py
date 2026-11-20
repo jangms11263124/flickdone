@@ -12,13 +12,16 @@ from analysis_worker.config import (
 from analysis_worker.models import WorkerError
 from nl3d_cpu import STAGE_VERSION
 
+# 자식 RSS 기본·최대값. 컨테이너 한도(infra/compose.worker.yml 8g)에서 부모 몫 약 1GiB를 남긴다
+RSS_LIMIT_MIB = 7168
+
 
 @dataclass(frozen=True)
 class Settings:
     connection: ConnectionSettings
     mode: str
     attempt_seconds: int = 600
-    rss_limit_bytes: int = 5 * 1024**3
+    rss_limit_bytes: int = RSS_LIMIT_MIB * 1024**2
 
     @classmethod
     def from_env(cls, *, mode="pubsub"):
@@ -54,8 +57,8 @@ class Settings:
         ):
             raise WorkerError("INVALID_CPU_SUBSCRIPTION")
         seconds = int(os.environ.get("NL3D_WORKER_ATTEMPT_SECONDS") or "600")
-        mib = int(os.environ.get("NL3D_WORKER_RSS_LIMIT_MIB") or "5120")
-        if not 120 <= seconds <= 600 or not 256 <= mib <= 5120:
+        mib = int(os.environ.get("NL3D_WORKER_RSS_LIMIT_MIB") or RSS_LIMIT_MIB)
+        if not 120 <= seconds <= 600 or not 256 <= mib <= RSS_LIMIT_MIB:
             raise WorkerError("INVALID_CPU_RESOURCE_LIMIT")
         connection = ConnectionSettings(
             values["DATABASE_URL"],

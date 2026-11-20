@@ -31,7 +31,7 @@ class CpuWorker:
         queue,
         storage,
         *,
-        memory_limit_bytes=5 * 1024**3,
+        memory_limit_bytes=7 * 1024**3,
         runner=run_analyzer,
     ):
         self.repository, self.queue, self.storage = repository, queue, storage
