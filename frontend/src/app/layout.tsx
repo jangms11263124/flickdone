@@ -32,7 +32,10 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <Suspense fallback={null}>
           <ThemeSync />
         </Suspense>
-        <SessionBootstrap />
+        {/* 주소(usePathname)로 고객 · 관리자 로그인 쪽을 정한다. 동적 경로는 Cache Components에서 Suspense 안에 둔다 */}
+        <Suspense fallback={null}>
+          <SessionBootstrap />
+        </Suspense>
         <InputModalitySync />
         {children}
       </body>

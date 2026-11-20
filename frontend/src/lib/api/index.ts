@@ -25,6 +25,13 @@ export {
   type EventStreamWatch,
 } from './event-stream';
 export {
+  AUTH_AUDIENCE_HEADER,
+  getAuthAudience,
+  onAuthAudienceChange,
+  setAuthAudience,
+  type AuthAudience,
+} from './auth-audience';
+export {
   getAccessToken,
   onSessionExpired,
   refreshAccessToken,

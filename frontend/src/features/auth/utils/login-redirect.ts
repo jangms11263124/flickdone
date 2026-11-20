@@ -1,3 +1,4 @@
+import type { AuthAudience } from '@/lib/api';
 import type { UserRole } from '../types/session';
 
 export const LOGIN_PATH = '/login';
@@ -20,12 +21,20 @@ export const PASSWORD_CHANGED_REASON = 'password-changed';
 /** 초대를 수락한 뒤 로그인 화면으로 보낼 때의 reason. 로그인 화면이 활성화했다는 안내를 보인다 (login-notice) */
 export const INVITE_ACCEPTED_REASON = 'invite-accepted';
 
-/** 로그인 창이 받는 계정. customer는 고객 로그인(/login), backoffice는 관리자 로그인(/backoffice/login) */
-export type LoginAudience = 'customer' | 'backoffice';
+/**
+ * 로그인 창이 받는 계정. customer는 고객 로그인(/login), backoffice는 관리자 로그인(/backoffice/login).
+ * 탭의 로그인 쪽(lib/api AuthAudience)과 같은 값이다. 쪽마다 refresh 쿠키가 따로라 두 로그인을 함께 유지한다
+ */
+export type LoginAudience = AuthAudience;
 
 /** 그 역할이 로그인하는 창. 고객은 고객 로그인, 운영자 · 관리자는 관리자 로그인 */
 export function audienceOf(role: UserRole): LoginAudience {
   return role === 'CUSTOMER' ? 'customer' : 'backoffice';
+}
+
+/** 그 주소가 쓰는 로그인 쪽. 백오피스(/backoffice 아래)면 backoffice, 아니면 customer */
+export function audienceForPath(pathname: string): LoginAudience {
+  return isBackofficePath(pathname) ? 'backoffice' : 'customer';
 }
 
 export function loginPathFor(audience: LoginAudience): string {

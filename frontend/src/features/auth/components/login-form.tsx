@@ -20,11 +20,8 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { requestLogin } from '../api/auth-api';
 import { useHandedOverEmail } from '../hooks/use-handed-over-email';
 import { useSignedInRedirect } from '../hooks/use-signed-in-redirect';
-import {
-  WrongLoginAudienceError,
-  startSession,
-  useSessionStore,
-} from '../stores/session-store';
+import { isApiError } from '@/lib/api';
+import { startSession, useSessionStore } from '../stores/session-store';
 import {
   INVALID_CREDENTIALS_MESSAGE,
   LOGIN_FAILED_MESSAGE,
@@ -42,7 +39,6 @@ import {
 import { focusField } from '../utils/focus-field';
 import { loginNotice } from '../utils/login-notice';
 import {
-  audienceOf,
   isLoginReason,
   loginPathFor,
   passwordResetPathFor,
@@ -163,7 +159,6 @@ export function LoginForm({
         await startSession(
           accessToken,
           audience === 'customer' ? quoteNoFromNext(next) : null,
-          (role) => audienceOf(role) === audience,
         );
         // 성공이면 useSignedInRedirect가 옮기고, 그동안 버튼은 계속 잠가 둔다.
         // 실패해 이 화면에 머물면 다시 입력하지 않게 비밀번호를 그대로 둔다
@@ -173,7 +168,8 @@ export function LoginForm({
         }
         setFormError(LOGIN_FAILED_MESSAGE);
       } catch (error) {
-        if (error instanceof WrongLoginAudienceError) {
+        // 다른 쪽 계정이면 서버가 쿠키를 주기 전에 거절한다(403). 그 브라우저의 다른 쪽 로그인은 그대로다
+        if (isApiError(error, 'WRONG_LOGIN_AUDIENCE')) {
           // 맞는 비밀번호였으니 이 화면에 남기지 않는다
           setValues(withoutPassword);
           setFormError(WRONG_AUDIENCE_MESSAGE[audience]);

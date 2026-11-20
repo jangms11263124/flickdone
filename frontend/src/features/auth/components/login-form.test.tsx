@@ -229,11 +229,10 @@ describe('LoginForm', () => {
   });
 
   it('운영자 · 관리자 계정이면 로그인시키지 않고 관리자 로그인을 알린다', async () => {
+    // 서버가 비밀번호를 확인한 뒤 쿠키를 주기 전에 거절한다
     const calls = fakeBackend({
       'POST /api/v1/auth/login': () =>
-        json(200, { accessToken: 'token', expiresIn: 900 }),
-      'GET /api/v1/me': () => json(200, user('OPERATOR')),
-      'POST /api/v1/auth/logout': () => new Response(null, { status: 204 }),
+        apiError(403, 'WRONG_LOGIN_AUDIENCE', { role: 'OPERATOR' }),
     });
     renderLogin();
     fillAndSubmit();
@@ -247,11 +246,13 @@ describe('LoginForm', () => {
         .getAttribute('href'),
     ).toBe('/backoffice/login');
     expect(useSessionStore.getState().status).not.toBe('authenticated');
-    // 맞는 비밀번호였으니 남기지 않고, 서버 로그인도 끝낸다
+    // 맞는 비밀번호였으니 남기지 않는다. 쿠키를 받지 않아 다른 창의 관리자 로그인을 끝낼 로그아웃도 보내지 않는다
     expect(passwordInput().value).toBe('');
-    expect(countCalls(calls, 'POST /api/v1/auth/logout')).toBe(1);
-    // 비회원 견적을 운영자 계정으로 옮기려 하지 않는다
-    expect(countCalls(calls, 'POST /api/v1/guest-session/claim')).toBe(0);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      'POST /api/v1/auth/login',
+    ]);
+    // 이 탭은 고객 쪽으로 로그인을 시도했다
+    expect(calls[0]?.headers.get('X-Auth-Audience')).toBe('customer');
     // 다시 로그인할 수 있게 버튼이 풀린다
     await waitFor(() =>
       expect(
@@ -321,7 +322,10 @@ describe('LoginForm · 관리자 로그인', () => {
   );
 
   it('고객 계정이면 로그인시키지 않고 고객 로그인을 알린다', async () => {
-    const calls = login('CUSTOMER');
+    const calls = fakeBackend({
+      'POST /api/v1/auth/login': () =>
+        apiError(403, 'WRONG_LOGIN_AUDIENCE', { role: 'CUSTOMER' }),
+    });
     render(<LoginForm audience="backoffice" />);
     fillAndSubmit();
 
@@ -335,7 +339,8 @@ describe('LoginForm · 관리자 로그인', () => {
     ).toBe('/login');
     expect(useSessionStore.getState().status).not.toBe('authenticated');
     expect(passwordInput().value).toBe('');
-    expect(countCalls(calls, 'POST /api/v1/auth/logout')).toBe(1);
+    // 쿠키를 받지 않았으니 로그아웃도 보내지 않는다(다른 창의 고객 로그인을 지키려고)
+    expect(countCalls(calls, 'POST /api/v1/auth/logout')).toBe(0);
   });
 
   it('틀린 비밀번호는 고객 로그인과 같은 문구로 알린다', async () => {
