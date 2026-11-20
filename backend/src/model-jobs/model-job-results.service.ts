@@ -22,6 +22,8 @@ import {
   StorageUnavailableError,
 } from '../storage/object-storage';
 import { notifyModelJob } from './model-job-events';
+import { DEMO_RESULT_UPLOAD_PREFIX } from './master-mode/master-mode';
+import { MasterModeService } from './master-mode/master-mode.service';
 import { storedGpuFileKey, storedResultFile } from './model-job-stored-result';
 import {
   hasForbiddenFileNameChar,
@@ -89,6 +91,7 @@ export class ModelJobResultsService {
     @Inject(DRIZZLE) private readonly db: Db,
     private readonly accessToken: AccessTokenAuthenticator,
     private readonly storage: ObjectStorage,
+    private readonly demo: MasterModeService,
   ) {}
 
   /**
@@ -136,8 +139,11 @@ export class ModelJobResultsService {
           kind: 'MODEL',
           format: 'STL',
           originalName: await this.resultName(tx, job, command.fileName),
-          // 서명 PUT을 거치지 않으므로 출처(작업 결과 키)를 남긴다. 업로드 완료 때만 지우는 키라 지워지지 않는다
-          uploadKey: print.key,
+          // 서명 PUT을 거치지 않으므로 출처(작업 결과 키)를 남긴다. 업로드 완료 때만 지우는 키라 지워지지 않는다.
+          // 시연 결과는 표시를 붙여 견적이 모델에서 나온 운영자 확인 사유를 빼게 한다
+          uploadKey: job.demo
+            ? `${DEMO_RESULT_UPLOAD_PREFIX}${print.key}`
+            : print.key,
           storageKey,
           sizeBytes: print.sizeBytes,
           // CPU 단계가 mm로 만든 결과다(계약 7.1). 생성 모델 좌표를 mm로 간주하는 경계는 CPU 단계가 맡는다
@@ -146,11 +152,15 @@ export class ModelJobResultsService {
         })
         .returning();
       if (!file) throw new Error('결과 파일 등록 실패');
-      await enqueueAnalysis(
-        tx,
-        { id: file.id, storageKey, unit: 'MM' },
-        'UPLOAD',
-      );
+      // 시연 결과는 관리자가 올릴 때 돌려 둔 형상 분석을 그대로 붙인다(제작 조건에서 기다리지 않게)
+      const attached =
+        job.demo && (await this.demo.attachAnalysis(tx, file.id, job));
+      if (!attached)
+        await enqueueAnalysis(
+          tx,
+          { id: file.id, storageKey, unit: 'MM' },
+          'UPLOAD',
+        );
       await tx
         .update(modelJobs)
         .set({ resultFileId: file.id, updatedAt: sql`statement_timestamp()` })

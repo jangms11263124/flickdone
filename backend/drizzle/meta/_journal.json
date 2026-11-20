@@ -232,6 +232,13 @@
       "when": 1795156258486,
       "tag": "0032_user_addresses",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795172580697,
+      "tag": "0033_master_mode",
+      "breakpoints": true
     }
   ]
 }

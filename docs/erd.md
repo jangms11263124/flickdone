@@ -2262,6 +2262,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `result` | jsonb | CPU 단계 결과 (계약 7.1). 고객 응답에는 공개 항목만 |
 | `failure` | jsonb | 실패 (계약 7.2). `code`·`message`·`retryable`·공개 `details`, 내부용 `attemptId`·`detail`(워커 원문) |
 | `result_file_id` | uuid FK `uploaded_files` | 고객이 확정해 등록한 결과 파일 (175) |
+| `demo` | boolean | 마스터 모드로 접수한 작업(10.2). 워커 대신 서버가 정한 시간 뒤 관리자 모델로 끝낸다. 기본 false |
 | `job_deadline_at` | timestamptz | 접수 + 30분. 넘으면 감시기가 `TIMEOUT` |
 | `created_at`·`updated_at`·`finished_at` | timestamptz | |
 | `started_at` | timestamptz | 워커가 처음 점유한 시각(생성·형태 편집은 GPU, 정밀 편집은 CPU). 다시 점유해도 `COALESCE`로 유지. 화면 경과 시간용 (S15P31D110-244) |
@@ -2275,6 +2276,26 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 - 접수 때 GPU 대기열(`WAITING_GPU`+`GPU_RUNNING`)이 10건이면 생성·형태 편집을 거절한다(`429 RATE_LIMITED`, `details.reason: QUEUE_FULL`·`details.queued`).
 - 상태·진행 단계가 바뀌면 `pg_notify('model_job_events', public_id)`. 고객 SSE(`GET /model-jobs/{jobId}/events`)가 받는다.
 - 결과 파일은 Object Storage `model-jobs/{publicId}/{attemptId}/…`에 두고 DB에는 키만 둔다(시도별로 섞이지 않게). 고객이 확정하면 `result.stl`을 새 `MODEL` 파일로 등록한다(원본을 덮어쓰지 않음, 175).
+
+### 10.2 `master_mode_settings`
+
+말로 만들기 마스터 모드 설정 한 줄(`id = 1` CHECK). [API 14.3](./api.md)
+
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| `id` | smallint PK | 늘 1 |
+| `enabled` | boolean | 켜짐 |
+| `delay_seconds` | int | 결과까지 기다릴 초 (5~600, 기본 60) |
+| `subject_ko` | varchar(40) | 확인 카드 · 요약 · 모델 칩 · 등록 파일 이름에 보일 이름 |
+| `customer_ids` | uuid[] | 시연 결과를 받을 고객 계정 |
+| `source_file_id` | uuid FK `uploaded_files` | 관리자 소유 분석용 `MODEL` 파일(`upload_key`가 `master-mode-source:`로 시작). 형상 분석 결과를 고객 복사본이 재사용한다 |
+| `preview_key` | varchar(64) | 화면 미리보기 `master-mode/<32hex>.glb` |
+| `model_name` | varchar(255) | 올린 파일 이름 |
+| `mesh` | jsonb | 서버가 STL에서 잰 `bboxMm`·`volumeMm3`·`triangleCount`·`components` |
+| `updated_by`·`updated_at` | uuid FK `users`·timestamptz | |
+
+- 시연 작업은 접수 때 `gpu_output.demo`(`sourceFileId`·`previewKey`·`delaySeconds`·`mesh`)를 남겨, 진행 중에 모델을 바꿔도 그 값으로 끝낸다.
+- 고객이 시연 결과를 확정한 파일은 `upload_key`를 `master-mode-result:{결과 키}`로 둔다. 견적 계산은 이 표시로 제작 검사를 모두 통과로 두고 모델 사유의 운영자 확인을 뺀다.
 
 ## 11. 작품 안내·주문
 

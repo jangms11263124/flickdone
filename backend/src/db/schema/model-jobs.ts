@@ -1,10 +1,12 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   index,
   integer,
   jsonb,
   pgTable,
+  smallint,
   uniqueIndex,
   uuid,
   varchar,
@@ -44,6 +46,8 @@ export const modelJobs = pgTable(
     result: jsonb().$type<Record<string, unknown>>(), // CPU 단계 결과 (계약 7.1)
     failure: jsonb().$type<Record<string, unknown>>(), // 실패 (계약 7.2)
     resultFileId: uuid().references(() => uploadedFiles.id), // 고객이 확정해 등록한 MODEL 파일 (175)
+    // 시연 모드로 접수한 작업. GPU·CPU 워커 대신 서버가 정한 시간 뒤 관리자가 올린 모델로 끝낸다 (master_mode_settings)
+    demo: boolean().notNull().default(false),
     jobDeadlineAt: ts().notNull(), // 접수 + 30분. 넘으면 TIMEOUT
     createdAt: createdAt(),
     startedAt: ts(), // 워커가 처음 점유한 시각. 다시 점유해도 바꾸지 않는다 (화면 경과 시간)
@@ -70,4 +74,28 @@ export const modelJobs = pgTable(
       .on(t.createdAt)
       .where(sql`${t.status} = 'WAITING_GPU'`),
   ],
+);
+
+/**
+ * 말로 만들기 시연 모드 설정 (한 줄). 켜면 지정한 고객의 새로 만들기 요청은 Qwen·GPU·CPU를 거치지 않고
+ * delaySeconds 뒤 관리자가 올린 모델로 끝난다. 모델은 올릴 때 형상 분석(DFM)을 미리 돌려 두고(sourceFileId),
+ * 고객이 결과를 확정하면 그 분석 결과를 그대로 쓴다
+ */
+export const masterModeSettings = pgTable(
+  'master_mode_settings',
+  {
+    id: smallint().primaryKey().default(1),
+    enabled: boolean().notNull().default(false),
+    delaySeconds: integer().notNull().default(60),
+    subjectKo: varchar({ length: 40 }), // 확인 카드·요약·모델 칩·파일 이름에 보일 이름
+    customerIds: uuid().array().notNull().default([]), // 시연 결과를 받을 고객 계정
+    // 관리자 소유 분석용 MODEL 파일 (mm STL). 형상 분석 결과를 고객 복사본이 재사용한다
+    sourceFileId: uuid().references(() => uploadedFiles.id),
+    previewKey: varchar({ length: 64 }), // master-mode/<32hex>.glb, 화면 미리보기(Y가 위)
+    modelName: varchar({ length: 255 }), // 올린 파일 이름 (관리자 화면 표시용)
+    mesh: jsonb().$type<Record<string, unknown>>(), // 서버가 STL에서 잰 크기·부피·삼각형 수·덩어리 수
+    updatedBy: uuid().references(() => users.id),
+    updatedAt: ts().notNull().defaultNow(),
+  },
+  (t) => [check('master_mode_settings_single_row', sql`${t.id} = 1`)],
 );

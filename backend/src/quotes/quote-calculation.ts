@@ -7,6 +7,10 @@ import {
 } from '../pricing/pricing-engine';
 import { minimumOrder } from '../pricing/minimum-order';
 import { waivesAck } from '../dfm/dfm-rules';
+import {
+  isDemoResultFile,
+  passedDfm,
+} from '../model-jobs/master-mode/master-mode';
 import { selectableLayerHeights } from '../policy/policy-edit';
 import type { PolicySnapshot } from '../policy/policy.schema';
 import type {
@@ -156,15 +160,30 @@ export function calculateQuoteResult(
   // 미리보기: 재질·수량이 빈 품목은 400 없이 price: null (docs/api.md 5장 estimate)
   preview = false,
 ): QuoteCalculation {
+  // 마스터 모드(시연) 결과 파일 중 형상 분석을 끝까지 마친 품목만: 제작 검사를 모두 통과로 보이고(견적서 · 주문 확정에
+  // 주의가 나오지 않게) 모델에서 나온 운영자 확인 사유를 뺀다. 고객 선택(고액 · 수량 · 납기 등) 사유는 남긴다.
+  // 미리 돌린 분석을 붙이지 못해 일반 분석으로 넘어갔다가 실패 · 미완료가 되면 평소처럼 운영자 확인으로 보낸다
+  // (가격 없는 품목이 검토 없이 견적 완료가 되지 않게, MR !460 리뷰)
+  const demoItems = new Set(
+    entries
+      .filter((entry) => isDemoResultFile(entry.file) && entry.analysisComplete)
+      .map((entry) => entry.item.itemNo),
+  );
+  entries = entries.map((entry) =>
+    demoItems.has(entry.item.itemNo) && entry.dfm
+      ? { ...entry, dfm: passedDfm(entry.dfm) }
+      : entry,
+  );
   const inputs: LineInput[] = [];
   const reasons = [...extraReasons];
   for (const entry of entries) {
     const { item, dfm } = entry;
     const options = validateQuoteOptions(policy, item, needsReview || preview);
+    const demo = demoItems.has(item.itemNo);
     // 분석 작업이 시간 · 메모리 상한으로 끝나 결과가 없으면, 결과 없음(ANALYSIS_FAILED)은 COMPLEX_MODEL이 설명한다
     const jobComplex =
       entry.complexModel && !dfm?.reviewReasons.includes('COMPLEX_MODEL');
-    for (const code of dfm?.reviewReasons ?? [])
+    for (const code of demo ? [] : (dfm?.reviewReasons ?? []))
       if (!(jobComplex && code === 'ANALYSIS_FAILED'))
         reasons.push({ code, itemNo: item.itemNo });
     const unknown = Boolean(
@@ -173,9 +192,9 @@ export function calculateQuoteResult(
     if (unknown)
       reasons.push({ code: 'UNKNOWN_MATERIAL_OR_FINISH', itemNo: item.itemNo });
     // DFM에서 이미 COMPLEX_MODEL이 나왔으면 아래 Map이 같은 사유를 하나로 합친다
-    if (entry.complexModel)
+    if (!demo && entry.complexModel)
       reasons.push({ code: 'COMPLEX_MODEL', itemNo: item.itemNo });
-    else if (!entry.analysisComplete && !entry.analysisPending)
+    else if (!demo && !entry.analysisComplete && !entry.analysisPending)
       reasons.push({ code: 'ANALYSIS_FAILED', itemNo: item.itemNo });
     if (!options || unknown || item.quantity === null || !dfm?.geometry)
       continue;
@@ -200,7 +219,16 @@ export function calculateQuoteResult(
         items: inputs,
       })
     : null;
-  reasons.push(...(calculation?.reviewReasons ?? []));
+  reasons.push(
+    ...(calculation?.reviewReasons ?? []).filter(
+      (reason) =>
+        !(
+          reason.code === 'DFM_FAIL' &&
+          reason.itemNo !== undefined &&
+          demoItems.has(reason.itemNo)
+        ),
+    ),
+  );
   const lines = new Map(
     calculation?.lines.map((line) => [line.itemNo, line]) ?? [],
   );

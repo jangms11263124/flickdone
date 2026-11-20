@@ -11,7 +11,14 @@ type StoredObject = {
   modifiedAt: Date;
 };
 type Operation =
-  'presignPut' | 'presignGet' | 'head' | 'copy' | 'read' | 'delete' | 'list';
+  | 'presignPut'
+  | 'presignGet'
+  | 'head'
+  | 'copy'
+  | 'read'
+  | 'write'
+  | 'delete'
+  | 'list';
 /** S3 ListObjectsV2 한 쪽 최대 개수 */
 const LIST_PAGE = 1000;
 type GetOptions = { contentType: string; fileName: string };
@@ -104,6 +111,12 @@ export class FakeObjectStorage extends ObjectStorage {
         modifiedAt: new Date(),
       });
       return true;
+    });
+  }
+
+  write(key: string, body: Buffer, contentType: string): Promise<void> {
+    return this.run('write', key, () => {
+      this.put(key, body.length, contentType, body);
     });
   }
 

@@ -2225,6 +2225,26 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 
 바뀐 작업마다 `pg_notify('model_job_events', jobId)`로 고객 SSE에 알린다.
 
+### 14.3 마스터 모드 — 말로 만들기 시연 (관리자 전용)
+
+본선 시연에서 말로 만들기가 오래 걸리지 않게, 관리자가 미리 올린 모델을 정한 시간 뒤 결과로 보인다. 관리 화면은 `/backoffice/mastermode`(ADMIN)이며 사이드바 메뉴에 두지 않고 주소로만 들어간다. 설정은 `master_mode_settings`(ERD 10.2) 한 줄이다.
+
+| 메서드·경로 | 요청 | 응답 |
+|---|---|---|
+| `GET /admin/master-mode` | | `200 { enabled, delaySeconds, subjectKo, customers: [{ email, name }], model: { fileName, bboxMm, triangleCount, analysisStatus } \| null, blockers, updatedAt }` |
+| `PATCH /admin/master-mode` | `{ enabled?, delaySeconds?(5~600), subjectKo?(1~40자), customerEmails?(고객 계정, 20개까지) }` 보낸 값만 | 위와 같은 설정. 고객이 아닌 이메일은 `400 VALIDATION_FAILED`(`details.fields[].path: customerEmails.N`). 켤 수 없으면 `409 MASTER_MODE_NOT_READY`(`details.blockers`) |
+| `POST /admin/master-mode/model-url` | `{ sizeBytes }`(50MB 이하) | `200 { uploadKey: master-mode/<32hex>.stl, uploadUrl, contentType: model/stl, expiresAt }` 5분짜리 서명 PUT |
+| `POST /admin/master-mode/model/complete` | `{ uploadKey, fileName }` | 위와 같은 설정. STL을 읽어 크기를 재고(가장 긴 변 5~200mm, 아니면 `422 FILE_INVALID`) 화면용 `preview.glb`(Y가 위)를 만들고, 관리자 소유 분석용 `MODEL` 파일로 복사해 형상 분석을 건다. 분석이 끝날 때까지 쓸 수 없으므로 **마스터 모드를 끈다** |
+| `POST /admin/master-mode/model/reanalyze` | | 위와 같은 설정. 지금 시연 모델을 STL 없이 다시 분석한다(배포로 분석기 버전이 바뀌었을 때). 이미 분석 중이면 그대로, 켜짐 · 꺼짐은 바꾸지 않는다. 올린 모델이 없으면 `409 MASTER_MODE_NO_MODEL` |
+
+- `blockers`: `NO_MODEL`·`ANALYZING`·`ANALYSIS_OUTDATED`(옛 분석기 버전 결과뿐, 다시 분석 필요)·`ANALYSIS_FAILED`(끝까지 잰 결과가 없음)·`NO_NAME`·`NO_CUSTOMERS`. 비어 있어야 켤 수 있다. 켜진 채 까닭이 생기면(배포로 분석기 버전이 바뀌는 등) 지정 고객 요청도 평소대로 만들어지므로 관리 화면이 빨갛게 경고한다. **배포 뒤에는 관리 화면에서 시연 모델 상태를 확인한다.**
+- 켜져 있고 지정한 고객이면
+  - `POST /model-jobs/interpret`: 올린 파일 고치기(`sourceFileId`)가 아니면 어떤 문장이든 Qwen을 부르지 않고 `kind: GENERATE`, `subjectKo`(관리자가 정한 이름), `summaryKo`("{이름}을 새로 만들고, 가장 긴 변을 Nmm로 맞춰요."), 모델 크기의 `RESIZE`를 돌려준다. 해석 한도를 세지 않는다.
+  - `POST /model-jobs`: 시연 해석의 계획이면 GPU 대기열에 넣지 않고 `GPU_RUNNING`(시도 수는 상한 이상)으로 만든다. 시간당 접수 한도·GPU 대기열 한도를 세지 않는다. 서버가 정한 시간 안에서 단계를 넘기고(GPU 단계 → `CPU_RUNNING`), 시간이 되면 모델을 `model-jobs/{jobId}/{attemptId}/result.stl`·`preview.glb`로 복사해 `SUCCEEDED`로 끝낸다. `output.maxDimensionMm`은 고객이 고친 값 대신 모델 크기다. 그 사이 마스터 모드가 꺼졌으면 실제 GPU로 보내지 않고 `400 VALIDATION_FAILED`(`interpretationId`, 다시 해석)로 거절한다.
+  - `POST /model-jobs/{jobId}/accept`: 고객 파일(`uploadKey`가 `master-mode-result:`로 시작)에 미리 돌린 분석을 완료된 분석 작업(`reused: true`)으로 바로 붙인다. 쓸 수 있는 분석이 없으면 평소처럼 분석을 건다.
+  - 견적 계산: 이 파일 품목 중 형상 분석을 끝까지 마친 것은 제작 검사를 모두 `PASS`(규칙별 통과 문구, 기준값 `null`)로 두어 견적서 · 주문 확정에 주의 · 불가와 경고 동의가 나오지 않는다(저장되는 `dfm_results`도 같다). 말로 만들기 결과 카드의 `result.dfmPreview`도 같다. 모델에서 나온 운영자 확인 사유(`DFM_FAIL`·`COMPLEX_MODEL`)도 더하지 않는다. 미리 돌린 분석을 붙이지 못해 일반 분석으로 넘어갔다가 실패 · 미완료가 되면 평소처럼 운영자 확인(`ANALYSIS_FAILED`·`COMPLEX_MODEL`)으로 보낸다. 고객 선택에서 나온 사유(고액·수량·납기·미등록 재질 등)는 그대로다. 주문 · 결제는 평소대로 이어진다.
+- 화면의 예상 시간 안내("보통 2~3분")는 바꾸지 않는다.
+
 ## 15. 작품 안내·주문
 
 구현: S15P31D110-304(음성 안내), S15P31D110-359(사진·3D 모델·주문하기), S15P31D110-374(작가). 정의서 밖 추가 기능이다. 작품마다 번호(1~9999)를 정해 두고, 방문자가 번호를 입력하거나 말하면 운영자가 올린 녹음(MP3)과 설명 글을 들려준다. 작품 사진 1장과 3D 모델을 보여주고, 회원 고객은 운영자가 정한 기본 조건으로 바로 견적을 만들 수 있다. 테이블은 [ERD 11장](./erd.md#11-작품-안내주문).

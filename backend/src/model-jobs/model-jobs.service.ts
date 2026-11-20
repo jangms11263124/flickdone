@@ -44,6 +44,8 @@ import {
 import { modelJobEventStream, notifyModelJob } from './model-job-events';
 import { isInterpretationOf } from './interpretation-id';
 import { storedResultFile } from './model-job-stored-result';
+import { DEMO_PROMPT_EN } from './master-mode/master-mode';
+import { MasterModeService } from './master-mode/master-mode.service';
 
 type ModelJob = typeof modelJobs.$inferSelect;
 
@@ -102,6 +104,23 @@ function isActiveJobConflict(error: unknown): boolean {
     error = cause.cause;
   }
   return false;
+}
+
+/** 받은 해석과 다른 계획 (S15P31D110-258). 화면은 처음 입력으로 돌아가 다시 해석하게 한다 */
+function interpretationMismatch() {
+  return new ApiError(
+    HttpStatus.BAD_REQUEST,
+    'VALIDATION_FAILED',
+    '요청 형식이 올바르지 않습니다',
+    {
+      fields: [
+        {
+          path: 'interpretationId',
+          reason: '해석 결과와 다른 계획입니다. 문장을 다시 해석해 주세요',
+        },
+      ],
+    },
+  );
 }
 
 const iso = (value: Date | null) => (value ? value.toISOString() : null);
@@ -172,6 +191,7 @@ export class ModelJobsService {
     private readonly rateLimit: RateLimitService,
     private readonly listener: PgListener,
     private readonly keys: AuthKeys,
+    private readonly demo: MasterModeService,
   ) {}
 
   private async customer(request: Request): Promise<AuthUser> {
@@ -232,6 +252,22 @@ export class ModelJobsService {
         ),
       );
     if (active) fail(HttpStatus.CONFLICT, 'MODEL_JOB_IN_PROGRESS');
+    // 시연 해석으로 받은 계획이면 시연 작업으로 만든다. 그 사이 시연 모드가 꺼졌으면 실제 GPU로 보내지 않고
+    // 다시 해석하게 한다(해석과 맞지 않음과 같은 안내)
+    if (command.plan.generative?.promptEn === DEMO_PROMPT_EN) {
+      const ready = await this.demo.forCustomer(tx, actor.id);
+      if (!ready) throw interpretationMismatch();
+      return this.demo.insertJob(
+        tx,
+        actor,
+        {
+          ...command,
+          minWallMm: command.output.minWallMm ?? DEFAULT_MIN_WALL_MM,
+        },
+        interpretationId,
+        ready,
+      );
+    }
     if (command.plan.generative) {
       const [queue] = await tx
         .select({ count: count() })
@@ -323,19 +359,7 @@ export class ModelJobsService {
     }
     if (id && isInterpretationOf(this.keys, id, actor.id, generative))
       return id;
-    throw new ApiError(
-      HttpStatus.BAD_REQUEST,
-      'VALIDATION_FAILED',
-      '요청 형식이 올바르지 않습니다',
-      {
-        fields: [
-          {
-            path: 'interpretationId',
-            reason: '해석 결과와 다른 계획입니다. 문장을 다시 해석해 주세요',
-          },
-        ],
-      },
-    );
+    throw interpretationMismatch();
   }
 
   /** 편집 원본: 본인 MODEL 파일, 업로드 완료, 삭제 전 (주문의 파일 확인과 같은 기준) */
