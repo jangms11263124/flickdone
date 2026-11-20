@@ -542,6 +542,136 @@ describeIfDb('인증 API (e2e)', () => {
     expect(rows[0]).toEqual({ failed_count: 9, delay_until: null });
   });
 
+  describe('고객 · 관리자 로그인을 쿠키로 나눈다', () => {
+    /** 가입 뒤 역할을 바꾼 계정 */
+    const staffAccount = async (name: string, role: 'OPERATOR' | 'ADMIN') => {
+      await signup(email(name)).expect(201);
+      await pool.query('UPDATE users SET role = $1 WHERE email = $2', [
+        role,
+        email(name),
+      ]);
+    };
+    const loginAs = (address: string, audience: 'customer' | 'backoffice') =>
+      login(address).set('X-Auth-Audience', audience);
+    const refreshAs = (
+      audience: 'customer' | 'backoffice',
+      cookie: string | undefined,
+    ) => {
+      const req = request(app.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .set(CSRF_HEADER, 'XMLHttpRequest')
+        .set('X-Auth-Audience', audience);
+      return cookie ? req.set('Cookie', cookie) : req;
+    };
+    const logoutAs = (audience: 'customer' | 'backoffice', cookie: string) =>
+      request(app.getHttpServer())
+        .post('/api/v1/auth/logout')
+        .set(CSRF_HEADER, 'XMLHttpRequest')
+        .set('X-Auth-Audience', audience)
+        .set('Cookie', cookie);
+
+    it('운영자 · 관리자는 refresh_token_staff, 고객은 refresh_token을 받는다', async () => {
+      await staffAccount('staff-cookie', 'ADMIN');
+      const staff = await loginAs(email('staff-cookie'), 'backoffice').expect(
+        200,
+      );
+      expect(cookieValue(staff, 'refresh_token_staff')).toBeTruthy();
+      expect(cookieValue(staff, 'refresh_token')).toBeUndefined();
+
+      await signup(email('customer-cookie')).expect(201);
+      const customer = await loginAs(
+        email('customer-cookie'),
+        'customer',
+      ).expect(200);
+      expect(cookieValue(customer, 'refresh_token')).toBeTruthy();
+      expect(cookieValue(customer, 'refresh_token_staff')).toBeUndefined();
+    });
+
+    it('다른 쪽 로그인 창이면 비밀번호가 맞아도 403 WRONG_LOGIN_AUDIENCE이고 쿠키 · 로그인 묶음을 만들지 않는다', async () => {
+      await staffAccount('wrong-staff', 'OPERATOR');
+      await signup(email('wrong-customer')).expect(201);
+      const { rows: before } = await pool.query<{ n: number }>(
+        'SELECT count(*)::int AS n FROM refresh_families f JOIN users u ON u.id = f.user_id WHERE u.email IN ($1, $2)',
+        [email('wrong-staff'), email('wrong-customer')],
+      );
+
+      const staffAtCustomer = await loginAs(
+        email('wrong-staff'),
+        'customer',
+      ).expect(403);
+      expect(code(staffAtCustomer)).toBe('WRONG_LOGIN_AUDIENCE');
+      expect((staffAtCustomer.body as ErrorBody).error.details).toEqual({
+        role: 'OPERATOR',
+      });
+      expect(setCookieNames(staffAtCustomer)).not.toContain('refresh_token');
+      expect(setCookieNames(staffAtCustomer)).not.toContain(
+        'refresh_token_staff',
+      );
+
+      const customerAtStaff = await loginAs(
+        email('wrong-customer'),
+        'backoffice',
+      ).expect(403);
+      expect(code(customerAtStaff)).toBe('WRONG_LOGIN_AUDIENCE');
+
+      const { rows: after } = await pool.query<{ n: number }>(
+        'SELECT count(*)::int AS n FROM refresh_families f JOIN users u ON u.id = f.user_id WHERE u.email IN ($1, $2)',
+        [email('wrong-staff'), email('wrong-customer')],
+      );
+      expect(after[0]?.n).toBe(before[0]?.n);
+      // 비밀번호는 맞았으므로 실패로 세지 않는다
+      await loginAs(email('wrong-staff'), 'backoffice').expect(200);
+    });
+
+    it('갱신 · 로그아웃은 그쪽 쿠키만 쓰고, 한쪽 로그아웃은 다른 쪽 로그인을 끊지 않는다', async () => {
+      await staffAccount('both-staff', 'ADMIN');
+      await signup(email('both-customer')).expect(201);
+      const staff = await loginAs(email('both-staff'), 'backoffice').expect(
+        200,
+      );
+      const customer = await loginAs(email('both-customer'), 'customer').expect(
+        200,
+      );
+      // 한 브라우저라 두 쿠키가 함께 실린다
+      const jar = `refresh_token=${cookieValue(customer, 'refresh_token')}; refresh_token_staff=${cookieValue(staff, 'refresh_token_staff')}`;
+
+      const renewedStaff = await refreshAs('backoffice', jar).expect(200);
+      expect(cookieValue(renewedStaff, 'refresh_token_staff')).toBeTruthy();
+      expect(cookieValue(renewedStaff, 'refresh_token')).toBeUndefined();
+      const staffMe = await request(app.getHttpServer())
+        .get('/api/v1/me')
+        .set(
+          'Authorization',
+          `Bearer ${refreshResponseSchema.parse(renewedStaff.body).accessToken}`,
+        )
+        .expect(200);
+      expect(meResponseSchema.parse(staffMe.body).role).toBe('ADMIN');
+
+      const renewedCustomer = await refreshAs('customer', jar).expect(200);
+      expect(cookieValue(renewedCustomer, 'refresh_token')).toBeTruthy();
+
+      // 관리자 쪽 로그아웃은 관리자 쿠키만 지운다
+      const jar2 = `refresh_token=${cookieValue(renewedCustomer, 'refresh_token')}; refresh_token_staff=${cookieValue(renewedStaff, 'refresh_token_staff')}`;
+      const out = await logoutAs('backoffice', jar2).expect(204);
+      expect(cookieValue(out, 'refresh_token_staff')).toBe('');
+      expect(cookieValue(out, 'refresh_token')).toBeUndefined();
+      await refreshAs('backoffice', jar2).expect(401);
+      await refreshAs('customer', jar2).expect(200);
+    });
+
+    it('헤더가 없으면 고객 쪽으로 보고, 다른 쪽 계정의 토큰으로는 갱신되지 않는다', async () => {
+      await staffAccount('legacy-staff', 'OPERATOR');
+      const staff = await loginAs(email('legacy-staff'), 'backoffice').expect(
+        200,
+      );
+      const token = cookieValue(staff, 'refresh_token_staff')!;
+      // 관리자 쿠키가 생기기 전 운영자가 받은 고객 쿠키처럼, 관리자 토큰을 고객 쿠키 이름으로 보낸다
+      expect(code(await refresh(token).expect(401))).toBe('UNAUTHORIZED');
+      // 끊긴 묶음이라 관리자 쪽으로도 더 쓰지 못하고 다시 로그인한다
+      await refreshAs('backoffice', `refresh_token_staff=${token}`).expect(401);
+    });
+  });
+
   it('이메일 단위가 막혀도 신뢰 기기는 로그인되고, 쿠키 없는 시도만 429', async () => {
     const res = await signup(email('device')).expect(201);
     const name = setCookieNames(res).find((n) =>

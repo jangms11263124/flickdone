@@ -61,6 +61,12 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
       { type: 'apiKey', in: 'cookie' },
       'refresh_token',
     )
+    // 운영자 · 관리자 refresh 쿠키. 고객 쿠키와 나눠 한 브라우저에서 두 로그인을 함께 유지한다 (X-Auth-Audience)
+    .addCookieAuth(
+      'refresh_token_staff',
+      { type: 'apiKey', in: 'cookie' },
+      'refresh_token_staff',
+    )
     .build();
   return SwaggerModule.createDocument(app, config);
 }

@@ -294,6 +294,19 @@
         "operationId": "AuthController_login",
         "parameters": [
           {
+            "name": "X-Auth-Audience",
+            "in": "header",
+            "description": "로그인 창. 주면 그쪽 계정만 받는다(고객 창에 운영자 · 관리자, 관리자 창에 고객이면 403). 쿠키는 계정 역할 쪽으로 발급",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "customer",
+                "backoffice"
+              ]
+            }
+          },
+          {
             "name": "X-Requested-With",
             "in": "header",
             "description": "CSRF 방어. 비어 있지 않은 값",
@@ -336,7 +349,7 @@
         },
         "responses": {
           "200": {
-            "description": "refresh·신뢰 기기 쿠키 발급",
+            "description": "refresh·신뢰 기기 쿠키 발급. refresh 쿠키는 고객이면 refresh_token, 운영자·관리자면 refresh_token_staff",
             "content": {
               "application/json": {
                 "schema": {
@@ -467,7 +480,7 @@
             }
           },
           "403": {
-            "description": "FORBIDDEN (X-Requested-With 헤더 없음)",
+            "description": "WRONG_LOGIN_AUDIENCE (details.role: 그 계정의 역할. 쿠키를 주지 않음)\n\nFORBIDDEN (X-Requested-With 헤더 없음)",
             "content": {
               "application/json": {
                 "schema": {
@@ -558,6 +571,19 @@
             "schema": {
               "type": "string",
               "example": "XMLHttpRequest"
+            }
+          },
+          {
+            "name": "X-Auth-Audience",
+            "in": "header",
+            "description": "어느 쪽 로그인인지. backoffice면 운영자 · 관리자 refresh 쿠키(refresh_token_staff), 없거나 customer면 고객 쿠키(refresh_token)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "customer",
+                "backoffice"
+              ]
             }
           }
         ],
@@ -665,6 +691,9 @@
         },
         "security": [
           {
+            "refresh_token_staff": []
+          },
+          {
             "refresh_token": []
           }
         ],
@@ -686,11 +715,24 @@
               "type": "string",
               "example": "XMLHttpRequest"
             }
+          },
+          {
+            "name": "X-Auth-Audience",
+            "in": "header",
+            "description": "어느 쪽 로그인인지. backoffice면 운영자 · 관리자 refresh 쿠키(refresh_token_staff), 없거나 customer면 고객 쿠키(refresh_token)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "customer",
+                "backoffice"
+              ]
+            }
           }
         ],
         "responses": {
           "204": {
-            "description": "로그인 묶음 폐기, 쿠키 삭제. 쿠키가 없어도 204"
+            "description": "그쪽(X-Auth-Audience) 로그인 묶음 폐기, 그 쿠키 삭제. 다른 쪽 로그인은 그대로. 쿠키가 없어도 204"
           },
           "403": {
             "description": "FORBIDDEN (X-Requested-With 헤더 없음)",
@@ -731,6 +773,9 @@
           }
         },
         "security": [
+          {
+            "refresh_token_staff": []
+          },
           {
             "refresh_token": []
           }
@@ -7406,6 +7451,68 @@
                     "reviewNotice": {
                       "nullable": true,
                       "type": "string"
+                    },
+                    "reviewReasons": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "DFM_FAIL",
+                              "MIN_WALL_UNCERTAIN",
+                              "ANALYSIS_FAILED",
+                              "QUANTITY_LIMIT",
+                              "DUE_DATE_TOO_SHORT",
+                              "HIGH_AMOUNT",
+                              "MANUAL_PRICE_CHANGE",
+                              "OTHER"
+                            ]
+                          },
+                          "itemNo": {
+                            "nullable": true,
+                            "description": "품목 사유면 품목 번호, 견적 전체 사유면 null",
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "ruleCode": {
+                            "nullable": true,
+                            "description": "DFM_FAIL이면 제작 어려움(FAIL) 규칙. 규칙을 모르면 null",
+                            "type": "string",
+                            "enum": [
+                              "BUILD_VOLUME",
+                              "MESH_ERROR",
+                              "MIN_WALL",
+                              "MIN_FEATURE",
+                              "OVERHANG",
+                              "ENCLOSED_CAVITY"
+                            ]
+                          },
+                          "threshold": {
+                            "nullable": true,
+                            "description": "DFM_FAIL 규칙의 기준값(MIN_WALL은 mm). 없으면 null",
+                            "type": "number"
+                          },
+                          "limitKrw": {
+                            "nullable": true,
+                            "description": "HIGH_AMOUNT의 검토 기준 금액(부가세 전, 이상). 그 밖은 null",
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "itemNo",
+                          "ruleCode",
+                          "threshold",
+                          "limitKrw"
+                        ],
+                        "additionalProperties": false,
+                        "description": "운영자 확인 사유 (고객 화면 태그용)"
+                      }
                     }
                   },
                   "required": [
@@ -7414,7 +7521,8 @@
                     "summary",
                     "reviewRequired",
                     "reviewItemNos",
-                    "reviewNotice"
+                    "reviewNotice",
+                    "reviewReasons"
                   ],
                   "additionalProperties": false
                 }
@@ -8455,7 +8563,7 @@
             }
           },
           "409": {
-            "description": "QUOTE_NOT_READY · QUOTE_NOT_EDITABLE · REVIEW_CONFIRMATION_REQUIRED (details.reviewNotice·reviewItemNos) · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS",
+            "description": "QUOTE_NOT_READY · QUOTE_NOT_EDITABLE · REVIEW_CONFIRMATION_REQUIRED (details.reviewNotice·reviewItemNos·reviewReasons) · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS",
             "content": {
               "application/json": {
                 "schema": {
@@ -9411,7 +9519,7 @@
             }
           },
           "409": {
-            "description": "QUOTE_NOT_EDITABLE · QUOTE_REVISION_CHANGED · QUOTE_NOT_READY · REVIEW_CONFIRMATION_REQUIRED (details.reviewNotice·reviewItemNos) · FILE_NOT_READY · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS",
+            "description": "QUOTE_NOT_EDITABLE · QUOTE_REVISION_CHANGED · QUOTE_NOT_READY · REVIEW_CONFIRMATION_REQUIRED (details.reviewNotice·reviewItemNos·reviewReasons) · FILE_NOT_READY · IDEMPOTENCY_KEY_REUSED · IDEMPOTENCY_KEY_IN_PROGRESS",
             "content": {
               "application/json": {
                 "schema": {
@@ -29246,6 +29354,15 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 24
+                  },
+                  "previousTexts": {
+                    "maxItems": 39,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
                   }
                 },
                 "required": [
@@ -39566,6 +39683,11 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "refresh_token"
+      },
+      "refresh_token_staff": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "refresh_token_staff"
       }
     },
     "schemas": {}

@@ -1599,6 +1599,8 @@ export interface operations {
     parameters: {
       query?: never;
       header: {
+        /** @description 로그인 창. 주면 그쪽 계정만 받는다(고객 창에 운영자 · 관리자, 관리자 창에 고객이면 403). 쿠키는 계정 역할 쪽으로 발급 */
+        'X-Auth-Audience'?: 'customer' | 'backoffice';
         /** @description CSRF 방어. 비어 있지 않은 값 */
         'X-Requested-With': string;
       };
@@ -1617,7 +1619,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description refresh·신뢰 기기 쿠키 발급 */
+      /** @description refresh·신뢰 기기 쿠키 발급. refresh 쿠키는 고객이면 refresh_token, 운영자·관리자면 refresh_token_staff */
       200: {
         headers: {
           [name: string]: unknown;
@@ -1671,7 +1673,11 @@ export interface operations {
           };
         };
       };
-      /** @description FORBIDDEN (X-Requested-With 헤더 없음) */
+      /**
+       * @description WRONG_LOGIN_AUDIENCE (details.role: 그 계정의 역할. 쿠키를 주지 않음)
+       *
+       *     FORBIDDEN (X-Requested-With 헤더 없음)
+       */
       403: {
         headers: {
           [name: string]: unknown;
@@ -1713,6 +1719,8 @@ export interface operations {
       header: {
         /** @description CSRF 방어. 비어 있지 않은 값 */
         'X-Requested-With': string;
+        /** @description 어느 쪽 로그인인지. backoffice면 운영자 · 관리자 refresh 쿠키(refresh_token_staff), 없거나 customer면 고객 쿠키(refresh_token) */
+        'X-Auth-Audience'?: 'customer' | 'backoffice';
       };
       path?: never;
       cookie?: never;
@@ -1774,13 +1782,15 @@ export interface operations {
       header: {
         /** @description CSRF 방어. 비어 있지 않은 값 */
         'X-Requested-With': string;
+        /** @description 어느 쪽 로그인인지. backoffice면 운영자 · 관리자 refresh 쿠키(refresh_token_staff), 없거나 customer면 고객 쿠키(refresh_token) */
+        'X-Auth-Audience'?: 'customer' | 'backoffice';
       };
       path?: never;
       cookie?: never;
     };
     requestBody?: never;
     responses: {
-      /** @description 로그인 묶음 폐기, 쿠키 삭제. 쿠키가 없어도 204 */
+      /** @description 그쪽(X-Auth-Audience) 로그인 묶음 폐기, 그 쿠키 삭제. 다른 쪽 로그인은 그대로. 쿠키가 없어도 204 */
       204: {
         headers: {
           [name: string]: unknown;

@@ -113,8 +113,12 @@ export async function registerAndLogin(
   const cookies = z
     .object({ 'set-cookie': z.array(z.string()) })
     .parse(response.headers)['set-cookie'];
+  // 고객은 refresh_token, 운영자 · 관리자는 refresh_token_staff (한 브라우저에서 두 로그인을 따로 유지)
+  const audience = role === 'CUSTOMER' ? 'customer' : 'backoffice';
+  const cookieName =
+    audience === 'customer' ? 'refresh_token' : 'refresh_token_staff';
   const refreshCookie = cookies
-    .find((cookie) => cookie.startsWith('refresh_token='))
+    .find((cookie) => cookie.startsWith(`${cookieName}=`))
     ?.split(';')[0];
   if (!refreshCookie) throw new Error('로그인 refresh 쿠키 누락');
   return {
@@ -122,6 +126,8 @@ export async function registerAndLogin(
     password,
     session,
     refreshCookie,
+    /** refresh · logout에 X-Auth-Audience로 실을 로그인 쪽 */
+    audience,
     authorization: `Bearer ${session.accessToken}`,
   };
 }

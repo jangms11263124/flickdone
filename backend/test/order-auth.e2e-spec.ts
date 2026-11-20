@@ -111,6 +111,7 @@ describe('Jira 45 실제 로그인 JWT → 주문 검토·제작 대기 연동',
       const refresh = await request(harness.app.getHttpServer())
         .post('/api/v1/auth/refresh')
         .set(CSRF_HEADER, 'XMLHttpRequest')
+        .set('X-Auth-Audience', fixture.staff.audience)
         .set('Cookie', fixture.staff.refreshCookie)
         .expect(200);
       const renewed = refreshResponseSchema.parse(refresh.body);
