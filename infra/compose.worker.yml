@@ -6,8 +6,8 @@ services:
     env_file: ./analysis.env
     restart: unless-stopped
     init: true
-    mem_limit: 7g
-    memswap_limit: 7g
+    mem_limit: 5g
+    memswap_limit: 5g
     stop_grace_period: 16m
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -20,8 +20,8 @@ services:
     env_file: ./nl3d.env
     restart: unless-stopped
     init: true
-    mem_limit: 7g
-    memswap_limit: 7g
+    mem_limit: 8g
+    memswap_limit: 8g
     stop_grace_period: 11m
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

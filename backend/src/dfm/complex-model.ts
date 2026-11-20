@@ -21,7 +21,7 @@ export const PIN_LIMIT_REASONS: readonly string[] = [
 
 /**
  * 워커가 형상 분석을 끝내지 못하고 남긴 실패 코드(`analysis_jobs.last_error`) 중 복잡한 모델인 것.
- * MODEL_TOO_COMPLEX: 메시 검사 상한 · 분석 기한(240초) 초과. ANALYZER_MEMORY_LIMIT: 단독 실행(6GiB)에서도 메모리 초과
+ * MODEL_TOO_COMPLEX: 메시 검사 상한 · 분석 기한(240초) 초과. ANALYZER_MEMORY_LIMIT: 단독 실행(5GiB)에서도 메모리 초과
  */
 export const COMPLEX_FAILURE_CODES: readonly string[] = [
   'MODEL_TOO_COMPLEX',

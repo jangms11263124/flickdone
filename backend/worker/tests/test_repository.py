@@ -164,7 +164,7 @@ class RepositoryTests(unittest.TestCase):
         self.assertIsNotNone(row["finished_at"])
 
     def test_single_attempt_keeps_one_alone_rerun_after_parallel_memory_limit(self):
-        # 작은 파일의 동시 실행(2GiB) 메모리 초과만 단독(6GiB)으로 한 번 더 돌린다
+        # 작은 파일의 동시 실행(2GiB) 메모리 초과만 단독(5GiB)으로 한 번 더 돌린다
         execute = Mock(
             side_effect=[
                 WorkerError("ANALYZER_MEMORY_LIMIT"),

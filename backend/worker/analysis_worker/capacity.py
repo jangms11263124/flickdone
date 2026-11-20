@@ -117,6 +117,6 @@ class AnalysisCapacity:
                     worker="analysis", job=claim.request.job_id, attempt=claim.attempt
                 ).info(
                     "JOB_MEMORY_FALLBACK",
-                    memory_mib=MESH_MAX_RSS_BYTES // 1024**2,
+                    memory_mib=5120,
                 )
             raise

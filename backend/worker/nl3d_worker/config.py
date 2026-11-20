@@ -12,8 +12,8 @@ from analysis_worker.config import (
 from analysis_worker.models import WorkerError
 from nl3d_cpu import STAGE_VERSION
 
-# 자식 RSS 기본·최대값. 컨테이너 한도(infra/compose.worker.yml 7g)에서 부모 몫 약 1GiB를 남긴다
-RSS_LIMIT_MIB = 6144
+# 자식 RSS 기본·최대값. 컨테이너 한도(infra/compose.worker.yml 8g)에서 부모 몫 약 1GiB를 남긴다
+RSS_LIMIT_MIB = 7168
 
 
 @dataclass(frozen=True)
