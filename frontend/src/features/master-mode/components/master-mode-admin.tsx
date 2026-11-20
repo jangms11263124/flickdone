@@ -13,6 +13,7 @@ import {
   completeDemoModel,
   DEMO_DELAY_RANGE,
   fetchDemoSettings,
+  reanalyzeDemoModel,
   requestDemoModelUpload,
   updateDemoSettings,
   type DemoSettings,
@@ -56,7 +57,9 @@ export function MasterModeAdmin() {
   const [form, setForm] = useState<DemoForm | null>(null);
   const [errors, setErrors] = useState<DemoFormErrors>({});
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [busy, setBusy] = useState<'save' | 'toggle' | 'upload' | null>(null);
+  const [busy, setBusy] = useState<
+    'save' | 'toggle' | 'upload' | 'reanalyze' | null
+  >(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const apply = useCallback((settings: DemoSettings, resetForm: boolean) => {
@@ -158,6 +161,16 @@ export function MasterModeAdmin() {
       saveFailure,
     );
 
+  const reanalyze = () =>
+    void run(
+      'reanalyze',
+      async () => ({
+        settings: await reanalyzeDemoModel(),
+        text: '다시 분석을 요청했어요. 끝나면 자동으로 쓸 수 있어요.',
+      }),
+      () => '다시 분석을 요청하지 못했어요. 다시 시도해주세요.',
+    );
+
   const upload = (file: File) => {
     const problem = modelFileProblem(file);
     if (problem) {
@@ -179,6 +192,7 @@ export function MasterModeAdmin() {
   };
 
   const settings = state.status === 'ready' ? state.settings : null;
+  const outdated = settings?.blockers.includes('ANALYSIS_OUTDATED') ?? false;
   const field = (key: keyof DemoForm) => ({
     value: form?.[key] ?? '',
     onChange: (
@@ -233,12 +247,28 @@ export function MasterModeAdmin() {
         )}
         {settings && (
           <>
-            {!settings.enabled && settings.blockers.length > 0 && (
-              <ul className="grid gap-1 rounded-field bg-warning-bg px-4 py-3 text-label text-warning">
-                {settings.blockers.map((blocker) => (
-                  <li key={blocker}>{BLOCKER_TEXT[blocker]}</li>
-                ))}
-              </ul>
+            {settings.blockers.length > 0 && (
+              // 켜져 있는데 준비가 깨지면(배포로 분석기 버전이 바뀌는 등) 고객 요청이 평소대로 만들어지므로 빨갛게 알린다
+              <div
+                role={settings.enabled ? 'alert' : undefined}
+                className={
+                  settings.enabled
+                    ? 'grid gap-1 rounded-field bg-danger-bg px-4 py-3 text-label text-danger'
+                    : 'grid gap-1 rounded-field bg-warning-bg px-4 py-3 text-label text-warning'
+                }
+              >
+                {settings.enabled && (
+                  <p className="font-semibold">
+                    켜져 있지만 아래를 해결할 때까지 말로 만들기는 평소대로
+                    만들어요.
+                  </p>
+                )}
+                <ul className="grid gap-1">
+                  {settings.blockers.map((blocker) => (
+                    <li key={blocker}>{BLOCKER_TEXT[blocker]}</li>
+                  ))}
+                </ul>
+              </div>
             )}
 
             <section aria-labelledby="demo-model" className={SECTION}>
@@ -246,14 +276,32 @@ export function MasterModeAdmin() {
                 <h2 id="demo-model" className="text-title font-semibold">
                   시연 모델
                 </h2>
-                {settings.model?.analysisStatus && (
-                  <Badge
-                    tone={
-                      ANALYSIS[settings.model.analysisStatus]?.tone ?? 'neutral'
-                    }
+                {outdated ? (
+                  <Badge tone="warning">다시 분석 필요</Badge>
+                ) : (
+                  settings.model?.analysisStatus && (
+                    <Badge
+                      tone={
+                        ANALYSIS[settings.model.analysisStatus]?.tone ??
+                        'neutral'
+                      }
+                    >
+                      {ANALYSIS[settings.model.analysisStatus]?.text}
+                    </Badge>
+                  )
+                )}
+                {(outdated ||
+                  settings.blockers.includes('ANALYSIS_FAILED')) && (
+                  <Button
+                    size="sm"
+                    variant="soft"
+                    loading={busy === 'reanalyze'}
+                    loadingText="요청 중"
+                    disabled={busy !== null}
+                    onClick={reanalyze}
                   >
-                    {ANALYSIS[settings.model.analysisStatus]?.text}
-                  </Badge>
+                    다시 분석
+                  </Button>
                 )}
                 <Button
                   className="ml-auto"

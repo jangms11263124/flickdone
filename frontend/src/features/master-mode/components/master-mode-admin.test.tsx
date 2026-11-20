@@ -13,6 +13,7 @@ import { MasterModeAdmin } from './master-mode-admin';
 const api = vi.hoisted(() => ({
   fetchDemoSettings: vi.fn(),
   updateDemoSettings: vi.fn(),
+  reanalyzeDemoModel: vi.fn(),
   requestDemoModelUpload: vi.fn(),
   completeDemoModel: vi.fn(),
 }));
@@ -79,5 +80,26 @@ describe('마스터 모드 켜기 · 끄기 스위치', () => {
     await waitFor(() =>
       expect(api.updateDemoSettings).toHaveBeenCalledWith({ enabled: false }),
     );
+  });
+
+  it('켜져 있는데 분석기 버전이 바뀌었으면 경고하고, 다시 분석을 요청한다', async () => {
+    api.fetchDemoSettings.mockResolvedValue(
+      settings({ enabled: true, blockers: ['ANALYSIS_OUTDATED'] }),
+    );
+    api.reanalyzeDemoModel.mockResolvedValue(
+      settings({
+        enabled: true,
+        blockers: ['ANALYZING'],
+        model: { ...settings().model!, analysisStatus: 'QUEUED' },
+      }),
+    );
+    render(<MasterModeAdmin />);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('평소대로 만들어요');
+    expect(alert.textContent).toContain('분석기 버전이 바뀌어');
+    expect(screen.getByText('다시 분석 필요')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '다시 분석' }));
+    await waitFor(() => expect(api.reanalyzeDemoModel).toHaveBeenCalled());
+    expect(await screen.findByText('분석 대기')).toBeTruthy();
   });
 });

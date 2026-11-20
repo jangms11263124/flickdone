@@ -45,3 +45,8 @@ export function completeDemoModel(
     body: { uploadKey, fileName },
   });
 }
+
+/** 지금 시연 모델을 다시 분석한다(분석기 버전이 바뀌었을 때). 켜짐 · 꺼짐은 그대로 */
+export function reanalyzeDemoModel(): Promise<DemoSettings> {
+  return apiRequest('/admin/master-mode/model/reanalyze', { method: 'POST' });
+}

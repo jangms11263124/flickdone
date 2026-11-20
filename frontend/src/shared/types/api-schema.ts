@@ -1347,6 +1347,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/master-mode/model/reanalyze': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['MasterModeAdminController_reanalyze'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/exhibits': {
     parameters: {
       query?: never;
@@ -14640,6 +14656,7 @@ export interface operations {
             blockers: (
               | 'NO_MODEL'
               | 'ANALYZING'
+              | 'ANALYSIS_OUTDATED'
               | 'ANALYSIS_FAILED'
               | 'NO_NAME'
               | 'NO_CUSTOMERS'
@@ -14740,6 +14757,7 @@ export interface operations {
             blockers: (
               | 'NO_MODEL'
               | 'ANALYZING'
+              | 'ANALYSIS_OUTDATED'
               | 'ANALYSIS_FAILED'
               | 'NO_NAME'
               | 'NO_CUSTOMERS'
@@ -14971,6 +14989,7 @@ export interface operations {
             blockers: (
               | 'NO_MODEL'
               | 'ANALYZING'
+              | 'ANALYSIS_OUTDATED'
               | 'ANALYSIS_FAILED'
               | 'NO_NAME'
               | 'NO_CUSTOMERS'
@@ -15084,6 +15103,112 @@ export interface operations {
       };
       /** @description STORAGE_UNAVAILABLE */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  MasterModeAdminController_reanalyze: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 지금 시연 모델을 다시 분석한다(배포로 분석기 버전이 바뀌었을 때). 이미 분석 중이면 그대로. 켜짐 · 꺼짐은 바꾸지 않는다 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            enabled: boolean;
+            delaySeconds: number;
+            subjectKo: string | null;
+            customers: {
+              email: string;
+              name: string | null;
+            }[];
+            model: {
+              fileName: string | null;
+              bboxMm: {
+                x: number;
+                y: number;
+                z: number;
+              };
+              triangleCount: number;
+              /** @enum {string|null} */
+              analysisStatus:
+                | 'QUEUED'
+                | 'RUNNING'
+                | 'SUCCEEDED'
+                | 'FAILED'
+                | null;
+            } | null;
+            /** @description 켤 수 없는 까닭. 비어 있으면 켤 수 있다 */
+            blockers: (
+              | 'NO_MODEL'
+              | 'ANALYZING'
+              | 'ANALYSIS_OUTDATED'
+              | 'ANALYSIS_FAILED'
+              | 'NO_NAME'
+              | 'NO_CUSTOMERS'
+            )[];
+            /** Format: date-time */
+            updatedAt: string | null;
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (관리자가 아닌 계정) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description MASTER_MODE_NO_MODEL (올린 시연 모델이 없음) */
+      409: {
         headers: {
           [name: string]: unknown;
         };
