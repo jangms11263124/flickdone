@@ -152,6 +152,7 @@ def _batch_observations(mesh, settings, start, stop, scene, candidates=None):
         evidence_out=evidence,
         ray_scene=scene,
         defer_refinement_check=True,
+        defer_resolution_check=True,
     )
     if (
         len(values) != len(points)
@@ -161,6 +162,7 @@ def _batch_observations(mesh, settings, start, stop, scene, candidates=None):
         raise WallMeasurementError("INVALID_LOCAL_WALL_SAMPLES")
     mismatch = evidence.get("refinementMismatch")
     unresolved = evidence.get("refinementUnresolved")
+    below = evidence.get("belowNumericResolution")
     if (
         not evidence
         or len(evidence["normalDotMax"]) != len(values)
@@ -168,6 +170,8 @@ def _batch_observations(mesh, settings, start, stop, scene, candidates=None):
         or len(mismatch) != len(values)
         or unresolved is None
         or len(unresolved) != len(values)
+        or below is None
+        or len(below) != len(values)
     ):
         raise WallMeasurementError("LOCAL_WALL_HIT_EVIDENCE_MISSING")
     keep = evidence["normalDotMax"] <= settings.local_normal_dot_max
@@ -181,6 +185,10 @@ def _batch_observations(mesh, settings, start, stop, scene, candidates=None):
         raise WallMeasurementError("RAY_REFINEMENT_MISMATCH")
     if np.any(keep & unresolved):
         raise WallMeasurementError("RAY_REFINEMENT_OUTSIDE_TRIANGLE")
+    # 수치 보호 해상도 이하 거리도 인정 표본일 때만 전체 실패다. 날카로운 볼록 테두리(구멍 가장자리 등)를
+    # 스친 제외 표본은 판정에 쓰지 않으므로 세기만 한다. P01은 436에서 같은 규칙이다 (211 남은 일)
+    if np.any(keep & below):
+        raise WallMeasurementError("WALL_BELOW_NUMERIC_RESOLUTION")
     raw_index = int(np.argmin(values))
     data = {
         "allFaceProbesCompleted": True,
@@ -189,6 +197,7 @@ def _batch_observations(mesh, settings, start, stop, scene, candidates=None):
         "excludedProbeCount": int((~keep).sum()),
         "excludedRefinementMismatchCount": int((~keep & mismatch).sum()),
         "excludedRefinementUnresolvedCount": int((~keep & unresolved).sum()),
+        "excludedBelowResolutionCount": int((~keep & below).sum()),
         "rawMinimumObservedMm": float(values[raw_index]),
         "rawWitness": _witness(points, normals, values, ids, evidence, raw_index),
         "numericResolutionEstimateMm": float(resolution),
@@ -244,6 +253,7 @@ def _merge_observations(total, batch):
         "excludedProbeCount",
         "excludedRefinementMismatchCount",
         "excludedRefinementUnresolvedCount",
+        "excludedBelowResolutionCount",
     ):
         total[name] = total.get(name, 0) + batch[name]
     for value, witness in (
@@ -452,6 +462,7 @@ def inspect_local_wall(mesh, inspection, settings, clock=time.monotonic, pin_out
         "excludedProbeCount": 0,
         "excludedRefinementMismatchCount": 0,
         "excludedRefinementUnresolvedCount": 0,
+        "excludedBelowResolutionCount": 0,
         "rawMinimumObservedMm": None,
         "rawWitness": None,
         "excludedObservation": None,

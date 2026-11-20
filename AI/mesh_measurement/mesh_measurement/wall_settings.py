@@ -15,7 +15,7 @@ PIN_SPLIT_METHODS = {
 }
 PIN_SPLIT_METHOD = PIN_SPLIT_METHODS["skeleton"]  # 기본값
 
-WALL_VERSION = "wall-0.5.3"
+WALL_VERSION = "wall-0.5.4"
 LOCAL_WALL_RESOURCE_TIMEOUT_SECONDS = 120.0
 WALL_METHOD = "area-stratified-inward-normal-ray-f64-refinement-v1"
 LOCAL_WALL_METHOD = "all-faces-seven-opposing-refined-targets-provisional-v2"

@@ -7,8 +7,19 @@ from .mesh_diagnostics import diagnose_mesh, mesh_problem_codes
 from .measurement import MeasurementError
 
 
+def _surface_area(mesh, diagnostics):
+    """표면 넓이. 같은 삼각형이 두 번 들어 있으면 한 번만 센다.
+
+    중복 면 제거(REMOVE_DUPLICATE_FACES)는 모양을 바꾸지 않는데, 원본 넓이에 중복을 그대로 더하면
+    중복을 지운 만큼이 '넓이 변화'로 잡혀 정상 수리가 EXCESSIVE_REPAIR_CHANGE로 거절됐다.
+    """
+    if not diagnostics["duplicateFaceCount"]:
+        return float(mesh.area)
+    return float(np.sum(mesh.area_faces[mesh.unique_faces()]))
+
+
 def repair_changes(original, candidate, original_diagnostics):
-    old_area = float(original.area)
+    old_area = _surface_area(original, original_diagnostics)
     volume_delta = None
     if (
         original_diagnostics["isWatertight"]
