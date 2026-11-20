@@ -85,13 +85,22 @@ authChannel?.addEventListener('message', (event: MessageEvent) => {
 });
 
 let restoring: Promise<void> | null = null;
+/**
+ * 쪽을 넘어갈 때마다 올린다. 되살리기 · 로그인은 시작할 때 값을 기억하고, 기다리는 사이 값이 바뀌었으면
+ * 로그인 상태 · 토큰을 건드리지 않고 끝낸다. 앞 쪽의 늦은 응답이 새 쪽 로그인을 지우거나(401 → 비회원)
+ * 다른 쪽 사용자로 덮지 않게 한다 (MR !451 리뷰 P3)
+ */
+let generation = 0;
+const isStale = (started: number) => started !== generation;
 
 /**
  * 탭이 고객 · 관리자 쪽을 넘어가면(주소가 /backoffice 안팎으로 바뀜) 그쪽 쿠키로 로그인을 다시 되살리게 한다.
- * 바뀌었으면 로그인 상태를 loading으로 되돌리고 true. 앞 쪽 토큰은 access-token이 지운다. 되살리기는 부르는 쪽이 restoreSession으로 한다
+ * 바뀌었으면 로그인 상태를 loading으로 되돌리고 true. 앞 쪽 토큰은 access-token이 지운다. 되살리기는 부르는 쪽이 restoreSession으로 한다.
+ * 앞 쪽에서 진행 중이던 되살리기는 끝나도 결과를 버린다(generation)
  */
 export function switchSessionAudience(next: AuthAudience): boolean {
   if (!setAuthAudience(next)) return false;
+  generation += 1;
   restoring = null;
   restoreClaimFailures = 0;
   useSessionStore.setState({ status: 'loading', user: null });
@@ -106,11 +115,15 @@ const RESTORE_CLAIM_TRIES = 3;
  * 401이면 비회원, 네트워크·서버 오류면 loading으로 두고 오류를 던진다(부르는 쪽이 다시 시도).
  * 로그인 직후 가져오지 못한 견적이 이 탭에 남아 있으면 로그인 상태로 바꾸기 전에 먼저 가져온다.
  * 로그인 화면은 로그인 상태가 되자마자 그 견적으로 옮겨 가므로, 가져오기가 끝나기 전에는 로그인 상태로 두지 않는다.
- * 가져오기만 계속 실패하면(서버 오류) 이 탭이 빈 화면에 머물지 않게 몇 번 뒤 포기하고 로그인한다
+ * 가져오기만 계속 실패하면(서버 오류) 이 탭이 빈 화면에 머물지 않게 몇 번 뒤 포기하고 로그인한다.
+ * 기다리는 사이 탭이 다른 쪽으로 넘어가면(switchSessionAudience) 결과를 버리고 오류도 던지지 않는다. 새 쪽 되살리기가 상태를 정한다
  */
 export function restoreSession(): Promise<void> {
-  restoring ??= (async () => {
+  if (restoring) return restoring;
+  const started = generation;
+  const run: Promise<void> = (async () => {
     const token = await refreshAccessToken(); // 401이면 null
+    if (isStale(started)) return;
     if (!token) {
       endLocalSession();
       return;
@@ -119,18 +132,23 @@ export function restoreSession(): Promise<void> {
     try {
       await claimQuote(quoteNo);
     } catch (error) {
+      if (isStale(started)) return;
       restoreClaimFailures += 1;
       if (restoreClaimFailures < RESTORE_CLAIM_TRIES) throw error;
       // 포기한다. 그 견적은 비회원 세션에 남고, 회원으로 열면 그 화면이 "다시 가져오기"를 보인다
       setPendingClaim(null);
       setFailedClaim(quoteNo);
     }
-    await loadUser();
+    if (isStale(started)) return;
+    await loadUser(started);
   })().catch((error: unknown) => {
-    restoring = null;
+    // 새 쪽 되살리기가 이미 restoring을 차지했으면 지우지 않는다
+    if (restoring === run) restoring = null;
+    if (isStale(started)) return;
     throw error;
   });
-  return restoring;
+  restoring = run;
+  return run;
 }
 
 /**
@@ -183,6 +201,7 @@ export async function startSession(
   accessToken: string,
   claimQuoteNo?: string | null,
 ): Promise<void> {
+  const started = generation;
   setAccessToken(accessToken);
   // 가져오기로 비회원 세션이 닫힐 수 있어, 로그아웃 뒤 비회원 요청은 세션부터 다시 연다
   resetGuestSession();
@@ -191,7 +210,7 @@ export async function startSession(
   setFailedClaim(null);
   try {
     await claimQuote(claimQuoteNo ?? null);
-    await loadUser();
+    await loadUser(started);
   } catch (error) {
     // 화면은 로그인 전인데 토큰만 남아 요청이 로그인한 사람으로 나가지 않게
     setAccessToken(null);
@@ -278,20 +297,22 @@ export async function recheckSession(): Promise<void> {
   }
 }
 
-async function loadUser(): Promise<void> {
-  const user = await fetchUser();
-  if (user) useSessionStore.setState({ status: 'authenticated', user });
-}
-
-/** 내 정보. 로그인이 끝났으면(GET /me 401) 비회원으로 바꾸고 null */
-async function fetchUser(): Promise<SessionUser | null> {
+/**
+ * 내 정보로 로그인 상태를 채운다. 로그인이 끝났으면(GET /me 401) 비회원으로 바꾼다.
+ * started(되살리기 · 로그인을 시작한 때의 generation)를 주면, 기다리는 사이 탭이 다른 쪽으로 넘어갔을 때 상태를 건드리지 않는다
+ */
+async function loadUser(started = generation): Promise<void> {
+  let user: SessionUser;
   try {
-    return await fetchMe();
+    user = await fetchMe();
   } catch (error) {
+    if (isStale(started)) return;
     if (isApiError(error) && error.status === 401) {
       endLocalSession();
-      return null;
+      return;
     }
     throw error;
   }
+  if (isStale(started)) return;
+  useSessionStore.setState({ status: 'authenticated', user });
 }
