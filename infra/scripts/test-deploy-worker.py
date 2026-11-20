@@ -123,7 +123,7 @@ exit "${MOCK_MAINT_EXIT:-0}"
                                          'MOCK_MAINT_EXIT': str(maintenance_code)}, timeout=20)
             self.assertEqual(result.returncode, code or cleanup_code or maintenance_code or save_code or checksum_code, result.stderr)
             if not code and not cleanup_code and not maintenance_code:
-                self.assertTrue((self.root / 'maintenance.log').read_text().rstrip().endswith('--prune-archives'))
+                self.assertTrue((self.root / 'maintenance.log').read_text().rstrip().endswith('--reclaim'))
             config = (self.root / 'ssh-config').read_text()
             self.assertIn('ProxyJump jump', config)
             self.assertIn('StrictHostKeyChecking yes', config)

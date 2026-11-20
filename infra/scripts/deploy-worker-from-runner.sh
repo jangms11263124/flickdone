@@ -51,7 +51,7 @@ ssh -F "$ssh_config" worker "python3 - worker '$environment'" \
 image_dir="$HOME/d110-images/$CI_COMMIT_SHA/$release_pipeline/worker"
 python3 infra/scripts/maintain-runner-storage.py --require-free
 mkdir -p "$image_dir"
-trap 'rm -f "$ssh_config"; python3 infra/scripts/maintain-runner-storage.py --prune-archives' EXIT
+trap 'rm -f "$ssh_config"; python3 infra/scripts/maintain-runner-storage.py --reclaim' EXIT
 docker build --progress=plain --build-arg PIP_CACHE_SCOPE=protected \
   -f backend/worker/Dockerfile -t "d110-cpu-worker:$image_tag" .
 docker save "d110-cpu-worker:$image_tag" | gzip > "$image_dir/cpu-worker-image.tar.gz.partial"

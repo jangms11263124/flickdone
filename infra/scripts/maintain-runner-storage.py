@@ -1,4 +1,4 @@
-"""Retain recent deployment archives; reclaim unused build cache under disk pressure."""
+"""Retain recent deployment archives; reclaim unused build cache under disk pressure, before and after builds."""
 import argparse
 import os
 import pathlib
@@ -29,12 +29,14 @@ def obsolete_releases(root):
     return [path for _, path in releases if path not in newest]
 
 
-def main(require_free=False, prune_archives=False):
+def main(require_free=False, prune_archives=False, reclaim=False):
     if os.environ.get('CI') != 'true':
         raise ValueError('This maintenance command runs only in CI')
     root = pathlib.Path.home() / 'd110-images'
     root.mkdir(exist_ok=True)
-    if not require_free and not prune_archives:
+    # reclaim: after a build, clean the same way as --require-free but never fail the job for low space
+    clean = require_free or reclaim
+    if not clean and not prune_archives:
         print(f'Runner free disk: {shutil.disk_usage(root).free // 1024**2} MiB')
         return
     for release in obsolete_releases(root):
@@ -42,7 +44,7 @@ def main(require_free=False, prune_archives=False):
             raise ValueError('Archive path escaped its root')
         shutil.rmtree(release)
         print(f'Removed old release: {release.parent.name}/{release.name}')
-    if not require_free:
+    if not clean:
         print(f'Runner free disk: {shutil.disk_usage(root).free // 1024**2} MiB')
         return
     free = shutil.disk_usage(root).free
@@ -60,6 +62,9 @@ def main(require_free=False, prune_archives=False):
         free = shutil.disk_usage(root).free
     print(f'Runner free disk: {free // 1024**2} MiB')
     if free < minimum_free:
+        if reclaim:
+            print('Runner remains below 7 GiB after cleanup; the next build checks again before it starts.')
+            return
         raise RuntimeError('Runner requires 7 GiB free before building; remove obsolete images or increase the disk.')
     if free < target_free:
         print('Runner cleanup target of 12 GiB was not reached; the 7 GiB build minimum is satisfied.')
@@ -69,5 +74,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--require-free', action='store_true', help='Clean storage and require 7 GiB before building')
     parser.add_argument('--prune-archives', action='store_true', help='Retain only the latest three archive pipelines without requiring build space')
+    parser.add_argument('--reclaim', action='store_true', help='After a build, prune archives and cache like --require-free without failing for low space')
     args = parser.parse_args()
-    main(args.require_free, args.prune_archives)
+    main(args.require_free, args.prune_archives, args.reclaim)

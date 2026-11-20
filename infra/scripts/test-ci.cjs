@@ -86,6 +86,11 @@ assert.ok(
     `${maintenance} --require-free`,
   ),
 );
+// 빌드가 남긴 캐시는 작업 끝(이미지 삭제 뒤)에 정리한다. 공간이 모자라도 작업을 실패시키지 않는 --reclaim
+assert.equal(
+  ci['.mr-image-cleanup'].after_script.at(-1),
+  `${maintenance} --reclaim`,
+);
 for (const file of ['build-release.sh', 'deploy-worker-from-runner.sh']) {
   const script = fs.readFileSync(`infra/scripts/${file}`, 'utf8');
   assert.ok(script.includes(`${maintenance} --require-free`));
@@ -185,7 +190,7 @@ for (const [environment, prepare, child, name] of [
   assert.equal(prepare.script[2], environment === 'dev'
     ? 'bash infra/scripts/deploy-from-runner.sh dev prepare "$RELEASE_PIPELINE_ID"'
     : 'bash infra/scripts/deploy-from-runner.sh qa');
-  assert.deepEqual(prepare.after_script, [`${maintenance} --prune-archives`]);
+  assert.deepEqual(prepare.after_script, [`${maintenance} --reclaim`]);
 }
 for (const dockerfile of ['backend/Dockerfile', 'frontend/Dockerfile']) {
   const contents = fs.readFileSync(dockerfile, 'utf8');
@@ -418,6 +423,15 @@ try {
       assert.equal(cleaned.status, 0, cleaned.stderr);
       const cleanupLog = fs.readFileSync(path.join(work, 'docker.log'), 'utf8');
       assert.equal(cleanupLog.includes('image rm '), exitCode === 0);
+      // 빌드가 실패해도 남긴 캐시를 정리한다
+      assert.ok(
+        fs
+          .readFileSync(path.join(work, 'maintenance.log'), 'utf8')
+          .trim()
+          .split('\n')
+          .at(-1)
+          .endsWith('--reclaim'),
+      );
       assert.ok(!cleanupLog.includes('image rm -f'));
       assert.ok(!fs.readdirSync(work).some((file) => file.endsWith('.tar.gz')));
     }

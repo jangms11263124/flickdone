@@ -141,6 +141,34 @@ class MaintenanceTest(unittest.TestCase):
                 module.main(require_free=True)
             self.assertEqual(run.call_count, 2)
 
+    def test_reclaim_after_build_cleans_like_require_free(self):
+        old = [self.release(n) for n in [1, 2]]
+        latest = [self.release(n) for n in [3, 4, 5]]
+        with patch.dict(os.environ, {'CI': 'true'}), patch.object(module.pathlib.Path, 'home', return_value=self.home),                 patch.object(module.shutil, 'disk_usage') as usage, patch.object(module.subprocess, 'run') as run:
+            usage.side_effect = [SimpleNamespace(free=9 * 1024**3), SimpleNamespace(free=12 * 1024**3)]
+            module.main(reclaim=True)
+        self.assertTrue(all(not p.exists() for p in old))
+        self.assertTrue(all(p.exists() for p in latest))
+        run.assert_called_once()
+        self.assertIn('type!=exec.cachemount', run.call_args.args[0])
+
+    def test_reclaim_does_not_fail_the_job_when_space_stays_low(self):
+        with patch.dict(os.environ, {'CI': 'true'}), patch.object(module.pathlib.Path, 'home', return_value=self.home),                 patch.object(module.shutil, 'disk_usage') as usage, patch.object(module.subprocess, 'run') as run:
+            usage.return_value.free = 7 * 1024**3 - 1
+            module.main(reclaim=True)
+            self.assertEqual(run.call_count, 2)
+
+    def test_reclaim_skips_cache_cleanup_at_target(self):
+        with patch.dict(os.environ, {'CI': 'true'}), patch.object(module.pathlib.Path, 'home', return_value=self.home),                 patch.object(module.shutil, 'disk_usage') as usage, patch.object(module.subprocess, 'run') as run:
+            usage.return_value.free = 12 * 1024**3
+            module.main(reclaim=True)
+            run.assert_not_called()
+
+    def test_reclaim_only_runs_in_ci(self):
+        with patch.dict(os.environ, {'CI': 'false'}):
+            with self.assertRaises(ValueError):
+                module.main(reclaim=True)
+
     def test_report_only_does_not_clean_or_fail_when_space_is_low(self):
         for number in range(1, 6):
             self.release(number)
