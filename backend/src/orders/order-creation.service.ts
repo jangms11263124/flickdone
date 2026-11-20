@@ -345,7 +345,7 @@ export class OrderCreationService {
             items.map((item) => item.id),
           ),
           eq(dfmResults.verdict, 'WARN'),
-          eq(dfmResults.ackRequired, true), // 핀 없는 미세 피처 안내는 동의 제외 (DFM-11)
+          eq(dfmResults.ackRequired, true), // 핀 없는 미세 피처 · 벽 두께 제외 관측 안내는 동의 제외 (DFM-11)
         ),
       );
     const warningItems = items

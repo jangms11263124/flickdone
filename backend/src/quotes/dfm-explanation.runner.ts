@@ -79,9 +79,12 @@ export function createDfmExplanationModel(
   );
 }
 
-/** 핀 분리로 나눈 미세 피처 문구는 AI 설명의 일반 미측정 문장으로 덮지 않는다 (DFM-11) */
+/**
+ * 핀 분리로 나눈 미세 피처 문구는 AI 설명의 일반 미측정 문장으로 덮지 않는다 (DFM-11).
+ * 벽 두께 제외 관측 안내도 AI가 '벽이 얇아요'로 바꾸면 뜻이 달라져 기본 문구를 둔다
+ */
 function explainable(checks: DfmCheck[]) {
-  return checks.filter((check) => !check.pinSplit);
+  return checks.filter((check) => !check.pinSplit && !check.wallNotice);
 }
 
 /**

@@ -220,7 +220,7 @@ export const dfmResults = pgTable('dfm_results', {
     .references(() => quoteRevisionItems.id),
   ruleCode: dfmRuleCode().notNull(),
   verdict: dfmVerdict().notNull(),
-  ackRequired: boolean().notNull().default(true), // WARN일 때 주문 동의 대상. 핀 없는 미세 피처 안내만 false (DFM-11)
+  ackRequired: boolean().notNull().default(true), // WARN일 때 주문 동의 대상. 핀 없는 미세 피처 안내(DFM-11) · 벽 두께 제외 관측 안내는 false
   measuredValue: numeric(),
   threshold: numeric(),
   explanation: text(), // 고객용 설명
