@@ -326,7 +326,7 @@ def describe(event, values, context=None):
         ]
         return _join("제작 검사 확인 필요", *parts, "운영자 검토로 넘김(가격은 계산)")
     if event == "JOB_MEMORY_FALLBACK":
-        return "동시 실행 메모리 상한(2GB)을 넘음 · 다음 시도는 단독으로 5GB까지"
+        return "동시 실행 메모리 상한(2GB)을 넘음 · 다음 시도는 단독으로 6GB까지"
     if event == "JOB_RETRY":
         attempt, maximum = values.get("attempt"), values.get("max_attempts")
         following = (

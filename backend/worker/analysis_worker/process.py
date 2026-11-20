@@ -15,7 +15,8 @@ from .process_memory import oom_kill_count, resident_bytes
 
 MAX_RESULT_BYTES = 1024 * 1024
 MESH_ANALYZER = "analysis_worker.mesh_analyzer:analyze"
-MESH_MAX_RSS_BYTES = 5 * 1024**3  # provisional; hard cgroup cap belongs to deployment
+# provisional; hard cgroup cap (7g, infra/compose.worker.yml) belongs to deployment
+MESH_MAX_RSS_BYTES = 6 * 1024**3
 # shortcut: 업로드·저장 여유는 고정값, 통합 시험에서 큰 출력 파일 업로드 시간을 재면 조정
 ANALYZER_RESERVE_SECONDS = 60
 # 이보다 짧으면 측정을 시작하지 않는다. 짧은 예산의 미측정이 성공으로 저장돼 같은 파일에 재사용되지 않게 (S15P31D110-219)
