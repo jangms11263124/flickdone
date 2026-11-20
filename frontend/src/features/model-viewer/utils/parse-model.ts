@@ -23,15 +23,27 @@ export type PreviewGeometry = {
 };
 const MAX_VERTICES = 6_000_000;
 
-/** OBJ · GLB의 여러 mesh를 하나로 합칩니다. MTL·텍스처 등 외부 파일은 요청하지 않습니다. */
-function meshGeometry(root: Object3D): BufferGeometry {
+/**
+ * OBJ · GLB의 여러 mesh를 하나로 합칩니다. MTL·텍스처 등 외부 파일은 요청하지 않습니다.
+ * keepIndex면 모든 mesh가 색인(공유 정점)을 가질 때 색인을 그대로 둡니다. 말로 만든 결과(preview.glb)는
+ * 정점을 공유하므로 풀었다가 다시 합치지 않고 바로 매끈한 법선을 계산합니다.
+ */
+function meshGeometry(root: Object3D, keepIndex = false): BufferGeometry {
   const parts: BufferGeometry[] = [];
   root.updateMatrixWorld(true);
+  const meshes: Mesh[] = [];
+  root.traverse((child) => {
+    if (child instanceof Mesh) meshes.push(child);
+  });
+  const indexed =
+    keepIndex &&
+    meshes.length > 0 &&
+    meshes.every((mesh) => mesh.geometry.index !== null);
   try {
-    root.traverse((child) => {
-      if (!(child instanceof Mesh)) return;
+    meshes.forEach((child) => {
       const source = child.geometry;
-      const part = source.index ? source.toNonIndexed() : source.clone();
+      const part =
+        source.index && !indexed ? source.toNonIndexed() : source.clone();
       parts.push(part);
       part.applyMatrix4(child.matrixWorld);
       for (const attribute of Object.keys(part.attributes)) {
@@ -66,6 +78,58 @@ function meshGeometry(root: Object3D): BufferGeometry {
   }
 }
 
+/** 색인 GLB의 이웃 법선 평균 횟수. 4회는 눈·코 같은 작은 모양의 음영까지 뭉개졌다 */
+const GLB_NORMAL_SMOOTH_PASSES = 2;
+
+/**
+ * 이웃 정점의 법선을 passes번 평균낸다. 모양(정점 위치)은 그대로 두고, 복셀 격자에서 생긴
+ * 잔 계단의 밝기 무늬만 화면에서 흐린다. 출력물의 잔 계단은 그대로다.
+ */
+function smoothIndexedNormals(geometry: BufferGeometry, passes: number) {
+  const index = geometry.getIndex()!.array;
+  const normal = geometry.getAttribute('normal');
+  const count = normal.count;
+  // 정점마다 이웃 목록(CSR). 두 면이 공유하는 변은 두 번 들어가 가중치가 된다
+  const start = new Uint32Array(count + 1);
+  for (let i = 0; i < index.length; i++) start[index[i] + 1] += 2;
+  for (let v = 0; v < count; v++) start[v + 1] += start[v];
+  const fill = start.slice(0, count);
+  const near = new Uint32Array(index.length * 2);
+  for (let i = 0; i < index.length; i += 3) {
+    const a = index[i];
+    const b = index[i + 1];
+    const c = index[i + 2];
+    near[fill[a]++] = b;
+    near[fill[a]++] = c;
+    near[fill[b]++] = a;
+    near[fill[b]++] = c;
+    near[fill[c]++] = a;
+    near[fill[c]++] = b;
+  }
+  let src = Float32Array.from(normal.array as ArrayLike<number>);
+  let dst = new Float32Array(src.length);
+  for (let pass = 0; pass < passes; pass++) {
+    for (let v = 0; v < count; v++) {
+      let x = src[v * 3];
+      let y = src[v * 3 + 1];
+      let z = src[v * 3 + 2];
+      for (let k = start[v]; k < start[v + 1]; k++) {
+        const u = near[k] * 3;
+        x += src[u];
+        y += src[u + 1];
+        z += src[u + 2];
+      }
+      const length = Math.hypot(x, y, z) || 1;
+      dst[v * 3] = x / length;
+      dst[v * 3 + 1] = y / length;
+      dst[v * 3 + 2] = z / length;
+    }
+    [src, dst] = [dst, src];
+  }
+  (normal.array as Float32Array).set(src);
+  normal.needsUpdate = true;
+}
+
 /**
  * 파일의 Z축을 위로 세워 보일지. STL · OBJ는 출력 방향 계산(build-orientation)과 같이 Z가 높이이고,
  * GLB(말로 만든 결과 preview.glb)는 glTF 규격대로 Y가 위라 그대로 둔다 (S15P31D110-429)
@@ -88,7 +152,7 @@ export async function parseModel(
     // 말로 만든 결과의 출력될 모습(preview.glb, 회색). 한 파일 안에 모두 들어 있어 외부 주소를 부르지 않는다
     const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
     const gltf = await new GLTFLoader().parseAsync(buffer, '');
-    geometry = meshGeometry(gltf.scene);
+    geometry = meshGeometry(gltf.scene, true);
   } else {
     const { OBJLoader } = await import('three/addons/loaders/OBJLoader.js');
     geometry = meshGeometry(
@@ -100,10 +164,18 @@ export async function parseModel(
     // 화면(Y-up)에서 파일의 Z축이 위로 서게 돌린다. 출력 파일·측정값은 바꾸지 않는다 (S15P31D110-429)
     if (zUp) geometry.rotateX(-Math.PI / 2);
     const position = geometry.getAttribute('position');
-    if (!position || position.count < 3 || position.count % 3 !== 0) {
+    const index = geometry.getIndex();
+    // 그리는 정점 수(삼각형 × 3). 색인이 있으면 색인 수가 같은 뜻이다
+    const drawn = index ? index.count : (position?.count ?? 0);
+    if (!position || drawn < 3 || drawn % 3 !== 0) {
       throw new Error('INVALID_MODEL');
     }
-    if (position.count > MAX_VERTICES) throw new Error('MODEL_TOO_COMPLEX');
+    if (drawn > MAX_VERTICES) throw new Error('MODEL_TOO_COMPLEX');
+    if (index) {
+      for (let i = 0; i < index.count; i++) {
+        if (index.getX(i) >= position.count) throw new Error('INVALID_MODEL');
+      }
+    }
     for (let index = 0; index < position.count; index++) {
       if (
         ![
@@ -134,7 +206,13 @@ export async function parseModel(
       if (attribute !== 'position') geometry.deleteAttribute(attribute);
     }
     geometry.clearGroups();
-    if (position.count < 450_000) {
+    if (index) {
+      // 이미 정점을 공유하는 GLB(말로 만든 결과): 병합 없이 이웃 면 법선을 섞고, 복셀 격자의
+      // 잔 계단이 픽셀처럼 보이지 않게 이웃 법선을 더 평균낸다. 30° 꺾임은 살리지 않지만,
+      // 말로 만든 결과는 복셀로 다시 만들어 날카로운 모서리가 거의 없다
+      geometry.computeVertexNormals();
+      smoothIndexedNormals(geometry, GLB_NORMAL_SMOOTH_PASSES);
+    } else if (position.count < 450_000) {
       const smooth = mergeVertices(
         toCreasedNormals(geometry, Math.PI / 6),
         0.00002,
