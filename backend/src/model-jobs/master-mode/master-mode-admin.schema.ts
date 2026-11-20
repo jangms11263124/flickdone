@@ -47,9 +47,16 @@ export const demoModelCompleteSchema = z.strictObject({
 });
 
 const blocker = z
-  .enum(['NO_MODEL', 'ANALYZING', 'ANALYSIS_FAILED', 'NO_NAME', 'NO_CUSTOMERS'])
+  .enum([
+    'NO_MODEL',
+    'ANALYZING',
+    'ANALYSIS_OUTDATED',
+    'ANALYSIS_FAILED',
+    'NO_NAME',
+    'NO_CUSTOMERS',
+  ])
   .describe(
-    'NO_MODEL 모델 없음 · ANALYZING 형상 분석 중 · ANALYSIS_FAILED 분석 결과를 쓸 수 없음 · NO_NAME 이름 없음 · NO_CUSTOMERS 고객 없음',
+    'NO_MODEL 모델 없음 · ANALYZING 형상 분석 중 · ANALYSIS_OUTDATED 옛 분석기 버전 결과뿐이라 다시 분석 필요 · ANALYSIS_FAILED 분석 결과를 쓸 수 없음 · NO_NAME 이름 없음 · NO_CUSTOMERS 고객 없음',
   );
 
 export const demoSettingsResponseSchema = z.strictObject({

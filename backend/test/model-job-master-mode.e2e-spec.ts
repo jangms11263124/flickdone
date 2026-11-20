@@ -319,7 +319,7 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
       .expect(200);
     expect(fileView.body).toMatchObject({ analysis: { status: 'SUCCEEDED' } });
 
-    // 견적 계산은 이 파일의 모델 사유를 운영자 확인으로 보내지 않는다
+    // 견적 계산은 분석을 끝까지 마친 이 파일의 모델 사유를 운영자 확인으로 보내지 않는다
     const result = calculateQuoteResult(
       samplePricingPolicy,
       '2026-11-20',
@@ -344,7 +344,8 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
           file: file!,
           analysis: null,
           dfm: null,
-          analysisComplete: false,
+          // 끝까지 잰 분석에 측정 상한이 섞여 붙는 복잡한 모델 사유도 시연 파일은 빼고
+          analysisComplete: true,
           complexModel: true,
           analysisStatus: 'SUCCEEDED',
           rag: { available: false, embeddingVersion: null, matches: [] },
@@ -508,6 +509,102 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
       .from(s.modelJobs)
       .where(eq(s.modelJobs.publicId, created.jobId));
     expect(row).toMatchObject({ status: 'CANCELED', result: null });
+    await settings({ enabled: false }).expect(200);
+  });
+
+  it('분석기 버전이 바뀌면 다시 분석이 필요하다고 알리고, STL 없이 다시 분석할 수 있다', async () => {
+    await uploadModel();
+    const { analysis } = await analyzeSource();
+    await settings({ enabled: true }).expect(200);
+    // 배포로 분석기 버전이 바뀐 것처럼 지금 결과를 옛 버전으로 돌린다
+    await harness.db
+      .update(s.meshAnalyses)
+      .set({ analyzerVersion: '0.0.1' })
+      .where(eq(s.meshAnalyses.id, analysis.id));
+    await harness.db
+      .update(s.analysisJobs)
+      .set({ analyzerVersion: '0.0.1' })
+      .where(eq(s.analysisJobs.meshAnalysisId, analysis.id));
+    const view = demoSettingsResponseSchema.parse(
+      (await settings().expect(200)).body,
+    );
+    expect(view).toMatchObject({
+      enabled: true,
+      blockers: ['ANALYSIS_OUTDATED'],
+    });
+    // 켜져 있어도 준비가 안 됐으면 평소 해석으로 간다(관리 화면이 이 상태를 경고한다)
+    await interpret(customer).expect(200);
+    expect(complete).toHaveBeenCalledTimes(1);
+
+    const res = await http()
+      .post('/api/v1/admin/master-mode/model/reanalyze')
+      .set('Authorization', admin.authorization)
+      .expect(200);
+    expect(demoSettingsResponseSchema.parse(res.body)).toMatchObject({
+      enabled: true,
+      blockers: ['ANALYZING'],
+      model: { analysisStatus: 'QUEUED' },
+    });
+    // 이미 분석 중이면 작업을 더 만들지 않는다
+    await http()
+      .post('/api/v1/admin/master-mode/model/reanalyze')
+      .set('Authorization', admin.authorization)
+      .expect(200);
+    const [row] = await harness.db.select().from(s.masterModeSettings);
+    const queued = await harness.db
+      .select()
+      .from(s.analysisJobs)
+      .where(
+        and(
+          eq(s.analysisJobs.fileId, row!.sourceFileId!),
+          eq(s.analysisJobs.status, 'QUEUED'),
+        ),
+      );
+    expect(queued).toHaveLength(1);
+    await settings({ enabled: false }).expect(200);
+  });
+
+  it('결과로 끝내지 못하면 작업마다 오류 로그를 한 번만 남긴다', async () => {
+    await uploadModel();
+    await analyzeSource();
+    await settings({ enabled: true }).expect(200);
+    const interpreted = await interpret(customer).expect(200);
+    const body = interpreted.body as {
+      interpretationId: string;
+      plan: { generative: unknown };
+    };
+    const created = modelJobResponseSchema.parse(
+      (
+        await http()
+          .post('/api/v1/model-jobs')
+          .set('Authorization', customer.authorization)
+          .send({
+            plan: { generative: body.plan.generative, operations: [] },
+            output: { maxDimensionMm: 40 },
+            interpretationId: body.interpretationId,
+          })
+          .expect(202)
+      ).body,
+    );
+    // 미리보기 파일이 사라져 복사가 실패하게 한다
+    for (const key of [...storage.objects.keys()])
+      if (key.endsWith('.glb')) storage.objects.delete(key);
+    const errors = jest
+      .spyOn(
+        (demo as unknown as { logger: { error: () => void } }).logger,
+        'error',
+      )
+      .mockImplementation(() => undefined);
+    const later = new Date(new Date(created.startedAt!).getTime() + 60_000);
+    await demo.runOnce(later);
+    await demo.runOnce(later);
+    await demo.runOnce(later);
+    expect(errors).toHaveBeenCalledTimes(1);
+    errors.mockRestore();
+    await http()
+      .post(`/api/v1/model-jobs/${created.jobId}/cancel`)
+      .set('Authorization', customer.authorization)
+      .expect(200);
     await settings({ enabled: false }).expect(200);
   });
 });

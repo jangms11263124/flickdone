@@ -160,20 +160,22 @@ export function calculateQuoteResult(
   // 미리보기: 재질·수량이 빈 품목은 400 없이 price: null (docs/api.md 5장 estimate)
   preview = false,
 ): QuoteCalculation {
-  // 마스터 모드(시연) 결과 파일은 제작 검사를 모두 통과로 보인다(견적서 · 주문 확정에 주의가 나오지 않게)
+  // 마스터 모드(시연) 결과 파일 중 형상 분석을 끝까지 마친 품목만: 제작 검사를 모두 통과로 보이고(견적서 · 주문 확정에
+  // 주의가 나오지 않게) 모델에서 나온 운영자 확인 사유를 뺀다. 고객 선택(고액 · 수량 · 납기 등) 사유는 남긴다.
+  // 미리 돌린 분석을 붙이지 못해 일반 분석으로 넘어갔다가 실패 · 미완료가 되면 평소처럼 운영자 확인으로 보낸다
+  // (가격 없는 품목이 검토 없이 견적 완료가 되지 않게, MR !460 리뷰)
+  const demoItems = new Set(
+    entries
+      .filter((entry) => isDemoResultFile(entry.file) && entry.analysisComplete)
+      .map((entry) => entry.item.itemNo),
+  );
   entries = entries.map((entry) =>
-    isDemoResultFile(entry.file) && entry.dfm
+    demoItems.has(entry.item.itemNo) && entry.dfm
       ? { ...entry, dfm: passedDfm(entry.dfm) }
       : entry,
   );
   const inputs: LineInput[] = [];
   const reasons = [...extraReasons];
-  // 말로 만들기 시연 결과 파일은 모델에서 나온 운영자 확인 사유를 빼고, 고객 선택(고액 · 수량 · 납기 등) 사유만 남긴다
-  const demoItems = new Set(
-    entries
-      .filter((entry) => isDemoResultFile(entry.file))
-      .map((entry) => entry.item.itemNo),
-  );
   for (const entry of entries) {
     const { item, dfm } = entry;
     const options = validateQuoteOptions(policy, item, needsReview || preview);

@@ -60,7 +60,12 @@ type Reader = Db | Tx;
 
 /** 시연에 쓸 수 없는 까닭 (관리자 화면 안내). 비어 있으면 켤 수 있다 */
 export type DemoBlocker =
-  'NO_MODEL' | 'ANALYZING' | 'ANALYSIS_FAILED' | 'NO_NAME' | 'NO_CUSTOMERS';
+  | 'NO_MODEL'
+  | 'ANALYZING'
+  | 'ANALYSIS_OUTDATED'
+  | 'ANALYSIS_FAILED'
+  | 'NO_NAME'
+  | 'NO_CUSTOMERS';
 
 /** 시연 결과를 낼 수 있는 상태: 이름 · 모델 · 끝까지 잰 형상 분석이 다 있다 */
 export type DemoReady = {
@@ -119,6 +124,8 @@ export class MasterModeService
   private readonly logger = new Logger(MasterModeService.name);
   private timer: NodeJS.Timeout | undefined;
   private running: Promise<unknown> | undefined;
+  /** 결과로 끝내지 못해 이미 오류를 남긴 작업. 점유 기한까지 1초마다 같은 로그가 쌓이지 않게 한 번만 남긴다 */
+  private readonly reported = new Set<string>();
 
   constructor(
     @Inject(DRIZZLE) private readonly db: Db,
@@ -190,11 +197,11 @@ export class MasterModeService
     const analysisStatus = current?.status ?? null;
     const evaluated = await this.evaluate(db, source);
     if (!evaluated) {
-      blockers.push(
-        analysisStatus === 'QUEUED' || analysisStatus === 'RUNNING'
-          ? 'ANALYZING'
-          : 'ANALYSIS_FAILED',
-      );
+      let blocker: DemoBlocker = 'ANALYSIS_FAILED';
+      if (analysisStatus === 'QUEUED' || analysisStatus === 'RUNNING')
+        blocker = 'ANALYZING';
+      else if (await this.outdated(db, source)) blocker = 'ANALYSIS_OUTDATED';
+      blockers.push(blocker);
       return { blockers, analysisStatus };
     }
     if (blockers.length) return { blockers, analysisStatus };
@@ -242,6 +249,18 @@ export class MasterModeService
     );
     if (!selected.complete || !candidate) return null;
     return { candidate, dfm: selected.dfm, policy };
+  }
+
+  /**
+   * 끝까지 잰 분석은 있지만 모두 옛 분석기 버전 결과인지 (배포로 ANALYZER_VERSION이 바뀐 뒤).
+   * 견적은 지금 버전 결과만 쓰므로 다시 분석해야 한다 (MR !460 리뷰)
+   */
+  private async outdated(db: Reader, source: ModelFile): Promise<boolean> {
+    const candidates = await analysisCandidates(db, [source.id]);
+    return (
+      candidates.length > 0 &&
+      candidates.every((c) => c.analysis.analyzerVersion !== ANALYZER_VERSION)
+    );
   }
 
   private async sourceFile(db: Reader, id: string): Promise<ModelFile | null> {
@@ -345,13 +364,19 @@ export class MasterModeService
           inArray(modelJobs.status, ['GPU_RUNNING', 'CPU_RUNNING']),
         ),
       );
+    // 끝났거나 취소된 작업은 기록에서 지운다
+    const running = new Set(jobs.map((job) => job.id));
+    for (const id of this.reported)
+      if (!running.has(id)) this.reported.delete(id);
     for (const job of jobs) {
       try {
         await this.advance(job, now);
       } catch (error) {
-        // 다음 회차에 다시 한다. 점유 기한을 넘기면 감시기가 WORKER_LOST로 끝낸다
+        // 다음 회차에 다시 한다. 점유 기한을 넘기면 감시기가 WORKER_LOST로 끝낸다. 로그는 작업마다 한 번만
+        if (this.reported.has(job.id)) continue;
+        this.reported.add(job.id);
         this.logger.error(
-          `시연 작업 ${job.publicId} 처리 실패: ${loggableError(error)}`,
+          `시연 작업 ${job.publicId} 처리 실패(점유 기한까지 다시 시도, 이 작업 로그는 한 번만): ${loggableError(error)}`,
         );
       }
     }

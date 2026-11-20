@@ -116,56 +116,53 @@ describe('말로 만들기 시연 결과 파일', () => {
       uploadKey: 'master-mode-result:model-jobs/mjb_1/attempt/result.stl',
     },
   });
-
-  it('모델에서 나온 사유(DFM 불가 · 복잡한 모델 · 분석 실패)는 운영자 확인으로 보내지 않는다', () => {
-    const entry = {
-      ...unresolvedItem(false, false),
-      complexModel: true,
-      dfm: {
-        verdict: 'FAIL',
-        complete: true,
-        autoQuoteAllowed: false,
-        checks: [],
-        warnRuleCodes: [],
-        reviewReasons: ['DFM_FAIL', 'COMPLEX_MODEL'],
-      } as unknown as CalculationItem['dfm'],
-    };
-    const normal = calculateQuoteResult(
+  const modelReasons = (complete: boolean): CalculationItem => ({
+    ...unresolvedItem(false, complete),
+    complexModel: true,
+    dfm: {
+      verdict: 'FAIL',
+      complete,
+      autoQuoteAllowed: false,
+      checks: [],
+      warnRuleCodes: [],
+      reviewReasons: ['DFM_FAIL', 'COMPLEX_MODEL'],
+    } as unknown as CalculationItem['dfm'],
+  });
+  const reasonsOf = (entry: CalculationItem, extra: { code: string }[] = []) =>
+    calculateQuoteResult(
       samplePricingPolicy,
       '2026-10-27',
       null,
       [entry],
       false,
-      [],
+      extra,
       true,
-    );
-    expect(normal.reasons.map((r) => r.code)).toEqual([
+    ).reasons;
+
+  it('분석을 끝까지 마쳤으면 모델 사유(DFM 불가 · 복잡한 모델)를 운영자 확인으로 보내지 않는다', () => {
+    expect(reasonsOf(modelReasons(true)).map((r) => r.code)).toEqual([
       'DFM_FAIL',
       'COMPLEX_MODEL',
     ]);
-    const shown = calculateQuoteResult(
-      samplePricingPolicy,
-      '2026-10-27',
-      null,
-      [demo(entry)],
-      false,
-      [],
-      true,
-    );
-    expect(shown.reasons).toEqual([]);
+    expect(reasonsOf(demo(modelReasons(true)))).toEqual([]);
   });
 
-  it('분석이 끝나지 않아도 ANALYSIS_FAILED를 더하지 않고, 고객 선택 사유는 남긴다', () => {
-    const result = calculateQuoteResult(
-      samplePricingPolicy,
-      '2026-10-27',
-      null,
-      [demo(unresolvedItem(true, false))],
-      false,
-      [{ code: 'HIGH_AMOUNT' }],
-      true,
-    );
-    expect(result.reasons).toEqual([
+  it('분석이 실패 · 미완료면 시연 파일도 평소처럼 운영자 확인으로 보낸다(가격 없는 견적 완료 방지)', () => {
+    expect(reasonsOf(demo(modelReasons(false))).map((r) => r.code)).toEqual([
+      'DFM_FAIL',
+      'COMPLEX_MODEL',
+    ]);
+    expect(reasonsOf(demo(unresolvedItem(false, false)))).toEqual([
+      { code: 'ANALYSIS_FAILED', itemNo: 1 },
+    ]);
+  });
+
+  it('고객 선택 사유는 그대로 남긴다', () => {
+    expect(
+      reasonsOf(demo({ ...unresolvedItem(true, true) }), [
+        { code: 'HIGH_AMOUNT' },
+      ]),
+    ).toEqual([
       { code: 'HIGH_AMOUNT' },
       { code: 'UNKNOWN_MATERIAL_OR_FINISH', itemNo: 1 },
     ]);

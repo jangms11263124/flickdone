@@ -7,7 +7,12 @@ import { ApiError } from '../../common/api-error';
 import type { Tx } from '../../common/idempotency.service';
 import { uuidv7 } from '../../common/uuid';
 import { DRIZZLE, type Db } from '../../db/drizzle.module';
-import { masterModeSettings, uploadedFiles, users } from '../../db/schema';
+import {
+  analysisJobs,
+  masterModeSettings,
+  uploadedFiles,
+  users,
+} from '../../db/schema';
 import { enqueueAnalysis } from '../../files/analysis-request';
 import {
   CONTENT_TYPES,
@@ -207,6 +212,43 @@ export class MasterModeAdminService {
         modelName: fileName,
         mesh: mesh.summary,
       });
+      return this.view(tx);
+    });
+  }
+
+  /**
+   * 지금 시연 모델을 다시 분석한다(STL을 다시 올리지 않고). 배포로 분석기 버전이 바뀌어 옛 결과를 쓸 수 없을 때 쓴다.
+   * 이미 분석 중이면 그대로 둔다. 켜짐 · 꺼짐은 바꾸지 않는다: 분석이 끝나면 켜져 있던 마스터 모드가 다시 동작한다
+   */
+  async reanalyze(user: AuthUser) {
+    return this.db.transaction(async (tx) => {
+      await lockActor(tx, user);
+      const current = await this.locked(tx);
+      const [source] = current.sourceFileId
+        ? await tx
+            .select()
+            .from(uploadedFiles)
+            .where(eq(uploadedFiles.id, current.sourceFileId))
+            .for('update')
+        : [];
+      if (!source?.storageKey || source.deletedAt)
+        throw new ApiError(
+          HttpStatus.CONFLICT,
+          'MASTER_MODE_NO_MODEL',
+          '시연 모델을 먼저 올려 주세요',
+        );
+      const [job] = source.currentAnalysisJobId
+        ? await tx
+            .select({ status: analysisJobs.status })
+            .from(analysisJobs)
+            .where(eq(analysisJobs.id, source.currentAnalysisJobId))
+        : [];
+      if (job?.status !== 'QUEUED' && job?.status !== 'RUNNING')
+        await enqueueAnalysis(
+          tx,
+          { id: source.id, storageKey: source.storageKey, unit: 'MM' },
+          'UPLOAD',
+        );
       return this.view(tx);
     });
   }

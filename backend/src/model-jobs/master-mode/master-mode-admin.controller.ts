@@ -98,4 +98,14 @@ export class MasterModeAdminController {
   ) {
     return this.admin.completeModel(user, body.uploadKey, body.fileName);
   }
+
+  @Post('model/reanalyze')
+  @HttpCode(200)
+  @settingsOk(
+    '지금 시연 모델을 다시 분석한다(배포로 분석기 버전이 바뀌었을 때). 이미 분석 중이면 그대로. 켜짐 · 꺼짐은 바꾸지 않는다',
+  )
+  @ApiErrors({ 409: 'MASTER_MODE_NO_MODEL (올린 시연 모델이 없음)' })
+  reanalyze(@CurrentUser() user: AuthUser) {
+    return this.admin.reanalyze(user);
+  }
 }
