@@ -3,7 +3,7 @@
 값은 영문·숫자와 `_.:-`만 남긴다. 주소·이메일·고객 글·예외 원문이 섞여도 한 줄의 안전한 값으로
 바뀐다. 예외는 원문 대신 코드·종류·워커 코드의 위치만 남긴다(연결 오류 원문에 주소가 섞인다).
 
-형상 분석 워커 줄에는 출력할 때 한국어 설명을 앞에 붙인다(`INFO [형상 분석 시작 · 1/3회차] JOB_CLAIMED …`).
+형상 분석·말로 만들기 CPU 워커 줄에는 출력할 때 한국어 설명을 앞에 붙인다(`INFO [형상 분석 시작 · 1/3회차] JOB_CLAIMED …`).
 설명은 기록(record)의 `say`에만 두고 메시지는 그대로라, 이벤트 이름으로 찾는 조회·시험은 바뀌지 않는다
 (korean.py, S15P31D110-436).
 """
@@ -21,6 +21,13 @@ from .models import WorkerError
 logger = logging.getLogger("worker.job")
 _UNSAFE = re.compile(r"[^A-Za-z0-9_.:-]")
 _PACKAGES = frozenset({"analysis_worker", "nl3d_worker"})
+# 워커 이름(`worker=`)별 한국어 설명 표. 말로 만들기 CPU 워커는 nl3d_worker.service가 붙인다.
+_DESCRIBERS = {"analysis": describe}
+
+
+def add_describer(worker, function):
+    """`worker=` 값이 같은 줄에 한국어 설명을 붙이는 함수를 등록한다."""
+    _DESCRIBERS[worker] = function
 
 
 def _value(value):
@@ -66,8 +73,9 @@ class JobLog:
         """context는 한국어 설명에만 쓰고 key=value로는 남기지 않는다."""
         values = {**self.fields, **fields}
         line = " ".join([event, *(f"{k}={_value(v)}" for k, v in values.items())])
+        describer = _DESCRIBERS.get(values.get("worker"))
         try:
-            say = describe(event, values, context)
+            say = describer(event, values, context) if describer else None
         except Exception:
             # 설명을 못 만들어도 원래 줄은 남긴다(로그 때문에 작업이 멈추지 않게)
             say = None

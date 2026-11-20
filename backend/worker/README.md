@@ -284,7 +284,7 @@ INFO JOB_COMPLETED worker=nl3d job=mjb_AbC123 attempt=2 seconds=58.90 dfm=WARN w
 
 형상 분석 워커 줄은 레벨 뒤에 사람이 읽는 한국어 설명을 대괄호로 붙인다. 뒤의 `이벤트 key=value`는 위 형식
 그대로라 이벤트 이름으로 찾는 조회·대시보드·경보는 바뀌지 않는다. 설명은 출력할 때 붙이므로
-(`joblog.JobLineFormatter`) 로그 메시지 자체와 시험은 예전과 같다. nl3d 워커 줄에는 붙지 않는다.
+(`joblog.JobLineFormatter`) 로그 메시지 자체와 시험은 예전과 같다. 말로 만들기 CPU 워커는 아래 별도 절을 본다.
 
 ```text
 INFO [형상 분석 시작 · 1/1회차 · 파일 52.3MB] JOB_CLAIMED worker=analysis job=… attempt=1 max_attempts=1 format=STL size_bytes=…
@@ -313,6 +313,23 @@ INFO [형상 분석 재시도 중 · 2/2회차 · 파일 8.3MB] JOB_CLAIMED … 
   메모리 상한·점유 끊김(`JOB_FENCED`)에도 `step`이 붙는다.
 - 한국어 문장은 `analysis_worker/korean.py`의 고정 표로만 만든다. 표에 없는 코드는 `사유 코드 XXX`처럼 영문 코드 그대로
   붙이고, 고객 글·주소·예외 원문은 들어가지 않는다. `=`·`"`를 쓰지 않아 logfmt 해석이 깨지지 않는다.
+
+### 말로 만들기 CPU 워커: 한국어 설명
+
+`worker=nl3d` 줄도 같은 방식으로 앞에 한국어 설명이 붙는다(`nl3d_worker/korean.py`, `joblog.add_describer`로 등록).
+뒤의 `이벤트 key=value`와 필드는 바뀌지 않는다.
+
+```text
+INFO [말로 만들기 후처리 요청 받음] JOB_RECEIVED worker=nl3d job=mjb_…
+INFO [말로 만들기 후처리 시작 · 1회차 · 남은 시간 600초] JOB_CLAIMED worker=nl3d job=mjb_… attempt=1 limit_s=600.00
+INFO [출력용 모델 정리 시작 · GPU에서 만든 모델] STAGE_STARTED … stage=cpu_stage source_kind=GPU_BAKED
+INFO [말로 만들기 후처리 완료 · 18.4초 · 출력 검사 통과] JOB_COMPLETED … seconds=18.40 dfm=PASS warnings=0
+WARNING [말로 만들기 후처리 실패 · 시도 시간 상한을 넘음 · 601.2초 · 다시 시도(2회차)] JOB_RETRY … code=CPU_ATTEMPT_TIMEOUT …
+ERROR [말로 만들기 후처리 최종 실패 · 출력 가능한 모델로 정리하지 못함 · 1회차 · 9.8초 · 더 시도하지 않음] JOB_FAILED … code=NOT_REPAIRABLE …
+```
+
+- 단계: `prepare`(작업 준비)·`download`(원본 받기)·`cpu_stage`(출력용 모델 정리)·`upload`(결과 올리기).
+- `LEASE_RENEW_FAILED`·`PUBSUB_ACK_RENEW_*`·설정 확인 줄은 작업 줄이 아니어서 그대로(영문)다.
 
 Grafana Explore(Loki)에서 찾는 예시:
 
