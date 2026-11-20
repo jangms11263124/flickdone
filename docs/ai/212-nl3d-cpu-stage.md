@@ -234,7 +234,7 @@ S15P31D110-110(미세 피처 측정 `feature-0.2.2`)이 develop에 머지되어 
 | Nest 발행기 | `ModelJobCpuPublisher`: 기존 outbox 발행 로직을 재사용하되 CPU 이벤트·토픽·model_jobs 상태를 별도로 선택. 1초/10건/발행 점유 30초, 실패 5·30·60초 |
 | Python 연결 | `backend/worker/nl3d_worker`: DB 원자 점유 → 입력 선택 → 하위 프로세스 → S3 → 짧은 결과 트랜잭션 → ACK |
 | 점유·하트비트 | 90초/별도 스레드 20초. `started_at` 최초 값 유지. 만료·취소·다른 attempt는 저장 금지 |
-| 실행 제한 | 최대 600초와 작업 마감 중 이른 시각, 잠정 RSS 5GiB. 이전 관측 3.3~3.8GB에 여유. VM 하드 제한은 C10 후속 |
+| 실행 제한 | 최대 600초와 작업 마감 중 이른 시각, 잠정 RSS 6GiB(2026-11-20 5GiB에서 올림). 이전 관측 3.3~3.8GB에 여유. VM 하드 제한은 C10 후속 |
 | 재시도 | 총 3회. 일시 오류는 작업 재대기+outbox 1분 뒤 발행을 하나의 SQL 문장으로 저장. 이전 메시지가 즉시 다시 점유하지 못하도록 DB의 재예약 표시 확인 |
 | 완료 신호 | 상태 변경과 같은 트랜잭션의 `pg_notify('model_job_events', publicId)`. 기존 Nest LISTEN/SSE 사용(C3 해결) |
 | 진행 단계 | 콜백이 없으므로 점유 시 `MAKING_PRINTABLE`, 업로드 전 `UPLOADING_RESULT`만 기록 |

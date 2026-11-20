@@ -2073,7 +2073,7 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
 - 작업 종류는 계획으로 정한다: `generative.mode`가 `GENERATE`·`SHAPE_EDIT`, 없으면 `PRECISE_EDIT`.
 - 상태는 생성형 단계가 있으면 `WAITING_GPU`, 정밀 편집만이면 `WAITING_CPU`로 시작한다. `WAITING_CPU`는 같은 트랜잭션에 outbox `MODEL_JOB_CPU_REQUESTED`를 남긴다(형상 분석 발행기는 `ANALYSIS_REQUESTED`만 보낸다).
 - CPU 발행기는 `PUBSUB_MODEL_JOB_TOPIC_ID`로 위 이벤트를 발행한다. Python `nl3d_worker`는 별도 `PUBSUB_MODEL_JOB_SUBSCRIPTION_ID`를 Pull하고 DB에서 `WAITING_CPU`를 원자 점유한다. 형상 분석의 토픽·구독과 분리하며 새 HTTP API는 추가하지 않는다.
-- CPU는 점유 90초/별도 하트비트 20초/총 3회/시도 최대 600초(작업 마감 우선)/잠정 RSS 5GiB다. 결과·계약 실패·일시 오류 재예약을 DB에 확정한 **뒤** ACK한다. 형상 분석(12.1)의 점유 후 ACK와 다르다. 일시 오류의 작업 재대기와 outbox 1분 뒤 발행은 같은 SQL 문장에서 저장한다. 결과·단계 변경은 `model_job_events`로 알린다. [상세 계약 6.2·6.3](./ai/213-nl3d-contract.md#62-cpu-단계-python-워커pubsub-pull-분석-워커-vm)
+- CPU는 점유 90초/별도 하트비트 20초/총 3회/시도 최대 600초(작업 마감 우선)/잠정 RSS 6GiB다. 결과·계약 실패·일시 오류 재예약을 DB에 확정한 **뒤** ACK한다. 형상 분석(12.1)의 점유 후 ACK와 다르다. 일시 오류의 작업 재대기와 outbox 1분 뒤 발행은 같은 SQL 문장에서 저장한다. 결과·단계 변경은 `model_job_events`로 알린다. [상세 계약 6.2·6.3](./ai/213-nl3d-contract.md#62-cpu-단계-python-워커pubsub-pull-분석-워커-vm)
 - `Idempotency-Key` 권장. 같은 키 재요청은 처음 응답(`Idempotent-Replayed: true`).
 - 처리 순서: 인증·고객 확인 → (멱등 트랜잭션) 본문 검증 → 해석 대조(생성형 단계) → 계정 행 잠금 → 진행 중 작업 확인 → GPU 대기열 상한(생성·형태 편집) → 원본 파일 공유 잠금·소유·상태 확인 → 시간당 접수 한도(같은 트랜잭션에서 세므로 앞에서 거절되거나 롤백되면 세지 않음) → 작업(+ outbox) 생성. 같은 키 재요청은 처음 응답을 돌려주고 한도를 쓰지 않는다. 동시 접수의 마지막 방어는 부분 unique `model_jobs_active_customer_uq`.
 

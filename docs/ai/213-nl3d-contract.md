@@ -307,7 +307,7 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 ### 6.2 CPU 단계 Python 워커(Pub/Sub Pull, 분석 워커 VM)
 
 - 212 2차 구현: CPU 전용 토픽 `PUBSUB_MODEL_JOB_TOPIC_ID`·구독 `PUBSUB_MODEL_JOB_SUBSCRIPTION_ID`를 형상 분석과 분리한다. Nest 발행기는 1초/10건, 발행 점유 30초, 발행 오류 재시도 5·30·60초다. `WAITING_CPU`·`CPU_RUNNING` 작업의 해당 이벤트만 발행한다.
-- 워커는 동시 1건, 점유 90초·별도 하트비트 20초·총 3회·시도 최대 600초와 작업 마감 중 이른 쪽·잠정 RSS 5GiB다. 실제 VM의 동시 실행 메모리/CPU 한도는 C10에서 추가 합의한다.
+- 워커는 동시 1건, 점유 90초·별도 하트비트 20초·총 3회·시도 최대 600초와 작업 마감 중 이른 쪽·잠정 RSS 6GiB다(컨테이너 한도 7GiB, `infra/compose.worker.yml`). 실제 VM의 동시 실행 메모리/CPU 한도는 C10에서 추가 합의한다.
 - 진행 콜백이 없어 점유 시 `MAKING_PRINTABLE`, 업로드 전 `UPLOADING_RESULT`만 알린다. `pg_notify` 채널은 `model_job_events`이며 기존 Nest LISTEN에 연결한다.
 - 입력의 배율·재질별 WARN 두께를 추측하지 않는다. 형태 편집 `mmPerUnit` 부재는 `SOURCE_UNREADABLE`·`retryable=false`. 최소 벽은 `output.minWallMm`(없으면 0.6), 판정 정책은 DB 활성 스냅샷의 DFM·기본 장비를 사용한다. 활성 정책이 없을 때만 CPU 모듈 기본값을 쓴다.
 
