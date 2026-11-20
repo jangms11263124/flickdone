@@ -150,6 +150,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/me/addresses': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['AddressesController_list'];
+    put?: never;
+    post: operations['AddressesController_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/me/addresses/{addressId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete: operations['AddressesController_remove'];
+    options?: never;
+    head?: never;
+    patch: operations['AddressesController_update'];
+    trace?: never;
+  };
   '/api/v1/files/upload-url': {
     parameters: {
       query?: never;
@@ -2338,6 +2370,395 @@ export interface operations {
       };
       /** @description GUEST_SESSION_NOT_CLAIMABLE (쿠키 없음·만료·닫힌 세션) */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  AddressesController_list: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @description 기본 배송지가 맨 앞, 그다음은 최근에 추가한 순 */
+            items: {
+              addressId: string;
+              /** @description 배송지 이름 */
+              label: string | null;
+              recipientName: string;
+              /** @description 받는 분 연락처 (숫자만) */
+              phone: string;
+              postalCode: string;
+              address1: string;
+              address2: string;
+              /** @description 배송 요청 */
+              note: string | null;
+              isDefault: boolean;
+            }[];
+            /** @description 저장할 수 있는 최대 개수 */
+            limit: number;
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (고객만) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  AddressesController_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 받는 분 */
+          recipientName: string;
+          /** @description 받는 분 연락처. 하이픈은 지우고 숫자만 저장 */
+          phone: string;
+          /** @description 우편번호(5자리) */
+          postalCode: string;
+          /** @description 기본 주소 */
+          address1: string;
+          /** @description 상세 주소. 필수(2차 QA 16) */
+          address2: string;
+          /** @description 배송 요청. 빈 칸("")은 없음 */
+          note?: string;
+          /** @description 배송지 이름(집·회사). 빈 칸("")은 없음 */
+          label?: string;
+          /** @description 기본 배송지로 지정. 첫 배송지는 이 값과 상관없이 기본 배송지가 된다 */
+          isDefault?: boolean;
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            addressId: string;
+            /** @description 배송지 이름 */
+            label: string | null;
+            recipientName: string;
+            /** @description 받는 분 연락처 (숫자만) */
+            phone: string;
+            postalCode: string;
+            address1: string;
+            address2: string;
+            /** @description 배송 요청 */
+            note: string | null;
+            isDefault: boolean;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (고객만) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description ADDRESS_LIMIT_REACHED (details.limit) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  AddressesController_remove: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        addressId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 배송지 삭제. 기본 배송지를 지우면 가장 최근에 추가한 배송지가 기본이 된다 */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (고객만) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND (없거나 남의 배송지) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  AddressesController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        addressId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description 받는 분 */
+          recipientName?: string;
+          /** @description 받는 분 연락처. 하이픈은 지우고 숫자만 저장 */
+          phone?: string;
+          /** @description 우편번호(5자리) */
+          postalCode?: string;
+          /** @description 기본 주소 */
+          address1?: string;
+          /** @description 상세 주소. 필수(2차 QA 16) */
+          address2?: string;
+          /** @description 배송지 이름. null·빈 칸("")이면 지운다 */
+          label?: null | string;
+          /** @description 배송 요청. null·빈 칸("")이면 지운다 */
+          note?: null | string;
+          /**
+           * @description 기본 배송지로 지정. 해제는 다른 배송지를 기본으로 지정해서 한다(false는 400)
+           * @enum {boolean}
+           */
+          isDefault?: true;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            addressId: string;
+            /** @description 배송지 이름 */
+            label: string | null;
+            recipientName: string;
+            /** @description 받는 분 연락처 (숫자만) */
+            phone: string;
+            postalCode: string;
+            address1: string;
+            address2: string;
+            /** @description 배송 요청 */
+            note: string | null;
+            isDefault: boolean;
+          };
+        };
+      };
+      /** @description VALIDATION_FAILED */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (고객만) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description NOT_FOUND (없거나 남의 배송지) */
+      404: {
         headers: {
           [name: string]: unknown;
         };

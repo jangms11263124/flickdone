@@ -2,6 +2,10 @@
 
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import {
+  createAddress,
+  type CreateAddressBody,
+} from '@/features/addresses/api/addresses-api';
 import { orderPath } from '@/features/orders/utils/order-route';
 import { createIdempotencyKey, isApiError } from '@/lib/api';
 import { invalidFields } from '@/shared/utils/api-validation';
@@ -47,6 +51,8 @@ export function usePlaceOrder(quote: QuoteSheet) {
     onInvalidFields?: (errors: ServerFieldErrors) => void,
     /** 우편번호 · 주소를 직접 입력했으면 거절 문구를 '다시 찾기' 대신 '다시 확인'으로 */
     manualAddress = false,
+    /** '이 배송지를 배송지 목록에 저장'을 체크했으면 주문한 뒤 저장할 배송지 (POST /me/addresses) */
+    saveAddress?: CreateAddressBody,
   ) => {
     if (sending.current) return;
     sending.current = true;
@@ -63,6 +69,9 @@ export function usePlaceOrder(quote: QuoteSheet) {
       }
       try {
         const order = await createOrder(body, key.current.value);
+        // 주문은 끝났다. 배송지 저장이 실패해도(목록이 가득 참 · 연결 끊김) 주문 상세로 간다.
+        // 저장하지 못한 배송지는 내 정보에서 다시 추가할 수 있다
+        if (saveAddress) await createAddress(saveAddress).catch(() => null);
         // 옮겨 가는 동안에도 버튼을 잠가 둔다
         router.push(orderPath(order.orderNo, { placed: true }));
       } catch (error) {

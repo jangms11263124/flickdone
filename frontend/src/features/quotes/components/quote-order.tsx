@@ -17,6 +17,13 @@ import { Money } from '@/components/ui/amount';
 import { BreakableName } from '@/components/ui/breakable-name';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sentences } from '@/components/ui/sentences';
+import { AddressPickerDialog } from '@/features/addresses/components/address-picker-dialog';
+import { useAddressBook } from '@/features/addresses/hooks/use-address-book';
+import {
+  addressShipping,
+  createAddressBody,
+  matchingAddress,
+} from '@/features/addresses/utils/address-form';
 import { PrivacyConsent } from '@/features/auth/components/privacy-consent';
 import { useSessionStore } from '@/features/auth/stores/session-store';
 import type { FieldErrors } from '@/features/auth/utils/auth-validation';
@@ -162,6 +169,24 @@ function OrderForm({
     initialShipping(useSessionStore.getState().user),
   );
   const owner = ownerShipping(useSessionStore((state) => state.user));
+  // 저장한 배송지 (내 정보의 배송지 카드). 받는 분 · 배송 칸에 손대기 전이면 기본 배송지를 채워 둔다.
+  // 불러오지 못해도 주문은 그대로 할 수 있어 따로 알리지 않는다(목록 · 저장 체크박스만 없다)
+  const shippingTouched = useRef(false);
+  const { state: addressState } = useAddressBook((book) => {
+    const preferred = book.items.find((address) => address.isDefault);
+    if (preferred && !shippingTouched.current)
+      setShipping(addressShipping(preferred));
+  });
+  const addressBook =
+    addressState.status === 'ready' ? addressState.data : null;
+  const savedAddresses = addressBook?.items ?? [];
+  const [pickingAddress, setPickingAddress] = useState(false);
+  // 지금 칸의 값과 같은 저장한 배송지. 있으면 다시 저장할 것이 없다
+  const matchedAddress = matchingAddress(shipping, savedAddresses);
+  const addressFull =
+    addressBook !== null && savedAddresses.length >= addressBook.limit;
+  // 새로 적은 배송지를 목록에 저장할지. 한 번만 쓰는 주소가 쌓이지 않게 꺼 둔 채 시작한다
+  const [saveAddress, setSaveAddress] = useState(false);
   const [shippingErrors, setShippingErrors] = useState<
     FieldErrors<ShippingField>
   >({});
@@ -210,6 +235,7 @@ function OrderForm({
     });
 
   const changeShipping = (patch: Partial<ShippingValues>) => {
+    shippingTouched.current = true;
     setShipping((current) => ({ ...current, ...patch }));
     // 고친 칸의 오류만 지운다. 주소 찾기로 고르면 우편번호 · 주소가 함께 바뀌어 두 칸 오류가 함께 지워진다
     setShippingErrors((current) => {
@@ -254,6 +280,10 @@ function OrderForm({
       },
       showServerErrors,
       manualAddress,
+      // 주문한 뒤 이 배송지를 목록에 더한다. 이미 있는 배송지 · 가득 찬 목록이면 보내지 않는다
+      addressBook !== null && saveAddress && !matchedAddress && !addressFull
+        ? createAddressBody({ ...shipping, label: '' }, false)
+        : undefined,
     );
   };
 
@@ -313,6 +343,38 @@ function OrderForm({
             onPickAddress={changeShipping}
             manualAddress={manualAddress}
             onManualAddress={startManualAddress}
+            onOpenSaved={
+              savedAddresses.length > 0
+                ? () => setPickingAddress(true)
+                : undefined
+            }
+          >
+            {/* 목록에 없는 배송지일 때만 묻는다. 저장한 배송지를 골랐으면 다시 저장할 것이 없다 */}
+            {addressBook !== null && !matchedAddress && (
+              <div className="grid">
+                <label className={cn(CHECK_LABEL, 'py-2')}>
+                  <Checkbox
+                    checked={saveAddress && !addressFull}
+                    disabled={addressFull}
+                    onChange={(event) => setSaveAddress(event.target.checked)}
+                  />
+                  이 배송지를 배송지 목록에 저장
+                </label>
+                {addressFull && (
+                  <p className="text-label text-muted-foreground">
+                    배송지는 {addressBook.limit}개까지 저장할 수 있어요. 내
+                    정보에서 쓰지 않는 배송지를 삭제해주세요.
+                  </p>
+                )}
+              </div>
+            )}
+          </OrderShippingFields>
+          <AddressPickerDialog
+            open={pickingAddress}
+            addresses={savedAddresses}
+            selectedId={matchedAddress?.addressId ?? null}
+            onOpenChange={setPickingAddress}
+            onPick={(address) => changeShipping(addressShipping(address))}
           />
         </div>
 
