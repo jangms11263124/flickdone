@@ -2,6 +2,8 @@
 
 작성: AI(이상민) / 2026-11-16 / 관련: [108 국소 벽 두께·제외 관측](108-wall-thickness.md) · [211 곡면 메시 스치는 광선](211-local-wall-grazing-rays.md) · [Jira 243 미세 피처 미측정 → WARN](https://ssafy.atlassian.net/browse/S15P31D110-243)([MR !164](https://lab.ssafy.com/s15-final/S15P31D110/-/merge_requests/164)) · [265 핀·벽 분리](265-pin-wall-split.md)
 
+> 2026-11-20 후속 결정: 제외 관측이 짧은 품목은 운영자 검토 대신 `MIN_WALL` 안내(동의 없는 WARN)로 바꿨다. 근거와 실측은 [벽 두께 제외 관측: 운영자 검토 대신 고객 안내로](min-wall-excluded-notice.md).
+
 ## 결론
 
 - 곡면이 많은 고객 모델이 운영자 검토로 가는 이유는 미세 피처(가는 돌출부) 안내가 아니라 **벽 두께 판정 불확실(`MIN_WALL_UNCERTAIN`)** 이다. 미세 피처 미측정은 WARN(동의 없음)일 뿐 검토 사유가 아니다(243).

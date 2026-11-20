@@ -636,7 +636,7 @@ PATCH /files/fil_8Kd2xQ0aZp
 
 **DFM 설명 출처** (`dfm.checks[].explanationSource`): `DEFAULT` = 규칙 기본 문구, `AI` = 견적 확정 뒤 AI가 고객 언어로 바꾼 설명([12.2](#122-ai-모듈), ERD 4.12). 견적 받기 응답은 늘 `DEFAULT`이고, WARN·FAIL 설명은 몇 초 뒤 `AI`로 바뀔 수 있다(바뀌면 `QUOTE_UPDATED`). 이 응답·리비전 상세·검토 건 상세가 같은 값을 준다. 미리보기(`estimate`)는 저장 전이라 늘 `DEFAULT`. 배지 등 표시는 FE가 정한다
 
-**주문 동의 대상** (`dfm.checks[].ackRequired`): 주문할 때 고객 동의가 필요한 경고면 `true`. WARN이어도 핀이 없는 미측정 미세 피처 안내는 `false`이고(결정 DFM-11), PASS·FAIL은 늘 `false`. 미리보기·견적 받기·리비전 상세가 같은 값을 준다. FE는 `ackRequired`인 항목만 동의 체크에 넣어야 한다(FE 반영 전에는 모든 WARN을 동의 체크에 보여 주지만, 주문의 `acknowledgedWarnRules`에는 `ackRequired`인 항목만 저장된다)
+**주문 동의 대상** (`dfm.checks[].ackRequired`): 주문할 때 고객 동의가 필요한 경고면 `true`. WARN이어도 핀이 없는 미측정 미세 피처 안내(결정 DFM-11)와 벽 두께 제외 관측 안내(`MIN_WALL`, [12.1 국소 벽 두께](#121-형상-분석--nestjs--pubsub--python-워커))는 `false`이고, PASS·FAIL은 늘 `false`. 미리보기·견적 받기·리비전 상세가 같은 값을 준다. FE는 `ackRequired`인 항목만 동의 체크에 넣어야 한다(FE 반영 전에는 모든 WARN을 동의 체크에 보여 주지만, 주문의 `acknowledgedWarnRules`에는 `ackRequired`인 항목만 저장된다)
 
 **고객 응답과 운영자 응답**
 - 고객 응답의 `price`는 `unitPrice`·`quantityDiscountRate`·`lineFixedCost`·`lineTotal`만. 고객 견적서에 마진을 보여 주지 않으며, 원가 항목을 보여 주면 마진이 역산되므로 재료비·장비비·후공정비·원가·마진율·마진·RAG 계수도 함께 뺀다. `pricingSource = MANUAL`인 품목도 고객 응답 형식은 같다
@@ -835,7 +835,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 - `items[].itemTotalWithVat`: 그 품목만 견적 받을 때 합계(부가세 포함). `summary`와 같은 규칙(100원 반올림 뒤 부가세)으로 그 품목 `lineTotal` 하나만 더한 값이고, 가격이 없으면 `null`. `summary.totalWithVat`는 안 보낸 품목까지 더한 견적 전체라, 02 재질 금액처럼 모델 하나의 금액을 보일 때 이 값을 쓴다(2026-11-13 QA 87번). 이 필드는 미리보기 응답에만 있다
 - 품목 사유(수량 상한·DFM FAIL 등)가 있으면 `reviewItemNos`에 그 품목 번호
 - `reviewReasons`: 고객 화면 태그용 사유(2026-11-19). 각 항목은 `{ code, itemNo, ruleCode, threshold, limitKrw }`이고 품목 사유면 `itemNo`, 견적 전체 사유면 `null`. 같은 사유는 한 번만, 검토 대상이 아니면 `[]`
-  - `code`: `DFM_FAIL`(제작 어려움 규칙마다 하나, `ruleCode`·`threshold`(MIN_WALL은 mm). 규칙을 모르면 `ruleCode: null` 하나) · `MIN_WALL_UNCERTAIN` · `ANALYSIS_FAILED` · `COMPLEX_MODEL`(시간·메모리 상한으로 측정을 끝까지 못 함, 2026-11-19) · `QUANTITY_LIMIT` · `DUE_DATE_TOO_SHORT` · `HIGH_AMOUNT`(`limitKrw` = 정책의 검토 기준 금액, 부가세 전 · 이상) · `MANUAL_PRICE_CHANGE` · `OTHER`
+  - `code`: `DFM_FAIL`(제작 어려움 규칙마다 하나, `ruleCode`·`threshold`(MIN_WALL은 mm). 규칙을 모르면 `ruleCode: null` 하나) · `MIN_WALL_UNCERTAIN`(2026-11-20부터 새로 만들지 않음. 옛 검토 건에만 있다) · `ANALYSIS_FAILED` · `COMPLEX_MODEL`(시간·메모리 상한으로 측정을 끝까지 못 함, 2026-11-19) · `QUANTITY_LIMIT` · `DUE_DATE_TOO_SHORT` · `HIGH_AMOUNT`(`limitKrw` = 정책의 검토 기준 금액, 부가세 전 · 이상) · `MANUAL_PRICE_CHANGE` · `OTHER`
   - 고객에게 알릴 것이 없는 내부 사유(`KEYWORD`·`PROHIBITED_KEYWORD`·`AI_UNRESOLVED`·`UNKNOWN_MATERIAL_OR_FINISH`)는 내부 코드를 드러내지 않고 견적 전체 `OTHER` 하나로 접는다
   - 화면 문구는 FE `utils/review-reasons.ts`가 정한다(예: `DFM_FAIL`+`MIN_WALL` 0.4 → '두께가 0.4mm보다 얇아요', `HIGH_AMOUNT` → '부가세 전 300만 원 이상이라 검토가 필요해요', `COMPLEX_MODEL` → '모델이 복잡하여 운영자 검토가 필요해요')
 - `reviewNotice`는 견적 상태에 따라 다르다. 위 예시는 `DRAFT`(견적 받기 전)이고, `QUOTED`(조건 바꾸기 미리보기)는 "이대로 조건을 바꾸면 운영자 확인으로 넘어가며, 확인하는 동안에는 견적을 수정하거나 구매할 수 없어요."다. `POST /revisions`의 `409 REVIEW_CONFIRMATION_REQUIRED` `details.reviewNotice`도 구현할 때 `QUOTED` 문구를 쓴다
@@ -982,7 +982,7 @@ AI 호출은 잠금 밖에서 하고, 로그 저장은 계정·소유를 재확�
 
 품목의 `analysisUpdateAvailable`이 참이면 현재 조정에 쓸 분석 결과가 대상 리비전에 기록된 결과와 다르다. 이때 화면에서 옵션·단가를 그대로 두고 조정할 수 있다. 엔진이 계산하고 별도 품목 입력이 없으면 `items: []`로 요청한다.
 
-품목의 `wallExcludedObservation`은 벽 두께 측정에서 제외한 가장 짧은 거리와 그 위치다(`{ minimumMm, pointMm, hitPointMm }`). 국소 벽 두께 탐침이 마주 보지 않는 면에 닿으면 벽 두께로 보지 않아 빼는데, 그런 탐침이 하나라도 있으면 그중 최솟값(`minimumMm`)과 출발점(`pointMm`)·맞은 점(`hitPointMm`)을 기록한다. 판정(`MIN_WALL`)과 검토 사유 계산에는 쓰지 않는 운영자 확인용 근거다. 이 값을 넣으면 판정이 나빠지는 품목은 따로 `MIN_WALL_UNCERTAIN` 사유로 검토에 오며, 검토 화면은 그 품목에서만 DFM 결과를 펼치고 접힌 줄에도 이 값을 올린다. 좌표는 대상 리비전 품목 계산에 쓴 분석 결과의 분석 메시 기준 mm다. 분석 메시는 원본 좌표에 단위(mm 1, inch 25.4)만 곱한 것으로 이동·회전이 없고, 수리한 경우 면 모양만 달라질 수 있다. `purpose=PREVIEW`로 받는 미리보기 메시도 같은 좌표다. 계산에 쓴 분석 결과가 없거나, 측정 상태가 없거나(v1 포함) 형식이 맞지 않거나, 제외한 관측이 없으면 `null`이다.
+품목의 `wallExcludedObservation`은 벽 두께 측정에서 제외한 가장 짧은 거리와 그 위치다(`{ minimumMm, pointMm, hitPointMm }`). 국소 벽 두께 탐침이 마주 보지 않는 면에 닿으면 벽 두께로 보지 않아 빼는데, 그런 탐침이 하나라도 있으면 그중 최솟값(`minimumMm`)과 출발점(`pointMm`)·맞은 점(`hitPointMm`)을 기록한다. 판정 수치와 검토 사유 계산에는 쓰지 않는 운영자 확인용 근거다. 이 값을 넣으면 판정이 나빠지는 품목은 `MIN_WALL`이 동의 없는 안내가 된다([12.1](#121-형상-분석--nestjs--pubsub--python-워커)). 2026-11-20 전에 `MIN_WALL_UNCERTAIN` 사유로 검토에 온 건은 검토 화면이 그 품목에서만 DFM 결과를 펼치고 접힌 줄에도 이 값을 올린다. 좌표는 대상 리비전 품목 계산에 쓴 분석 결과의 분석 메시 기준 mm다. 분석 메시는 원본 좌표에 단위(mm 1, inch 25.4)만 곱한 것으로 이동·회전이 없고, 수리한 경우 면 모양만 달라질 수 있다. `purpose=PREVIEW`로 받는 미리보기 메시도 같은 좌표다. 계산에 쓴 분석 결과가 없거나, 측정 상태가 없거나(v1 포함) 형식이 맞지 않거나, 제외한 관측이 없으면 `null`이다.
 
 품목의 `meshErrors`는 대상 리비전 품목 계산에 쓴 분석 결과의 메시 오류 개수다(`{ boundaryEdgeCount, holeCount, nonManifoldEdgeCount, nonManifoldVertexCount, selfIntersection, selfIntersectionPointMm }`, [AI 422](./ai/422-mesh-error-counts.md)). 열린 구멍 수(`holeCount`, 열린 모서리 묶음)와 열린 모서리 수, 면 세 개 이상이 함께 쓰는 모서리 수, 잘못 이어진 꼭짓점 수를 센다. 교차 면은 첫 한 쌍에서 검사를 멈춰 개수 없이 `FOUND`(있음, 그 쌍 첫 면의 중심 `selfIntersectionPointMm`) · `NONE`(끝까지 찾았고 없음) · `NOT_CHECKED`(확인 못 함)만 준다. 기준 메시는 `MESH_ERROR`를 판정한 메시(수리 실패면 원본, 성공이면 수리본)이고 좌표는 `wallExcludedObservation`과 같다. 판정과 검토 사유 계산에는 쓰지 않는다. 수리에 성공하면(`MESH_ERROR` WARN) 고친 메시를 세어 거의 0이므로 검토 화면은 `MESH_ERROR`가 FAIL일 때만 개수를 보인다. 이 필드를 저장하기 전에 만든 분석 결과이거나 형식이 맞지 않으면 `null`이며, 같은 파일을 다시 분석하면 워커가 한 번 다시 계산해 채운다.
 
@@ -1847,7 +1847,8 @@ v2는 v1의 `minFeatureMm`에 국소 벽 두께 `wallLocalMinMm` 상태를 더�
   - 미측정인데 값이 있음, 또는 v1·상태 없는 행에 값이 있음: `STATE_VALUE_CONFLICT`
   - 미측정 사유: `MEASUREMENT_NOT_RUN`·`MEASUREMENT_FAILED` + `reasonCode`
   - 상태 JSON 자체가 틀리면 v1과 같이 `minFeatureMm` 쪽 `INVALID_STATUS_JSON` 하나로 알린다
-- 제외 관측의 최솟값을 넣어 다시 판정한 결과가 더 나쁘면, 즉 제외 때문에 판정이 좋아졌으면 판정은 그대로 둔다. 대신 품목에 검토 사유 `MIN_WALL_UNCERTAIN`을 붙인다. 가격은 계산한다(`canCalculate=true`, `autoQuoteAllowed=false`). 판정이 같으면 추가 검토하지 않는다
+- 인정값 판정이 PASS인데 제외 관측의 최솟값을 넣어 다시 판정한 결과가 더 나쁘면 `MIN_WALL`을 동의 없는 안내로 바꾼다: `verdict: WARN`, `ackRequired: false`, 측정값·기준은 인정값 판정 그대로, 문구 '벽 두께는 선택한 재질 기준을 충족해요. 다만 뾰족한 끝이나 접힌 모서리처럼 가는 곳은 출력할 때 조금 둥글게 나올 수 있어요.'(AI 설명으로 바꾸지 않음). 검토 사유는 붙이지 않고 자동 견적한다(2026-11-20, [AI 문서](./ai/min-wall-excluded-notice.md)). 인정값이 이미 WARN·FAIL이거나 다시 판정해도 같으면 그대로 둔다
+  - 2026-11-20 전에는 검토 사유 `MIN_WALL_UNCERTAIN`(`autoQuoteAllowed=false`)을 붙였다. 실측에서 이런 곳이 모두 몸통 겉면의 주름·모서리·뾰족한 끝(얇은 영역 폭 0.2mm 안팎)이라 운영자 검토가 거짓 경보였다
 - **옛 결과 대체 금지**: 견적과 파일 분석 응답은 BE의 현재 요청 분석기 버전(`ANALYZER_VERSION`)의 결과만 쓴다. 112가 v2로 바꿀 때 분석기 버전을 올리면 v1 결과는 완전해도 쓰지 않는다. 고객은 `reanalyze`로 다시 분석할 수 있다 ([ERD 3.6·3.12](./erd.md))
 
 ### 12.2 AI 모듈
