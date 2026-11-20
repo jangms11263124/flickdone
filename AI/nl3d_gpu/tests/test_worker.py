@@ -517,6 +517,25 @@ class WorkerTests(unittest.TestCase):
             with redirect_stdout(self.output):
                 self.assertEqual(PullWorker(self.config, self.parts).run(once=True), 2)
 
+    def test_claim_rejection_keeps_resident_worker_running(self):
+        # 배포 중 404 같은 거절이 와도 상주 워커는 물러났다가 다시 claim한다.
+        stop = Waits(4)
+        self.state.claims.extend([(404, {}), (400, {}), (404, {})])
+        worker = PullWorker(self.config, self.parts, stop=stop, jitter=lambda: 0)
+        with redirect_stdout(self.output):
+            self.assertEqual(worker.run(), 0)
+        self.assertEqual(stop.delays, [2, 4, 8, 5])
+        rejected = [e for e in self.events() if e["result"] == "CLAIM_REJECTED"]
+        self.assertEqual(
+            [(e["level"], e["httpStatus"], e["retry"]) for e in rejected],
+            [("ERROR", 404, 1), ("ERROR", 400, 2), ("ERROR", 404, 3)],
+        )
+
+    def test_claim_rejection_ends_one_shot_run(self):
+        self.state.claims.append((404, {}))
+        with redirect_stdout(self.output):
+            self.assertEqual(PullWorker(self.config, self.parts).run(once=True), 2)
+
     def test_idle_wait_and_backoff_are_bounded(self):
         stop = Waits()
         worker = PullWorker(self.config, self.parts, stop=stop)

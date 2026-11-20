@@ -458,15 +458,32 @@ class PullWorker:
                 if error.status in {401, 403}:
                     log_event({}, None, "AUTH_REJECTED", httpStatus=error.status)
                     return 2
-                if not error.retryable:
-                    log_event({}, None, "CLAIM_REJECTED", httpStatus=error.status)
-                    return 2
                 errors += 1
-                log_event(
-                    {}, None, "CLAIM_RETRY", httpStatus=error.status, retry=errors
-                )
-                if once and errors >= 3:
-                    return 1
+                if not error.retryable:
+                    # 배포 중 백엔드가 잠깐 404 등을 돌려줘도 상주 워커는 끄지 않는다.
+                    # 끄면 모델(약 2분 30초)을 다시 올려야 하고 run_worker.sh도 재시작하지 않는다.
+                    # 인증 오류(401·403)만 설정 문제로 보고 위에서 끝낸다.
+                    log_event(
+                        {},
+                        None,
+                        "CLAIM_REJECTED",
+                        httpStatus=error.status,
+                        code=error.code,
+                        retry=errors,
+                    )
+                    if once:
+                        return 2
+                else:
+                    log_event(
+                        {},
+                        None,
+                        "CLAIM_RETRY",
+                        httpStatus=error.status,
+                        code=error.code,
+                        retry=errors,
+                    )
+                    if once and errors >= 3:
+                        return 1
                 self.stop.wait(min(60, delay * (1 + 0.1 * self.jitter())))
                 delay = min(60, delay * 2)
         return 0
