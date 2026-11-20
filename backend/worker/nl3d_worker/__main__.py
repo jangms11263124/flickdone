@@ -6,7 +6,7 @@ import signal
 import threading
 
 from analysis_worker.__main__ import run_loop
-from analysis_worker.joblog import JobLog
+from analysis_worker.joblog import JobLineFormatter, JobLog
 from analysis_worker.models import WorkerError
 from analysis_worker.pubsub import KakaoSubscription
 from analysis_worker.storage import ObjectStorage
@@ -24,7 +24,10 @@ def main():
     args = parser.parse_args()
     if args.once and args.mode != "local":
         parser.error("--once requires --mode local")
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    # 작업 줄은 앞에 한국어 설명이 붙는다(nl3d_worker/korean.py). 나머지 줄 모양(LEVEL message)은 그대로
+    handler = logging.StreamHandler()
+    handler.setFormatter(JobLineFormatter())
+    logging.basicConfig(level=logging.INFO, handlers=[handler])
     for name in ("httpx", "httpcore", "boto3", "botocore", "psycopg"):
         logging.getLogger(name).setLevel(logging.CRITICAL)
     try:

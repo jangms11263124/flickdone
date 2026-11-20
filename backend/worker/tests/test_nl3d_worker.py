@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 import hashlib
 import json
+import logging
 import os
 import sys
 from pathlib import Path
@@ -201,6 +202,30 @@ class CpuValidationTests(unittest.TestCase):
             queue.return_value.close.assert_called_once()
             storage.return_value.close.assert_called_once()
             remote.assert_not_called()
+
+    def test_cli_prints_korean_prefix_before_job_lines(self):
+        """실행 진입점이 한국어 설명을 붙이는 형식을 쓴다(예전에는 `LEVEL message`만이라 영어만 나왔다)."""
+        with (
+            patch.object(sys, "argv", ["nl3d_worker", "--check-config"]),
+            patch("nl3d_worker.__main__.Settings.from_env"),
+            patch("nl3d_worker.__main__.logging.basicConfig") as configure,
+        ):
+            self.assertEqual(cpu_main(), 0)
+        (handler,) = configure.call_args.kwargs["handlers"]
+        record = logging.LogRecord(
+            "worker.job",
+            logging.INFO,
+            __file__,
+            1,
+            "JOB_RECEIVED worker=nl3d",
+            (),
+            None,
+        )
+        record.say = "말로 만들기 후처리 요청 받음"
+        self.assertEqual(
+            handler.formatter.format(record),
+            "INFO [말로 만들기 후처리 요청 받음] JOB_RECEIVED worker=nl3d",
+        )
 
     def test_cli_once_requires_explicit_local_mode(self):
         with (

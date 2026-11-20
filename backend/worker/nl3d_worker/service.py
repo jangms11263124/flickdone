@@ -5,11 +5,12 @@ from pathlib import Path
 import tempfile
 import time
 
-from analysis_worker.joblog import JobLog, error_fields, since
+from analysis_worker.joblog import JobLog, add_describer, error_fields, since
 from analysis_worker.lease import Lease
 from analysis_worker.models import LeaseLost, WorkerError
 from analysis_worker.process import run_analyzer
 from .execution import ContractFailure, prepare, sanitized_failure, upload_result
+from .korean import describe
 from .models import job_public_id
 
 
@@ -164,3 +165,7 @@ class CpuWorker:
                 )
             lease.check()
             return stored if self.repository.finish(claim, result=stored) else None
+
+
+# `worker=nl3d` 줄 앞에 한국어 설명을 붙인다(nl3d_worker/korean.py)
+add_describer(CpuWorker.name, describe)
