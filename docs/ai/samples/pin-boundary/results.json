@@ -1,5 +1,5 @@
 {
-  "analyzerVersion": "0.2.8",
+  "analyzerVersion": "0.2.7",
   "material": "STD_GREY",
   "settings": {
     "repair": true,
@@ -16,7 +16,7 @@
         "MIN_FEATURE": "WARN"
       },
       "result": {
-        "analyzerVersion": "0.2.8",
+        "analyzerVersion": "0.2.7",
         "measuredTarget": "ORIGINAL",
         "repairStatus": "NOT_NEEDED",
         "bboxMm": {
@@ -253,7 +253,7 @@
         "MIN_FEATURE": "WARN"
       },
       "result": {
-        "analyzerVersion": "0.2.8",
+        "analyzerVersion": "0.2.7",
         "measuredTarget": "ORIGINAL",
         "repairStatus": "NOT_NEEDED",
         "bboxMm": {
@@ -490,7 +490,7 @@
         "MIN_FEATURE": "PASS"
       },
       "result": {
-        "analyzerVersion": "0.2.8",
+        "analyzerVersion": "0.2.7",
         "measuredTarget": "ORIGINAL",
         "repairStatus": "NOT_NEEDED",
         "bboxMm": {
@@ -727,7 +727,7 @@
         "MIN_FEATURE": "PASS"
       },
       "result": {
-        "analyzerVersion": "0.2.8",
+        "analyzerVersion": "0.2.7",
         "measuredTarget": "ORIGINAL",
         "repairStatus": "NOT_NEEDED",
         "bboxMm": {
@@ -964,7 +964,7 @@
         "MIN_FEATURE": "PASS"
       },
       "result": {
-        "analyzerVersion": "0.2.8",
+        "analyzerVersion": "0.2.7",
         "measuredTarget": "ORIGINAL",
         "repairStatus": "NOT_NEEDED",
         "bboxMm": {
@@ -1201,7 +1201,7 @@
         "MIN_FEATURE": "WARN"
       },
       "result": {
-        "analyzerVersion": "0.2.8",
+        "analyzerVersion": "0.2.7",
         "measuredTarget": "ORIGINAL",
         "repairStatus": "NOT_NEEDED",
         "bboxMm": {
@@ -1438,7 +1438,7 @@
         "MIN_FEATURE": "PASS"
       },
       "result": {
-        "analyzerVersion": "0.2.8",
+        "analyzerVersion": "0.2.7",
         "measuredTarget": "ORIGINAL",
         "repairStatus": "NOT_NEEDED",
         "bboxMm": {
@@ -1675,7 +1675,7 @@
         "MIN_FEATURE": "PASS"
       },
       "result": {
-        "analyzerVersion": "0.2.8",
+        "analyzerVersion": "0.2.7",
         "measuredTarget": "ORIGINAL",
         "repairStatus": "NOT_NEEDED",
         "bboxMm": {
@@ -1912,7 +1912,7 @@
         "MIN_FEATURE": "PASS"
       },
       "result": {
-        "analyzerVersion": "0.2.8",
+        "analyzerVersion": "0.2.7",
         "measuredTarget": "ORIGINAL",
         "repairStatus": "NOT_NEEDED",
         "bboxMm": {
@@ -2149,7 +2149,7 @@
         "MIN_FEATURE": "PASS"
       },
       "result": {
-        "analyzerVersion": "0.2.8",
+        "analyzerVersion": "0.2.7",
         "measuredTarget": "ORIGINAL",
         "repairStatus": "NOT_NEEDED",
         "bboxMm": {
@@ -2386,7 +2386,7 @@
         "MIN_FEATURE": "WARN"
       },
       "result": {
-        "analyzerVersion": "0.2.8",
+        "analyzerVersion": "0.2.7",
         "measuredTarget": "ORIGINAL",
         "repairStatus": "NOT_NEEDED",
         "bboxMm": {
@@ -2623,7 +2623,7 @@
         "MIN_FEATURE": "PASS"
       },
       "result": {
-        "analyzerVersion": "0.2.8",
+        "analyzerVersion": "0.2.7",
         "measuredTarget": "ORIGINAL",
         "repairStatus": "NOT_NEEDED",
         "bboxMm": {
@@ -2860,7 +2860,7 @@
         "MIN_FEATURE": "PASS"
       },
       "result": {
-        "analyzerVersion": "0.2.8",
+        "analyzerVersion": "0.2.7",
         "measuredTarget": "ORIGINAL",
         "repairStatus": "NOT_NEEDED",
         "bboxMm": {
@@ -3097,7 +3097,7 @@
         "MIN_FEATURE": "PASS"
       },
       "result": {
-        "analyzerVersion": "0.2.8",
+        "analyzerVersion": "0.2.7",
         "measuredTarget": "ORIGINAL",
         "repairStatus": "NOT_NEEDED",
         "bboxMm": {
@@ -3334,7 +3334,7 @@
         "MIN_FEATURE": "PASS"
       },
       "result": {
-        "analyzerVersion": "0.2.8",
+        "analyzerVersion": "0.2.7",
         "measuredTarget": "ORIGINAL",
         "repairStatus": "NOT_NEEDED",
         "bboxMm": {
@@ -3571,7 +3571,7 @@
         "MIN_FEATURE": "WARN"
       },
       "result": {
-        "analyzerVersion": "0.2.8",
+        "analyzerVersion": "0.2.7",
         "measuredTarget": "ORIGINAL",
         "repairStatus": "NOT_NEEDED",
         "bboxMm": {
@@ -3808,7 +3808,7 @@
         "MIN_FEATURE": "WARN"
       },
       "result": {
-        "analyzerVersion": "0.2.8",
+        "analyzerVersion": "0.2.7",
         "measuredTarget": "ORIGINAL",
         "repairStatus": "NOT_NEEDED",
         "bboxMm": {

@@ -33,6 +33,8 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components, dijkstra
 from scipy.spatial import cKDTree
 
+# 아래 상수는 WallSettings가 아니라 설정 해시(wall_settings_hash)에 들어가지 않는다.
+# 판정에 닿는 값을 바꾸면 WALL_VERSION이나 PIN_SPLIT_METHODS의 방법 이름을 함께 올린다.
 R_CAP = 1.0  # climbing stops here: anything this thick is body
 CLIMB_TOL = 0.0005  # mm, step size at which a climb has converged
 CLIMB_ITERS = 80

@@ -10,21 +10,21 @@ Qwen 호출의 운영 누적 제한 해제는 [293 설정 안내](293-qwen-call-
 
 | 대상                  | 현행 값                                   | 코드 근거                                                     |
 | --------------------- | ----------------------------------------- | ------------------------------------------------------------- |
-| BE 분석 요청          | `0.2.8`                                   | `backend/src/files/analysis-request.ts`                       |
-| Python 통합 분석기    | `0.2.8`                                   | `AI/mesh_measurement/mesh_measurement/integrated_analysis.py` |
+| BE 분석 요청          | `0.2.7`                                   | `backend/src/files/analysis-request.ts`                       |
+| Python 통합 분석기    | `0.2.7`                                   | `AI/mesh_measurement/mesh_measurement/integrated_analysis.py` |
 | 실제 워커 플러그인    | `analysis_worker.mesh_analyzer:analyze`   | `backend/worker/analysis_worker/mesh_analyzer.py`             |
-| 워커 실행 환경        | `WORKER_ANALYZER_VERSION=0.2.8`           | 루트 `.env.example`                                           |
+| 워커 실행 환경        | `WORKER_ANALYZER_VERSION=0.2.7`           | 루트 `.env.example`                                           |
 | 내부 메시 검사        | `inspection-0.4.3`                        | `inspection_settings.py`                                      |
 | 내부 벽 두께          | `wall-0.5.3`                              | `wall_settings.py`                                            |
 | 내부 미세 피처        | `feature-0.2.4`                           | `feature_settings.py`                                         |
 | 내부 밀폐 공동        | `cavity-0.1.3`                            | `cavity_settings.py`                                          |
 | 미세 피처 전체 최솟값 | `all-faces-opposing-ray-pin-width-min-v1` | `integrated_analysis.py` (441)                                |
 
-내부 모듈 파일은 `AI/mesh_measurement/mesh_measurement/` 아래에 있다. 기본 측정 전용 `basic-0.2.1`과 통합 분석기의 `0.2.8`은 다른 버전 체계다.
+내부 모듈 파일은 `AI/mesh_measurement/mesh_measurement/` 아래에 있다. 기본 측정 전용 `basic-0.2.1`과 통합 분석기의 `0.2.7`은 다른 버전 체계다.
 
 BE 요청·설치된 Python 코드·워커 환경의 통합 버전을 함께 맞춘다. 설정 예시를 바꾸는 것만으로 실행 중인 프로세스가 바뀌지 않는다. 배포 순서와 자격 증명·실행 개수는 BE·인프라 담당이 확인한다.
 
-440에서 검증된 밀폐 공동 한 몸체의 부피·벽 측정을 추가했다. [허용 조건과 100종 비교](440-sealed-cavity-measurement.md)를 따른다(`0.2.5`). 그 위에 441의 미세 피처 전체 최솟값(`0.2.6`)과 442의 P01 마주 보는 면 측정·단계 상한 조정(`0.2.7`), [휘어진 핀 중심선 가르기](bent-pin-centreline-split.md)(`0.2.8`)를 더했다. 배포 시 서버 `analysis.env`의 `WORKER_ANALYZER_VERSION=0.2.8`도 BE 요청·실제 분석기와 함께 전환한다.
+440에서 검증된 밀폐 공동 한 몸체의 부피·벽 측정을 추가했다. [허용 조건과 100종 비교](440-sealed-cavity-measurement.md)를 따른다(`0.2.5`). 그 위에 441의 미세 피처 전체 최솟값(`0.2.6`)과 442의 P01 마주 보는 면 측정·단계 상한 조정(`0.2.7`)을 더했다. [휘어진 핀 중심선 가르기](bent-pin-centreline-split.md)(벽 `wall-0.5.3`)는 통합 버전을 올리지 않고 `0.2.7`에 더했다. 그래서 배포 전에 저장된 `0.2.7` 결과는 그대로 다시 쓰인다. 배포 시 서버 `analysis.env`의 `WORKER_ANALYZER_VERSION=0.2.7`도 BE 요청·실제 분석기와 함께 전환한다.
 
 ## 2. 설치와 실행
 
@@ -39,7 +39,7 @@ Linux의 `PYTHONPATH` 구분자는 `:`다. 실행 환경에서 다음 값을 주
 
 ```text
 WORKER_ANALYZER=analysis_worker.mesh_analyzer:analyze
-WORKER_ANALYZER_VERSION=0.2.8
+WORKER_ANALYZER_VERSION=0.2.7
 ```
 
 위 두 값만으로 실행되지는 않는다. DB·객체 저장소·Pub/Sub 설정은 [워커 README](../../backend/worker/README.md)의 계약을 따른다. 실제 값은 환경변수로 주입하고 Git·문서·화면에 넣지 않는다. CLI는 `.env`를 자동 검색하지 않는다.
@@ -85,7 +85,7 @@ python -m analysis_worker --check-config
 
 ## 5. 배포 전후 확인
 
-1. **배포 전:** BE 요청·설치된 모듈·워커 환경이 모두 `0.2.8`인지 확인한다. 서버의 `analysis.env`는 배포가 자동으로 바꾸지 않는다. 배포본의 실제 값은 이번 문서 작업에서 조회·수정하지 않았다.
+1. **배포 전:** BE 요청·설치된 모듈·워커 환경이 모두 `0.2.7`인지 확인한다. 서버의 `analysis.env`는 배포가 자동으로 바꾸지 않는다. 배포본의 실제 값은 이번 문서 작업에서 조회·수정하지 않았다.
 2. **기존 결과·대기 작업:** 옛 버전의 결과를 새 결과처럼 DB에서 바꾸지 않는다. 버전이 다른 결과는 재사용 대상에서 제외되며, BE가 자동으로 전부 재분석하지 않는다. 고객의 정식 재분석 경로와 대기 작업의 만료·재발행을 확인한다. 작품 기부 금액(`GET /exhibits/{number}/donation-estimate`)은 운영자가 작품을 저장할 때만 분석을 요청하므로, 버전을 올린 배포 직후에는 모든 작품이 `ANALYSIS_REQUIRED`('기부 금액을 준비 중이에요')로 보인다. 운영 화면에서 작품마다 한 번 다시 저장해 재분석한다.
 3. **정상 경로:** 실제 파일 업로드 완료(`complete`)부터 견적 미리보기까지 확인하고, 견적 확정 `QUOTED`와 DB 저장을 확인한다.
 4. **검토 경로:** 분석 미완료·AI 미해결·키워드가 해당 사유와 함께 `IN_REVIEW`로 저장되는지 확인한다. 아직 처리 중인 분석과 실패 결과를 구분한다.
@@ -98,12 +98,12 @@ python -m analysis_worker --check-config
 | 기록                                       | 당시 버전·의미                      | 현재와의 관계                                |
 | ------------------------------------------ | ----------------------------------- | -------------------------------------------- |
 | [108](108-wall-thickness.md)               | 국소 두께 초기 구현·협의            | 211·215·218·261·265가 후속                   |
-| [112](112-worker-integration.md)           | `0.2.0` 워커 연결·DB 시험           | 현재 실행 예시는 `0.2.8`, 과거 시험은 보존   |
+| [112](112-worker-integration.md)           | `0.2.0` 워커 연결·DB 시험           | 현재 실행 예시는 `0.2.7`, 과거 시험은 보존   |
 | [116](116-integrated-verification.md)      | `0.2.1` PG17 통합 기록              | 이후 240·261·265의 시험을 별도 참조          |
 | [240](240-feature-limits.md)               | `0.2.2`, 미세 피처 상한·미측정 정책 | 240은 완료. 국소 상한·핀 분리는 후속 작업    |
-| [261](261-local-wall-face-cap.md)          | `0.2.3`, 국소 상한 확대             | 당시 실측 보존, 후속 포함 배포는 `0.2.8`     |
+| [261](261-local-wall-face-cap.md)          | `0.2.3`, 국소 상한 확대             | 당시 실측 보존, 후속 포함 배포는 `0.2.7`     |
 | [265](265-pin-wall-split.md)               | `0.2.4`, 핀·벽 분리와 리뷰 보완     | 핀 분리 근거. 0.2.6에서 핀 폭이 미세 피처 값 |
-| [440](440-sealed-cavity-measurement.md)    | `0.2.5`, 밀폐 공동 한 몸체 부피·벽  | 당시 비교 보존, 후속 포함 배포는 `0.2.8`     |
-| [441](441-global-min-feature.md)           | `0.2.6`, 미세 피처 전체 최솟값      | 미세 피처 근거. 후속 포함 배포는 `0.2.8`     |
-| [436](436-uncertain-dfm-single-attempt.md) | `0.2.7`, P01 마주 보는 면·단계 상한 | 단계 상한 근거. 후속 포함 배포는 `0.2.8`     |
-| [휘어진 핀](bent-pin-centreline-split.md)  | `0.2.8`, 중심선 핀·벽 가르기        | 현행 코드 근거. 실제 운영 배포 확인과는 별개 |
+| [440](440-sealed-cavity-measurement.md)    | `0.2.5`, 밀폐 공동 한 몸체 부피·벽  | 당시 비교 보존, 후속 포함 배포는 `0.2.7`     |
+| [441](441-global-min-feature.md)           | `0.2.6`, 미세 피처 전체 최솟값      | 미세 피처 근거. 후속 포함 배포는 `0.2.7`     |
+| [436](436-uncertain-dfm-single-attempt.md) | `0.2.7`, P01 마주 보는 면·단계 상한 | 단계 상한 근거. 후속 포함 배포는 `0.2.7`     |
+| [휘어진 핀](bent-pin-centreline-split.md)  | `wall-0.5.3`, 중심선 핀·벽 가르기   | 현행 코드 근거. 실제 운영 배포 확인과는 별개 |

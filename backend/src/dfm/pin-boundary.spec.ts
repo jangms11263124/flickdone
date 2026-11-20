@@ -7,7 +7,7 @@ import {
 } from './mesh-analysis-adapter';
 
 // 핀·단독 막대·얇은 판의 PASS/WARN/FAIL 경계(재질 STD_GREY: 벽 0.4 FAIL·0.6 WARN, 미세 피처 0.3 WARN).
-// 실제 통합 분석기(0.2.8)가 AI/mesh_measurement/tests/fixtures/pin_boundary를 분석한 결과를
+// 실제 통합 분석기(0.2.7)가 AI/mesh_measurement/tests/fixtures/pin_boundary를 분석한 결과를
 // DB 행과 같은 모양으로 옮겨 BE 판정까지 이어 본다(tools/pin_boundary_cases.py analyze).
 // 몸체에 붙은 가는 막대는 돌출부라 미세 피처 WARN, 몸체 없는 막대는 부품 자체라 벽으로 판정한다.
 type Verdict = 'PASS' | 'WARN' | 'FAIL';
@@ -88,9 +88,9 @@ const evaluate = (name: string, result: WorkerResult) =>
 const rule = (evaluated: ReturnType<typeof evaluate>, code: string) =>
   evaluated.checks.find((c) => c.ruleCode === code)?.verdict;
 
-describe('핀·단독 막대·얇은 판 경계 → BE DFM 판정 (분석기 0.2.8)', () => {
-  it('분석 결과는 0.2.8, 재질은 STD_GREY다', () => {
-    expect(sample.analyzerVersion).toBe('0.2.8');
+describe('핀·단독 막대·얇은 판 경계 → BE DFM 판정 (분석기 0.2.7)', () => {
+  it('분석 결과는 0.2.7, 재질은 STD_GREY다', () => {
+    expect(sample.analyzerVersion).toBe('0.2.7');
     expect(sample.material).toBe('STD_GREY');
   });
 
