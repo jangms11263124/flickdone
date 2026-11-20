@@ -29,6 +29,8 @@ const witness = () => ({
 export function wallStatus(
   state: 'PROBED' | 'NOT_RUN' | 'FAILED',
   excludedMm: number | null = null,
+  /** 미측정 사유를 바꿀 때(LOCAL_WALL_TIME_LIMIT 등) */
+  reasonCode?: string,
 ): MeasurementStatus {
   const excludedObservation =
     excludedMm === null
@@ -54,9 +56,10 @@ export function wallStatus(
             state,
             method: null,
             reasonCode:
-              state === 'FAILED'
+              reasonCode ??
+              (state === 'FAILED'
                 ? 'FLOAT32_GEOMETRY_COLLAPSE'
-                : 'LOCAL_WALL_FACE_LIMIT',
+                : 'LOCAL_WALL_FACE_LIMIT'),
             witness: null,
             excludedObservation,
           },

@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import { isResourceLimit } from '../dfm/complex-model';
 import type { WallExcludedObservation } from '../dfm/wall-local-measurement';
 import { measurementStatusSchema } from '../dfm/measurement-status.schema';
+import { pinSplitLimit } from '../dfm/pin-split';
 
 /**
  * 운영자 검토 상세의 형상 근거 (S15P31D110-435). 판정 · 측정 로직은 바꾸지 않고, 저장된 값으로 사유를 한 줄로 풀어 쓴다.
@@ -44,6 +46,10 @@ export type ItemEvidence = {
   /** 계산에 쓴 분석 결과의 수리 상태 · 측정 상태 */
   repairStatus: string | null;
   measurementStatus: unknown;
+  /** COMPLEX_MODEL 근거: 끝까지 재지 못한 자기 교차 · 내부 빈 공간, 핀 분리 요약. 옛 시험 값은 생략 가능 */
+  hasSelfIntersection?: boolean | null;
+  hasEnclosedCavity?: boolean | null;
+  pinSplit?: unknown;
 };
 
 const mm = (value: number) => `${Number(value.toFixed(3))} mm`;
@@ -112,8 +118,8 @@ function failText(
     : check.ruleCode;
 }
 
-/** 측정하지 못한 국소 벽 · 미세 피처 상태 (v2 측정 상태만) */
-function unmeasured(measurementStatus: unknown) {
+/** 측정하지 못한 국소 벽 · 미세 피처 상태 (v2 측정 상태만). limitOnly면 시간 · 메모리 상한 사유만 */
+function unmeasured(measurementStatus: unknown, limitOnly = false) {
   const parsed = measurementStatusSchema.safeParse(measurementStatus);
   if (!parsed.success || parsed.data.schemaVersion !== 2) return [];
   const entries = [
@@ -121,7 +127,8 @@ function unmeasured(measurementStatus: unknown) {
     ['미세 피처', parsed.data.minFeatureMm],
   ] as const;
   return entries.flatMap(([name, entry]) =>
-    entry.state === 'NOT_RUN' || entry.state === 'FAILED'
+    (entry.state === 'NOT_RUN' || entry.state === 'FAILED') &&
+    (!limitOnly || isResourceLimit(entry.reasonCode))
       ? [
           `${name} ${entry.state}${entry.reasonCode ? `(${entry.reasonCode})` : ''}`,
         ]
@@ -131,7 +138,7 @@ function unmeasured(measurementStatus: unknown) {
 
 /**
  * 형상 사유의 근거 한 줄 (`reasons[].detail`). 품목 사유만, 근거가 없으면 undefined.
- * MIN_WALL_UNCERTAIN · DFM_FAIL · ANALYSIS_FAILED만 채운다(수량 · 금액 · 납기 사유는 정책 값이 필요해 이번 범위 밖).
+ * MIN_WALL_UNCERTAIN · DFM_FAIL · ANALYSIS_FAILED · COMPLEX_MODEL만 채운다(수량 · 금액 · 납기 사유는 정책 값이 필요해 이번 범위 밖).
  * 대상 리비전 값(DFM 결과 · 계산에 쓴 분석 결과)만 써서 재분석 · 조정 중에도 접수 당시 근거가 그대로다
  */
 export function reasonDetail(
@@ -160,5 +167,20 @@ export function reasonDetail(
       ? `측정하지 못한 항목: ${missing.join(', ')}`
       : undefined;
   }
+  if (code === 'COMPLEX_MODEL') return complexDetail(item);
   return undefined;
+}
+
+/** 어느 측정이 시간 · 메모리 상한으로 빠졌는지 (COMPLEX_MODEL, docs/ai/complex-model-review.md) */
+function complexDetail(item: ItemEvidence): string | undefined {
+  if (!item.hasAnalysis)
+    return '형상 분석이 시간 · 메모리 상한 안에 끝나지 않아 계산에 쓸 결과가 없었어요';
+  const parts = unmeasured(item.measurementStatus, true);
+  if (item.hasSelfIntersection === null) parts.push('자기 교차 확인 못 함');
+  if (item.hasEnclosedCavity === null) parts.push('내부 빈 공간 확인 못 함');
+  const pin = pinSplitLimit(item.pinSplit);
+  if (pin) parts.push(`핀 분리 중단(${pin})`);
+  return parts.length > 0
+    ? `시간 · 메모리 상한으로 끝까지 재지 못한 항목: ${parts.join(', ')}`
+    : undefined;
 }

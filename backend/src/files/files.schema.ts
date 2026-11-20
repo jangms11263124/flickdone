@@ -156,6 +156,8 @@ export const downloadUrlResponseSchema = z.strictObject({
 export const analysisNoticeCodes = [
   'SLOW',
   'ANALYSIS_FAILED',
+  // 시간 · 메모리 상한으로 분석을 끝내지 못한 복잡한 모델. 다시 분석해도 같아 재분석 대신 검토 요청을 안내한다
+  'COMPLEX_MODEL',
   'PARSE_ERROR',
   'REPAIR_FAILED',
 ] as const;

@@ -1579,6 +1579,45 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       });
     });
 
+    it.each([
+      ['MODEL_TOO_COMPLEX', 'COMPLEX_MODEL'],
+      ['ANALYZER_MEMORY_LIMIT', 'COMPLEX_MODEL'],
+      ['ANALYZER_EXECUTION_FAILED', 'ANALYSIS_FAILED'],
+    ])(
+      '분석 작업이 %s로 끝나면 %s로 운영자 검토에 보낸다 (복잡한 모델)',
+      async (lastError, code) => {
+        const f = await quoteFixture(context);
+        const recent = await measured(context, f.files[0]!);
+        await context.db
+          .update(s.analysisJobs)
+          .set({ status: 'FAILED', failureReason: 'WORKER_ERROR', lastError })
+          .where(eq(s.analysisJobs.id, recent.job.id));
+        const result = await finalize(f);
+        expect(result.status).toBe('IN_REVIEW');
+        expect(result.items[0]?.price).toBeNull();
+        const reasons = (await reviewTask(f.quote.id))?.reasons ?? [];
+        expect(reasons).toContainEqual({ code, itemNo: 1 });
+        // 같은 품목에 실패 사유를 겹쳐 넣지 않는다
+        expect(reasons.map((r) => r.code)).not.toContain(
+          code === 'COMPLEX_MODEL' ? 'ANALYSIS_FAILED' : 'COMPLEX_MODEL',
+        );
+      },
+    );
+
+    it('측정 90초를 다 써 국소 벽을 못 잰 결과는 가격을 내고 COMPLEX_MODEL로 검토한다', async () => {
+      const f = await quoteFixture(context);
+      await measured(context, f.files[0]!, {
+        measurementStatus: wallStatus('NOT_RUN', null, 'LOCAL_WALL_TIME_LIMIT'),
+      });
+      const result = await finalize(f);
+      expect(result.status).toBe('IN_REVIEW');
+      expect(result.items[0]?.calcStatus).toBe('COMPUTED');
+      expect(result.items[0]?.price).not.toBeNull();
+      const reasons = (await reviewTask(f.quote.id))?.reasons ?? [];
+      expect(reasons).toContainEqual({ code: 'COMPLEX_MODEL', itemNo: 1 });
+      expect(reasons.map((r) => r.code)).not.toContain('ANALYSIS_FAILED');
+    });
+
     it('옛 버전 결과뿐이면 계산하지 않고 검토로 보낸다', async () => {
       const f = await quoteFixture(context);
       await measured(context, f.files[0]!, { analyzerVersion: 'old-v1' });

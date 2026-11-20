@@ -23,6 +23,8 @@ type Assessment = {
   value: FeatureValue;
   absenceVerified: boolean;
   notRun?: true;
+  /** NOT_RUN의 사유(FEATURE_TIMEOUT 등). 시간 상한이면 판정은 그대로 두고 운영자 검토를 더한다 */
+  notRunReason?: string | null;
   issue: FeatureMeasurementIssue | null;
 };
 
@@ -61,7 +63,13 @@ export function assessMinFeature(
     return incomplete('MEASUREMENT_FAILED', status.reasonCode);
   // 미완료가 아니라 측정값 없는 WARN으로 판정한다 (S15P31D110-243)
   if (status.state === 'NOT_RUN')
-    return { value: null, absenceVerified: false, notRun: true, issue: null };
+    return {
+      value: null,
+      absenceVerified: false,
+      notRun: true,
+      notRunReason: status.reasonCode,
+      issue: null,
+    };
 
   const evidence = status.evidence;
   if (
