@@ -14,8 +14,8 @@ Qwen 호출의 운영 누적 제한 해제는 [293 설정 안내](293-qwen-call-
 | Python 통합 분석기    | `0.2.7`                                   | `AI/mesh_measurement/mesh_measurement/integrated_analysis.py` |
 | 실제 워커 플러그인    | `analysis_worker.mesh_analyzer:analyze`   | `backend/worker/analysis_worker/mesh_analyzer.py`             |
 | 워커 실행 환경        | `WORKER_ANALYZER_VERSION=0.2.7`           | 루트 `.env.example`                                           |
-| 내부 메시 검사        | `inspection-0.4.3`                        | `inspection_settings.py`                                      |
-| 내부 벽 두께          | `wall-0.5.3`                              | `wall_settings.py`                                            |
+| 내부 메시 검사        | `inspection-0.4.4`                        | `inspection_settings.py`                                      |
+| 내부 벽 두께          | `wall-0.5.4`                              | `wall_settings.py`                                            |
 | 내부 미세 피처        | `feature-0.2.4`                           | `feature_settings.py`                                         |
 | 내부 밀폐 공동        | `cavity-0.1.3`                            | `cavity_settings.py`                                          |
 | 미세 피처 전체 최솟값 | `all-faces-opposing-ray-pin-width-min-v1` | `integrated_analysis.py` (441)                                |
