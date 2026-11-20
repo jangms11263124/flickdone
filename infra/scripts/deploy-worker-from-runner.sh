@@ -51,7 +51,9 @@ ssh -F "$ssh_config" worker "python3 - worker '$environment'" \
 image_dir="$HOME/d110-images/$CI_COMMIT_SHA/$release_pipeline/worker"
 python3 infra/scripts/maintain-runner-storage.py --require-free
 mkdir -p "$image_dir"
-trap 'rm -f "$ssh_config"; python3 infra/scripts/maintain-runner-storage.py --prune-archives' EXIT
+# 끝난 뒤 정리(--reclaim)는 실패해도 배포 결과를 바꾸지 않는다. 흡수하지 않으면 docker buildx prune 실패가
+# 성공한 워커 배포를 실패로, 실패한 배포를 다른 코드로 만든다 (after_script와 같은 원칙, MR !452 리뷰)
+trap 'rm -f "$ssh_config"; python3 infra/scripts/maintain-runner-storage.py --reclaim || echo "Runner 정리 실패(배포 결과와 무관)" >&2' EXIT
 docker build --progress=plain --build-arg PIP_CACHE_SCOPE=protected \
   -f backend/worker/Dockerfile -t "d110-cpu-worker:$image_tag" .
 docker save "d110-cpu-worker:$image_tag" | gzip > "$image_dir/cpu-worker-image.tar.gz.partial"

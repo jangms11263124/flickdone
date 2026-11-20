@@ -21,7 +21,7 @@ prepare-deployment:
     - bash infra/scripts/build-release.sh "$RELEASE_PIPELINE_ID"
     - bash infra/scripts/deploy-from-runner.sh dev prepare "$RELEASE_PIPELINE_ID"
   after_script:
-    - python3 infra/scripts/maintain-runner-storage.py --prune-archives
+    - python3 infra/scripts/maintain-runner-storage.py --reclaim
   artifacts:
     paths: [deployment-child.yml, deployment-plan.json, migration-review.md]
     expire_in: 7 days
