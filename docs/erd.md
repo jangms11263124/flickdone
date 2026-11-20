@@ -260,7 +260,7 @@ erDiagram
 | `post_process_started_at` | timestamptz | 완료 후처리(임베딩·화면 알림)를 맡은 시각 |
 | `post_process_completed_at` | timestamptz | 완료 후처리를 모두 마친 시각 |
 | `post_process_attempts` | int | 감시기 재처리 횟수 (최대 3) |
-| `last_error` | text | |
+| `last_error` | text | 워커가 남긴 실패 코드(상수만). `MODEL_TOO_COMPLEX`(측정을 시간 안에 끝내지 못함)·`ANALYZER_MEMORY_LIMIT`로 끝난 작업은 BE가 `COMPLEX_MODEL` 검토로 보낸다 |
 | `mesh_analysis_id` | uuid FK → mesh_analyses | 성공 시 |
 | `reused` | bool | 같은 `analysis_key` 결과가 있어 측정을 건너뜀 |
 | `queued_at` | timestamptz | |
@@ -298,7 +298,7 @@ erDiagram
 | `has_enclosed_cavity` | bool | |
 | `measurement_status` | jsonb nullable | DFM-02: 측정 상태·근거 보관. 기존 행은 NULL 유지하며 부재 확인으로 추정하지 않음 |
 | `features` | jsonb | RAG용 특징값 원본 |
-| `pin_split` | jsonb nullable | 핀 분리 요약 `{ state, p01State, minimumPinWidthMm }` (AI [318](ai/318-pinsplit-contract.md)). 워커가 그대로 저장, 모양이 다르면 null. 저장 전 분석은 null (`0026`, 결정 DFM-11) |
+| `pin_split` | jsonb nullable | 핀 분리 요약 `{ state, p01State, minimumPinWidthMm, reasonCode, p01Reason }` (AI [318](ai/318-pinsplit-contract.md)). 워커가 그대로 저장, 모양이 다르면 null. 저장 전 분석은 null (`0026`, 결정 DFM-11). `reasonCode`·`p01Reason`은 국소 벽·P01 핀 분리를 포기한 사유로 2026-11-19부터 저장한다(코드 모양이 아니면 그 값만 null, 그 전 요약에는 없음). 시간·후보 상한이면 `COMPLEX_MODEL` |
 | `mesh_errors` | jsonb nullable | 메시 오류 개수 `{ boundaryEdgeCount, holeCount, nonManifoldEdgeCount, nonManifoldVertexCount, selfIntersection, selfIntersectionPair, selfIntersectionPointMm }` (AI [422](ai/422-mesh-error-counts.md)). 판정에 쓰지 않는 운영자 확인용. 모양이 다르면 null, 저장 전 분석은 null이고 재사용 때 한 번 다시 분석해 채운다 (`0031`, S15P31D110-435) |
 | `embedding` | vector | 특징 벡터 (활성 버전으로 생성). **미정**: 차원·구성 (AI 담당 확인) |
 | `embedding_version` | varchar | `embedding`을 만든 버전. 활성 버전과 다르면 다시 생성 |
@@ -495,7 +495,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 - 시도 기한(`attempt_deadline_at` = 시도 시작 + 15분, 작업 전체 기한을 넘지 않음)이 되면 워커가 분석 프로세스를 강제 종료한다
   - 점유 결과로 받은 남은 시간 `remaining`을 워커의 단조 시계로 잰다 → 워커 VM 시계 차이와 무관
   - 점유도 그 시각에 만료되므로 감시기가 재시도 또는 실패 처리한다
-- 측정 마감 시각 = 시도 기한 − 업로드·저장 여유 60초. 자식이 측정 함수를 부르기 직전에 잰 남은 초를 넘긴다 (`remaining_seconds`, 선언한 함수만, 자식 시작 시간이 빠짐). 자식을 띄우기 전과 호출 직전에 60초 미만이면 측정하지 않고 일시 오류 `ANALYSIS_TIME_EXHAUSTED` → 짧은 예산의 미측정이 성공 저장·재사용되지 않게
+- 측정 마감 시각 = min(시도 기한 − 업로드·저장 여유 60초, 시작 + 240초). 마감 + 30초가 지나도 안 끝나면 분석 프로세스를 죽이고 `last_error = MODEL_TOO_COMPLEX`(240초를 다 받지 못한 시도는 `ANALYSIS_TIME_EXHAUSTED`). 분석기 안의 시간 상한 측정 단계는 합쳐 90초 ([AI 복잡한 모델 검토](./ai/complex-model-review.md)). 자식이 측정 함수를 부르기 직전에 잰 남은 초를 넘긴다 (`remaining_seconds`, 선언한 함수만, 자식 시작 시간이 빠짐). 자식을 띄우기 전과 호출 직전에 60초 미만이면 측정하지 않고 일시 오류 `ANALYSIS_TIME_EXHAUSTED` → 짧은 예산의 미측정이 성공 저장·재사용되지 않게
 - 점유 실패(이미 끝났거나, 다른 실행이 유효하게 점유 중이거나, 재시도 대기 전이거나, 한도·전체 기한·첫 대기 기한 초과, 파일 삭제) → 처리하지 않고 ACK
 - Pub/Sub의 ACK 기한 연장 기능에 의존하지 않는다
 
@@ -1078,6 +1078,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 | `KEYWORD` | 견적서 | 주의 키워드(의료·식품·인증 등). 견적 받기 때 요청 글·사양서 해석 결과를 검사. 사양서가 붙었는데 해석 결과가 없어도 같은 `KEYWORD` (따로 상세는 없음) |
 | `PROHIBITED_KEYWORD` | 견적서 | 금지 키워드(총기·무기 등) → 운영자가 반려 (승인·조정은 `409 PROHIBITED_KEYWORD_REJECT_ONLY`) |
 | `ANALYSIS_FAILED` | 품목 | 계산 가능한 형상 분석 결과 없음 (작업 실패·기한 초과·수리 실패·국소 벽 두께 미측정·미세 피처 측정 `FAILED`. 미세 피처 `NOT_RUN`은 사유 없이 WARN) |
+| `COMPLEX_MODEL` | 품목 | 측정을 시간·메모리 상한으로 끝까지 못 한 복잡한 모델 (2026-11-19). 분석 작업이 `MODEL_TOO_COMPLEX`·`ANALYZER_MEMORY_LIMIT`로 실패했거나, 결과의 측정 상태 사유가 `_TIME_LIMIT`·`_TIMEOUT`·`_MEMORY_LIMIT`·`_MEMORY_ESTIMATE_LIMIT`·`_DEADLINE_EXCEEDED`로 끝나거나, 온전한 메시에서 자기 교차·내부 빈 공간을 확인하지 못함. 이때는 `ANALYSIS_FAILED`를 넣지 않는다. 판정을 끝낸 품목도 미세 피처 `NOT_RUN`(시간 상한)·핀 분리 포기(`PIN_TIME_LIMIT`·`PIN_CANDIDATE_LIMIT`)면 판정은 두고 이 사유를 더한다 ([AI 복잡한 모델 검토](./ai/complex-model-review.md)) |
 | `MIN_WALL_UNCERTAIN` | 품목 | 벽 두께 제외 관측 때문에 `MIN_WALL` 판정이 좋아짐 (4.12 벽 두께). 가격은 계산한다 |
 | `MANUAL_PRICE_CHANGE` | 견적서 | 운영자 수동 단가 견적의 옵션 변경 |
 
@@ -1140,7 +1141,7 @@ RETURNING j.attempt_id, j.attempt_deadline_at - clock_timestamp() AS remaining,
 - 요청에 `baseRevisionNo` 필수 (오래된 화면에서의 변경 차단)
 
 **다시 평가하는 사유**
-- 옵션·가격에 따라 달라지는 사유만: `DFM_FAIL`·`MIN_WALL_UNCERTAIN`·`HIGH_AMOUNT`·`QUANTITY_LIMIT`·`DUE_DATE_TOO_SHORT`·`ANALYSIS_FAILED`·`MANUAL_PRICE_CHANGE`
+- 옵션·가격에 따라 달라지는 사유만: `DFM_FAIL`·`MIN_WALL_UNCERTAIN`·`HIGH_AMOUNT`·`QUANTITY_LIMIT`·`DUE_DATE_TOO_SHORT`·`ANALYSIS_FAILED`·`COMPLEX_MODEL`·`MANUAL_PRICE_CHANGE`
 - 옵션 변경은 마스터 재질·후공정만 받으므로, 새 리비전 품목은 `requested_material_text`·`requested_finish_text`를 복사하지 않는다 (`UNKNOWN_MATERIAL_OR_FINISH`는 견적 받기에서만)
 - 요청 글에 대한 판정(`AI_UNRESOLVED`·`KEYWORD`·`PROHIBITED_KEYWORD`)과 `needs_review`는 견적 받기(`DRAFT` → 확정) 때만 보고, 옵션 변경에서는 다시 보지 않는다 → 한 번 검토·확정된 견적이 옵션 변경만으로 다시 걸리지 않는다
 - 미리보기도 견적 상태에 맞는 목록으로 판정한다 (`DRAFT`면 견적 받기 목록, `QUOTED`면 이 목록)
