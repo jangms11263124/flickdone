@@ -15,7 +15,7 @@ Qwen 호출의 운영 누적 제한 해제는 [293 설정 안내](293-qwen-call-
 | 실제 워커 플러그인    | `analysis_worker.mesh_analyzer:analyze`   | `backend/worker/analysis_worker/mesh_analyzer.py`             |
 | 워커 실행 환경        | `WORKER_ANALYZER_VERSION=0.2.7`           | 루트 `.env.example`                                           |
 | 내부 메시 검사        | `inspection-0.4.3`                        | `inspection_settings.py`                                      |
-| 내부 벽 두께          | `wall-0.5.2`                              | `wall_settings.py`                                            |
+| 내부 벽 두께          | `wall-0.5.3`                              | `wall_settings.py`                                            |
 | 내부 미세 피처        | `feature-0.2.4`                           | `feature_settings.py`                                         |
 | 내부 밀폐 공동        | `cavity-0.1.3`                            | `cavity_settings.py`                                          |
 | 미세 피처 전체 최솟값 | `all-faces-opposing-ray-pin-width-min-v1` | `integrated_analysis.py` (441)                                |
@@ -24,7 +24,7 @@ Qwen 호출의 운영 누적 제한 해제는 [293 설정 안내](293-qwen-call-
 
 BE 요청·설치된 Python 코드·워커 환경의 통합 버전을 함께 맞춘다. 설정 예시를 바꾸는 것만으로 실행 중인 프로세스가 바뀌지 않는다. 배포 순서와 자격 증명·실행 개수는 BE·인프라 담당이 확인한다.
 
-440에서 검증된 밀폐 공동 한 몸체의 부피·벽 측정을 추가했다. [허용 조건과 100종 비교](440-sealed-cavity-measurement.md)를 따른다(`0.2.5`). 그 위에 441의 미세 피처 전체 최솟값(`0.2.6`)과 442의 P01 마주 보는 면 측정·단계 상한 조정(`0.2.7`)을 더했다. 배포 시 서버 `analysis.env`의 `WORKER_ANALYZER_VERSION=0.2.7`도 BE 요청·실제 분석기와 함께 전환한다.
+440에서 검증된 밀폐 공동 한 몸체의 부피·벽 측정을 추가했다. [허용 조건과 100종 비교](440-sealed-cavity-measurement.md)를 따른다(`0.2.5`). 그 위에 441의 미세 피처 전체 최솟값(`0.2.6`)과 442의 P01 마주 보는 면 측정·단계 상한 조정(`0.2.7`)을 더했다. [휘어진 핀 중심선 가르기](bent-pin-centreline-split.md)(벽 `wall-0.5.3`)는 통합 버전을 올리지 않고 `0.2.7`에 더했다. 그래서 배포 전에 저장된 `0.2.7` 결과는 그대로 다시 쓰인다. 배포 시 서버 `analysis.env`의 `WORKER_ANALYZER_VERSION=0.2.7`도 BE 요청·실제 분석기와 함께 전환한다.
 
 ## 2. 설치와 실행
 
@@ -70,7 +70,7 @@ python -m analysis_worker --check-config
 
 ## 4. 265 핀·벽 분리와 안전장치
 
-- 벽 `wall-0.5.1`(442부터 `wall-0.5.2`)은 양끝 출구 단면 등을 확인해 인식한 가는 돌출부만 벽 두께 대상에서 분리한다. 양쪽이 연결된 얇은 다리는 벽으로 유지한다.
+- 벽 `wall-0.5.3`부터 핀·벽 가르기는 얇은 영역의 중심선(`medial-skeleton-pin-split-v1`)으로 한다. 붙은 끝이 하나이고 자유 끝이 있는 가는 가지만 벽 두께 대상에서 분리하고, 양 끝이 붙은 휘어진 다리·아치는 벽으로 유지한다. `wall-0.5.2`까지의 단면 현 방식은 휘어진 다리를 핀으로 빼는 문제가 있었다([설명](bent-pin-centreline-split.md)). 단면 현 방식은 `pin_split_mode="chord"`로 남아 있다.
 - P01·국소 값·근거·제외 관측은 분리 결과에 맞춰 다룬다. 불확실하거나 분리 기한·후보 한도를 넘으면 기존 값으로 돌아가는 경로가 있다.
 - 핀 분리 뒤 미세 피처 값이 핀 폭보다 크거나 부재 확인(`NONE_DETECTED`)이면 `PIN_FEATURE_EVIDENCE_CONFLICT`로 실패·검토 경로를 유지한다(441부터 핀 폭을 포함한 `MEASURED`는 허용).
 - 265 자체는 모든 미세 피처를 측정하거나 부재 프로파일을 승인한 것이 아니다. `NOT_RUN`의 WARN 처리와 `FAILED`의 검토 연결은 구분한다.
@@ -105,4 +105,5 @@ python -m analysis_worker --check-config
 | [265](265-pin-wall-split.md)               | `0.2.4`, 핀·벽 분리와 리뷰 보완     | 핀 분리 근거. 0.2.6에서 핀 폭이 미세 피처 값 |
 | [440](440-sealed-cavity-measurement.md)    | `0.2.5`, 밀폐 공동 한 몸체 부피·벽  | 당시 비교 보존, 후속 포함 배포는 `0.2.7`     |
 | [441](441-global-min-feature.md)           | `0.2.6`, 미세 피처 전체 최솟값      | 미세 피처 근거. 후속 포함 배포는 `0.2.7`     |
-| [436](436-uncertain-dfm-single-attempt.md) | `0.2.7`, P01 마주 보는 면·단계 상한 | 현행 코드 근거. 실제 운영 배포 확인과는 별개 |
+| [436](436-uncertain-dfm-single-attempt.md) | `0.2.7`, P01 마주 보는 면·단계 상한 | 단계 상한 근거. 후속 포함 배포는 `0.2.7`     |
+| [휘어진 핀](bent-pin-centreline-split.md)  | `wall-0.5.3`, 중심선 핀·벽 가르기   | 현행 코드 근거. 실제 운영 배포 확인과는 별개 |

@@ -1,0 +1,4040 @@
+{
+  "analyzerVersion": "0.2.7",
+  "material": "STD_GREY",
+  "settings": {
+    "repair": true,
+    "wallPercentile": 1,
+    "overhangAngleDeg": 45
+  },
+  "cases": {
+    "pin-on-block-w0.20": {
+      "shape": "pin",
+      "sizeMm": 0.2,
+      "expected": {
+        "overall": "WARN",
+        "MIN_WALL": "PASS",
+        "MIN_FEATURE": "WARN"
+      },
+      "result": {
+        "analyzerVersion": "0.2.7",
+        "measuredTarget": "ORIGINAL",
+        "repairStatus": "NOT_NEEDED",
+        "bboxMm": {
+          "x": 10.0,
+          "y": 10.0,
+          "z": 6.0
+        },
+        "triangleCount": 108,
+        "orientations": [
+          {
+            "code": "ORIGINAL",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_180",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.3105613822649087
+          },
+          {
+            "code": "ROT_X_90",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.001472367893172952
+          },
+          {
+            "code": "ROT_X_270",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.001472367893172952
+          },
+          {
+            "code": "ROT_Y_90",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.001472367893172952
+          },
+          {
+            "code": "ROT_Y_270",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.001472367893172952
+          }
+        ],
+        "volumeMm3": 300.0947898158056,
+        "surfaceAreaMm2": 321.89579614073995,
+        "overhangRatio": 0.0,
+        "isWatertight": true,
+        "isManifold": true,
+        "hasSelfIntersection": false,
+        "hasEnclosedCavity": false,
+        "wallThicknessP01Mm": 3.0,
+        "wallLocalMinMm": 3.0,
+        "minFeatureMm": 0.199,
+        "measurementStatus": {
+          "schemaVersion": 2,
+          "minFeatureMm": {
+            "state": "MEASURED",
+            "method": "all-faces-opposing-ray-pin-width-min-v1",
+            "reasonCode": null,
+            "evidence": null
+          },
+          "wallLocalMinMm": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": null,
+            "witness": {
+              "sourceFaceId": 2,
+              "hitFaceIds": [
+                3
+              ],
+              "pointMm": [
+                3.333333333333333,
+                3.333333333333333,
+                0.0
+              ],
+              "direction": [
+                -0.0,
+                -0.0,
+                1.0
+              ],
+              "hitPointMm": [
+                3.333333333333333,
+                3.333333333333333,
+                3.0
+              ]
+            },
+            "excludedObservation": null
+          }
+        },
+        "features": {
+          "bboxXMm": 10.0,
+          "bboxYMm": 10.0,
+          "bboxZMm": 6.0,
+          "volumeMm3": 300.0947898158056,
+          "surfaceAreaMm2": 321.89579614073995,
+          "overhangRatio": 0.0
+        },
+        "previewPath": null,
+        "analysisDiagnostics": {
+          "sourceSha256": "b4f30cc7954b486d5319d1c57060e7f3d56e53076c820a0899f1af86e69dfe5b",
+          "selectedMeshSha256": "ab8b6a3668744954c862c3485abc5af95370d20e51d4cdc3cd04196717f82588",
+          "internalSettingsHash": "d9d27aaf0db3a6504fa0c4fd699180c600946e02613d47cc6af44eb38533c4f2",
+          "internalSettings": {
+            "versions": {
+              "inspection": "inspection-0.4.3",
+              "wall": "wall-0.5.3",
+              "feature": "feature-0.2.4",
+              "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
+              "cavity": "cavity-0.1.3"
+            },
+            "inspection": {
+              "repair": true,
+              "self_intersection_max_triangles": 2097150,
+              "self_intersection_backend": "spatial",
+              "intersection_leaf_size": 48,
+              "intersection_timeout_seconds": 120.0,
+              "intersection_max_tree_nodes": 262143,
+              "intersection_max_node_pairs": 5000000,
+              "intersection_max_leaf_blocks": 3000000,
+              "intersection_max_exact_pairs": 100000,
+              "intersection_max_shared_pairs": 40000000,
+              "intersection_max_vertex_degree": 2048,
+              "intersection_max_working_bytes": 1500000000,
+              "overhang_angle_deg": 45,
+              "bottom_tolerance_mm": 0.2,
+              "repair_max_bbox_change_mm": 1e-06,
+              "repair_max_relative_area_change": 0.05,
+              "repair_max_relative_volume_change": 0.05
+            },
+            "wall": {
+              "sample_count": 4096,
+              "seed": 0,
+              "max_numeric_error_mm": 0.001,
+              "local_max_faces": 2097150,
+              "local_timeout_seconds": 60.0,
+              "local_normal_dot_max": -0.5,
+              "local_batch_faces": 2048,
+              "report_resolution_mm": 0.001,
+              "pin_split": true,
+              "pin_candidate_max_mm": 0.6,
+              "pin_width_ratio": 1.5,
+              "pin_directions": 8,
+              "pin_candidate_limit": 1000000,
+              "pin_split_mode": "skeleton"
+            },
+            "feature": {
+              "max_triangles": 2097150,
+              "timeout_seconds": 30.0,
+              "max_cap_vertices": 256,
+              "coordinate_tolerance_mm": 1e-05,
+              "angular_tolerance_radians": 0.01,
+              "normal_tolerance": 0.0001
+            },
+            "cavity": {
+              "max_triangles": 2097150,
+              "max_shells": 64,
+              "timeout_seconds": 60.0,
+              "clearance_mm": 1e-05,
+              "winding_tolerance": 1e-05,
+              "triangle_batch_size": 4096
+            }
+          },
+          "seconds": {
+            "load": 0.015999999945051968,
+            "inspection": 0.5940000000409782,
+            "p01": 0.015000000013969839,
+            "localWall": 0.030999999959021807,
+            "pinSplit": 0.0,
+            "feature": 0.01600000006146729,
+            "cavity": 0.0,
+            "artifacts": 0.0
+          },
+          "artifacts": {},
+          "p01State": "MEASURED",
+          "p01Reason": null,
+          "featureReason": null,
+          "featureObservationReason": "PARTIAL_FEATURE_SCOPE",
+          "globalMinFeature": {
+            "valueMm": 0.199,
+            "source": "pinWidthMm",
+            "localWallMm": 3.0,
+            "pinWidthMm": 0.199,
+            "observedFeatureMm": 0.2
+          },
+          "cavityReason": null,
+          "featureObservationCount": 1,
+          "pinSplit": {
+            "state": "APPLIED",
+            "reasonCode": null,
+            "pinFaceCount": 48,
+            "minimumPinWidthMm": 0.19945571315615107,
+            "p01State": "APPLIED"
+          },
+          "meshErrors": {
+            "boundaryEdgeCount": 0,
+            "holeCount": 0,
+            "nonManifoldEdgeCount": 0,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "NONE",
+            "selfIntersectionPair": null,
+            "selfIntersectionPointMm": null
+          },
+          "absenceCandidateApproved": false
+        }
+      }
+    },
+    "pin-on-block-w0.29": {
+      "shape": "pin",
+      "sizeMm": 0.29,
+      "expected": {
+        "overall": "WARN",
+        "MIN_WALL": "PASS",
+        "MIN_FEATURE": "WARN"
+      },
+      "result": {
+        "analyzerVersion": "0.2.7",
+        "measuredTarget": "ORIGINAL",
+        "repairStatus": "NOT_NEEDED",
+        "bboxMm": {
+          "x": 10.0,
+          "y": 10.0,
+          "z": 6.0
+        },
+        "triangleCount": 108,
+        "orientations": [
+          {
+            "code": "ORIGINAL",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_180",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.3096325563759339
+          },
+          {
+            "code": "ROT_X_90",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.0021292898368894223
+          },
+          {
+            "code": "ROT_X_270",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.0021292898368894223
+          },
+          {
+            "code": "ROT_Y_90",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.0021292898368894223
+          },
+          {
+            "code": "ROT_Y_270",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.0021292898368894223
+          }
+        ],
+        "volumeMm3": 300.19929550642155,
+        "surfaceAreaMm2": 322.74890384328285,
+        "overhangRatio": 0.0,
+        "isWatertight": true,
+        "isManifold": true,
+        "hasSelfIntersection": false,
+        "hasEnclosedCavity": false,
+        "wallThicknessP01Mm": 3.0,
+        "wallLocalMinMm": 3.0,
+        "minFeatureMm": 0.289,
+        "measurementStatus": {
+          "schemaVersion": 2,
+          "minFeatureMm": {
+            "state": "MEASURED",
+            "method": "all-faces-opposing-ray-pin-width-min-v1",
+            "reasonCode": null,
+            "evidence": null
+          },
+          "wallLocalMinMm": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": null,
+            "witness": {
+              "sourceFaceId": 2,
+              "hitFaceIds": [
+                4
+              ],
+              "pointMm": [
+                3.333333333333333,
+                3.333333333333333,
+                0.0
+              ],
+              "direction": [
+                -0.0,
+                -0.0,
+                1.0
+              ],
+              "hitPointMm": [
+                3.333333333333333,
+                3.333333333333333,
+                3.0
+              ]
+            },
+            "excludedObservation": null
+          }
+        },
+        "features": {
+          "bboxXMm": 10.0,
+          "bboxYMm": 10.0,
+          "bboxZMm": 6.0,
+          "volumeMm3": 300.19929550642155,
+          "surfaceAreaMm2": 322.74890384328285,
+          "overhangRatio": 0.0
+        },
+        "previewPath": null,
+        "analysisDiagnostics": {
+          "sourceSha256": "ad4231b61fa3f1c607ef7d18a848fe7e7930ae22b43d80abc91f4bb833a71fea",
+          "selectedMeshSha256": "ec350c53350749dffed0e9f08cb4c91a9cba92f483d0d91b6520b346ddf3fe9f",
+          "internalSettingsHash": "d9d27aaf0db3a6504fa0c4fd699180c600946e02613d47cc6af44eb38533c4f2",
+          "internalSettings": {
+            "versions": {
+              "inspection": "inspection-0.4.3",
+              "wall": "wall-0.5.3",
+              "feature": "feature-0.2.4",
+              "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
+              "cavity": "cavity-0.1.3"
+            },
+            "inspection": {
+              "repair": true,
+              "self_intersection_max_triangles": 2097150,
+              "self_intersection_backend": "spatial",
+              "intersection_leaf_size": 48,
+              "intersection_timeout_seconds": 120.0,
+              "intersection_max_tree_nodes": 262143,
+              "intersection_max_node_pairs": 5000000,
+              "intersection_max_leaf_blocks": 3000000,
+              "intersection_max_exact_pairs": 100000,
+              "intersection_max_shared_pairs": 40000000,
+              "intersection_max_vertex_degree": 2048,
+              "intersection_max_working_bytes": 1500000000,
+              "overhang_angle_deg": 45,
+              "bottom_tolerance_mm": 0.2,
+              "repair_max_bbox_change_mm": 1e-06,
+              "repair_max_relative_area_change": 0.05,
+              "repair_max_relative_volume_change": 0.05
+            },
+            "wall": {
+              "sample_count": 4096,
+              "seed": 0,
+              "max_numeric_error_mm": 0.001,
+              "local_max_faces": 2097150,
+              "local_timeout_seconds": 60.0,
+              "local_normal_dot_max": -0.5,
+              "local_batch_faces": 2048,
+              "report_resolution_mm": 0.001,
+              "pin_split": true,
+              "pin_candidate_max_mm": 0.6,
+              "pin_width_ratio": 1.5,
+              "pin_directions": 8,
+              "pin_candidate_limit": 1000000,
+              "pin_split_mode": "skeleton"
+            },
+            "feature": {
+              "max_triangles": 2097150,
+              "timeout_seconds": 30.0,
+              "max_cap_vertices": 256,
+              "coordinate_tolerance_mm": 1e-05,
+              "angular_tolerance_radians": 0.01,
+              "normal_tolerance": 0.0001
+            },
+            "cavity": {
+              "max_triangles": 2097150,
+              "max_shells": 64,
+              "timeout_seconds": 60.0,
+              "clearance_mm": 1e-05,
+              "winding_tolerance": 1e-05,
+              "triangle_batch_size": 4096
+            }
+          },
+          "seconds": {
+            "load": 0.015999999945051968,
+            "inspection": 0.03100000007543713,
+            "p01": 0.0,
+            "localWall": 0.046999999904073775,
+            "pinSplit": 0.0,
+            "feature": 0.015000000013969839,
+            "cavity": 0.0,
+            "artifacts": 0.0
+          },
+          "artifacts": {},
+          "p01State": "MEASURED",
+          "p01Reason": null,
+          "featureReason": null,
+          "featureObservationReason": "PARTIAL_FEATURE_SCOPE",
+          "globalMinFeature": {
+            "valueMm": 0.289,
+            "source": "pinWidthMm",
+            "localWallMm": 3.0,
+            "pinWidthMm": 0.289,
+            "observedFeatureMm": 0.29
+          },
+          "cavityReason": null,
+          "featureObservationCount": 1,
+          "pinSplit": {
+            "state": "APPLIED",
+            "reasonCode": null,
+            "pinFaceCount": 48,
+            "minimumPinWidthMm": 0.28949007492989176,
+            "p01State": "APPLIED"
+          },
+          "meshErrors": {
+            "boundaryEdgeCount": 0,
+            "holeCount": 0,
+            "nonManifoldEdgeCount": 0,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "NONE",
+            "selfIntersectionPair": null,
+            "selfIntersectionPointMm": null
+          },
+          "absenceCandidateApproved": false
+        }
+      }
+    },
+    "pin-on-block-w0.31": {
+      "shape": "pin",
+      "sizeMm": 0.31,
+      "expected": {
+        "overall": "PASS",
+        "MIN_WALL": "PASS",
+        "MIN_FEATURE": "PASS"
+      },
+      "result": {
+        "analyzerVersion": "0.2.7",
+        "measuredTarget": "ORIGINAL",
+        "repairStatus": "NOT_NEEDED",
+        "bboxMm": {
+          "x": 10.0,
+          "y": 10.0,
+          "z": 6.0
+        },
+        "triangleCount": 108,
+        "orientations": [
+          {
+            "code": "ORIGINAL",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_180",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.3094214367791413
+          },
+          {
+            "code": "ROT_X_90",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.002274800485156138
+          },
+          {
+            "code": "ROT_X_270",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.002274800485156138
+          },
+          {
+            "code": "ROT_Y_90",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.002274800485156138
+          },
+          {
+            "code": "ROT_Y_270",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.002274800485156138
+          }
+        ],
+        "volumeMm3": 300.2277322919499,
+        "surfaceAreaMm2": 322.9384824663602,
+        "overhangRatio": 0.0,
+        "isWatertight": true,
+        "isManifold": true,
+        "hasSelfIntersection": false,
+        "hasEnclosedCavity": false,
+        "wallThicknessP01Mm": 3.0,
+        "wallLocalMinMm": 3.0,
+        "minFeatureMm": 0.309,
+        "measurementStatus": {
+          "schemaVersion": 2,
+          "minFeatureMm": {
+            "state": "MEASURED",
+            "method": "all-faces-opposing-ray-pin-width-min-v1",
+            "reasonCode": null,
+            "evidence": null
+          },
+          "wallLocalMinMm": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": null,
+            "witness": {
+              "sourceFaceId": 2,
+              "hitFaceIds": [
+                4
+              ],
+              "pointMm": [
+                3.333333333333333,
+                3.333333333333333,
+                0.0
+              ],
+              "direction": [
+                -0.0,
+                -0.0,
+                1.0
+              ],
+              "hitPointMm": [
+                3.333333333333333,
+                3.333333333333333,
+                3.0
+              ]
+            },
+            "excludedObservation": null
+          }
+        },
+        "features": {
+          "bboxXMm": 10.0,
+          "bboxYMm": 10.0,
+          "bboxZMm": 6.0,
+          "volumeMm3": 300.2277322919499,
+          "surfaceAreaMm2": 322.9384824663602,
+          "overhangRatio": 0.0
+        },
+        "previewPath": null,
+        "analysisDiagnostics": {
+          "sourceSha256": "8cf285a449d706fc9bd87f51c1e25b62e5fdbc0ff7ced20fcecb6c65eb5b8004",
+          "selectedMeshSha256": "673f1d659a22bb24dfa93ad68308922f7a7c64999da1db0d7779a2882fd4aeac",
+          "internalSettingsHash": "d9d27aaf0db3a6504fa0c4fd699180c600946e02613d47cc6af44eb38533c4f2",
+          "internalSettings": {
+            "versions": {
+              "inspection": "inspection-0.4.3",
+              "wall": "wall-0.5.3",
+              "feature": "feature-0.2.4",
+              "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
+              "cavity": "cavity-0.1.3"
+            },
+            "inspection": {
+              "repair": true,
+              "self_intersection_max_triangles": 2097150,
+              "self_intersection_backend": "spatial",
+              "intersection_leaf_size": 48,
+              "intersection_timeout_seconds": 120.0,
+              "intersection_max_tree_nodes": 262143,
+              "intersection_max_node_pairs": 5000000,
+              "intersection_max_leaf_blocks": 3000000,
+              "intersection_max_exact_pairs": 100000,
+              "intersection_max_shared_pairs": 40000000,
+              "intersection_max_vertex_degree": 2048,
+              "intersection_max_working_bytes": 1500000000,
+              "overhang_angle_deg": 45,
+              "bottom_tolerance_mm": 0.2,
+              "repair_max_bbox_change_mm": 1e-06,
+              "repair_max_relative_area_change": 0.05,
+              "repair_max_relative_volume_change": 0.05
+            },
+            "wall": {
+              "sample_count": 4096,
+              "seed": 0,
+              "max_numeric_error_mm": 0.001,
+              "local_max_faces": 2097150,
+              "local_timeout_seconds": 60.0,
+              "local_normal_dot_max": -0.5,
+              "local_batch_faces": 2048,
+              "report_resolution_mm": 0.001,
+              "pin_split": true,
+              "pin_candidate_max_mm": 0.6,
+              "pin_width_ratio": 1.5,
+              "pin_directions": 8,
+              "pin_candidate_limit": 1000000,
+              "pin_split_mode": "skeleton"
+            },
+            "feature": {
+              "max_triangles": 2097150,
+              "timeout_seconds": 30.0,
+              "max_cap_vertices": 256,
+              "coordinate_tolerance_mm": 1e-05,
+              "angular_tolerance_radians": 0.01,
+              "normal_tolerance": 0.0001
+            },
+            "cavity": {
+              "max_triangles": 2097150,
+              "max_shells": 64,
+              "timeout_seconds": 60.0,
+              "clearance_mm": 1e-05,
+              "winding_tolerance": 1e-05,
+              "triangle_batch_size": 4096
+            }
+          },
+          "seconds": {
+            "load": 0.01600000006146729,
+            "inspection": 0.030999999959021807,
+            "p01": 0.0,
+            "localWall": 0.0470000000204891,
+            "pinSplit": 0.0,
+            "feature": 0.0,
+            "cavity": 0.0,
+            "artifacts": 0.0
+          },
+          "artifacts": {},
+          "p01State": "MEASURED",
+          "p01Reason": null,
+          "featureReason": null,
+          "featureObservationReason": "PARTIAL_FEATURE_SCOPE",
+          "globalMinFeature": {
+            "valueMm": 0.309,
+            "source": "pinWidthMm",
+            "localWallMm": 3.0,
+            "pinWidthMm": 0.309,
+            "observedFeatureMm": 0.31
+          },
+          "cavityReason": null,
+          "featureObservationCount": 1,
+          "pinSplit": {
+            "state": "APPLIED",
+            "reasonCode": null,
+            "pinFaceCount": 48,
+            "minimumPinWidthMm": 0.3094715555288821,
+            "p01State": "APPLIED"
+          },
+          "meshErrors": {
+            "boundaryEdgeCount": 0,
+            "holeCount": 0,
+            "nonManifoldEdgeCount": 0,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "NONE",
+            "selfIntersectionPair": null,
+            "selfIntersectionPointMm": null
+          },
+          "absenceCandidateApproved": false
+        }
+      }
+    },
+    "pin-on-block-w0.50": {
+      "shape": "pin",
+      "sizeMm": 0.5,
+      "expected": {
+        "overall": "PASS",
+        "MIN_WALL": "PASS",
+        "MIN_FEATURE": "PASS"
+      },
+      "result": {
+        "analyzerVersion": "0.2.7",
+        "measuredTarget": "ORIGINAL",
+        "repairStatus": "NOT_NEEDED",
+        "bboxMm": {
+          "x": 10.0,
+          "y": 10.0,
+          "z": 6.0
+        },
+        "triangleCount": 108,
+        "orientations": [
+          {
+            "code": "ORIGINAL",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_180",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.30733102653208827
+          },
+          {
+            "code": "ROT_X_90",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.003648687046456964
+          },
+          {
+            "code": "ROT_X_270",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.003648687046456965
+          },
+          {
+            "code": "ROT_Y_90",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.003648687046456964
+          },
+          {
+            "code": "ROT_Y_270",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.003648687046456964
+          }
+        ],
+        "volumeMm3": 300.59243653549856,
+        "surfaceAreaMm2": 324.7394910985777,
+        "overhangRatio": 0.0,
+        "isWatertight": true,
+        "isManifold": true,
+        "hasSelfIntersection": false,
+        "hasEnclosedCavity": false,
+        "wallThicknessP01Mm": 3.0,
+        "wallLocalMinMm": 3.0,
+        "minFeatureMm": 0.499,
+        "measurementStatus": {
+          "schemaVersion": 2,
+          "minFeatureMm": {
+            "state": "MEASURED",
+            "method": "all-faces-opposing-ray-pin-width-min-v1",
+            "reasonCode": null,
+            "evidence": null
+          },
+          "wallLocalMinMm": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": null,
+            "witness": {
+              "sourceFaceId": 2,
+              "hitFaceIds": [
+                4
+              ],
+              "pointMm": [
+                3.333333333333333,
+                3.333333333333333,
+                0.0
+              ],
+              "direction": [
+                -0.0,
+                -0.0,
+                1.0
+              ],
+              "hitPointMm": [
+                3.333333333333333,
+                3.333333333333333,
+                3.0
+              ]
+            },
+            "excludedObservation": null
+          }
+        },
+        "features": {
+          "bboxXMm": 10.0,
+          "bboxYMm": 10.0,
+          "bboxZMm": 6.0,
+          "volumeMm3": 300.59243653549856,
+          "surfaceAreaMm2": 324.7394910985777,
+          "overhangRatio": 0.0
+        },
+        "previewPath": null,
+        "analysisDiagnostics": {
+          "sourceSha256": "b228da0b41b567c9fc1ec2bd068086d310bed8dc44642351ea2a70ed4e99d5ab",
+          "selectedMeshSha256": "31bb7886d6317fcf57e8435a5c1de02f927fab0b4604ff41a39196f3695d7834",
+          "internalSettingsHash": "d9d27aaf0db3a6504fa0c4fd699180c600946e02613d47cc6af44eb38533c4f2",
+          "internalSettings": {
+            "versions": {
+              "inspection": "inspection-0.4.3",
+              "wall": "wall-0.5.3",
+              "feature": "feature-0.2.4",
+              "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
+              "cavity": "cavity-0.1.3"
+            },
+            "inspection": {
+              "repair": true,
+              "self_intersection_max_triangles": 2097150,
+              "self_intersection_backend": "spatial",
+              "intersection_leaf_size": 48,
+              "intersection_timeout_seconds": 120.0,
+              "intersection_max_tree_nodes": 262143,
+              "intersection_max_node_pairs": 5000000,
+              "intersection_max_leaf_blocks": 3000000,
+              "intersection_max_exact_pairs": 100000,
+              "intersection_max_shared_pairs": 40000000,
+              "intersection_max_vertex_degree": 2048,
+              "intersection_max_working_bytes": 1500000000,
+              "overhang_angle_deg": 45,
+              "bottom_tolerance_mm": 0.2,
+              "repair_max_bbox_change_mm": 1e-06,
+              "repair_max_relative_area_change": 0.05,
+              "repair_max_relative_volume_change": 0.05
+            },
+            "wall": {
+              "sample_count": 4096,
+              "seed": 0,
+              "max_numeric_error_mm": 0.001,
+              "local_max_faces": 2097150,
+              "local_timeout_seconds": 60.0,
+              "local_normal_dot_max": -0.5,
+              "local_batch_faces": 2048,
+              "report_resolution_mm": 0.001,
+              "pin_split": true,
+              "pin_candidate_max_mm": 0.6,
+              "pin_width_ratio": 1.5,
+              "pin_directions": 8,
+              "pin_candidate_limit": 1000000,
+              "pin_split_mode": "skeleton"
+            },
+            "feature": {
+              "max_triangles": 2097150,
+              "timeout_seconds": 30.0,
+              "max_cap_vertices": 256,
+              "coordinate_tolerance_mm": 1e-05,
+              "angular_tolerance_radians": 0.01,
+              "normal_tolerance": 0.0001
+            },
+            "cavity": {
+              "max_triangles": 2097150,
+              "max_shells": 64,
+              "timeout_seconds": 60.0,
+              "clearance_mm": 1e-05,
+              "winding_tolerance": 1e-05,
+              "triangle_batch_size": 4096
+            }
+          },
+          "seconds": {
+            "load": 0.030999999959021807,
+            "inspection": 0.01600000006146729,
+            "p01": 0.0,
+            "localWall": 0.0470000000204891,
+            "pinSplit": 0.0,
+            "feature": 0.0,
+            "cavity": 0.015999999945051968,
+            "artifacts": 0.0
+          },
+          "artifacts": {},
+          "p01State": "MEASURED",
+          "p01Reason": null,
+          "featureReason": null,
+          "featureObservationReason": "PARTIAL_FEATURE_SCOPE",
+          "globalMinFeature": {
+            "valueMm": 0.499,
+            "source": "pinWidthMm",
+            "localWallMm": 3.0,
+            "pinWidthMm": 0.499,
+            "observedFeatureMm": 0.5
+          },
+          "cavityReason": null,
+          "featureObservationCount": 1,
+          "pinSplit": {
+            "state": "APPLIED",
+            "reasonCode": null,
+            "pinFaceCount": 48,
+            "minimumPinWidthMm": 0.4993259524081945,
+            "p01State": "APPLIED"
+          },
+          "meshErrors": {
+            "boundaryEdgeCount": 0,
+            "holeCount": 0,
+            "nonManifoldEdgeCount": 0,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "NONE",
+            "selfIntersectionPair": null,
+            "selfIntersectionPointMm": null
+          },
+          "absenceCandidateApproved": false
+        }
+      }
+    },
+    "pin-on-block-w0.70": {
+      "shape": "pin",
+      "sizeMm": 0.7,
+      "expected": {
+        "overall": "PASS",
+        "MIN_WALL": "PASS",
+        "MIN_FEATURE": "PASS"
+      },
+      "result": {
+        "analyzerVersion": "0.2.7",
+        "measuredTarget": "ORIGINAL",
+        "repairStatus": "NOT_NEEDED",
+        "bboxMm": {
+          "x": 10.0,
+          "y": 10.0,
+          "z": 6.0
+        },
+        "triangleCount": 108,
+        "orientations": [
+          {
+            "code": "ORIGINAL",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_180",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.3049668709717971
+          },
+          {
+            "code": "ROT_X_90",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.005078513787758425
+          },
+          {
+            "code": "ROT_X_270",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.005078513787758426
+          },
+          {
+            "code": "ROT_Y_90",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.005078513787758426
+          },
+          {
+            "code": "ROT_Y_270",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.005078513787758425
+          }
+        ],
+        "volumeMm3": 301.1611755050135,
+        "surfaceAreaMm2": 326.63528723925197,
+        "overhangRatio": 0.0,
+        "isWatertight": true,
+        "isManifold": true,
+        "hasSelfIntersection": false,
+        "hasEnclosedCavity": false,
+        "wallThicknessP01Mm": 0.7,
+        "wallLocalMinMm": 0.7,
+        "minFeatureMm": 0.7,
+        "measurementStatus": {
+          "schemaVersion": 2,
+          "minFeatureMm": {
+            "state": "MEASURED",
+            "method": "all-faces-opposing-ray-pin-width-min-v1",
+            "reasonCode": null,
+            "evidence": null
+          },
+          "wallLocalMinMm": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": null,
+            "witness": {
+              "sourceFaceId": 64,
+              "hitFaceIds": [
+                81
+              ],
+              "pointMm": [
+                4.774748166402181,
+                5.268323421478271,
+                5.5
+              ],
+              "direction": [
+                0.6087631233276967,
+                -0.793352040191684,
+                -0.0
+              ],
+              "hitPointMm": [
+                5.200882284084149,
+                4.712977082806754,
+                5.5
+              ]
+            },
+            "excludedObservation": null
+          }
+        },
+        "features": {
+          "bboxXMm": 10.0,
+          "bboxYMm": 10.0,
+          "bboxZMm": 6.0,
+          "volumeMm3": 301.1611755050135,
+          "surfaceAreaMm2": 326.63528723925197,
+          "overhangRatio": 0.0
+        },
+        "previewPath": null,
+        "analysisDiagnostics": {
+          "sourceSha256": "6ab6cf26486003fbe909e34ea3c55c87b31076ac61a8ca88c7042419c70f72d9",
+          "selectedMeshSha256": "d5dc4c0b3565ffb25d01a18f8c800daa6a4339f9e951a24616f893d2ce620cef",
+          "internalSettingsHash": "d9d27aaf0db3a6504fa0c4fd699180c600946e02613d47cc6af44eb38533c4f2",
+          "internalSettings": {
+            "versions": {
+              "inspection": "inspection-0.4.3",
+              "wall": "wall-0.5.3",
+              "feature": "feature-0.2.4",
+              "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
+              "cavity": "cavity-0.1.3"
+            },
+            "inspection": {
+              "repair": true,
+              "self_intersection_max_triangles": 2097150,
+              "self_intersection_backend": "spatial",
+              "intersection_leaf_size": 48,
+              "intersection_timeout_seconds": 120.0,
+              "intersection_max_tree_nodes": 262143,
+              "intersection_max_node_pairs": 5000000,
+              "intersection_max_leaf_blocks": 3000000,
+              "intersection_max_exact_pairs": 100000,
+              "intersection_max_shared_pairs": 40000000,
+              "intersection_max_vertex_degree": 2048,
+              "intersection_max_working_bytes": 1500000000,
+              "overhang_angle_deg": 45,
+              "bottom_tolerance_mm": 0.2,
+              "repair_max_bbox_change_mm": 1e-06,
+              "repair_max_relative_area_change": 0.05,
+              "repair_max_relative_volume_change": 0.05
+            },
+            "wall": {
+              "sample_count": 4096,
+              "seed": 0,
+              "max_numeric_error_mm": 0.001,
+              "local_max_faces": 2097150,
+              "local_timeout_seconds": 60.0,
+              "local_normal_dot_max": -0.5,
+              "local_batch_faces": 2048,
+              "report_resolution_mm": 0.001,
+              "pin_split": true,
+              "pin_candidate_max_mm": 0.6,
+              "pin_width_ratio": 1.5,
+              "pin_directions": 8,
+              "pin_candidate_limit": 1000000,
+              "pin_split_mode": "skeleton"
+            },
+            "feature": {
+              "max_triangles": 2097150,
+              "timeout_seconds": 30.0,
+              "max_cap_vertices": 256,
+              "coordinate_tolerance_mm": 1e-05,
+              "angular_tolerance_radians": 0.01,
+              "normal_tolerance": 0.0001
+            },
+            "cavity": {
+              "max_triangles": 2097150,
+              "max_shells": 64,
+              "timeout_seconds": 60.0,
+              "clearance_mm": 1e-05,
+              "winding_tolerance": 1e-05,
+              "triangle_batch_size": 4096
+            }
+          },
+          "seconds": {
+            "load": 0.015000000013969839,
+            "inspection": 0.030999999959021807,
+            "p01": 0.0,
+            "localWall": 0.0,
+            "pinSplit": 0.0,
+            "feature": 0.01600000006146729,
+            "cavity": 0.0,
+            "artifacts": 0.0
+          },
+          "artifacts": {},
+          "p01State": "MEASURED",
+          "p01Reason": null,
+          "featureReason": null,
+          "featureObservationReason": "PARTIAL_FEATURE_SCOPE",
+          "globalMinFeature": {
+            "valueMm": 0.7,
+            "source": "localWallMm",
+            "localWallMm": 0.7,
+            "pinWidthMm": null,
+            "observedFeatureMm": 0.7
+          },
+          "cavityReason": null,
+          "featureObservationCount": 1,
+          "pinSplit": {
+            "state": "NOT_NEEDED",
+            "reasonCode": null,
+            "pinFaceCount": 0,
+            "minimumPinWidthMm": null,
+            "p01State": "NOT_APPLIED"
+          },
+          "meshErrors": {
+            "boundaryEdgeCount": 0,
+            "holeCount": 0,
+            "nonManifoldEdgeCount": 0,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "NONE",
+            "selfIntersectionPair": null,
+            "selfIntersectionPointMm": null
+          },
+          "absenceCandidateApproved": false
+        }
+      }
+    },
+    "lone-rod-w0.20": {
+      "shape": "rod",
+      "sizeMm": 0.2,
+      "expected": {
+        "overall": "FAIL",
+        "MIN_WALL": "FAIL",
+        "MIN_FEATURE": "WARN"
+      },
+      "result": {
+        "analyzerVersion": "0.2.7",
+        "measuredTarget": "ORIGINAL",
+        "repairStatus": "NOT_NEEDED",
+        "bboxMm": {
+          "x": 0.2017257958650589,
+          "y": 0.2017257958650589,
+          "z": 7.0
+        },
+        "triangleCount": 92,
+        "orientations": [
+          {
+            "code": "ORIGINAL",
+            "bboxMm": {
+              "x": 0.2017257958650589,
+              "y": 0.2017257958650589,
+              "z": 7.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_180",
+            "bboxMm": {
+              "x": 0.2017257958650589,
+              "y": 0.2017257958650589,
+              "z": 7.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_90",
+            "bboxMm": {
+              "x": 0.2017257958650589,
+              "y": 7.0,
+              "z": 0.2017257958650589
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_270",
+            "bboxMm": {
+              "x": 0.2017257958650589,
+              "y": 7.0,
+              "z": 0.2017257958650589
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_Y_90",
+            "bboxMm": {
+              "x": 7.0,
+              "y": 0.2017257958650589,
+              "z": 0.2017257958650589
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_Y_270",
+            "bboxMm": {
+              "x": 7.0,
+              "y": 0.2017257958650589,
+              "z": 0.2017257958650589
+            },
+            "overhangRatio": 0.0
+          }
+        ],
+        "volumeMm3": 0.22117620585959105,
+        "surfaceAreaMm2": 4.48671721973833,
+        "overhangRatio": 0.0,
+        "isWatertight": true,
+        "isManifold": true,
+        "hasSelfIntersection": false,
+        "hasEnclosedCavity": false,
+        "wallThicknessP01Mm": 0.2,
+        "wallLocalMinMm": 0.2,
+        "minFeatureMm": 0.2,
+        "measurementStatus": {
+          "schemaVersion": 2,
+          "minFeatureMm": {
+            "state": "MEASURED",
+            "method": "all-faces-opposing-ray-pin-width-min-v1",
+            "reasonCode": null,
+            "evidence": null
+          },
+          "wallLocalMinMm": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": null,
+            "witness": {
+              "sourceFaceId": 0,
+              "hitFaceIds": [
+                79
+              ],
+              "pointMm": [
+                -0.08200683444738388,
+                -0.0573945790529251,
+                2.333333333333333
+              ],
+              "direction": [
+                0.7933533417072888,
+                0.6087614271632837,
+                0.0
+              ],
+              "hitPointMm": [
+                0.07666383707917016,
+                0.06435770882374198,
+                2.333333333333333
+              ]
+            },
+            "excludedObservation": null
+          }
+        },
+        "features": {
+          "bboxXMm": 0.2017257958650589,
+          "bboxYMm": 0.2017257958650589,
+          "bboxZMm": 7.0,
+          "volumeMm3": 0.22117620585959105,
+          "surfaceAreaMm2": 4.48671721973833,
+          "overhangRatio": 0.0
+        },
+        "previewPath": null,
+        "analysisDiagnostics": {
+          "sourceSha256": "3015dc7bb937d8bb2f50358d2ed6643e514314feb4d4d572a81395902067f24c",
+          "selectedMeshSha256": "eca8a2d297264c55bc97955bfda4bdaac90839fa18a2772db8b9da33867baef7",
+          "internalSettingsHash": "d9d27aaf0db3a6504fa0c4fd699180c600946e02613d47cc6af44eb38533c4f2",
+          "internalSettings": {
+            "versions": {
+              "inspection": "inspection-0.4.3",
+              "wall": "wall-0.5.3",
+              "feature": "feature-0.2.4",
+              "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
+              "cavity": "cavity-0.1.3"
+            },
+            "inspection": {
+              "repair": true,
+              "self_intersection_max_triangles": 2097150,
+              "self_intersection_backend": "spatial",
+              "intersection_leaf_size": 48,
+              "intersection_timeout_seconds": 120.0,
+              "intersection_max_tree_nodes": 262143,
+              "intersection_max_node_pairs": 5000000,
+              "intersection_max_leaf_blocks": 3000000,
+              "intersection_max_exact_pairs": 100000,
+              "intersection_max_shared_pairs": 40000000,
+              "intersection_max_vertex_degree": 2048,
+              "intersection_max_working_bytes": 1500000000,
+              "overhang_angle_deg": 45,
+              "bottom_tolerance_mm": 0.2,
+              "repair_max_bbox_change_mm": 1e-06,
+              "repair_max_relative_area_change": 0.05,
+              "repair_max_relative_volume_change": 0.05
+            },
+            "wall": {
+              "sample_count": 4096,
+              "seed": 0,
+              "max_numeric_error_mm": 0.001,
+              "local_max_faces": 2097150,
+              "local_timeout_seconds": 60.0,
+              "local_normal_dot_max": -0.5,
+              "local_batch_faces": 2048,
+              "report_resolution_mm": 0.001,
+              "pin_split": true,
+              "pin_candidate_max_mm": 0.6,
+              "pin_width_ratio": 1.5,
+              "pin_directions": 8,
+              "pin_candidate_limit": 1000000,
+              "pin_split_mode": "skeleton"
+            },
+            "feature": {
+              "max_triangles": 2097150,
+              "timeout_seconds": 30.0,
+              "max_cap_vertices": 256,
+              "coordinate_tolerance_mm": 1e-05,
+              "angular_tolerance_radians": 0.01,
+              "normal_tolerance": 0.0001
+            },
+            "cavity": {
+              "max_triangles": 2097150,
+              "max_shells": 64,
+              "timeout_seconds": 60.0,
+              "clearance_mm": 1e-05,
+              "winding_tolerance": 1e-05,
+              "triangle_batch_size": 4096
+            }
+          },
+          "seconds": {
+            "load": 0.015999999945051968,
+            "inspection": 0.03100000007543713,
+            "p01": 0.0,
+            "localWall": 0.046999999904073775,
+            "pinSplit": 0.0,
+            "feature": 0.015000000013969839,
+            "cavity": 0.0,
+            "artifacts": 0.0
+          },
+          "artifacts": {},
+          "p01State": "MEASURED",
+          "p01Reason": null,
+          "featureReason": null,
+          "featureObservationReason": "PARTIAL_FEATURE_SCOPE",
+          "globalMinFeature": {
+            "valueMm": 0.2,
+            "source": "localWallMm",
+            "localWallMm": 0.2,
+            "pinWidthMm": null,
+            "observedFeatureMm": 0.2
+          },
+          "cavityReason": null,
+          "featureObservationCount": 0,
+          "pinSplit": {
+            "state": "NO_PIN",
+            "reasonCode": null,
+            "pinFaceCount": 0,
+            "minimumPinWidthMm": null,
+            "p01State": "NOT_APPLIED"
+          },
+          "meshErrors": {
+            "boundaryEdgeCount": 0,
+            "holeCount": 0,
+            "nonManifoldEdgeCount": 0,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "NONE",
+            "selfIntersectionPair": null,
+            "selfIntersectionPointMm": null
+          },
+          "absenceCandidateApproved": false
+        }
+      }
+    },
+    "lone-rod-w0.39": {
+      "shape": "rod",
+      "sizeMm": 0.39,
+      "expected": {
+        "overall": "FAIL",
+        "MIN_WALL": "FAIL",
+        "MIN_FEATURE": "PASS"
+      },
+      "result": {
+        "analyzerVersion": "0.2.7",
+        "measuredTarget": "ORIGINAL",
+        "repairStatus": "NOT_NEEDED",
+        "bboxMm": {
+          "x": 0.3933652937412262,
+          "y": 0.3933652937412262,
+          "z": 7.0
+        },
+        "triangleCount": 92,
+        "orientations": [
+          {
+            "code": "ORIGINAL",
+            "bboxMm": {
+              "x": 0.3933652937412262,
+              "y": 0.3933652937412262,
+              "z": 7.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_180",
+            "bboxMm": {
+              "x": 0.3933652937412262,
+              "y": 0.3933652937412262,
+              "z": 7.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_90",
+            "bboxMm": {
+              "x": 0.3933652937412262,
+              "y": 7.0,
+              "z": 0.3933652937412262
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_270",
+            "bboxMm": {
+              "x": 0.3933652937412262,
+              "y": 7.0,
+              "z": 0.3933652937412262
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_Y_90",
+            "bboxMm": {
+              "x": 7.0,
+              "y": 0.3933652937412262,
+              "z": 0.3933652937412262
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_Y_270",
+            "bboxMm": {
+              "x": 7.0,
+              "y": 0.3933652937412262,
+              "z": 0.3933652937412262
+            },
+            "overhangRatio": 0.0
+          }
+        ],
+        "volumeMm3": 0.8410224809435504,
+        "surfaceAreaMm2": 8.866163758086117,
+        "overhangRatio": 0.0,
+        "isWatertight": true,
+        "isManifold": true,
+        "hasSelfIntersection": false,
+        "hasEnclosedCavity": false,
+        "wallThicknessP01Mm": 0.39,
+        "wallLocalMinMm": 0.39,
+        "minFeatureMm": 0.39,
+        "measurementStatus": {
+          "schemaVersion": 2,
+          "minFeatureMm": {
+            "state": "MEASURED",
+            "method": "all-faces-opposing-ray-pin-width-min-v1",
+            "reasonCode": null,
+            "evidence": null
+          },
+          "wallLocalMinMm": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": null,
+            "witness": {
+              "sourceFaceId": 5,
+              "hitFaceIds": [
+                85
+              ],
+              "pointMm": [
+                -0.18670606861511865,
+                -0.058811234310269356,
+                4.666666666666666
+              ],
+              "direction": [
+                0.9238794828881152,
+                0.38268355216600186,
+                0.0
+              ],
+              "hitPointMm": [
+                0.17360692634339073,
+                0.09043534963945943,
+                4.666666666666666
+              ]
+            },
+            "excludedObservation": null
+          }
+        },
+        "features": {
+          "bboxXMm": 0.3933652937412262,
+          "bboxYMm": 0.3933652937412262,
+          "bboxZMm": 7.0,
+          "volumeMm3": 0.8410224809435504,
+          "surfaceAreaMm2": 8.866163758086117,
+          "overhangRatio": 0.0
+        },
+        "previewPath": null,
+        "analysisDiagnostics": {
+          "sourceSha256": "bbc07c0947df62a91044dd9ce67bb2a9459b456b26badf527b2a4c7de1d861b7",
+          "selectedMeshSha256": "85ba7ee9922c2aeedccc83c3a7f1e7a51cee10d85c8a45f9d6ec64e0dbc28adc",
+          "internalSettingsHash": "d9d27aaf0db3a6504fa0c4fd699180c600946e02613d47cc6af44eb38533c4f2",
+          "internalSettings": {
+            "versions": {
+              "inspection": "inspection-0.4.3",
+              "wall": "wall-0.5.3",
+              "feature": "feature-0.2.4",
+              "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
+              "cavity": "cavity-0.1.3"
+            },
+            "inspection": {
+              "repair": true,
+              "self_intersection_max_triangles": 2097150,
+              "self_intersection_backend": "spatial",
+              "intersection_leaf_size": 48,
+              "intersection_timeout_seconds": 120.0,
+              "intersection_max_tree_nodes": 262143,
+              "intersection_max_node_pairs": 5000000,
+              "intersection_max_leaf_blocks": 3000000,
+              "intersection_max_exact_pairs": 100000,
+              "intersection_max_shared_pairs": 40000000,
+              "intersection_max_vertex_degree": 2048,
+              "intersection_max_working_bytes": 1500000000,
+              "overhang_angle_deg": 45,
+              "bottom_tolerance_mm": 0.2,
+              "repair_max_bbox_change_mm": 1e-06,
+              "repair_max_relative_area_change": 0.05,
+              "repair_max_relative_volume_change": 0.05
+            },
+            "wall": {
+              "sample_count": 4096,
+              "seed": 0,
+              "max_numeric_error_mm": 0.001,
+              "local_max_faces": 2097150,
+              "local_timeout_seconds": 60.0,
+              "local_normal_dot_max": -0.5,
+              "local_batch_faces": 2048,
+              "report_resolution_mm": 0.001,
+              "pin_split": true,
+              "pin_candidate_max_mm": 0.6,
+              "pin_width_ratio": 1.5,
+              "pin_directions": 8,
+              "pin_candidate_limit": 1000000,
+              "pin_split_mode": "skeleton"
+            },
+            "feature": {
+              "max_triangles": 2097150,
+              "timeout_seconds": 30.0,
+              "max_cap_vertices": 256,
+              "coordinate_tolerance_mm": 1e-05,
+              "angular_tolerance_radians": 0.01,
+              "normal_tolerance": 0.0001
+            },
+            "cavity": {
+              "max_triangles": 2097150,
+              "max_shells": 64,
+              "timeout_seconds": 60.0,
+              "clearance_mm": 1e-05,
+              "winding_tolerance": 1e-05,
+              "triangle_batch_size": 4096
+            }
+          },
+          "seconds": {
+            "load": 0.01600000006146729,
+            "inspection": 0.030999999959021807,
+            "p01": 0.0,
+            "localWall": 0.0779999999795109,
+            "pinSplit": 0.0,
+            "feature": 0.0,
+            "cavity": 0.0,
+            "artifacts": 0.0
+          },
+          "artifacts": {},
+          "p01State": "MEASURED",
+          "p01Reason": null,
+          "featureReason": null,
+          "featureObservationReason": "PARTIAL_FEATURE_SCOPE",
+          "globalMinFeature": {
+            "valueMm": 0.39,
+            "source": "localWallMm",
+            "localWallMm": 0.39,
+            "pinWidthMm": null,
+            "observedFeatureMm": 0.39
+          },
+          "cavityReason": null,
+          "featureObservationCount": 0,
+          "pinSplit": {
+            "state": "NO_PIN",
+            "reasonCode": null,
+            "pinFaceCount": 0,
+            "minimumPinWidthMm": null,
+            "p01State": "NOT_APPLIED"
+          },
+          "meshErrors": {
+            "boundaryEdgeCount": 0,
+            "holeCount": 0,
+            "nonManifoldEdgeCount": 0,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "NONE",
+            "selfIntersectionPair": null,
+            "selfIntersectionPointMm": null
+          },
+          "absenceCandidateApproved": false
+        }
+      }
+    },
+    "lone-rod-w0.41": {
+      "shape": "rod",
+      "sizeMm": 0.41,
+      "expected": {
+        "overall": "WARN",
+        "MIN_WALL": "WARN",
+        "MIN_FEATURE": "PASS"
+      },
+      "result": {
+        "analyzerVersion": "0.2.7",
+        "measuredTarget": "ORIGINAL",
+        "repairStatus": "NOT_NEEDED",
+        "bboxMm": {
+          "x": 0.413537859916687,
+          "y": 0.413537859916687,
+          "z": 7.0
+        },
+        "triangleCount": 92,
+        "orientations": [
+          {
+            "code": "ORIGINAL",
+            "bboxMm": {
+              "x": 0.413537859916687,
+              "y": 0.413537859916687,
+              "z": 7.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_180",
+            "bboxMm": {
+              "x": 0.413537859916687,
+              "y": 0.413537859916687,
+              "z": 7.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_90",
+            "bboxMm": {
+              "x": 0.413537859916687,
+              "y": 7.0,
+              "z": 0.413537859916687
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_270",
+            "bboxMm": {
+              "x": 0.413537859916687,
+              "y": 7.0,
+              "z": 0.413537859916687
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_Y_90",
+            "bboxMm": {
+              "x": 7.0,
+              "y": 0.413537859916687,
+              "z": 0.413537859916687
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_Y_270",
+            "bboxMm": {
+              "x": 7.0,
+              "y": 0.413537859916687,
+              "z": 0.413537859916687
+            },
+            "overhangRatio": 0.0
+          }
+        ],
+        "volumeMm3": 0.9294929366952833,
+        "surfaceAreaMm2": 9.33379331371277,
+        "overhangRatio": 0.0,
+        "isWatertight": true,
+        "isManifold": true,
+        "hasSelfIntersection": false,
+        "hasEnclosedCavity": false,
+        "wallThicknessP01Mm": 0.41,
+        "wallLocalMinMm": 0.41,
+        "minFeatureMm": 0.41,
+        "measurementStatus": {
+          "schemaVersion": 2,
+          "minFeatureMm": {
+            "state": "MEASURED",
+            "method": "all-faces-opposing-ray-pin-width-min-v1",
+            "reasonCode": null,
+            "evidence": null
+          },
+          "wallLocalMinMm": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": null,
+            "witness": {
+              "sourceFaceId": 6,
+              "hitFaceIds": [
+                84
+              ],
+              "pointMm": [
+                -0.20559468368689218,
+                -0.008919289956490203,
+                4.666666666666666
+              ],
+              "direction": [
+                0.9914448689693807,
+                0.1305261345259542,
+                0.0
+              ],
+              "hitPointMm": [
+                0.20089770202073817,
+                0.04459642380760901,
+                4.666666666666666
+              ]
+            },
+            "excludedObservation": null
+          }
+        },
+        "features": {
+          "bboxXMm": 0.413537859916687,
+          "bboxYMm": 0.413537859916687,
+          "bboxZMm": 7.0,
+          "volumeMm3": 0.9294929366952833,
+          "surfaceAreaMm2": 9.33379331371277,
+          "overhangRatio": 0.0
+        },
+        "previewPath": null,
+        "analysisDiagnostics": {
+          "sourceSha256": "d264d86ead4380f1a34aa9f88e3251326b7133a2794f42d1507c702f046d45f2",
+          "selectedMeshSha256": "fc53f3a1b0460f6ab38129c7859b6a08a5246b67488f040ae75cc473a178ce03",
+          "internalSettingsHash": "d9d27aaf0db3a6504fa0c4fd699180c600946e02613d47cc6af44eb38533c4f2",
+          "internalSettings": {
+            "versions": {
+              "inspection": "inspection-0.4.3",
+              "wall": "wall-0.5.3",
+              "feature": "feature-0.2.4",
+              "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
+              "cavity": "cavity-0.1.3"
+            },
+            "inspection": {
+              "repair": true,
+              "self_intersection_max_triangles": 2097150,
+              "self_intersection_backend": "spatial",
+              "intersection_leaf_size": 48,
+              "intersection_timeout_seconds": 120.0,
+              "intersection_max_tree_nodes": 262143,
+              "intersection_max_node_pairs": 5000000,
+              "intersection_max_leaf_blocks": 3000000,
+              "intersection_max_exact_pairs": 100000,
+              "intersection_max_shared_pairs": 40000000,
+              "intersection_max_vertex_degree": 2048,
+              "intersection_max_working_bytes": 1500000000,
+              "overhang_angle_deg": 45,
+              "bottom_tolerance_mm": 0.2,
+              "repair_max_bbox_change_mm": 1e-06,
+              "repair_max_relative_area_change": 0.05,
+              "repair_max_relative_volume_change": 0.05
+            },
+            "wall": {
+              "sample_count": 4096,
+              "seed": 0,
+              "max_numeric_error_mm": 0.001,
+              "local_max_faces": 2097150,
+              "local_timeout_seconds": 60.0,
+              "local_normal_dot_max": -0.5,
+              "local_batch_faces": 2048,
+              "report_resolution_mm": 0.001,
+              "pin_split": true,
+              "pin_candidate_max_mm": 0.6,
+              "pin_width_ratio": 1.5,
+              "pin_directions": 8,
+              "pin_candidate_limit": 1000000,
+              "pin_split_mode": "skeleton"
+            },
+            "feature": {
+              "max_triangles": 2097150,
+              "timeout_seconds": 30.0,
+              "max_cap_vertices": 256,
+              "coordinate_tolerance_mm": 1e-05,
+              "angular_tolerance_radians": 0.01,
+              "normal_tolerance": 0.0001
+            },
+            "cavity": {
+              "max_triangles": 2097150,
+              "max_shells": 64,
+              "timeout_seconds": 60.0,
+              "clearance_mm": 1e-05,
+              "winding_tolerance": 1e-05,
+              "triangle_batch_size": 4096
+            }
+          },
+          "seconds": {
+            "load": 0.03200000000651926,
+            "inspection": 0.015000000013969839,
+            "p01": 0.0,
+            "localWall": 0.06299999996554106,
+            "pinSplit": 0.0,
+            "feature": 0.0,
+            "cavity": 0.015000000013969839,
+            "artifacts": 0.0
+          },
+          "artifacts": {},
+          "p01State": "MEASURED",
+          "p01Reason": null,
+          "featureReason": null,
+          "featureObservationReason": "PARTIAL_FEATURE_SCOPE",
+          "globalMinFeature": {
+            "valueMm": 0.41,
+            "source": "localWallMm",
+            "localWallMm": 0.41,
+            "pinWidthMm": null,
+            "observedFeatureMm": 0.41
+          },
+          "cavityReason": null,
+          "featureObservationCount": 0,
+          "pinSplit": {
+            "state": "NO_PIN",
+            "reasonCode": null,
+            "pinFaceCount": 0,
+            "minimumPinWidthMm": null,
+            "p01State": "NOT_APPLIED"
+          },
+          "meshErrors": {
+            "boundaryEdgeCount": 0,
+            "holeCount": 0,
+            "nonManifoldEdgeCount": 0,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "NONE",
+            "selfIntersectionPair": null,
+            "selfIntersectionPointMm": null
+          },
+          "absenceCandidateApproved": false
+        }
+      }
+    },
+    "lone-rod-w0.59": {
+      "shape": "rod",
+      "sizeMm": 0.59,
+      "expected": {
+        "overall": "WARN",
+        "MIN_WALL": "WARN",
+        "MIN_FEATURE": "PASS"
+      },
+      "result": {
+        "analyzerVersion": "0.2.7",
+        "measuredTarget": "ORIGINAL",
+        "repairStatus": "NOT_NEEDED",
+        "bboxMm": {
+          "x": 0.5950911045074463,
+          "y": 0.5950911045074463,
+          "z": 7.0
+        },
+        "triangleCount": 92,
+        "orientations": [
+          {
+            "code": "ORIGINAL",
+            "bboxMm": {
+              "x": 0.5950911045074463,
+              "y": 0.5950911045074463,
+              "z": 7.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_180",
+            "bboxMm": {
+              "x": 0.5950911045074463,
+              "y": 0.5950911045074463,
+              "z": 7.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_90",
+            "bboxMm": {
+              "x": 0.5950911045074463,
+              "y": 7.0,
+              "z": 0.5950911045074463
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_270",
+            "bboxMm": {
+              "x": 0.5950911045074463,
+              "y": 7.0,
+              "z": 0.5950911045074463
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_Y_90",
+            "bboxMm": {
+              "x": 7.0,
+              "y": 0.5950911045074463,
+              "z": 0.5950911045074463
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_Y_270",
+            "bboxMm": {
+              "x": 7.0,
+              "y": 0.5950911045074463,
+              "z": 0.5950911045074463
+            },
+            "overhangRatio": 0.0
+          }
+        ],
+        "volumeMm3": 1.924785836463144,
+        "surfaceAreaMm2": 13.599334341571966,
+        "overhangRatio": 0.0,
+        "isWatertight": true,
+        "isManifold": true,
+        "hasSelfIntersection": false,
+        "hasEnclosedCavity": false,
+        "wallThicknessP01Mm": 0.59,
+        "wallLocalMinMm": 0.59,
+        "minFeatureMm": 0.59,
+        "measurementStatus": {
+          "schemaVersion": 2,
+          "minFeatureMm": {
+            "state": "MEASURED",
+            "method": "all-faces-opposing-ray-pin-width-min-v1",
+            "reasonCode": null,
+            "evidence": null
+          },
+          "wallLocalMinMm": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": null,
+            "witness": {
+              "sourceFaceId": 5,
+              "hitFaceIds": [
+                85
+              ],
+              "pointMm": [
+                -0.2824527670939763,
+                -0.0889708399772644,
+                4.666666666666666
+              ],
+              "direction": [
+                0.9238795409535346,
+                0.38268341198369993,
+                0.0
+              ],
+              "hitPointMm": [
+                0.26263615728918394,
+                0.13681237111341596,
+                4.666666666666666
+              ]
+            },
+            "excludedObservation": null
+          }
+        },
+        "features": {
+          "bboxXMm": 0.5950911045074463,
+          "bboxYMm": 0.5950911045074463,
+          "bboxZMm": 7.0,
+          "volumeMm3": 1.924785836463144,
+          "surfaceAreaMm2": 13.599334341571966,
+          "overhangRatio": 0.0
+        },
+        "previewPath": null,
+        "analysisDiagnostics": {
+          "sourceSha256": "8726dd7a20274b450efdf54dd8a0ef1402c62c2956524419b1ee494b5e565f1d",
+          "selectedMeshSha256": "b96099f9eaeb85a4cc7f28073d85ed7b7035cee067f371800b4e936e22fdbf8b",
+          "internalSettingsHash": "d9d27aaf0db3a6504fa0c4fd699180c600946e02613d47cc6af44eb38533c4f2",
+          "internalSettings": {
+            "versions": {
+              "inspection": "inspection-0.4.3",
+              "wall": "wall-0.5.3",
+              "feature": "feature-0.2.4",
+              "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
+              "cavity": "cavity-0.1.3"
+            },
+            "inspection": {
+              "repair": true,
+              "self_intersection_max_triangles": 2097150,
+              "self_intersection_backend": "spatial",
+              "intersection_leaf_size": 48,
+              "intersection_timeout_seconds": 120.0,
+              "intersection_max_tree_nodes": 262143,
+              "intersection_max_node_pairs": 5000000,
+              "intersection_max_leaf_blocks": 3000000,
+              "intersection_max_exact_pairs": 100000,
+              "intersection_max_shared_pairs": 40000000,
+              "intersection_max_vertex_degree": 2048,
+              "intersection_max_working_bytes": 1500000000,
+              "overhang_angle_deg": 45,
+              "bottom_tolerance_mm": 0.2,
+              "repair_max_bbox_change_mm": 1e-06,
+              "repair_max_relative_area_change": 0.05,
+              "repair_max_relative_volume_change": 0.05
+            },
+            "wall": {
+              "sample_count": 4096,
+              "seed": 0,
+              "max_numeric_error_mm": 0.001,
+              "local_max_faces": 2097150,
+              "local_timeout_seconds": 60.0,
+              "local_normal_dot_max": -0.5,
+              "local_batch_faces": 2048,
+              "report_resolution_mm": 0.001,
+              "pin_split": true,
+              "pin_candidate_max_mm": 0.6,
+              "pin_width_ratio": 1.5,
+              "pin_directions": 8,
+              "pin_candidate_limit": 1000000,
+              "pin_split_mode": "skeleton"
+            },
+            "feature": {
+              "max_triangles": 2097150,
+              "timeout_seconds": 30.0,
+              "max_cap_vertices": 256,
+              "coordinate_tolerance_mm": 1e-05,
+              "angular_tolerance_radians": 0.01,
+              "normal_tolerance": 0.0001
+            },
+            "cavity": {
+              "max_triangles": 2097150,
+              "max_shells": 64,
+              "timeout_seconds": 60.0,
+              "clearance_mm": 1e-05,
+              "winding_tolerance": 1e-05,
+              "triangle_batch_size": 4096
+            }
+          },
+          "seconds": {
+            "load": 0.01600000006146729,
+            "inspection": 0.015999999945051968,
+            "p01": 0.0,
+            "localWall": 0.062000000034458935,
+            "pinSplit": 0.0,
+            "feature": 0.0,
+            "cavity": 0.0,
+            "artifacts": 0.0
+          },
+          "artifacts": {},
+          "p01State": "MEASURED",
+          "p01Reason": null,
+          "featureReason": null,
+          "featureObservationReason": "PARTIAL_FEATURE_SCOPE",
+          "globalMinFeature": {
+            "valueMm": 0.59,
+            "source": "localWallMm",
+            "localWallMm": 0.59,
+            "pinWidthMm": null,
+            "observedFeatureMm": 0.59
+          },
+          "cavityReason": null,
+          "featureObservationCount": 0,
+          "pinSplit": {
+            "state": "NO_PIN",
+            "reasonCode": null,
+            "pinFaceCount": 0,
+            "minimumPinWidthMm": null,
+            "p01State": "NOT_APPLIED"
+          },
+          "meshErrors": {
+            "boundaryEdgeCount": 0,
+            "holeCount": 0,
+            "nonManifoldEdgeCount": 0,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "NONE",
+            "selfIntersectionPair": null,
+            "selfIntersectionPointMm": null
+          },
+          "absenceCandidateApproved": false
+        }
+      }
+    },
+    "lone-rod-w0.61": {
+      "shape": "rod",
+      "sizeMm": 0.61,
+      "expected": {
+        "overall": "PASS",
+        "MIN_WALL": "PASS",
+        "MIN_FEATURE": "PASS"
+      },
+      "result": {
+        "analyzerVersion": "0.2.7",
+        "measuredTarget": "ORIGINAL",
+        "repairStatus": "NOT_NEEDED",
+        "bboxMm": {
+          "x": 0.6152636408805847,
+          "y": 0.6152636408805847,
+          "z": 7.0
+        },
+        "triangleCount": 92,
+        "orientations": [
+          {
+            "code": "ORIGINAL",
+            "bboxMm": {
+              "x": 0.6152636408805847,
+              "y": 0.6152636408805847,
+              "z": 7.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_180",
+            "bboxMm": {
+              "x": 0.6152636408805847,
+              "y": 0.6152636408805847,
+              "z": 7.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_90",
+            "bboxMm": {
+              "x": 0.6152636408805847,
+              "y": 7.0,
+              "z": 0.6152636408805847
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_270",
+            "bboxMm": {
+              "x": 0.6152636408805847,
+              "y": 7.0,
+              "z": 0.6152636408805847
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_Y_90",
+            "bboxMm": {
+              "x": 7.0,
+              "y": 0.6152636408805847,
+              "z": 0.6152636408805847
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_Y_270",
+            "bboxMm": {
+              "x": 7.0,
+              "y": 0.6152636408805847,
+              "z": 0.6152636408805847
+            },
+            "overhangRatio": 0.0
+          }
+        ],
+        "volumeMm3": 2.0574915965706655,
+        "surfaceAreaMm2": 14.079602805372637,
+        "overhangRatio": 0.0,
+        "isWatertight": true,
+        "isManifold": true,
+        "hasSelfIntersection": false,
+        "hasEnclosedCavity": false,
+        "wallThicknessP01Mm": 0.61,
+        "wallLocalMinMm": 0.61,
+        "minFeatureMm": 0.61,
+        "measurementStatus": {
+          "schemaVersion": 2,
+          "minFeatureMm": {
+            "state": "MEASURED",
+            "method": "all-faces-opposing-ray-pin-width-min-v1",
+            "reasonCode": null,
+            "evidence": null
+          },
+          "wallLocalMinMm": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": null,
+            "witness": {
+              "sourceFaceId": 6,
+              "hitFaceIds": [
+                76
+              ],
+              "pointMm": [
+                -0.3041377266248067,
+                -0.026540326575438183,
+                2.333333333333333
+              ],
+              "direction": [
+                0.9914448926269555,
+                0.1305259548286275,
+                0.0
+              ],
+              "hitPointMm": [
+                0.3006436522959211,
+                0.05308050513517923,
+                2.333333333333333
+              ]
+            },
+            "excludedObservation": null
+          }
+        },
+        "features": {
+          "bboxXMm": 0.6152636408805847,
+          "bboxYMm": 0.6152636408805847,
+          "bboxZMm": 7.0,
+          "volumeMm3": 2.0574915965706655,
+          "surfaceAreaMm2": 14.079602805372637,
+          "overhangRatio": 0.0
+        },
+        "previewPath": null,
+        "analysisDiagnostics": {
+          "sourceSha256": "8e3afab3ec90077ef3a2f66440361dfaaef77c8531d1458c151f5bac893bc336",
+          "selectedMeshSha256": "e2ceb393f7e058a712bb01e0a7b8bf26eba5aeabe0926c26beb88ce6794adbbc",
+          "internalSettingsHash": "d9d27aaf0db3a6504fa0c4fd699180c600946e02613d47cc6af44eb38533c4f2",
+          "internalSettings": {
+            "versions": {
+              "inspection": "inspection-0.4.3",
+              "wall": "wall-0.5.3",
+              "feature": "feature-0.2.4",
+              "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
+              "cavity": "cavity-0.1.3"
+            },
+            "inspection": {
+              "repair": true,
+              "self_intersection_max_triangles": 2097150,
+              "self_intersection_backend": "spatial",
+              "intersection_leaf_size": 48,
+              "intersection_timeout_seconds": 120.0,
+              "intersection_max_tree_nodes": 262143,
+              "intersection_max_node_pairs": 5000000,
+              "intersection_max_leaf_blocks": 3000000,
+              "intersection_max_exact_pairs": 100000,
+              "intersection_max_shared_pairs": 40000000,
+              "intersection_max_vertex_degree": 2048,
+              "intersection_max_working_bytes": 1500000000,
+              "overhang_angle_deg": 45,
+              "bottom_tolerance_mm": 0.2,
+              "repair_max_bbox_change_mm": 1e-06,
+              "repair_max_relative_area_change": 0.05,
+              "repair_max_relative_volume_change": 0.05
+            },
+            "wall": {
+              "sample_count": 4096,
+              "seed": 0,
+              "max_numeric_error_mm": 0.001,
+              "local_max_faces": 2097150,
+              "local_timeout_seconds": 60.0,
+              "local_normal_dot_max": -0.5,
+              "local_batch_faces": 2048,
+              "report_resolution_mm": 0.001,
+              "pin_split": true,
+              "pin_candidate_max_mm": 0.6,
+              "pin_width_ratio": 1.5,
+              "pin_directions": 8,
+              "pin_candidate_limit": 1000000,
+              "pin_split_mode": "skeleton"
+            },
+            "feature": {
+              "max_triangles": 2097150,
+              "timeout_seconds": 30.0,
+              "max_cap_vertices": 256,
+              "coordinate_tolerance_mm": 1e-05,
+              "angular_tolerance_radians": 0.01,
+              "normal_tolerance": 0.0001
+            },
+            "cavity": {
+              "max_triangles": 2097150,
+              "max_shells": 64,
+              "timeout_seconds": 60.0,
+              "clearance_mm": 1e-05,
+              "winding_tolerance": 1e-05,
+              "triangle_batch_size": 4096
+            }
+          },
+          "seconds": {
+            "load": 0.015000000013969839,
+            "inspection": 0.01600000006146729,
+            "p01": 0.0,
+            "localWall": 0.015999999945051968,
+            "pinSplit": 0.0,
+            "feature": 0.0,
+            "cavity": 0.0,
+            "artifacts": 0.0
+          },
+          "artifacts": {},
+          "p01State": "MEASURED",
+          "p01Reason": null,
+          "featureReason": null,
+          "featureObservationReason": "PARTIAL_FEATURE_SCOPE",
+          "globalMinFeature": {
+            "valueMm": 0.61,
+            "source": "localWallMm",
+            "localWallMm": 0.61,
+            "pinWidthMm": null,
+            "observedFeatureMm": 0.61
+          },
+          "cavityReason": null,
+          "featureObservationCount": 0,
+          "pinSplit": {
+            "state": "NOT_NEEDED",
+            "reasonCode": null,
+            "pinFaceCount": 0,
+            "minimumPinWidthMm": null,
+            "p01State": "NOT_APPLIED"
+          },
+          "meshErrors": {
+            "boundaryEdgeCount": 0,
+            "holeCount": 0,
+            "nonManifoldEdgeCount": 0,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "NONE",
+            "selfIntersectionPair": null,
+            "selfIntersectionPointMm": null
+          },
+          "absenceCandidateApproved": false
+        }
+      }
+    },
+    "plate-on-block-t0.29": {
+      "shape": "plate",
+      "sizeMm": 0.29,
+      "expected": {
+        "overall": "FAIL",
+        "MIN_WALL": "FAIL",
+        "MIN_FEATURE": "WARN"
+      },
+      "result": {
+        "analyzerVersion": "0.2.7",
+        "measuredTarget": "ORIGINAL",
+        "repairStatus": "NOT_NEEDED",
+        "bboxMm": {
+          "x": 10.0,
+          "y": 10.0,
+          "z": 6.0
+        },
+        "triangleCount": 28,
+        "orientations": [
+          {
+            "code": "ORIGINAL",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_180",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.2801785416923371
+          },
+          {
+            "code": "ROT_X_90",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.042645135639281
+          },
+          {
+            "code": "ROT_X_270",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.042645135639281
+          },
+          {
+            "code": "ROT_Y_90",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.002473417541721733
+          },
+          {
+            "code": "ROT_Y_270",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.002473417541721733
+          }
+        ],
+        "volumeMm3": 304.3499994277954,
+        "surfaceAreaMm2": 351.73999977111816,
+        "overhangRatio": 0.0,
+        "isWatertight": true,
+        "isManifold": true,
+        "hasSelfIntersection": false,
+        "hasEnclosedCavity": false,
+        "wallThicknessP01Mm": 0.29,
+        "wallLocalMinMm": 0.29,
+        "minFeatureMm": 0.29,
+        "measurementStatus": {
+          "schemaVersion": 2,
+          "minFeatureMm": {
+            "state": "MEASURED",
+            "method": "all-faces-opposing-ray-pin-width-min-v1",
+            "reasonCode": null,
+            "evidence": null
+          },
+          "wallLocalMinMm": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": null,
+            "witness": {
+              "sourceFaceId": 19,
+              "hitFaceIds": [
+                25
+              ],
+              "pointMm": [
+                4.166666666666666,
+                4.855000019073486,
+                5.0
+              ],
+              "direction": [
+                -0.0,
+                1.0,
+                -0.0
+              ],
+              "hitPointMm": [
+                4.166666666666666,
+                5.144999980926514,
+                5.0
+              ]
+            },
+            "excludedObservation": null
+          }
+        },
+        "features": {
+          "bboxXMm": 10.0,
+          "bboxYMm": 10.0,
+          "bboxZMm": 6.0,
+          "volumeMm3": 304.3499994277954,
+          "surfaceAreaMm2": 351.73999977111816,
+          "overhangRatio": 0.0
+        },
+        "previewPath": null,
+        "analysisDiagnostics": {
+          "sourceSha256": "e78dabc776705c6af78a60b73b4b7ced66333cdbf4519451856061ef78c544fa",
+          "selectedMeshSha256": "0ed94f9cd7c3b6eef1b727f3506e57dfe5a73923f871603b9d7d079ad788e432",
+          "internalSettingsHash": "d9d27aaf0db3a6504fa0c4fd699180c600946e02613d47cc6af44eb38533c4f2",
+          "internalSettings": {
+            "versions": {
+              "inspection": "inspection-0.4.3",
+              "wall": "wall-0.5.3",
+              "feature": "feature-0.2.4",
+              "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
+              "cavity": "cavity-0.1.3"
+            },
+            "inspection": {
+              "repair": true,
+              "self_intersection_max_triangles": 2097150,
+              "self_intersection_backend": "spatial",
+              "intersection_leaf_size": 48,
+              "intersection_timeout_seconds": 120.0,
+              "intersection_max_tree_nodes": 262143,
+              "intersection_max_node_pairs": 5000000,
+              "intersection_max_leaf_blocks": 3000000,
+              "intersection_max_exact_pairs": 100000,
+              "intersection_max_shared_pairs": 40000000,
+              "intersection_max_vertex_degree": 2048,
+              "intersection_max_working_bytes": 1500000000,
+              "overhang_angle_deg": 45,
+              "bottom_tolerance_mm": 0.2,
+              "repair_max_bbox_change_mm": 1e-06,
+              "repair_max_relative_area_change": 0.05,
+              "repair_max_relative_volume_change": 0.05
+            },
+            "wall": {
+              "sample_count": 4096,
+              "seed": 0,
+              "max_numeric_error_mm": 0.001,
+              "local_max_faces": 2097150,
+              "local_timeout_seconds": 60.0,
+              "local_normal_dot_max": -0.5,
+              "local_batch_faces": 2048,
+              "report_resolution_mm": 0.001,
+              "pin_split": true,
+              "pin_candidate_max_mm": 0.6,
+              "pin_width_ratio": 1.5,
+              "pin_directions": 8,
+              "pin_candidate_limit": 1000000,
+              "pin_split_mode": "skeleton"
+            },
+            "feature": {
+              "max_triangles": 2097150,
+              "timeout_seconds": 30.0,
+              "max_cap_vertices": 256,
+              "coordinate_tolerance_mm": 1e-05,
+              "angular_tolerance_radians": 0.01,
+              "normal_tolerance": 0.0001
+            },
+            "cavity": {
+              "max_triangles": 2097150,
+              "max_shells": 64,
+              "timeout_seconds": 60.0,
+              "clearance_mm": 1e-05,
+              "winding_tolerance": 1e-05,
+              "triangle_batch_size": 4096
+            }
+          },
+          "seconds": {
+            "load": 0.015000000013969839,
+            "inspection": 0.01600000006146729,
+            "p01": 0.0,
+            "localWall": 0.030999999959021807,
+            "pinSplit": 0.0,
+            "feature": 0.015999999945051968,
+            "cavity": 0.0,
+            "artifacts": 0.0
+          },
+          "artifacts": {},
+          "p01State": "MEASURED",
+          "p01Reason": null,
+          "featureReason": null,
+          "featureObservationReason": "PARTIAL_FEATURE_SCOPE",
+          "globalMinFeature": {
+            "valueMm": 0.29,
+            "source": "localWallMm",
+            "localWallMm": 0.29,
+            "pinWidthMm": null,
+            "observedFeatureMm": 0.29
+          },
+          "cavityReason": null,
+          "featureObservationCount": 1,
+          "pinSplit": {
+            "state": "NO_PIN",
+            "reasonCode": null,
+            "pinFaceCount": 0,
+            "minimumPinWidthMm": null,
+            "p01State": "NOT_APPLIED"
+          },
+          "meshErrors": {
+            "boundaryEdgeCount": 0,
+            "holeCount": 0,
+            "nonManifoldEdgeCount": 0,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "NONE",
+            "selfIntersectionPair": null,
+            "selfIntersectionPointMm": null
+          },
+          "absenceCandidateApproved": false
+        }
+      }
+    },
+    "plate-on-block-t0.39": {
+      "shape": "plate",
+      "sizeMm": 0.39,
+      "expected": {
+        "overall": "FAIL",
+        "MIN_WALL": "FAIL",
+        "MIN_FEATURE": "PASS"
+      },
+      "result": {
+        "analyzerVersion": "0.2.7",
+        "measuredTarget": "ORIGINAL",
+        "repairStatus": "NOT_NEEDED",
+        "bboxMm": {
+          "x": 10.0,
+          "y": 10.0,
+          "z": 6.0
+        },
+        "triangleCount": 28,
+        "orientations": [
+          {
+            "code": "ORIGINAL",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_180",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.2782823344217014
+          },
+          {
+            "code": "ROT_X_90",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.042572514935299205
+          },
+          {
+            "code": "ROT_X_270",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.042572514935299205
+          },
+          {
+            "code": "ROT_Y_90",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.0033206590881759515
+          },
+          {
+            "code": "ROT_Y_270",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.0033206590881759515
+          }
+        ],
+        "volumeMm3": 305.8500051498413,
+        "surfaceAreaMm2": 352.3400020599365,
+        "overhangRatio": 0.0,
+        "isWatertight": true,
+        "isManifold": true,
+        "hasSelfIntersection": false,
+        "hasEnclosedCavity": false,
+        "wallThicknessP01Mm": 0.39,
+        "wallLocalMinMm": 0.39,
+        "minFeatureMm": 0.39,
+        "measurementStatus": {
+          "schemaVersion": 2,
+          "minFeatureMm": {
+            "state": "MEASURED",
+            "method": "all-faces-opposing-ray-pin-width-min-v1",
+            "reasonCode": null,
+            "evidence": null
+          },
+          "wallLocalMinMm": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": null,
+            "witness": {
+              "sourceFaceId": 19,
+              "hitFaceIds": [
+                25
+              ],
+              "pointMm": [
+                4.166666666666666,
+                4.804999828338623,
+                5.0
+              ],
+              "direction": [
+                -0.0,
+                1.0,
+                -0.0
+              ],
+              "hitPointMm": [
+                4.166666666666666,
+                5.195000171661377,
+                5.0
+              ]
+            },
+            "excludedObservation": null
+          }
+        },
+        "features": {
+          "bboxXMm": 10.0,
+          "bboxYMm": 10.0,
+          "bboxZMm": 6.0,
+          "volumeMm3": 305.8500051498413,
+          "surfaceAreaMm2": 352.3400020599365,
+          "overhangRatio": 0.0
+        },
+        "previewPath": null,
+        "analysisDiagnostics": {
+          "sourceSha256": "ebec4eaf5cec2a39dff41a496b58539ea6c6b49b803de19ae849cc6c080b329e",
+          "selectedMeshSha256": "83a592672d7c8e225f3fdddeeaaaf9c61fdb28e4f5bb938429beb21f9a6464ef",
+          "internalSettingsHash": "d9d27aaf0db3a6504fa0c4fd699180c600946e02613d47cc6af44eb38533c4f2",
+          "internalSettings": {
+            "versions": {
+              "inspection": "inspection-0.4.3",
+              "wall": "wall-0.5.3",
+              "feature": "feature-0.2.4",
+              "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
+              "cavity": "cavity-0.1.3"
+            },
+            "inspection": {
+              "repair": true,
+              "self_intersection_max_triangles": 2097150,
+              "self_intersection_backend": "spatial",
+              "intersection_leaf_size": 48,
+              "intersection_timeout_seconds": 120.0,
+              "intersection_max_tree_nodes": 262143,
+              "intersection_max_node_pairs": 5000000,
+              "intersection_max_leaf_blocks": 3000000,
+              "intersection_max_exact_pairs": 100000,
+              "intersection_max_shared_pairs": 40000000,
+              "intersection_max_vertex_degree": 2048,
+              "intersection_max_working_bytes": 1500000000,
+              "overhang_angle_deg": 45,
+              "bottom_tolerance_mm": 0.2,
+              "repair_max_bbox_change_mm": 1e-06,
+              "repair_max_relative_area_change": 0.05,
+              "repair_max_relative_volume_change": 0.05
+            },
+            "wall": {
+              "sample_count": 4096,
+              "seed": 0,
+              "max_numeric_error_mm": 0.001,
+              "local_max_faces": 2097150,
+              "local_timeout_seconds": 60.0,
+              "local_normal_dot_max": -0.5,
+              "local_batch_faces": 2048,
+              "report_resolution_mm": 0.001,
+              "pin_split": true,
+              "pin_candidate_max_mm": 0.6,
+              "pin_width_ratio": 1.5,
+              "pin_directions": 8,
+              "pin_candidate_limit": 1000000,
+              "pin_split_mode": "skeleton"
+            },
+            "feature": {
+              "max_triangles": 2097150,
+              "timeout_seconds": 30.0,
+              "max_cap_vertices": 256,
+              "coordinate_tolerance_mm": 1e-05,
+              "angular_tolerance_radians": 0.01,
+              "normal_tolerance": 0.0001
+            },
+            "cavity": {
+              "max_triangles": 2097150,
+              "max_shells": 64,
+              "timeout_seconds": 60.0,
+              "clearance_mm": 1e-05,
+              "winding_tolerance": 1e-05,
+              "triangle_batch_size": 4096
+            }
+          },
+          "seconds": {
+            "load": 0.015000000013969839,
+            "inspection": 0.01600000006146729,
+            "p01": 0.0,
+            "localWall": 0.030999999959021807,
+            "pinSplit": 0.0,
+            "feature": 0.0,
+            "cavity": 0.01600000006146729,
+            "artifacts": 0.0
+          },
+          "artifacts": {},
+          "p01State": "MEASURED",
+          "p01Reason": null,
+          "featureReason": null,
+          "featureObservationReason": "PARTIAL_FEATURE_SCOPE",
+          "globalMinFeature": {
+            "valueMm": 0.39,
+            "source": "localWallMm",
+            "localWallMm": 0.39,
+            "pinWidthMm": null,
+            "observedFeatureMm": 0.39
+          },
+          "cavityReason": null,
+          "featureObservationCount": 1,
+          "pinSplit": {
+            "state": "NO_PIN",
+            "reasonCode": null,
+            "pinFaceCount": 0,
+            "minimumPinWidthMm": null,
+            "p01State": "NOT_APPLIED"
+          },
+          "meshErrors": {
+            "boundaryEdgeCount": 0,
+            "holeCount": 0,
+            "nonManifoldEdgeCount": 0,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "NONE",
+            "selfIntersectionPair": null,
+            "selfIntersectionPointMm": null
+          },
+          "absenceCandidateApproved": false
+        }
+      }
+    },
+    "plate-on-block-t0.41": {
+      "shape": "plate",
+      "sizeMm": 0.41,
+      "expected": {
+        "overall": "WARN",
+        "MIN_WALL": "WARN",
+        "MIN_FEATURE": "PASS"
+      },
+      "result": {
+        "analyzerVersion": "0.2.7",
+        "measuredTarget": "ORIGINAL",
+        "repairStatus": "NOT_NEEDED",
+        "bboxMm": {
+          "x": 10.0,
+          "y": 10.0,
+          "z": 6.0
+        },
+        "triangleCount": 28,
+        "orientations": [
+          {
+            "code": "ORIGINAL",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_180",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.27790387850356935
+          },
+          {
+            "code": "ROT_X_90",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.042558020878860105
+          },
+          {
+            "code": "ROT_X_270",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.042558020878860105
+          },
+          {
+            "code": "ROT_Y_90",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.0034897564132988015
+          },
+          {
+            "code": "ROT_Y_270",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.0034897564132988015
+          }
+        ],
+        "volumeMm3": 306.14999771118164,
+        "surfaceAreaMm2": 352.45999908447266,
+        "overhangRatio": 0.0,
+        "isWatertight": true,
+        "isManifold": true,
+        "hasSelfIntersection": false,
+        "hasEnclosedCavity": false,
+        "wallThicknessP01Mm": 0.41,
+        "wallLocalMinMm": 0.41,
+        "minFeatureMm": 0.41,
+        "measurementStatus": {
+          "schemaVersion": 2,
+          "minFeatureMm": {
+            "state": "MEASURED",
+            "method": "all-faces-opposing-ray-pin-width-min-v1",
+            "reasonCode": null,
+            "evidence": null
+          },
+          "wallLocalMinMm": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": null,
+            "witness": {
+              "sourceFaceId": 19,
+              "hitFaceIds": [
+                25
+              ],
+              "pointMm": [
+                4.166666666666666,
+                4.795000076293945,
+                5.0
+              ],
+              "direction": [
+                -0.0,
+                1.0,
+                -0.0
+              ],
+              "hitPointMm": [
+                4.166666666666666,
+                5.204999923706055,
+                5.0
+              ]
+            },
+            "excludedObservation": null
+          }
+        },
+        "features": {
+          "bboxXMm": 10.0,
+          "bboxYMm": 10.0,
+          "bboxZMm": 6.0,
+          "volumeMm3": 306.14999771118164,
+          "surfaceAreaMm2": 352.45999908447266,
+          "overhangRatio": 0.0
+        },
+        "previewPath": null,
+        "analysisDiagnostics": {
+          "sourceSha256": "3866b64d5aae8cdd768f335db5d690c39cbc2d59e3b362e7d0c5418c39a06aa1",
+          "selectedMeshSha256": "5817c198f0ee156b809039d5093d3f925770d1386635cee712438f76968fed3d",
+          "internalSettingsHash": "d9d27aaf0db3a6504fa0c4fd699180c600946e02613d47cc6af44eb38533c4f2",
+          "internalSettings": {
+            "versions": {
+              "inspection": "inspection-0.4.3",
+              "wall": "wall-0.5.3",
+              "feature": "feature-0.2.4",
+              "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
+              "cavity": "cavity-0.1.3"
+            },
+            "inspection": {
+              "repair": true,
+              "self_intersection_max_triangles": 2097150,
+              "self_intersection_backend": "spatial",
+              "intersection_leaf_size": 48,
+              "intersection_timeout_seconds": 120.0,
+              "intersection_max_tree_nodes": 262143,
+              "intersection_max_node_pairs": 5000000,
+              "intersection_max_leaf_blocks": 3000000,
+              "intersection_max_exact_pairs": 100000,
+              "intersection_max_shared_pairs": 40000000,
+              "intersection_max_vertex_degree": 2048,
+              "intersection_max_working_bytes": 1500000000,
+              "overhang_angle_deg": 45,
+              "bottom_tolerance_mm": 0.2,
+              "repair_max_bbox_change_mm": 1e-06,
+              "repair_max_relative_area_change": 0.05,
+              "repair_max_relative_volume_change": 0.05
+            },
+            "wall": {
+              "sample_count": 4096,
+              "seed": 0,
+              "max_numeric_error_mm": 0.001,
+              "local_max_faces": 2097150,
+              "local_timeout_seconds": 60.0,
+              "local_normal_dot_max": -0.5,
+              "local_batch_faces": 2048,
+              "report_resolution_mm": 0.001,
+              "pin_split": true,
+              "pin_candidate_max_mm": 0.6,
+              "pin_width_ratio": 1.5,
+              "pin_directions": 8,
+              "pin_candidate_limit": 1000000,
+              "pin_split_mode": "skeleton"
+            },
+            "feature": {
+              "max_triangles": 2097150,
+              "timeout_seconds": 30.0,
+              "max_cap_vertices": 256,
+              "coordinate_tolerance_mm": 1e-05,
+              "angular_tolerance_radians": 0.01,
+              "normal_tolerance": 0.0001
+            },
+            "cavity": {
+              "max_triangles": 2097150,
+              "max_shells": 64,
+              "timeout_seconds": 60.0,
+              "clearance_mm": 1e-05,
+              "winding_tolerance": 1e-05,
+              "triangle_batch_size": 4096
+            }
+          },
+          "seconds": {
+            "load": 0.030999999959021807,
+            "inspection": 0.0,
+            "p01": 0.0,
+            "localWall": 0.0470000000204891,
+            "pinSplit": 0.0,
+            "feature": 0.0,
+            "cavity": 0.0,
+            "artifacts": 0.0
+          },
+          "artifacts": {},
+          "p01State": "MEASURED",
+          "p01Reason": null,
+          "featureReason": null,
+          "featureObservationReason": "PARTIAL_FEATURE_SCOPE",
+          "globalMinFeature": {
+            "valueMm": 0.41,
+            "source": "localWallMm",
+            "localWallMm": 0.41,
+            "pinWidthMm": null,
+            "observedFeatureMm": 0.41
+          },
+          "cavityReason": null,
+          "featureObservationCount": 1,
+          "pinSplit": {
+            "state": "NO_PIN",
+            "reasonCode": null,
+            "pinFaceCount": 0,
+            "minimumPinWidthMm": null,
+            "p01State": "NOT_APPLIED"
+          },
+          "meshErrors": {
+            "boundaryEdgeCount": 0,
+            "holeCount": 0,
+            "nonManifoldEdgeCount": 0,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "NONE",
+            "selfIntersectionPair": null,
+            "selfIntersectionPointMm": null
+          },
+          "absenceCandidateApproved": false
+        }
+      }
+    },
+    "plate-on-block-t0.59": {
+      "shape": "plate",
+      "sizeMm": 0.59,
+      "expected": {
+        "overall": "WARN",
+        "MIN_WALL": "WARN",
+        "MIN_FEATURE": "PASS"
+      },
+      "result": {
+        "analyzerVersion": "0.2.7",
+        "measuredTarget": "ORIGINAL",
+        "repairStatus": "NOT_NEEDED",
+        "bboxMm": {
+          "x": 10.0,
+          "y": 10.0,
+          "z": 6.0
+        },
+        "triangleCount": 28,
+        "orientations": [
+          {
+            "code": "ORIGINAL",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_180",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.27450924643813945
+          },
+          {
+            "code": "ROT_X_90",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.04242801369337555
+          },
+          {
+            "code": "ROT_X_270",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.04242801369337555
+          },
+          {
+            "code": "ROT_Y_90",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.005006506910618538
+          },
+          {
+            "code": "ROT_Y_270",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.005006506910618538
+          }
+        ],
+        "volumeMm3": 308.85000228881836,
+        "surfaceAreaMm2": 353.54000091552734,
+        "overhangRatio": 0.0,
+        "isWatertight": true,
+        "isManifold": true,
+        "hasSelfIntersection": false,
+        "hasEnclosedCavity": false,
+        "wallThicknessP01Mm": 0.59,
+        "wallLocalMinMm": 0.59,
+        "minFeatureMm": 0.59,
+        "measurementStatus": {
+          "schemaVersion": 2,
+          "minFeatureMm": {
+            "state": "MEASURED",
+            "method": "all-faces-opposing-ray-pin-width-min-v1",
+            "reasonCode": null,
+            "evidence": null
+          },
+          "wallLocalMinMm": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": null,
+            "witness": {
+              "sourceFaceId": 19,
+              "hitFaceIds": [
+                25
+              ],
+              "pointMm": [
+                4.166666666666666,
+                4.704999923706055,
+                5.0
+              ],
+              "direction": [
+                -0.0,
+                1.0,
+                -0.0
+              ],
+              "hitPointMm": [
+                4.166666666666666,
+                5.295000076293945,
+                5.0
+              ]
+            },
+            "excludedObservation": null
+          }
+        },
+        "features": {
+          "bboxXMm": 10.0,
+          "bboxYMm": 10.0,
+          "bboxZMm": 6.0,
+          "volumeMm3": 308.85000228881836,
+          "surfaceAreaMm2": 353.54000091552734,
+          "overhangRatio": 0.0
+        },
+        "previewPath": null,
+        "analysisDiagnostics": {
+          "sourceSha256": "720a6d5d90e51344bcc094c20985d02d7b38f20a8cfcd86f0897dce2abd0396b",
+          "selectedMeshSha256": "110cde316d3a968c43ef104b462f64e99b0f56f3bb06b7c674c259ee77ee3746",
+          "internalSettingsHash": "d9d27aaf0db3a6504fa0c4fd699180c600946e02613d47cc6af44eb38533c4f2",
+          "internalSettings": {
+            "versions": {
+              "inspection": "inspection-0.4.3",
+              "wall": "wall-0.5.3",
+              "feature": "feature-0.2.4",
+              "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
+              "cavity": "cavity-0.1.3"
+            },
+            "inspection": {
+              "repair": true,
+              "self_intersection_max_triangles": 2097150,
+              "self_intersection_backend": "spatial",
+              "intersection_leaf_size": 48,
+              "intersection_timeout_seconds": 120.0,
+              "intersection_max_tree_nodes": 262143,
+              "intersection_max_node_pairs": 5000000,
+              "intersection_max_leaf_blocks": 3000000,
+              "intersection_max_exact_pairs": 100000,
+              "intersection_max_shared_pairs": 40000000,
+              "intersection_max_vertex_degree": 2048,
+              "intersection_max_working_bytes": 1500000000,
+              "overhang_angle_deg": 45,
+              "bottom_tolerance_mm": 0.2,
+              "repair_max_bbox_change_mm": 1e-06,
+              "repair_max_relative_area_change": 0.05,
+              "repair_max_relative_volume_change": 0.05
+            },
+            "wall": {
+              "sample_count": 4096,
+              "seed": 0,
+              "max_numeric_error_mm": 0.001,
+              "local_max_faces": 2097150,
+              "local_timeout_seconds": 60.0,
+              "local_normal_dot_max": -0.5,
+              "local_batch_faces": 2048,
+              "report_resolution_mm": 0.001,
+              "pin_split": true,
+              "pin_candidate_max_mm": 0.6,
+              "pin_width_ratio": 1.5,
+              "pin_directions": 8,
+              "pin_candidate_limit": 1000000,
+              "pin_split_mode": "skeleton"
+            },
+            "feature": {
+              "max_triangles": 2097150,
+              "timeout_seconds": 30.0,
+              "max_cap_vertices": 256,
+              "coordinate_tolerance_mm": 1e-05,
+              "angular_tolerance_radians": 0.01,
+              "normal_tolerance": 0.0001
+            },
+            "cavity": {
+              "max_triangles": 2097150,
+              "max_shells": 64,
+              "timeout_seconds": 60.0,
+              "clearance_mm": 1e-05,
+              "winding_tolerance": 1e-05,
+              "triangle_batch_size": 4096
+            }
+          },
+          "seconds": {
+            "load": 0.030999999959021807,
+            "inspection": 0.01600000006146729,
+            "p01": 0.0,
+            "localWall": 0.046999999904073775,
+            "pinSplit": 0.0,
+            "feature": 0.015000000013969839,
+            "cavity": 0.0,
+            "artifacts": 0.0
+          },
+          "artifacts": {},
+          "p01State": "MEASURED",
+          "p01Reason": null,
+          "featureReason": null,
+          "featureObservationReason": "PARTIAL_FEATURE_SCOPE",
+          "globalMinFeature": {
+            "valueMm": 0.59,
+            "source": "localWallMm",
+            "localWallMm": 0.59,
+            "pinWidthMm": null,
+            "observedFeatureMm": 0.59
+          },
+          "cavityReason": null,
+          "featureObservationCount": 1,
+          "pinSplit": {
+            "state": "NO_PIN",
+            "reasonCode": null,
+            "pinFaceCount": 0,
+            "minimumPinWidthMm": null,
+            "p01State": "NOT_APPLIED"
+          },
+          "meshErrors": {
+            "boundaryEdgeCount": 0,
+            "holeCount": 0,
+            "nonManifoldEdgeCount": 0,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "NONE",
+            "selfIntersectionPair": null,
+            "selfIntersectionPointMm": null
+          },
+          "absenceCandidateApproved": false
+        }
+      }
+    },
+    "plate-on-block-t0.61": {
+      "shape": "plate",
+      "sizeMm": 0.61,
+      "expected": {
+        "overall": "PASS",
+        "MIN_WALL": "PASS",
+        "MIN_FEATURE": "PASS"
+      },
+      "result": {
+        "analyzerVersion": "0.2.7",
+        "measuredTarget": "ORIGINAL",
+        "repairStatus": "NOT_NEEDED",
+        "bboxMm": {
+          "x": 10.0,
+          "y": 10.0,
+          "z": 6.0
+        },
+        "triangleCount": 28,
+        "orientations": [
+          {
+            "code": "ORIGINAL",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_180",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.27413335486430773
+          },
+          {
+            "code": "ROT_X_90",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.042413617845867106
+          },
+          {
+            "code": "ROT_X_270",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.042413617845867106
+          },
+          {
+            "code": "ROT_Y_90",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.00517445846488377
+          },
+          {
+            "code": "ROT_Y_270",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.00517445846488377
+          }
+        ],
+        "volumeMm3": 309.1499948501587,
+        "surfaceAreaMm2": 353.6599979400635,
+        "overhangRatio": 0.0,
+        "isWatertight": true,
+        "isManifold": true,
+        "hasSelfIntersection": false,
+        "hasEnclosedCavity": false,
+        "wallThicknessP01Mm": 0.61,
+        "wallLocalMinMm": 0.61,
+        "minFeatureMm": 0.61,
+        "measurementStatus": {
+          "schemaVersion": 2,
+          "minFeatureMm": {
+            "state": "MEASURED",
+            "method": "all-faces-opposing-ray-pin-width-min-v1",
+            "reasonCode": null,
+            "evidence": null
+          },
+          "wallLocalMinMm": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": null,
+            "witness": {
+              "sourceFaceId": 19,
+              "hitFaceIds": [
+                25
+              ],
+              "pointMm": [
+                4.166666666666666,
+                4.695000171661377,
+                5.0
+              ],
+              "direction": [
+                -0.0,
+                1.0,
+                -0.0
+              ],
+              "hitPointMm": [
+                4.166666666666666,
+                5.304999828338623,
+                5.0
+              ]
+            },
+            "excludedObservation": null
+          }
+        },
+        "features": {
+          "bboxXMm": 10.0,
+          "bboxYMm": 10.0,
+          "bboxZMm": 6.0,
+          "volumeMm3": 309.1499948501587,
+          "surfaceAreaMm2": 353.6599979400635,
+          "overhangRatio": 0.0
+        },
+        "previewPath": null,
+        "analysisDiagnostics": {
+          "sourceSha256": "c794b1e7c70559e31c27f24ff1c2e85458ae41627904c400aabf8a15789742a3",
+          "selectedMeshSha256": "748361eb0985c1c143df55fc163909e5116615cc37f708b19abfbd811a5f8274",
+          "internalSettingsHash": "d9d27aaf0db3a6504fa0c4fd699180c600946e02613d47cc6af44eb38533c4f2",
+          "internalSettings": {
+            "versions": {
+              "inspection": "inspection-0.4.3",
+              "wall": "wall-0.5.3",
+              "feature": "feature-0.2.4",
+              "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
+              "cavity": "cavity-0.1.3"
+            },
+            "inspection": {
+              "repair": true,
+              "self_intersection_max_triangles": 2097150,
+              "self_intersection_backend": "spatial",
+              "intersection_leaf_size": 48,
+              "intersection_timeout_seconds": 120.0,
+              "intersection_max_tree_nodes": 262143,
+              "intersection_max_node_pairs": 5000000,
+              "intersection_max_leaf_blocks": 3000000,
+              "intersection_max_exact_pairs": 100000,
+              "intersection_max_shared_pairs": 40000000,
+              "intersection_max_vertex_degree": 2048,
+              "intersection_max_working_bytes": 1500000000,
+              "overhang_angle_deg": 45,
+              "bottom_tolerance_mm": 0.2,
+              "repair_max_bbox_change_mm": 1e-06,
+              "repair_max_relative_area_change": 0.05,
+              "repair_max_relative_volume_change": 0.05
+            },
+            "wall": {
+              "sample_count": 4096,
+              "seed": 0,
+              "max_numeric_error_mm": 0.001,
+              "local_max_faces": 2097150,
+              "local_timeout_seconds": 60.0,
+              "local_normal_dot_max": -0.5,
+              "local_batch_faces": 2048,
+              "report_resolution_mm": 0.001,
+              "pin_split": true,
+              "pin_candidate_max_mm": 0.6,
+              "pin_width_ratio": 1.5,
+              "pin_directions": 8,
+              "pin_candidate_limit": 1000000,
+              "pin_split_mode": "skeleton"
+            },
+            "feature": {
+              "max_triangles": 2097150,
+              "timeout_seconds": 30.0,
+              "max_cap_vertices": 256,
+              "coordinate_tolerance_mm": 1e-05,
+              "angular_tolerance_radians": 0.01,
+              "normal_tolerance": 0.0001
+            },
+            "cavity": {
+              "max_triangles": 2097150,
+              "max_shells": 64,
+              "timeout_seconds": 60.0,
+              "clearance_mm": 1e-05,
+              "winding_tolerance": 1e-05,
+              "triangle_batch_size": 4096
+            }
+          },
+          "seconds": {
+            "load": 0.01600000006146729,
+            "inspection": 0.015999999945051968,
+            "p01": 0.0,
+            "localWall": 0.0,
+            "pinSplit": 0.0,
+            "feature": 0.015000000013969839,
+            "cavity": 0.0,
+            "artifacts": 0.0
+          },
+          "artifacts": {},
+          "p01State": "MEASURED",
+          "p01Reason": null,
+          "featureReason": null,
+          "featureObservationReason": "PARTIAL_FEATURE_SCOPE",
+          "globalMinFeature": {
+            "valueMm": 0.61,
+            "source": "localWallMm",
+            "localWallMm": 0.61,
+            "pinWidthMm": null,
+            "observedFeatureMm": 0.61
+          },
+          "cavityReason": null,
+          "featureObservationCount": 1,
+          "pinSplit": {
+            "state": "NOT_NEEDED",
+            "reasonCode": null,
+            "pinFaceCount": 0,
+            "minimumPinWidthMm": null,
+            "p01State": "NOT_APPLIED"
+          },
+          "meshErrors": {
+            "boundaryEdgeCount": 0,
+            "holeCount": 0,
+            "nonManifoldEdgeCount": 0,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "NONE",
+            "selfIntersectionPair": null,
+            "selfIntersectionPointMm": null
+          },
+          "absenceCandidateApproved": false
+        }
+      }
+    },
+    "pin0.20-and-plate0.50": {
+      "shape": "mixed",
+      "sizeMm": 0.5,
+      "expected": {
+        "overall": "WARN",
+        "MIN_WALL": "WARN",
+        "MIN_FEATURE": "WARN"
+      },
+      "result": {
+        "analyzerVersion": "0.2.7",
+        "measuredTarget": "ORIGINAL",
+        "repairStatus": "NOT_NEEDED",
+        "bboxMm": {
+          "x": 10.0,
+          "y": 10.0,
+          "z": 6.0
+        },
+        "triangleCount": 124,
+        "orientations": [
+          {
+            "code": "ORIGINAL",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_180",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.27463949828269796
+          },
+          {
+            "code": "ROT_X_90",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.043601387233813606
+          },
+          {
+            "code": "ROT_X_270",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.043601387233813606
+          },
+          {
+            "code": "ROT_Y_90",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.005562052457792903
+          },
+          {
+            "code": "ROT_Y_270",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.005562052457792903
+          }
+        ],
+        "volumeMm3": 307.5947898158056,
+        "surfaceAreaMm2": 354.8957961407399,
+        "overhangRatio": 0.0,
+        "isWatertight": true,
+        "isManifold": true,
+        "hasSelfIntersection": false,
+        "hasEnclosedCavity": false,
+        "wallThicknessP01Mm": 0.5,
+        "wallLocalMinMm": 0.5,
+        "minFeatureMm": 0.199,
+        "measurementStatus": {
+          "schemaVersion": 2,
+          "minFeatureMm": {
+            "state": "MEASURED",
+            "method": "all-faces-opposing-ray-pin-width-min-v1",
+            "reasonCode": null,
+            "evidence": null
+          },
+          "wallLocalMinMm": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": null,
+            "witness": {
+              "sourceFaceId": 115,
+              "hitFaceIds": [
+                117
+              ],
+              "pointMm": [
+                4.166666666666666,
+                1.75,
+                4.0
+              ],
+              "direction": [
+                -0.0,
+                1.0,
+                -0.0
+              ],
+              "hitPointMm": [
+                4.166666666666666,
+                2.25,
+                4.0
+              ]
+            },
+            "excludedObservation": null
+          }
+        },
+        "features": {
+          "bboxXMm": 10.0,
+          "bboxYMm": 10.0,
+          "bboxZMm": 6.0,
+          "volumeMm3": 307.5947898158056,
+          "surfaceAreaMm2": 354.8957961407399,
+          "overhangRatio": 0.0
+        },
+        "previewPath": null,
+        "analysisDiagnostics": {
+          "sourceSha256": "b5066f88834fa7a5fc2a604dc8cc257e46729ac9de96cecc39ba5d332113b9c6",
+          "selectedMeshSha256": "efdc3ed1c30eabc871052e8b0afc7d69acf7fbfeae5920ce6b1e251fa33e49bb",
+          "internalSettingsHash": "d9d27aaf0db3a6504fa0c4fd699180c600946e02613d47cc6af44eb38533c4f2",
+          "internalSettings": {
+            "versions": {
+              "inspection": "inspection-0.4.3",
+              "wall": "wall-0.5.3",
+              "feature": "feature-0.2.4",
+              "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
+              "cavity": "cavity-0.1.3"
+            },
+            "inspection": {
+              "repair": true,
+              "self_intersection_max_triangles": 2097150,
+              "self_intersection_backend": "spatial",
+              "intersection_leaf_size": 48,
+              "intersection_timeout_seconds": 120.0,
+              "intersection_max_tree_nodes": 262143,
+              "intersection_max_node_pairs": 5000000,
+              "intersection_max_leaf_blocks": 3000000,
+              "intersection_max_exact_pairs": 100000,
+              "intersection_max_shared_pairs": 40000000,
+              "intersection_max_vertex_degree": 2048,
+              "intersection_max_working_bytes": 1500000000,
+              "overhang_angle_deg": 45,
+              "bottom_tolerance_mm": 0.2,
+              "repair_max_bbox_change_mm": 1e-06,
+              "repair_max_relative_area_change": 0.05,
+              "repair_max_relative_volume_change": 0.05
+            },
+            "wall": {
+              "sample_count": 4096,
+              "seed": 0,
+              "max_numeric_error_mm": 0.001,
+              "local_max_faces": 2097150,
+              "local_timeout_seconds": 60.0,
+              "local_normal_dot_max": -0.5,
+              "local_batch_faces": 2048,
+              "report_resolution_mm": 0.001,
+              "pin_split": true,
+              "pin_candidate_max_mm": 0.6,
+              "pin_width_ratio": 1.5,
+              "pin_directions": 8,
+              "pin_candidate_limit": 1000000,
+              "pin_split_mode": "skeleton"
+            },
+            "feature": {
+              "max_triangles": 2097150,
+              "timeout_seconds": 30.0,
+              "max_cap_vertices": 256,
+              "coordinate_tolerance_mm": 1e-05,
+              "angular_tolerance_radians": 0.01,
+              "normal_tolerance": 0.0001
+            },
+            "cavity": {
+              "max_triangles": 2097150,
+              "max_shells": 64,
+              "timeout_seconds": 60.0,
+              "clearance_mm": 1e-05,
+              "winding_tolerance": 1e-05,
+              "triangle_batch_size": 4096
+            }
+          },
+          "seconds": {
+            "load": 0.01600000006146729,
+            "inspection": 0.030999999959021807,
+            "p01": 0.0,
+            "localWall": 0.0779999999795109,
+            "pinSplit": 0.0,
+            "feature": 0.01600000006146729,
+            "cavity": 0.0,
+            "artifacts": 0.0
+          },
+          "artifacts": {},
+          "p01State": "MEASURED",
+          "p01Reason": null,
+          "featureReason": null,
+          "featureObservationReason": "PARTIAL_FEATURE_SCOPE",
+          "globalMinFeature": {
+            "valueMm": 0.199,
+            "source": "pinWidthMm",
+            "localWallMm": 0.5,
+            "pinWidthMm": 0.199,
+            "observedFeatureMm": 0.2
+          },
+          "cavityReason": null,
+          "featureObservationCount": 2,
+          "pinSplit": {
+            "state": "APPLIED",
+            "reasonCode": null,
+            "pinFaceCount": 48,
+            "minimumPinWidthMm": 0.19945569445352165,
+            "p01State": "APPLIED"
+          },
+          "meshErrors": {
+            "boundaryEdgeCount": 0,
+            "holeCount": 0,
+            "nonManifoldEdgeCount": 0,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "NONE",
+            "selfIntersectionPair": null,
+            "selfIntersectionPointMm": null
+          },
+          "absenceCandidateApproved": false
+        }
+      }
+    },
+    "pin0.20-and-plate0.30": {
+      "shape": "mixed",
+      "sizeMm": 0.3,
+      "expected": {
+        "overall": "FAIL",
+        "MIN_WALL": "FAIL",
+        "MIN_FEATURE": "WARN"
+      },
+      "result": {
+        "analyzerVersion": "0.2.7",
+        "measuredTarget": "ORIGINAL",
+        "repairStatus": "NOT_NEEDED",
+        "bboxMm": {
+          "x": 10.0,
+          "y": 10.0,
+          "z": 6.0
+        },
+        "triangleCount": 124,
+        "orientations": [
+          {
+            "code": "ORIGINAL",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.0
+          },
+          {
+            "code": "ROT_X_180",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 10.0,
+              "z": 6.0
+            },
+            "overhangRatio": 0.27839856733396434
+          },
+          {
+            "code": "ROT_X_90",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.04374931561316191
+          },
+          {
+            "code": "ROT_X_270",
+            "bboxMm": {
+              "x": 10.0,
+              "y": 6.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.04374931561316191
+          },
+          {
+            "code": "ROT_Y_90",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.0038845506875855346
+          },
+          {
+            "code": "ROT_Y_270",
+            "bboxMm": {
+              "x": 6.0,
+              "y": 10.0,
+              "z": 10.0
+            },
+            "overhangRatio": 0.0038845506875855346
+          }
+        ],
+        "volumeMm3": 304.5947908886892,
+        "surfaceAreaMm2": 353.69579656989333,
+        "overhangRatio": 0.0,
+        "isWatertight": true,
+        "isManifold": true,
+        "hasSelfIntersection": false,
+        "hasEnclosedCavity": false,
+        "wallThicknessP01Mm": 0.3,
+        "wallLocalMinMm": 0.3,
+        "minFeatureMm": 0.199,
+        "measurementStatus": {
+          "schemaVersion": 2,
+          "minFeatureMm": {
+            "state": "MEASURED",
+            "method": "all-faces-opposing-ray-pin-width-min-v1",
+            "reasonCode": null,
+            "evidence": null
+          },
+          "wallLocalMinMm": {
+            "state": "PROBED",
+            "method": "all-faces-seven-opposing-refined-targets-provisional-v2",
+            "reasonCode": null,
+            "witness": {
+              "sourceFaceId": 115,
+              "hitFaceIds": [
+                117
+              ],
+              "pointMm": [
+                4.166666666666666,
+                1.850000023841858,
+                4.0
+              ],
+              "direction": [
+                -0.0,
+                1.0,
+                -0.0
+              ],
+              "hitPointMm": [
+                4.166666666666666,
+                2.1500000953674316,
+                4.0
+              ]
+            },
+            "excludedObservation": null
+          }
+        },
+        "features": {
+          "bboxXMm": 10.0,
+          "bboxYMm": 10.0,
+          "bboxZMm": 6.0,
+          "volumeMm3": 304.5947908886892,
+          "surfaceAreaMm2": 353.69579656989333,
+          "overhangRatio": 0.0
+        },
+        "previewPath": null,
+        "analysisDiagnostics": {
+          "sourceSha256": "37afadac7dbe99f7a7a7bc257cef04c92457c6001abfb7a4cc20a6b775675083",
+          "selectedMeshSha256": "63fe538f89feba1334eb26666085ee0ab029831fee5287065f8b4e388d16a768",
+          "internalSettingsHash": "d9d27aaf0db3a6504fa0c4fd699180c600946e02613d47cc6af44eb38533c4f2",
+          "internalSettings": {
+            "versions": {
+              "inspection": "inspection-0.4.3",
+              "wall": "wall-0.5.3",
+              "feature": "feature-0.2.4",
+              "globalFeature": "all-faces-opposing-ray-pin-width-min-v1",
+              "cavity": "cavity-0.1.3"
+            },
+            "inspection": {
+              "repair": true,
+              "self_intersection_max_triangles": 2097150,
+              "self_intersection_backend": "spatial",
+              "intersection_leaf_size": 48,
+              "intersection_timeout_seconds": 120.0,
+              "intersection_max_tree_nodes": 262143,
+              "intersection_max_node_pairs": 5000000,
+              "intersection_max_leaf_blocks": 3000000,
+              "intersection_max_exact_pairs": 100000,
+              "intersection_max_shared_pairs": 40000000,
+              "intersection_max_vertex_degree": 2048,
+              "intersection_max_working_bytes": 1500000000,
+              "overhang_angle_deg": 45,
+              "bottom_tolerance_mm": 0.2,
+              "repair_max_bbox_change_mm": 1e-06,
+              "repair_max_relative_area_change": 0.05,
+              "repair_max_relative_volume_change": 0.05
+            },
+            "wall": {
+              "sample_count": 4096,
+              "seed": 0,
+              "max_numeric_error_mm": 0.001,
+              "local_max_faces": 2097150,
+              "local_timeout_seconds": 60.0,
+              "local_normal_dot_max": -0.5,
+              "local_batch_faces": 2048,
+              "report_resolution_mm": 0.001,
+              "pin_split": true,
+              "pin_candidate_max_mm": 0.6,
+              "pin_width_ratio": 1.5,
+              "pin_directions": 8,
+              "pin_candidate_limit": 1000000,
+              "pin_split_mode": "skeleton"
+            },
+            "feature": {
+              "max_triangles": 2097150,
+              "timeout_seconds": 30.0,
+              "max_cap_vertices": 256,
+              "coordinate_tolerance_mm": 1e-05,
+              "angular_tolerance_radians": 0.01,
+              "normal_tolerance": 0.0001
+            },
+            "cavity": {
+              "max_triangles": 2097150,
+              "max_shells": 64,
+              "timeout_seconds": 60.0,
+              "clearance_mm": 1e-05,
+              "winding_tolerance": 1e-05,
+              "triangle_batch_size": 4096
+            }
+          },
+          "seconds": {
+            "load": 0.015999999945051968,
+            "inspection": 0.030999999959021807,
+            "p01": 0.015000000013969839,
+            "localWall": 0.06300000008195639,
+            "pinSplit": 0.0,
+            "feature": 0.015999999945051968,
+            "cavity": 0.0,
+            "artifacts": 0.0
+          },
+          "artifacts": {},
+          "p01State": "MEASURED",
+          "p01Reason": null,
+          "featureReason": null,
+          "featureObservationReason": "PARTIAL_FEATURE_SCOPE",
+          "globalMinFeature": {
+            "valueMm": 0.199,
+            "source": "pinWidthMm",
+            "localWallMm": 0.3,
+            "pinWidthMm": 0.199,
+            "observedFeatureMm": 0.2
+          },
+          "cavityReason": null,
+          "featureObservationCount": 2,
+          "pinSplit": {
+            "state": "APPLIED",
+            "reasonCode": null,
+            "pinFaceCount": 48,
+            "minimumPinWidthMm": 0.19945569445352165,
+            "p01State": "APPLIED"
+          },
+          "meshErrors": {
+            "boundaryEdgeCount": 0,
+            "holeCount": 0,
+            "nonManifoldEdgeCount": 0,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "NONE",
+            "selfIntersectionPair": null,
+            "selfIntersectionPointMm": null
+          },
+          "absenceCandidateApproved": false
+        }
+      }
+    }
+  }
+}

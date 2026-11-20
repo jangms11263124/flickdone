@@ -36,6 +36,10 @@ class _ShiftedScene:
     def compute_occupancy(self, *args, **kwargs):
         return self.real.compute_occupancy(*args, **kwargs)
 
+    def compute_closest_points(self, *args, **kwargs):
+        # the pin split's centreline climb (wall-0.5.3) asks for closest points
+        return self.real.compute_closest_points(*args, **kwargs)
+
     def cast_rays(self, rays, **kwargs):
         hits = self.real.cast_rays(rays, **kwargs)
         distances = hits["t_hit"].numpy().copy()

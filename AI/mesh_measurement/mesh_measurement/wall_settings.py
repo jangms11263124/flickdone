@@ -7,9 +7,15 @@ import math
 
 from .measurement import MAX_BINARY_TRIANGLES
 
-PIN_SPLIT_METHOD = "cross-section-chord-pin-split-v1"
+# 핀/벽 가르기 방법 이름(분석 결과 pinSplit.method와 설정 해시에 남는다)
+PIN_SPLIT_METHODS = {
+    "chord": "cross-section-chord-pin-split-v1",  # 265
+    "skeleton": "medial-skeleton-pin-split-v1",  # 휘어진 핀(D)
+    "skeleton-assist": "chord-then-medial-skeleton-pin-split-v1",
+}
+PIN_SPLIT_METHOD = PIN_SPLIT_METHODS["skeleton"]  # 기본값
 
-WALL_VERSION = "wall-0.5.2"
+WALL_VERSION = "wall-0.5.3"
 LOCAL_WALL_RESOURCE_TIMEOUT_SECONDS = 120.0
 WALL_METHOD = "area-stratified-inward-normal-ray-f64-refinement-v1"
 LOCAL_WALL_METHOD = "all-faces-seven-opposing-refined-targets-provisional-v2"
@@ -54,6 +60,10 @@ class WallSettings:
     pin_width_ratio: float = 1.5
     pin_directions: int = 8
     pin_candidate_limit: int = 1_000_000
+    # 핀/벽 가르기 방법. skeleton(기본) = 얇은 영역 중심선(휘어진 핀, wall-0.5.3부터),
+    # chord = 265 단면 현(wall-0.5.2까지의 기본), skeleton-assist = chord가 핀이 아니라고
+    # 한 면만 중심선으로 다시 봄(chord의 휘어진 막대 느슨함을 그대로 가짐, 비교용)
+    pin_split_mode: str = "skeleton"
 
     def __post_init__(self):
         if (
@@ -109,6 +119,10 @@ class WallSettings:
             or not 1 <= self.pin_candidate_limit <= 1_000_000
         ):
             raise ValueError("Pin candidate limit must be in [1,1000000]")
+        if self.pin_split_mode not in ("chord", "skeleton", "skeleton-assist"):
+            raise ValueError(
+                "Pin split mode must be chord, skeleton or skeleton-assist"
+            )
         if self.report_resolution_mm != 0.001:
             raise ValueError(
                 "Report resolution is fixed at 0.001 mm (P2 boundary policy)"
@@ -128,7 +142,9 @@ def wall_settings_hash(inspection_hash, settings):
         "localWallMethod": LOCAL_WALL_METHOD,
         "localProbeWeights": LOCAL_PROBE_WEIGHTS,
         "localGlobalCoverageVerified": False,
-        "pinSplitMethod": PIN_SPLIT_METHOD if settings.pin_split else None,
+        "pinSplitMethod": (
+            PIN_SPLIT_METHODS[settings.pin_split_mode] if settings.pin_split else None
+        ),
     }
     return hashlib.sha256(
         json.dumps(value, sort_keys=True, allow_nan=False).encode()

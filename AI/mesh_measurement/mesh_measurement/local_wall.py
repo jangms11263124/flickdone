@@ -4,9 +4,14 @@ import time
 
 import numpy as np
 
-from .wall_pins import PIN_SPLIT_METHOD, PinSplitAbandoned, PinSplitter
+from .wall_pins import PinSplitAbandoned, PinSplitter
 from .wall_rays import WallRayScene, ray_thickness
-from .wall_settings import LOCAL_WALL_METHOD, LOCAL_PROBE_WEIGHTS, WallMeasurementError
+from .wall_settings import (
+    LOCAL_PROBE_WEIGHTS,
+    LOCAL_WALL_METHOD,
+    PIN_SPLIT_METHODS,
+    WallMeasurementError,
+)
 from .wall_thickness import _precondition
 
 WEIGHTS = np.asarray(LOCAL_PROBE_WEIGHTS, dtype=np.float64)
@@ -323,7 +328,7 @@ def _split_pins(
     cutoff = settings.pin_candidate_max_mm
     excluded = total.get("excludedObservation")
     split = {
-        "method": PIN_SPLIT_METHOD,
+        "method": PIN_SPLIT_METHODS[settings.pin_split_mode],
         "candidateMaxMm": cutoff,
         "widthRatio": settings.pin_width_ratio,
         "unsplitMinimumObservedMm": total["minimumObservedMm"],
@@ -355,6 +360,15 @@ def _split_pins(
         split["classifiedProbeCount"] = splitter.classified
         return
     split["classifiedProbeCount"] = splitter.classified
+    if splitter.skeleton is not None:
+        # AI 진단(중심선 방식만). 실행마다 달라지는 단계별 시간은 남기지 않는다
+        split["skeleton"] = {
+            "mode": settings.pin_split_mode,
+            "sampleCount": splitter.skeleton.sampled,
+            **splitter.skeleton.stats,
+            "skeletonPinFaceCount": len(splitter.skeleton_faces),
+            "components": dict(splitter.skeleton.reasons),
+        }
     pins = splitter.pin_faces()
     if not pins:
         split["state"] = "NO_PIN"

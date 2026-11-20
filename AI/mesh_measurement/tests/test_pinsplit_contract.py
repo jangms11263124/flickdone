@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 import trimesh
 
-from mesh_measurement import local_wall, wall_pins
+from mesh_measurement import local_wall, wall_pin_skeleton, wall_pins
 from mesh_measurement.analysis_budget import AnalysisBudget
 from mesh_measurement.integrated_analysis import analyze_file
 from mesh_measurement.wall_settings import WallSettings
@@ -65,8 +65,8 @@ def analyze(mesh, **wall):
         )
 
 
-def run(mesh):
-    return analyze(mesh)["analysisDiagnostics"]["pinSplit"]
+def run(mesh, **wall):
+    return analyze(mesh, **wall)["analysisDiagnostics"]["pinSplit"]
 
 
 def separate_bodies():
@@ -127,19 +127,28 @@ class PinSplitContractTests(unittest.TestCase):
             (stepped(rectangle(0.25, 4)), "NO_PIN", "NOT_APPLIED", "NOTICE_NO_ACK"),
             (stepped(polygon(0.2)), "APPLIED", "APPLIED", "WARN_ACK_PIN_BELOW_LIMIT"),
             # The whole part is a pin: the wall values stay (MIN_WALL as before).
+            # The centreline split (default since wall-0.5.3) sees no body to stand
+            # on and calls it NO_PIN; the chord split abandons (NO_WALL_LEFT).
+            (
+                trimesh.creation.cylinder(radius=0.1, height=0.25, sections=24),
+                "NO_PIN",
+                "NOT_APPLIED",
+                "NOTICE_NO_ACK",
+            ),
             (
                 trimesh.creation.cylinder(radius=0.1, height=0.25, sections=24),
                 "ABANDONED",
                 "NOT_APPLIED",
                 "NOTICE_NO_ACK",
+                {"pin_split_mode": "chord"},
             ),
             # Verified cavity walls can now be probed; disconnected parts cannot.
             (closed_box(), "NOT_NEEDED", "NOT_APPLIED", "NOTICE_NO_ACK"),
             (separate_bodies(), None, "NOT_APPLIED", "WARN_ACK_UNKNOWN"),
         ]
-        for mesh, state, p01, handling in cases:
-            with self.subTest(state=state):
-                split = run(mesh)
+        for mesh, state, p01, handling, *wall in cases:
+            with self.subTest(state=state, wall=wall):
+                split = run(mesh, **(wall[0] if wall else {}))
                 assert_contract(self, split)
                 self.assertEqual(split["state"], state)
                 self.assertEqual(split["p01State"], p01)
@@ -225,11 +234,16 @@ class AbandonedKeepsPinsInWallTests(unittest.TestCase):
         self.assertEqual(be_feature_class(split, 0.3), "NOTICE_NO_ACK")
 
     def test_time_limit(self):
-        def late(*args):
+        def late(*args, **kwargs):
             raise wall_pins.PinSplitAbandoned("PIN_TIME_LIMIT")
 
-        with patch.object(wall_pins, "pin_probes", side_effect=late):
+        # centreline split (default): the deadline check inside the climb
+        with patch.object(wall_pin_skeleton, "climb", side_effect=late):
             self.assert_same_as_split_off(stepped(polygon(0.2)), "PIN_TIME_LIMIT")
+        with patch.object(wall_pins, "pin_probes", side_effect=late):
+            self.assert_same_as_split_off(
+                stepped(polygon(0.2)), "PIN_TIME_LIMIT", pin_split_mode="chord"
+            )
 
     def test_candidate_limit(self):
         self.assert_same_as_split_off(
@@ -251,8 +265,10 @@ class AbandonedKeepsPinsInWallTests(unittest.TestCase):
             )
 
     def test_no_wall_left(self):
+        # chord split only: the centreline split needs a body for a pin root, so
+        # a part that is one pin stays NO_PIN with the same wall values
         pin = trimesh.creation.cylinder(radius=0.1, height=0.25, sections=24)
-        self.assert_same_as_split_off(pin, "NO_WALL_LEFT")
+        self.assert_same_as_split_off(pin, "NO_WALL_LEFT", pin_split_mode="chord")
 
     def test_split_record_exists_only_after_a_probed_local_wall(self):
         # The split runs only after accepted probes (state PROBED). A NOT_RUN or

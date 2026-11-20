@@ -1,4 +1,9 @@
-"""S15P31D110-265: thin pins leave the wall verdict inputs; walls never do."""
+"""S15P31D110-265: thin pins leave the wall verdict inputs; walls never do.
+
+These tests pin down the 265 chord split (`pin_split_mode="chord"`), still
+available as an option. The default since wall-0.5.3 is the centreline split,
+covered by test_wall_pin_skeleton.py; tests below that call
+inspect_wall_geometry run the default and must hold for both."""
 
 import unittest
 from dataclasses import replace
@@ -14,6 +19,8 @@ from mesh_measurement.wall_analysis import inspect_wall_geometry
 from mesh_measurement.wall_settings import WallSettings
 
 from mesh_measurement.inspection import inspect_geometry
+
+CHORD = WallSettings(pin_split_mode="chord")
 
 
 def stepped(inner, base=1.0, height=1.5, half=3.0):
@@ -136,7 +143,7 @@ def bridge(width=0.3, height=0.4):
     return mesh
 
 
-def local(mesh, settings=WallSettings(), clock=None):
+def local(mesh, settings=CHORD, clock=None):
     inspection = inspect_geometry(mesh, "MM", InspectionSettings(repair=False))
     args = (
         (mesh, inspection, settings)
@@ -182,7 +189,7 @@ class PinSplitTests(unittest.TestCase):
         for sides in (5, 24):
             record = local(
                 stepped(polygon(0.2, sides)),
-                replace(WallSettings(), local_normal_dot_max=-0.9),
+                replace(CHORD, local_normal_dot_max=-0.9),
             )
             excluded = record["excludedObservation"]
             minimum = record["minimumObservedMm"]
@@ -247,12 +254,12 @@ class PinSplitTests(unittest.TestCase):
         self.assertEqual(record["pinSplit"]["classifiedProbeCount"], 0)
 
     def test_disabled_split_keeps_wall_0_4_behavior(self):
-        record = local(stepped(polygon(0.2)), replace(WallSettings(), pin_split=False))
+        record = local(stepped(polygon(0.2)), replace(CHORD, pin_split=False))
         self.assertIsNone(record["pinSplit"])
         self.assertLess(record["minimumObservedMm"], 0.21)
 
     def test_candidate_limit_abandons_without_loosening(self):
-        settings = replace(WallSettings(), pin_candidate_limit=1)
+        settings = replace(CHORD, pin_candidate_limit=1)
         record = local(stepped(polygon(0.2)), settings)
         self.assertEqual(record["pinSplit"]["state"], "ABANDONED")
         self.assertEqual(record["pinSplit"]["reasonCode"], "PIN_CANDIDATE_LIMIT")
@@ -298,7 +305,7 @@ class PinSplitTests(unittest.TestCase):
     def test_excluded_observation_on_a_pin_follows_the_split(self):
         # A pentagon has no parallel opposite sides; with a strict normal cutoff
         # its probes become excluded (non-opposing) observations on the pin.
-        settings = replace(WallSettings(), local_normal_dot_max=-0.9)
+        settings = replace(CHORD, local_normal_dot_max=-0.9)
         record = local(stepped(polygon(0.2, 5)), settings)
         split = record["pinSplit"]
         self.assertEqual(split["state"], "APPLIED")
@@ -308,7 +315,7 @@ class PinSplitTests(unittest.TestCase):
         self.assertGreaterEqual(record["minimumObservedMm"], 0.99)
 
     def test_excluded_observation_off_a_pin_is_kept(self):
-        settings = replace(WallSettings(), local_normal_dot_max=-0.9)
+        settings = replace(CHORD, local_normal_dot_max=-0.9)
         record = local(stepped(rectangle(0.25, 4.0)), settings)
         self.assertNotEqual(record["pinSplit"]["state"], "APPLIED")
         self.assertAlmostEqual(record["minimumObservedMm"], 0.25, places=4)
@@ -340,7 +347,7 @@ class PinSplitTests(unittest.TestCase):
             record,
             {"faceIds": faces, "values": values},
             splitter,
-            WallSettings(),
+            CHORD,
         )
         self.assertEqual(sorted(set(splitter.asked)), [1, 2, 3])
         self.assertEqual(splitter.batched, [1, 2, 3])
@@ -363,7 +370,7 @@ class PinSplitTests(unittest.TestCase):
             record,
             {"faceIds": np.array([1]), "values": np.array([0.2])},
             Late(),
-            WallSettings(),
+            CHORD,
         )
         self.assertEqual(p01, 0.2)
         self.assertEqual(record["pinSplit"]["state"], "ABANDONED")
@@ -384,7 +391,7 @@ class PinSplitTests(unittest.TestCase):
             {"evidence": {}},
             {"faceIds": np.array([1]), "values": np.array([0.2])},
             AllPins(),
-            WallSettings(),
+            CHORD,
         )
         self.assertEqual(value, 0.2)
         self.assertEqual(record["pinSplit"]["reasonCode"], "NO_WALL_LEFT")
