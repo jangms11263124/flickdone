@@ -247,63 +247,6 @@ describe('startSession', () => {
     expect(countCalls(calls, 'POST /api/v1/guest-session/claim')).toBe(0);
   });
 
-  it('받는 역할이면 역할을 본 뒤 견적을 가져오고 로그인한다(내 정보는 한 번만 받는다)', async () => {
-    const calls = fakeBackend({
-      'POST /api/v1/guest-session/claim': () =>
-        json(200, { quoteNos: ['Q-1'] }),
-      'GET /api/v1/me': () => json(200, me),
-    });
-    const { startSession, status } = await load();
-    await startSession('login-token', 'Q-1', (role) => role === 'CUSTOMER');
-
-    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
-      'GET /api/v1/me',
-      'POST /api/v1/guest-session/claim',
-    ]);
-    expect(status()).toBe('authenticated');
-  });
-
-  it('받지 않는 역할이면 로그인 상태로 바꾸지 않고 서버 로그인을 끝낸 뒤 알린다', async () => {
-    const tab = stubTabStorage();
-    const calls = fakeBackend({
-      'GET /api/v1/me': () => json(200, { ...me, role: 'OPERATOR' }),
-      'POST /api/v1/auth/logout': () => new Response(null, { status: 204 }),
-    });
-    const { startSession, status, getAccessToken, WrongLoginAudienceError } =
-      await load();
-
-    const login = startSession(
-      'login-token',
-      'Q-1',
-      (role) => role === 'CUSTOMER',
-    );
-    await expect(login).rejects.toBeInstanceOf(WrongLoginAudienceError);
-    await expect(login).rejects.toMatchObject({ role: 'OPERATOR' });
-
-    expect(status()).not.toBe('authenticated');
-    expect(getAccessToken()).toBeNull();
-    // 견적은 옮기지 않고, 새로고침 뒤에 옮길 것도 남기지 않는다
-    expect(countCalls(calls, 'POST /api/v1/guest-session/claim')).toBe(0);
-    expect(tab.has(PENDING_CLAIM)).toBe(false);
-    // refresh 쿠키를 지워야 새로고침 때 그 계정으로 되살아나지 않는다
-    expect(countCalls(calls, 'POST /api/v1/auth/logout')).toBe(1);
-  });
-
-  it('받지 않는 역할의 로그아웃 요청이 실패해도 로그인 전 그대로 두고 알린다', async () => {
-    fakeBackend({
-      'GET /api/v1/me': () => json(200, me),
-      'POST /api/v1/auth/logout': () => apiError(503, 'INTERNAL_ERROR'),
-    });
-    const { startSession, status, getAccessToken, WrongLoginAudienceError } =
-      await load();
-
-    await expect(
-      startSession('login-token', null, (role) => role !== 'CUSTOMER'),
-    ).rejects.toBeInstanceOf(WrongLoginAudienceError);
-    expect(status()).not.toBe('authenticated');
-    expect(getAccessToken()).toBeNull();
-  });
-
   it('내 정보를 받지 못하면 토큰을 남기지 않고 오류를 던진다', async () => {
     fakeBackend({ 'GET /api/v1/me': () => apiError(503, 'INTERNAL_ERROR') });
     const { startSession, status, getAccessToken } = await load();
@@ -312,6 +255,161 @@ describe('startSession', () => {
     });
     expect(status()).not.toBe('authenticated');
     expect(getAccessToken()).toBeNull();
+  });
+});
+
+describe('고객 · 관리자 로그인 쪽 (X-Auth-Audience)', () => {
+  const staff: SessionUser = { ...me, role: 'ADMIN' };
+
+  it('처음에는 고객 쪽으로 되살리고, 관리자 쪽으로 넘어가면 loading으로 돌린 뒤 관리자 쿠키로 다시 되살린다', async () => {
+    let refreshed = 0;
+    const calls = fakeBackend({
+      'POST /api/v1/auth/refresh': (call) => {
+        refreshed += 1;
+        return call.headers.get('X-Auth-Audience') === 'backoffice'
+          ? json(200, { accessToken: 'staff-token', expiresIn: 900 })
+          : apiError(401, 'UNAUTHORIZED');
+      },
+      'GET /api/v1/me': () => json(200, staff),
+    });
+    const {
+      restoreSession,
+      switchSessionAudience,
+      status,
+      getAccessToken,
+      useSessionStore,
+    } = await load();
+
+    await restoreSession();
+    expect(status()).toBe('guest');
+    expect(calls[0]?.headers.get('X-Auth-Audience')).toBe('customer');
+
+    expect(switchSessionAudience('backoffice')).toBe(true);
+    expect(status()).toBe('loading');
+    expect(getAccessToken()).toBeNull();
+
+    await restoreSession();
+    expect(refreshed).toBe(2);
+    expect(calls.at(-1)?.headers.get('X-Auth-Audience')).toBe('backoffice');
+    expect(status()).toBe('authenticated');
+    expect(useSessionStore.getState().user?.role).toBe('ADMIN');
+    expect(getAccessToken()).toBe('staff-token');
+  });
+
+  /** 손으로 끝낼 수 있는 응답. 앞 쪽 되살리기가 늦게 끝나는 경우를 만든다 */
+  function deferred() {
+    let resolve!: (response: Response) => void;
+    const promise = new Promise<Response>((r) => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  }
+
+  it('고객 쪽 refresh가 관리자 쪽 로그인보다 늦게 끝나도 관리자 로그인을 지우지 않는다 (MR !451 리뷰 P3)', async () => {
+    const customerRefresh = deferred();
+    fakeBackend({
+      'POST /api/v1/auth/refresh': (call) =>
+        call.headers.get('X-Auth-Audience') === 'backoffice'
+          ? json(200, { accessToken: 'staff-token', expiresIn: 900 })
+          : customerRefresh.promise,
+      'GET /api/v1/me': () => json(200, staff),
+    });
+    const {
+      restoreSession,
+      switchSessionAudience,
+      status,
+      getAccessToken,
+      useSessionStore,
+    } = await load();
+
+    const stale = restoreSession(); // 고객 쪽 refresh가 아직 끝나지 않음
+    switchSessionAudience('backoffice');
+    await restoreSession();
+    expect(status()).toBe('authenticated');
+
+    customerRefresh.resolve(apiError(401, 'UNAUTHORIZED'));
+    await stale;
+
+    expect(status()).toBe('authenticated');
+    expect(useSessionStore.getState().user?.role).toBe('ADMIN');
+    expect(getAccessToken()).toBe('staff-token');
+  });
+
+  it('고객 쪽 /me가 관리자 쪽 로그인보다 늦게 끝나도 화면의 사용자를 고객으로 덮지 않는다 (MR !451 리뷰 P3)', async () => {
+    const customerMe = deferred();
+    fakeBackend({
+      'POST /api/v1/auth/refresh': (call) =>
+        json(200, {
+          accessToken:
+            call.headers.get('X-Auth-Audience') === 'backoffice'
+              ? 'staff-token'
+              : 'customer-token',
+          expiresIn: 900,
+        }),
+      'GET /api/v1/me': (call) =>
+        call.headers.get('Authorization') === 'Bearer staff-token'
+          ? json(200, staff)
+          : customerMe.promise,
+    });
+    const {
+      restoreSession,
+      switchSessionAudience,
+      status,
+      getAccessToken,
+      useSessionStore,
+    } = await load();
+
+    const stale = restoreSession();
+    // 고객 쪽 /me를 보낼 때까지 기다린다
+    await vi.waitFor(() => expect(getAccessToken()).toBe('customer-token'));
+    switchSessionAudience('backoffice');
+    await restoreSession();
+    expect(useSessionStore.getState().user?.role).toBe('ADMIN');
+
+    customerMe.resolve(json(200, me));
+    await stale;
+
+    expect(status()).toBe('authenticated');
+    expect(useSessionStore.getState().user?.role).toBe('ADMIN');
+    expect(getAccessToken()).toBe('staff-token');
+  });
+
+  it('앞 쪽 되살리기가 늦게 실패해도 새 쪽 되살리기를 지우지 않고 오류도 던지지 않는다', async () => {
+    const customerRefresh = deferred();
+    const calls = fakeBackend({
+      'POST /api/v1/auth/refresh': (call) =>
+        call.headers.get('X-Auth-Audience') === 'backoffice'
+          ? json(200, { accessToken: 'staff-token', expiresIn: 900 })
+          : customerRefresh.promise,
+      'GET /api/v1/me': () => json(200, staff),
+    });
+    const { restoreSession, switchSessionAudience, status } = await load();
+
+    const stale = restoreSession();
+    switchSessionAudience('backoffice');
+    const current = restoreSession();
+    customerRefresh.resolve(apiError(503, 'INTERNAL_ERROR'));
+    await expect(stale).resolves.toBeUndefined();
+    await current;
+    // 새 쪽 되살리기는 한 번만 갔고, 다시 불러도 끝난 결과를 그대로 쓴다
+    await restoreSession();
+    expect(
+      calls.filter(
+        (c) =>
+          c.path === '/api/v1/auth/refresh' &&
+          c.headers.get('X-Auth-Audience') === 'backoffice',
+      ),
+    ).toHaveLength(1);
+    expect(status()).toBe('authenticated');
+  });
+
+  it('같은 쪽으로 다시 부르면 아무것도 바꾸지 않는다', async () => {
+    const { switchSessionAudience, startSession, status } = await signedIn(() =>
+      json(204),
+    );
+    await startSession('token');
+    expect(switchSessionAudience('customer')).toBe(false);
+    expect(status()).toBe('authenticated');
   });
 });
 

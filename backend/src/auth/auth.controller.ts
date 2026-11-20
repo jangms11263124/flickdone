@@ -15,6 +15,7 @@ import {
   ApiBearerAuth,
   ApiBody,
   ApiCookieAuth,
+  ApiHeader,
   ApiNoContentResponse,
   ApiOkResponse,
   ApiCreatedResponse,
@@ -27,10 +28,12 @@ import { phoneSchema } from '../common/phone';
 import { ZodBody } from '../common/validation';
 import { normalizeEmail } from './auth-crypto';
 import {
+  AUTH_AUDIENCE_HEADER,
   PASSWORD_MAX,
   PASSWORD_MIN,
   REFRESH_COOKIE,
   REFRESH_COOKIE_PATH,
+  STAFF_REFRESH_COOKIE,
   REFRESH_TOKEN_TTL_SECONDS,
   TRUSTED_DEVICE_TTL_SECONDS,
   WITHDRAWN_EMAIL_DOMAIN,
@@ -42,7 +45,13 @@ import {
   RequireRoles,
   type AuthUser,
 } from './auth.guard';
-import { AuthService, type Cookie, type SessionResult } from './auth.service';
+import {
+  AuthService,
+  audienceOfRole,
+  type Cookie,
+  type LoginAudience,
+  type SessionResult,
+} from './auth.service';
 import { RequireCsrfHeader } from './csrf.guard';
 
 export const emailSchema = z
@@ -148,6 +157,28 @@ const refreshCookie: CookieOptions = {
   ...baseCookie,
   path: REFRESH_COOKIE_PATH,
 };
+/** 그쪽 로그인의 refresh 쿠키 이름. 고객 · 운영자(관리자) 쿠키를 나눠 한 브라우저에서 두 로그인을 함께 유지한다 */
+function refreshCookieName(audience: LoginAudience): string {
+  return audience === 'backoffice' ? STAFF_REFRESH_COOKIE : REFRESH_COOKIE;
+}
+
+/**
+ * 요청 헤더(X-Auth-Audience)가 알리는 로그인 쪽. 'backoffice'면 운영자 · 관리자, 'customer'면 고객, 없거나 다른 값이면 null.
+ * 갱신 · 로그아웃은 null을 고객으로 본다(헤더 없이 부르던 예전 화면과 같게)
+ */
+function requestAudience(req: Request): LoginAudience | null {
+  const value = req.headers[AUTH_AUDIENCE_HEADER];
+  return value === 'backoffice' || value === 'customer' ? value : null;
+}
+
+const audienceHeaderDoc = {
+  name: 'X-Auth-Audience',
+  required: false,
+  enum: ['customer', 'backoffice'],
+  description:
+    '어느 쪽 로그인인지. backoffice면 운영자 · 관리자 refresh 쿠키(refresh_token_staff), 없거나 customer면 고객 쿠키(refresh_token)',
+};
+
 /** 로그인 유지면 Max-Age 14일, 아니면 세션 쿠키(브라우저 닫으면 삭제. 세션 복원 기능은 되살릴 수 있다) */
 function refreshCookieOptions(rememberMe: boolean): CookieOptions {
   return rememberMe
@@ -188,14 +219,21 @@ export class AuthController {
   @Post('auth/login')
   @HttpCode(200)
   @RequireCsrfHeader()
+  @ApiHeader({
+    ...audienceHeaderDoc,
+    description:
+      '로그인 창. 주면 그쪽 계정만 받는다(고객 창에 운영자 · 관리자, 관리자 창에 고객이면 403). 쿠키는 계정 역할 쪽으로 발급',
+  })
   @ApiBody({ schema: openApiSchema(loginSchema) })
   @ApiOkResponse({
-    description: 'refresh·신뢰 기기 쿠키 발급',
+    description:
+      'refresh·신뢰 기기 쿠키 발급. refresh 쿠키는 고객이면 refresh_token, 운영자·관리자면 refresh_token_staff',
     schema: openApiSchema(sessionResponseSchema, 'output'),
   })
   @ApiErrors({
     400: 'VALIDATION_FAILED',
     401: 'INVALID_CREDENTIALS',
+    403: 'WRONG_LOGIN_AUDIENCE (details.role: 그 계정의 역할. 쿠키를 주지 않음)',
     429: 'RATE_LIMITED (reason: LOGIN_THROTTLED)',
   })
   async login(
@@ -203,13 +241,20 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.auth.login(body, clientIp(req), readCookies(req));
+    const result = await this.auth.login(
+      body,
+      clientIp(req),
+      readCookies(req),
+      requestAudience(req) ?? undefined,
+    );
     return this.sendSession(res, result);
   }
 
   @Post('auth/refresh')
   @HttpCode(200)
   @ApiCookieAuth('refresh_token')
+  @ApiCookieAuth('refresh_token_staff')
+  @ApiHeader(audienceHeaderDoc)
   @RequireCsrfHeader()
   @ApiOkResponse({
     description: '새 refresh 쿠키 발급',
@@ -220,9 +265,11 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.auth.refresh(readCookies(req)[REFRESH_COOKIE]);
+    const audience = requestAudience(req) ?? 'customer';
+    const cookie = refreshCookieName(audience);
+    const result = await this.auth.refresh(readCookies(req)[cookie], audience);
     res.cookie(
-      REFRESH_COOKIE,
+      cookie,
       result.refreshToken,
       refreshCookieOptions(result.rememberMe),
     );
@@ -232,16 +279,20 @@ export class AuthController {
   @Post('auth/logout')
   @HttpCode(204)
   @ApiCookieAuth('refresh_token')
+  @ApiCookieAuth('refresh_token_staff')
+  @ApiHeader(audienceHeaderDoc)
   @RequireCsrfHeader()
   @ApiNoContentResponse({
-    description: '로그인 묶음 폐기, 쿠키 삭제. 쿠키가 없어도 204',
+    description:
+      '그쪽(X-Auth-Audience) 로그인 묶음 폐기, 그 쿠키 삭제. 다른 쪽 로그인은 그대로. 쿠키가 없어도 204',
   })
   async logout(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
-    await this.auth.logout(readCookies(req)[REFRESH_COOKIE]);
-    res.clearCookie(REFRESH_COOKIE, refreshCookie);
+    const cookie = refreshCookieName(requestAudience(req) ?? 'customer');
+    await this.auth.logout(readCookies(req)[cookie]);
+    res.clearCookie(cookie, refreshCookie);
   }
 
   // 쿠키를 받지도 쓰지도 않아 CSRF 헤더 검사 대상이 아니다 (docs/api.md 0장 인증)
@@ -352,7 +403,7 @@ export class AuthController {
     result: SessionResult & { device: Cookie },
   ) {
     res.cookie(
-      REFRESH_COOKIE,
+      refreshCookieName(audienceOfRole(result.user.role)),
       result.refreshToken,
       refreshCookieOptions(result.rememberMe),
     );

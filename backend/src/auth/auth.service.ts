@@ -95,6 +95,17 @@ const invalidCredentials = () =>
   );
 const unauthorized = () =>
   new ApiError(HttpStatus.UNAUTHORIZED, 'UNAUTHORIZED', '다시 로그인하세요');
+
+/**
+ * 로그인이 어느 쪽인지. customer는 고객(/login), backoffice는 운영자 · 관리자(/backoffice/login).
+ * 쪽마다 refresh 쿠키를 따로 두어 한 브라우저에서 두 로그인을 함께 유지한다 (auth.constants STAFF_REFRESH_COOKIE)
+ */
+export type LoginAudience = 'customer' | 'backoffice';
+
+/** 그 역할이 로그인하는 쪽. 고객은 customer, 운영자 · 관리자는 backoffice */
+export function audienceOfRole(role: PublicUser['role']): LoginAudience {
+  return role === 'CUSTOMER' ? 'customer' : 'backoffice';
+}
 const tokenInvalid = (message: string) =>
   new ApiError(HttpStatus.BAD_REQUEST, 'TOKEN_INVALID', message);
 
@@ -188,6 +199,8 @@ export class AuthService {
   /**
    * ACTIVE 계정만 로그인된다. 실패 이유와 계정 존재 여부는 응답에 드러내지 않는다 (ERD 5.4).
    * 실패 제한은 비밀번호 확인 전에 센다 (ERD 5.5).
+   * audience를 주면 그쪽 계정만 받는다. 비밀번호가 맞아도 다른 쪽 계정이면 로그인 묶음을 만들기 전에 403 WRONG_LOGIN_AUDIENCE.
+   * 쿠키를 주지 않아 그 브라우저에 이미 있는 다른 쪽 로그인을 덮어쓰지 않는다
    */
   async login(
     input: {
@@ -197,6 +210,7 @@ export class AuthService {
     },
     ip: string,
     cookies: Record<string, string>,
+    audience?: LoginAudience,
   ): Promise<SessionResult & { device: Cookie }> {
     const email = normalizeEmail(input.email);
     const [found] = await this.db
@@ -229,6 +243,16 @@ export class AuthService {
       throw invalidCredentials();
     }
     await this.throttle.onSuccess(tickets);
+    if (audience && audienceOfRole(found.role) !== audience) {
+      throw new ApiError(
+        HttpStatus.FORBIDDEN,
+        'WRONG_LOGIN_AUDIENCE',
+        audience === 'customer'
+          ? '운영자 계정은 관리자 로그인에서 로그인하세요'
+          : '고객 계정은 고객 로그인에서 로그인하세요',
+        { role: found.role },
+      );
+    }
     const user: SessionUser = {
       id: found.id,
       publicId: found.publicId,
@@ -276,9 +300,12 @@ export class AuthService {
   /**
    * refresh 토큰 교체 (ERD 5.8). 로그인 묶음 행을 잠그고 판단한다.
    * 이미 쓴 토큰이 30초 안에 처음 다시 오면 `REFRESH_TOKEN_ROTATED`(묶음 유지), 그 밖의 재사용은 묶음 전체 폐기.
+   * audience 쪽 refresh 쿠키의 토큰으로 갱신한다. 토큰 주인의 역할이 그쪽이 아니면(관리자용 쿠키가 생기기 전에 받은
+   * 운영자의 고객 쿠키 등) 그 로그인 묶음을 끊고 401이라, 그쪽 로그인 창에서 다시 로그인한다
    */
   async refresh(
     rawToken: string | undefined,
+    audience: LoginAudience = 'customer',
   ): Promise<Omit<SessionResult, 'user'>> {
     if (!rawToken) throw unauthorized();
     const tokenHash = sha256Hex(rawToken);
@@ -352,7 +379,8 @@ export class AuthService {
       if (
         user?.status !== 'ACTIVE' ||
         user.deletedAt ||
-        user.tokenVersion !== token.tokenVersion
+        user.tokenVersion !== token.tokenVersion ||
+        audienceOfRole(user.role) !== audience
       ) {
         await this.revokeFamily(tx, token.familyId);
         return 'INVALID' as const;
