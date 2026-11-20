@@ -26,7 +26,15 @@ from tools.pinsplit_cases import NO_PIN_REMOVED, SETTINGS, be_feature_class
 ROOT = Path(__file__).resolve().parents[3]
 SAMPLE = ROOT / "docs/ai/samples/318-pinsplit/official-100.json"
 
-SUMMARY_KEYS = {"state", "reasonCode", "pinFaceCount", "minimumPinWidthMm", "p01State"}
+SUMMARY_KEYS = {
+    "state",
+    "reasonCode",
+    "pinFaceCount",
+    "minimumPinWidthMm",
+    "p01State",
+    # P01 핀 분리를 포기한 사유. BE가 시간·후보 상한이면 운영자 검토(COMPLEX_MODEL)로 보낸다
+    "p01Reason",
+}
 # Local stage. None = the local wall never reached the split (NOT_RUN, FAILED,
 # face limit, split disabled).
 LOCAL_STATES = {None, "NOT_NEEDED", "NO_PIN", "ABANDONED", "APPLIED"}
@@ -77,14 +85,23 @@ def wall_inputs(result):
     }
 
 
-def assert_contract(test, split):
-    test.assertEqual(set(split), SUMMARY_KEYS)
+def assert_contract(test, split, *, recorded=False):
+    """recorded: 0.2.4에 기록한 표본. p01Reason은 그 뒤에 더해 표본에는 없다."""
+    test.assertEqual(
+        set(split), SUMMARY_KEYS - {"p01Reason"} if recorded else SUMMARY_KEYS
+    )
     test.assertIn(split["state"], LOCAL_STATES)
     test.assertIn(split["p01State"], P01_STATES)
     if split["state"] == "ABANDONED":
         test.assertIn(split["reasonCode"], LOCAL_ABANDON_REASONS)
     else:
         test.assertIsNone(split["reasonCode"])
+    if recorded:
+        pass
+    elif split["p01State"] == "ABANDONED":
+        test.assertIn(split["p01Reason"], LOCAL_ABANDON_REASONS)
+    else:
+        test.assertIsNone(split["p01Reason"])
     if split["state"] != "APPLIED":
         # The P01 split only receives the classifier after a local APPLIED.
         test.assertEqual(split["p01State"], "NOT_APPLIED")
@@ -167,7 +184,7 @@ class PinSplitContractTests(unittest.TestCase):
         self.assertEqual(len(data["cases"]), 100)
         counts = {}
         for row in data["cases"]:
-            assert_contract(self, row["pinSplit"])
+            assert_contract(self, row["pinSplit"], recorded=True)
             self.assertEqual(
                 row["beFeatureClass"],
                 be_feature_class(row["pinSplit"], data["featureLimitMm"]),
