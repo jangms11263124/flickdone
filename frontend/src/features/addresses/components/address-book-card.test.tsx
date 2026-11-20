@@ -320,6 +320,14 @@ describe('AddressBookCard', () => {
     await waitFor(() => expect(rows()).toHaveLength(1));
     await press(button('배송지 추가'));
     const dialog = await screen.findByRole('dialog', { name: '배송지 추가' });
+    // 수집 · 이용 고지를 '보기'로 펼쳐 볼 수 있다 (동의 체크박스는 없다)
+    const notice = within(dialog).getByLabelText(
+      '배송지 정보 수집 · 이용 안내 보기',
+    );
+    expect(notice.closest('details')?.textContent).toContain(
+      '배송지를 삭제하거나 회원 탈퇴 시까지 보관합니다.',
+    );
+    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(1);
     // 첫 배송지가 아니면 기본 지정은 고를 수 있다
     expect(
       within(dialog).getByRole('checkbox', { name: '기본 배송지로 지정' }),

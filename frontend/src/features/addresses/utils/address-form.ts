@@ -1,3 +1,4 @@
+import type { PrivacyItem } from '@/features/auth/components/privacy-consent';
 import type { FieldErrors } from '@/features/auth/utils/auth-validation';
 import {
   SHIPPING_FIELDS,
@@ -131,6 +132,25 @@ export function addressName(
 ): string {
   return address.label?.trim() || address.recipientName;
 }
+
+/**
+ * 배송지 추가 · 수정 창의 수집 · 이용 고지 ('보기'로 펼친다, MR 458 리뷰). 받는 분이 본인이 아닐 수도 있는 이름 · 연락처 · 주소를
+ * 저장하므로 무엇을 왜 언제까지 두는지 알린다. 고객이 직접 저장하는 기능이라 동의 체크박스는 두지 않는다.
+ * 법에서 정한 고지라 해요체가 아닌 문어체로 쓴다. 문구 · 보유 기간은 기업 확인 대상이다 (docs/erd.md 5.14)
+ */
+export const ADDRESS_PRIVACY_LABEL = '배송지 정보 수집 · 이용 안내';
+export const ADDRESS_PRIVACY_ITEMS: readonly PrivacyItem[] = [
+  {
+    term: '수집 항목',
+    detail:
+      '필수: 받는 분 이름, 연락처, 우편번호, 주소, 상세 주소. 선택: 배송지 이름, 배송 요청 사항',
+  },
+  { term: '이용 목적', detail: '주문 시 배송지 입력 및 주문 상품 배송' },
+  {
+    term: '보유 기간',
+    detail: '배송지를 삭제하거나 회원 탈퇴 시까지 보관합니다.',
+  },
+];
 
 export const ADDRESS_MESSAGES = {
   loadFailed: '배송지를 불러오지 못했어요.',

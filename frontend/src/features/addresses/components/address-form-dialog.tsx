@@ -16,6 +16,7 @@ import {
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { FormAlert } from '@/features/auth/components/auth-card';
+import { PrivacyConsent } from '@/features/auth/components/privacy-consent';
 import {
   firstErrorField,
   type FieldErrors,
@@ -31,6 +32,8 @@ import {
 import {
   ADDRESS_FIELDS,
   ADDRESS_LABEL_MAX,
+  ADDRESS_PRIVACY_ITEMS,
+  ADDRESS_PRIVACY_LABEL,
   EMPTY_ADDRESS,
   addressSaveFailure,
   addressValues,
@@ -49,6 +52,7 @@ export type AddressFormTarget =
 /**
  * 배송지 추가 · 수정 창 (POST · PATCH /me/addresses). 칸은 05-3 받는 분 · 배송과 같고(ShippingInputs) 맨 위에 배송지 이름(선택)을 더한다.
  * 첫 배송지와 이미 기본인 배송지는 '기본 배송지로 지정'을 체크한 채 잠근다(기본 배송지는 다른 배송지를 지정해야 바뀐다).
+ * 칸 아래에 수집 · 이용 고지(항목 · 목적 · 보유 기간)를 '보기'로 펼쳐 둔다.
  * 저장하는 동안에는 닫지 않는다. 저장하면 onSaved로 넘기고 닫는다
  */
 export function AddressFormDialog({
@@ -278,6 +282,15 @@ function AddressForm({
             기본 배송지로 지정
           </label>
         </fieldset>
+        {/* 동의를 받는 줄이 아니라 체크박스 없이 고지 이름만 두고 '보기'로 펼친다 (docs/ui-rules.md 3.8, MR 458 리뷰) */}
+        <PrivacyConsent
+          items={ADDRESS_PRIVACY_ITEMS}
+          label={`${ADDRESS_PRIVACY_LABEL} 보기`}
+        >
+          <span className="text-label text-muted-foreground">
+            {ADDRESS_PRIVACY_LABEL}
+          </span>
+        </PrivacyConsent>
         {formError && <FormAlert>{formError}</FormAlert>}
       </form>
     </DialogBody>
