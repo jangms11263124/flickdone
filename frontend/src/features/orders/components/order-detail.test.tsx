@@ -302,6 +302,13 @@ describe('07 주문 상세 (고객)', () => {
     expect(document.body.textContent).not.toContain('출력용 파일');
   });
 
+  it('고객 화면에는 모델 파일 받기 아이콘이 없다(운영 화면만, S15P31D110-449)', async () => {
+    backend();
+    render(<OrderDetail />);
+    await loaded();
+    expect(screen.queryByRole('button', { name: /파일 받기/ })).toBeNull();
+  });
+
   it('취소된 주문에서도 주문서 PDF 받기를 숨기지 않는다', async () => {
     backend({}, orderDetail({ status: 'CANCELLED' }));
     render(<OrderDetail />);

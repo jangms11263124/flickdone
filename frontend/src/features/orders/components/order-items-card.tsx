@@ -37,7 +37,10 @@ export function OrderItemsCard({
   itemAction?: (item: OrderDetail['items'][number]) => ReactNode;
   /** 고객 주문 상세: 파일 이름을 바꾼 뒤 주문을 다시 읽는다. 있으면 이름 옆에 연필을 둔다 (4차 QA 8번) */
   onRenamed?: () => void;
-  /** 이름 옆에 모델 원본 받기 아이콘을 둔다(고객 · 운영자 주문 상세, 5차 QA 24번) */
+  /**
+   * 운영자 주문 상세: 이름 옆에 고객 원본 받기 아이콘을 둔다(5차 QA 24번).
+   * 고객 화면(audience customer)에는 넘겨도 두지 않는다. 말로 만든 모델 · 작품 원본을 주문 없이 받아 가지 않게 (docs/ui-rules.md 4.8)
+   */
   downloadable?: boolean;
 }>) {
   const titleId = useId();
@@ -72,17 +75,13 @@ export function OrderItemsCard({
                     className="shrink-0"
                   />
                 )}
-                {downloadable && (
+                {downloadable && audience === 'operator' && (
                   <ModelFileDownload
                     fileId={item.fileId}
                     name={item.fileName ?? item.itemNo}
-                    // 운영자는 아래 출력용 파일(제작용 mm)과 헷갈리지 않게 원본임을 밝힌다
-                    label={
-                      audience === 'operator' ? '원본 파일 받기' : undefined
-                    }
+                    // 아래 출력용 파일(제작용 mm)과 헷갈리지 않게 원본임을 밝힌다
+                    label="원본 파일 받기"
                     alertAlign="start"
-                    // 연필이 있으면 한 묶음으로 보이게 둘 사이를 좁힌다
-                    className={onRenamed ? '-ml-1.5' : undefined}
                   />
                 )}
               </div>
