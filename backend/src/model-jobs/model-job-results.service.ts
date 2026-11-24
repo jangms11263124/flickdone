@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, eq, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import {
   AccessTokenAuthenticator,
@@ -22,6 +22,7 @@ import {
   StorageUnavailableError,
 } from '../storage/object-storage';
 import { notifyModelJob } from './model-job-events';
+import { ownedModelJob } from './owned-model-job';
 import { DEMO_RESULT_UPLOAD_PREFIX } from './master-mode/master-mode';
 import { MasterModeService } from './master-mode/master-mode.service';
 import { storedGpuFileKey, storedResultFile } from './model-job-stored-result';
@@ -222,13 +223,7 @@ export class ModelJobResultsService {
     jobId: string,
     lock = false,
   ): Promise<ModelJob> {
-    const query = db
-      .select()
-      .from(modelJobs)
-      .where(
-        and(eq(modelJobs.publicId, jobId), eq(modelJobs.customerId, actor.id)),
-      );
-    const [job] = lock ? await query.for('update') : await query;
+    const job = await ownedModelJob(db, actor.id, jobId, lock);
     if (!job) fail(HttpStatus.NOT_FOUND, 'NOT_FOUND');
     return job;
   }

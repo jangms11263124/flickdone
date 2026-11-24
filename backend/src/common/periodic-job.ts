@@ -1,3 +1,7 @@
+import type { OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
+import type { Env } from '../config/env';
+
 export type PeriodicJob = { stop(): Promise<void> };
 
 /**
@@ -31,4 +35,37 @@ export function startPeriodicJob(
       await running;
     },
   };
+}
+
+/**
+ * 주기 작업을 도는 서비스의 시작·종료. 서버가 뜨면 startPeriodicJob으로 runOnce를 돌리고, 끝날 때 하던 회차를 마친다.
+ * 시험(NODE_ENV=test)에서는 돌리지 않는다(시험은 runOnce를 직접 부른다)
+ */
+export abstract class PeriodicService
+  implements OnApplicationBootstrap, OnModuleDestroy
+{
+  private periodicJob: PeriodicJob | undefined;
+
+  protected constructor(
+    private readonly periodicConfig: ConfigService<Env, true>,
+    private readonly schedule: { firstMs: number; everyMs: number },
+  ) {}
+
+  abstract runOnce(): Promise<unknown>;
+
+  /** 회차 하나가 실패했을 때. 다음 회차는 그대로 돈다 */
+  protected abstract runFailed(error: unknown): void;
+
+  onApplicationBootstrap(): void {
+    if (this.periodicConfig.get('NODE_ENV', { infer: true }) === 'test') return;
+    this.periodicJob = startPeriodicJob(
+      () => this.runOnce(),
+      (error) => this.runFailed(error),
+      this.schedule,
+    );
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.periodicJob?.stop();
+  }
 }
