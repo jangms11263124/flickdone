@@ -1,11 +1,13 @@
 /**
  * 카카오 우편번호 서비스 (https://postcode.map.kakao.com/guide). 키 · 사용료 없이 상업 서비스에도 쓸 수 있다.
  * 스크립트는 주소 찾기를 처음 열 때만 받는다. 검색 화면은 postcode.map.kakao.com iframe으로 그려진다.
- * 보안 헤더(CSP)를 더 좁히면 script-src t1.kakaocdn.net · frame-src postcode.map.kakao.com을 열어야 한다
- * (docs/screens.md 5장 92번)
+ * 보안 헤더(CSP, lib/csp.ts)가 이 두 출처를 연다. 주소를 바꾸면 CSP도 함께 바뀐다 (docs/screens.md 5장 92번)
  */
 export const KAKAO_POSTCODE_SCRIPT =
   'https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
+
+/** 검색 화면 iframe 출처 */
+export const KAKAO_POSTCODE_FRAME_ORIGIN = 'https://postcode.map.kakao.com';
 
 /** 고른 주소 중 화면이 쓰는 값 (가이드 oncomplete data) */
 export type KakaoPostcodeData = {
