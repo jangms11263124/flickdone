@@ -65,7 +65,7 @@ function chamberDepth(x: number, y: number) {
   const u = THREE.MathUtils.clamp(x / W, 0, 1),
     v = THREE.MathUtils.clamp(y / H, 0, 1);
   const side = Math.min(u, 1 - u);
-  const wall = lerp(2.0, -6.2, smooth(side / 0.205));
+  const wall = lerp(2, -6.2, smooth(side / 0.205));
   if (v < 0.685) return wall;
   const tank = lerp(-2.45, 2.4, smooth((v - 0.685) / 0.17));
   return Math.max(wall, tank);
@@ -148,8 +148,10 @@ function photoPatch(points: [number, number, number][]) {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i),
       y = -pos.getY(i);
-    const nearest = points.reduce((a, b) =>
-      Math.hypot(x - b[0], y - b[1]) < Math.hypot(x - a[0], y - a[1]) ? b : a,
+    const nearest = points.reduce(
+      (a, b) =>
+        Math.hypot(x - b[0], y - b[1]) < Math.hypot(x - a[0], y - a[1]) ? b : a,
+      points[0],
     );
     const world = project(x, y, nearest[2]);
     pos.setXYZ(i, world[0], world[1], world[2]);
@@ -159,6 +161,56 @@ function photoPatch(points: [number, number, number][]) {
   uv.needsUpdate = true;
   g.computeVertexNormals();
   return g;
+}
+
+type CameraRig = {
+  positions: THREE.Vector3[];
+  desired: THREE.Vector3;
+  look: THREE.Vector3;
+};
+
+// 진행도 p에 맞춰 카메라 위치 · 화각 · 화면 밀기(view offset)를 정한다.
+function aimCamera(
+  camera: RootState['camera'],
+  size: RootState['size'],
+  p: number,
+  move: number,
+  { positions, desired, look }: CameraRig,
+) {
+  const times = [0, 0.24, 0.44, 0.69, 0.85];
+  let index = 0;
+  while (index < times.length - 2 && p > times[index + 1]) index++;
+  const t = range(p, times[index], times[index + 1]);
+  desired.copy(positions[index]).lerp(positions[index + 1], t);
+  if (p >= 0.85) desired.set(0, 3.6, lerp(11.7, 9.3, move));
+  look.set(0, 3.6, lerp(-0.5, -0.1, move));
+  const mobile = size.width < 760 && !(size.width >= 500 && size.height < 650);
+  const perspective = camera as THREE.PerspectiveCamera;
+  if (mobile) {
+    const distance = lerp(17, 17.3, move);
+    desired.sub(look).normalize().multiplyScalar(distance).add(look);
+    perspective.fov = 36;
+  } else {
+    // Keep the photographic chamber immersive on both 16:9 and taller desktop screens.
+    perspective.fov = THREE.MathUtils.radToDeg(
+      2 *
+        Math.atan(
+          (IMAGE_H * Math.max(1, 1.6 / (size.width / size.height))) /
+            (2 * EYE),
+        ),
+    );
+  }
+  camera.position.copy(desired);
+  camera.lookAt(look);
+  perspective.setViewOffset(
+    size.width,
+    size.height,
+    mobile ? 0 : lerp(0, size.width * 0.205, move),
+    mobile ? -size.height * 0.2 : 0,
+    size.width,
+    size.height,
+  );
+  perspective.updateProjectionMatrix();
 }
 
 function Stage({
@@ -240,7 +292,7 @@ function Stage({
     () => [
       new THREE.Vector3(0.9, 3.88, 13.1),
       new THREE.Vector3(-0.55, 3.57, 11.8),
-      new THREE.Vector3(0, 3.6, 12.0),
+      new THREE.Vector3(0, 3.6, 12),
       new THREE.Vector3(0.5, 3.74, 12.25),
       new THREE.Vector3(0, 3.6, 11.7),
     ],
@@ -263,7 +315,8 @@ function Stage({
         if (hit && hit.point.y > 2.28) hits.push(hit.point);
       }
     probe.material.dispose();
-    return hits.sort((a, b) => b.y - a.y).slice(0, 8);
+    hits.sort((a, b) => b.y - a.y);
+    return hits.slice(0, 8);
   }, [body]);
   useEffect(() => {
     const media = matchMedia('(prefers-reduced-motion: reduce)'),
@@ -346,41 +399,7 @@ function Stage({
       supports.current.visible = p > 0.47 && fade < 0.999;
       supports.current.position.y = plateOffset;
     }
-    const times = [0, 0.24, 0.44, 0.69, 0.85];
-    let index = 0;
-    while (index < times.length - 2 && p > times[index + 1]) index++;
-    const t = range(p, times[index], times[index + 1]);
-    desired.copy(positions[index]).lerp(positions[index + 1], t);
-    if (p >= 0.85) desired.set(0, 3.6, lerp(11.7, 9.3, move));
-    look.set(0, 3.6, lerp(-0.5, -0.1, move));
-    const mobile =
-      size.width < 760 && !(size.width >= 500 && size.height < 650);
-    const perspective = camera as THREE.PerspectiveCamera;
-    if (mobile) {
-      const distance = lerp(17.0, 17.3, move);
-      desired.sub(look).normalize().multiplyScalar(distance).add(look);
-      perspective.fov = 36;
-    } else {
-      // Keep the photographic chamber immersive on both 16:9 and taller desktop screens.
-      perspective.fov = THREE.MathUtils.radToDeg(
-        2 *
-          Math.atan(
-            (IMAGE_H * Math.max(1, 1.6 / (size.width / size.height))) /
-              (2 * EYE),
-          ),
-      );
-    }
-    camera.position.copy(desired);
-    camera.lookAt(look);
-    perspective.setViewOffset(
-      size.width,
-      size.height,
-      mobile ? 0 : lerp(0, size.width * 0.205, move),
-      mobile ? -size.height * 0.2 : 0,
-      size.width,
-      size.height,
-    );
-    perspective.updateProjectionMatrix();
+    aimCamera(camera, size, p, move, { positions, desired, look });
     if (Math.abs(previous.current - p) > 0.002) {
       const canvas = gl.domElement;
       canvas.dataset.camera = camera.position
@@ -418,8 +437,8 @@ function Stage({
           />
         </mesh>
         <group ref={plate}>
-          {patches.map((geometry, i) => (
-            <mesh key={i} geometry={geometry}>
+          {patches.map((geometry) => (
+            <mesh key={geometry.uuid} geometry={geometry}>
               <meshBasicMaterial
                 map={textures.reference}
                 toneMapped={false}
@@ -429,12 +448,13 @@ function Stage({
           ))}
         </group>
         <group ref={supports}>
-          {supportPoints.map((point, i) => {
+          {supportPoints.map((point) => {
             const tip = UNDER_PLATE - 0.19 - 2.75 * 1.22 + point.y * 1.22;
             const length = UNDER_PLATE - 0.02 - tip;
             return (
               <mesh
-                key={i}
+                // 지지대는 x·z 격자의 서로 다른 지점에서 내린 광선이라 x·z가 겹치지 않는다
+                key={`${point.x},${point.z}`}
                 position={[
                   point.x * 1.22,
                   tip + length / 2,
@@ -496,7 +516,7 @@ export default function ChamberScene({
   progress,
   onReady,
   onDeviceOpacity,
-}: Props) {
+}: Readonly<Props>) {
   const [webGLSupported] = useState(supportsWebGL);
   const container = useRef<HTMLDivElement>(null),
     [active, setActive] = useState(true),

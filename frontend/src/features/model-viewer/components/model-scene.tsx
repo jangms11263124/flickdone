@@ -213,8 +213,17 @@ function fadingGrid(
     alphaTo: number,
   ) => {
     positions.push(from[0], 0, from[1], to[0], 0, to[1]);
-    colors.push(color.r, color.g, color.b, alphaFrom);
-    colors.push(color.r, color.g, color.b, alphaTo);
+    // 두 끝점의 RGBA
+    colors.push(
+      color.r,
+      color.g,
+      color.b,
+      alphaFrom,
+      color.r,
+      color.g,
+      color.b,
+      alphaTo,
+    );
   };
   for (let i = -count; i <= count; i += 1) {
     const offset = i * step;
@@ -432,7 +441,7 @@ function Model({
 }
 
 /** 참조 테스트 페이지와 같은 demand 렌더링·DPR 상한·카메라 방향입니다. */
-export default function ModelScene(props: SceneProps) {
+export default function ModelScene(props: Readonly<SceneProps>) {
   const { resolvedTheme } = useTheme();
   const override = useContext(ViewerPaletteContext);
   const themeColors =

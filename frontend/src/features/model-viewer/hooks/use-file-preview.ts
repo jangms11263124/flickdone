@@ -19,6 +19,12 @@ export type PreviewProblem =
   | 'unavailable';
 /** 만료 이만큼 전부터는 받은 주소를 낡은 것으로 보고 새로 받습니다. */
 const RENEW_BEFORE_MS = 30_000;
+/** 재발급할 때가 됐는지. 만료 시각을 읽지 못하면(NaN) 재발급한다 */
+function renewDue(expiresAt: string) {
+  const renewAt = Date.parse(expiresAt) - RENEW_BEFORE_MS;
+  return Number.isNaN(renewAt) || renewAt <= Date.now();
+}
+
 /** 창으로 돌아왔을 때 다시 받아 볼 만한 문제. 준비 중(waiting)은 따로 3초마다 확인하고, 나머지는 다시 받아도 같습니다. */
 const RETRY_ON_FOCUS: ReadonlySet<PreviewProblem> = new Set([
   'unavailable',
@@ -152,11 +158,10 @@ export function useFilePreview(
 
   // 주소만 새로 받는 동안에는 같은 파일·분석 결과로 받아 둔 모델을 그대로 보입니다.
   const current =
-    loaded?.key === key
+    loaded?.key === key ||
+    (renewing && loaded?.base === base && loaded.download)
       ? loaded
-      : renewing && loaded?.base === base && loaded.download
-        ? loaded
-        : null;
+      : null;
   const file = current?.file ?? null;
   const download = current?.download ?? null;
   const modelKey = JSON.stringify([
@@ -178,10 +183,7 @@ export function useFilePreview(
       const { current: shown, settled: done, retry: reload } = latest.current;
       if (!shown || !done) return;
       if (shown.problem && RETRY_ON_FOCUS.has(shown.problem)) reload();
-      else if (
-        shown.download &&
-        !(Date.parse(shown.download.expiresAt) - RENEW_BEFORE_MS > Date.now())
-      )
+      else if (shown.download && renewDue(shown.download.expiresAt))
         next(true);
     }
     window.addEventListener('focus', onFocus);

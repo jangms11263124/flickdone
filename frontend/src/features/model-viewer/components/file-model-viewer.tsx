@@ -167,12 +167,9 @@ function PreviewInfo({
               <Sentences text={shownError.message} />
             </p>
           ) : (
-            <p
-              role="status"
-              className="min-w-0 grow basis-40 text-label text-muted-foreground"
-            >
+            <output className="min-w-0 grow basis-40 text-label text-muted-foreground">
               <Sentences text={notice} />
-            </p>
+            </output>
           )}
           {canRetry && (
             <Button
@@ -199,13 +196,13 @@ function FilePreviewSession({
   reanalyze,
   compactPhone = false,
   markersMm,
-}: {
+}: Readonly<{
   file: NonNullable<Props['file']>;
   analysis?: FileAnalysis;
   reanalyze?: ReanalyzeControl;
   compactPhone?: boolean;
   markersMm?: Props['markersMm'];
-}) {
+}>) {
   const preview = useFilePreview(
     file.fileId,
     file.name,
