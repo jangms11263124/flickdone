@@ -132,5 +132,6 @@ describe('OrderPdfDownload', () => {
       },
       saveFile,
     });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

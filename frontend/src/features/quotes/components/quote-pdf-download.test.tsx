@@ -170,5 +170,6 @@ describe('QuotePdfDownload', () => {
       },
       saveFile,
     });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

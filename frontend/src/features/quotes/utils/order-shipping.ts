@@ -130,12 +130,10 @@ export function validateShipping(
   if (!phone) errors.phone = SHIPPING_MESSAGES.phoneEmpty;
   else if (!isPhoneFormat(phone)) errors.phone = SHIPPING_MESSAGES.phoneFormat;
 
-  validateAddress(
-    errors,
-    values.postalCode.trim(),
-    values.address1.trim(),
-    manualAddress,
-  );
+  const postalCode = values.postalCode.trim();
+  const address1 = values.address1.trim();
+  if (manualAddress) validateManualAddress(errors, postalCode, address1);
+  else validateSearchedAddress(errors, postalCode, address1);
 
   const address2 = values.address2.trim();
   if (!address2) errors.address2 = SHIPPING_MESSAGES.address2Empty;
@@ -146,21 +144,27 @@ export function validateShipping(
   return errors;
 }
 
-/** 우편번호 · 기본 주소 검증 (validateShipping). 받은 errors에 같은 순서로 더한다 */
-function validateAddress(
+/** 직접 입력한 우편번호 · 기본 주소: 서버 규칙대로 칸마다 알린다 (validateShipping. 받은 errors에 같은 순서로 더한다) */
+function validateManualAddress(
   errors: FieldErrors<ShippingField>,
   postalCode: string,
   address1: string,
-  manualAddress: boolean,
 ) {
-  if (manualAddress) {
-    if (!postalCode) errors.postalCode = SHIPPING_MESSAGES.postalCodeEmpty;
-    else if (!POSTAL_CODE_PATTERN.test(postalCode))
-      errors.postalCode = SHIPPING_MESSAGES.postalCodeFormat;
-    if (!address1) errors.address1 = SHIPPING_MESSAGES.address1Empty;
-    else if (address1.length > SHIPPING_MAX.address1)
-      errors.address1 = SHIPPING_MESSAGES.tooLong(SHIPPING_MAX.address1);
-  } else if (!postalCode || !address1) {
+  if (!postalCode) errors.postalCode = SHIPPING_MESSAGES.postalCodeEmpty;
+  else if (!POSTAL_CODE_PATTERN.test(postalCode))
+    errors.postalCode = SHIPPING_MESSAGES.postalCodeFormat;
+  if (!address1) errors.address1 = SHIPPING_MESSAGES.address1Empty;
+  else if (address1.length > SHIPPING_MAX.address1)
+    errors.address1 = SHIPPING_MESSAGES.tooLong(SHIPPING_MAX.address1);
+}
+
+/** 주소 찾기로 채운 우편번호 · 기본 주소: 빠지면 우편번호 칸 하나에 주소 찾기를 안내한다 (validateShipping) */
+function validateSearchedAddress(
+  errors: FieldErrors<ShippingField>,
+  postalCode: string,
+  address1: string,
+) {
+  if (!postalCode || !address1) {
     errors.postalCode = SHIPPING_MESSAGES.address;
   } else if (!POSTAL_CODE_PATTERN.test(postalCode)) {
     errors.postalCode = SHIPPING_MESSAGES.addressAgain;

@@ -153,7 +153,7 @@ export function EstimateTotal({
   }
 
   const { summary, undecided, lines, updating } = view;
-  const expected = summary.partial || !showDue ? null : summary.expectedDueDate;
+  const expected = shownDueDate(summary, showDue);
   const notices = totalNotices(summary);
   const end = align === 'end';
   return (
@@ -186,9 +186,7 @@ export function EstimateTotal({
           </p>
         )}
         <TotalLine
-          label={
-            undecided > 0 ? '지금까지 예상 금액' : (label ?? '예상 금액 합계')
-          }
+          label={totalLabel(undecided, label)}
           amount={summary.totalWithVat}
           updating={updating}
           className={cn(
@@ -243,6 +241,19 @@ export function EstimateTotal({
       )}
     </div>
   );
+}
+
+/** 합계 위 예상 납기. 금액을 정하지 못한 품목이 있거나 납기를 따로 두는 화면이면 두지 않는다 */
+function shownDueDate(
+  summary: { partial: boolean; expectedDueDate: string | null },
+  showDue: boolean,
+) {
+  return summary.partial || !showDue ? null : summary.expectedDueDate;
+}
+
+/** 합계 이름. 금액을 정하지 못한 품목이 있으면 '지금까지 예상 금액' */
+function totalLabel(undecided: number, label: string | undefined) {
+  return undecided > 0 ? '지금까지 예상 금액' : (label ?? '예상 금액 합계');
 }
 
 /**
