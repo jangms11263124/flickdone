@@ -34,6 +34,7 @@ KEYRING_HOLE_NOTES = {
     "THROUGH": "납작한 모양이라 윗부분에 키링 고리를 끼울 수 있는 지름 3mm 구멍을 앞뒤로 뚫었어요.",
 }
 MM_PER_UNIT = {"MM": 1.0, "INCH": 25.4}
+RESULT_STL = "result.stl"  # 출력용 결과 파일 이름
 
 
 class StageFailure(Exception):
@@ -150,7 +151,7 @@ def sha256(path):
 
 
 def write_outputs(mesh, workdir):
-    stl, glb = workdir / "result.stl", workdir / "preview.glb"
+    stl, glb = workdir / RESULT_STL, workdir / "preview.glb"
     mesh.export(stl, file_type="stl")
     v = np.asarray(mesh.vertices)
     view = trimesh.Trimesh(
@@ -159,7 +160,7 @@ def write_outputs(mesh, workdir):
     view.export(glb, file_type="glb")
     files = []
     for name, role, content_type, path in (
-        ("result.stl", "PRINT", "model/stl", stl),
+        (RESULT_STL, "PRINT", "model/stl", stl),
         ("preview.glb", "PREVIEW", "model/gltf-binary", glb),
     ):
         files.append(
@@ -223,7 +224,7 @@ def improved(before, after):
 def judge(result, workdir, request, report, timing):
     files = write_outputs(result, workdir)
     clock = time.perf_counter()
-    dfm = preview(workdir / "result.stl", request.min_wall_mm, request.rules)
+    dfm = preview(workdir / RESULT_STL, request.min_wall_mm, request.rules)
     timing["dfm"] = round(timing.get("dfm", 0) + time.perf_counter() - clock, 2)
     return files, mark_auto_fixed(dfm, report)
 
@@ -239,41 +240,39 @@ def baseline(mesh, workdir, request, report, timing):
     return mark_auto_fixed(dfm, report)
 
 
-def _run(request, workdir, timing):
-    clock = time.perf_counter()
-    errors = validate_plan(request.plan)
-    if errors:
-        raise StageFailure(
-            "PLAN_INVALID", "계획이 허용 범위를 벗어났어요.", details={"fields": errors}
-        )
-    mesh = load_source(request)
-    operations = request.plan.get("operations", [])
-    factor = base_scale(request, mesh)
-    try:
-        factor *= folded_scale(mesh.extents * factor, operations)
-    except OperationError as error:
-        raise StageFailure(
-            "OPERATION_FAILED", str(error), details={"operationIndex": error.index}
-        ) from error
-    # A newly generated model's unseen sides are the generator's guess (bundles 41, 42): the
-    # inside of a shell left open where the object should be closed is filled, faces the plan
-    # declares open (openings) are kept. A shape edit is regenerated the same way (Alchemy3D
-    # output baked into a thin double shell): one opening in it left a 0.7 mm hollow shell,
-    # 89.4 -> 19.8 cm3 (dev 11/16), so it is filled too, keeping the openings of the generation
-    # it comes from. Uploads keep their own shape.
+def _operation_failed(error):
+    return StageFailure(
+        "OPERATION_FAILED", str(error), details={"operationIndex": error.index}
+    )
+
+
+def _hollow_fill(request):
+    """첫 정리 단계의 (fill_hollow, openings).
+
+    A newly generated model's unseen sides are the generator's guess (bundles 41, 42): the
+    inside of a shell left open where the object should be closed is filled, faces the plan
+    declares open (openings) are kept. A shape edit is regenerated the same way (Alchemy3D
+    output baked into a thin double shell): one opening in it left a 0.7 mm hollow shell,
+    89.4 -> 19.8 cm3 (dev 11/16), so it is filled too, keeping the openings of the generation
+    it comes from. Uploads keep their own shape.
+    """
     generative = request.plan.get("generative") or {}
     mode = generative.get("mode")
     fill_hollow = request.source_kind == "GPU_BAKED" and mode in (
         "GENERATE",
         "SHAPE_EDIT",
     )
-    openings = (
-        generative.get("openings")
-        if mode == "GENERATE"
-        else (
-            None if request.source_openings is None else list(request.source_openings)
-        )
-    )
+    if mode == "GENERATE":
+        openings = generative.get("openings")
+    elif request.source_openings is None:
+        openings = None
+    else:
+        openings = list(request.source_openings)
+    return fill_hollow, openings
+
+
+def _first_printable(request, mesh, factor):
+    fill_hollow, openings = _hollow_fill(request)
     try:
         printable, report = make_printable(
             mesh,
@@ -292,12 +291,13 @@ def _run(request, workdir, timing):
             "출력 가능한 형태로 고치지 못했어요. 문장을 바꿔 다시 시도해 주세요.",
             retryable=request.source_kind == "GPU_BAKED",
         )
-    timing["printable"] = round(time.perf_counter() - clock, 2)
-    clock = time.perf_counter()
+    return printable, report
+
+
+def _exact_size(request, printable, report, operations):
+    """The grid moves the surface by a fraction of a voxel; land the size exactly."""
     generative = request.plan.get("generative") or {}
     leading_resize = bool(operations) and operations[0]["op"] == "RESIZE"
-    # The grid moves the surface by a fraction of a voxel; land the size exactly.
-    exact = None
     if (
         generative.get("mode") == "GENERATE"
         and not leading_resize
@@ -309,68 +309,60 @@ def _run(request, workdir, timing):
             "targetMm": request.max_dimension_mm,
         }
         printable, _ = resize(printable, exact)
+    return printable
+
+
+def _repair_pass(ctx, result, dfm, warnings, thin, spoiled_edit):
+    """편집이 망쳤거나 벽이 얇은 생성 결과의 두 번째 격자 처리.
+    (result, files, dfm, warnings)를 돌려주고, 얇은 벽이면 나아질 때만 남긴다."""
+    request, workdir = ctx["request"], ctx["workdir"]
+    report, timing, details = ctx["report"], ctx["timing"], ctx["details"]
+    # A hole on a curved surface leaves a knife-edge rim, and a boolean can leave faces
+    # the inspection calls self-intersecting. Generated output is a remeshed surface
+    # anyway, so it goes through the grid once more (verify -> repair -> verify again).
+    before = (result, dfm, list(warnings), report.thickened_mm3)
+    clock = time.perf_counter()
+    # back to the edited size (body and ring together), not to maxDimensionMm: that
+    # would shrink the ring and the walls with it
+    edited_size = {
+        "op": "RESIZE",
+        "axis": "LONGEST",
+        "targetMm": float(result.extents.max()),
+    }
+    # Open shells were filled in the first pass, before the operations. Filling here would
+    # fill a blind HOLE back in: it is open one way only, like a shell (MR !317 review).
+    result, again = make_printable(
+        result,
+        mm_per_unit=1.0,
+        min_wall_mm=request.min_wall_mm,
+        force_remesh=True,
+        settings=request.printable,
+    )
+    result, _ = apply_operations(result, [edited_size])
     try:
-        result, details = apply_operations(printable, operations)
+        result = keep_holes_open(result, details)
     except OperationError as error:
-        raise StageFailure(
-            "OPERATION_FAILED", str(error), details={"operationIndex": error.index}
-        ) from error
-    timing["operations"] = round(time.perf_counter() - clock, 2)
-    if not fits_build_volume(result.extents):
-        raise StageFailure(
-            "OUT_OF_BUILD_VOLUME", "결과가 장비 크기(200×125×210mm)를 넘어요."
+        raise _operation_failed(error) from error
+    report.thickened_mm3 = round(report.thickened_mm3 + again.thickened_mm3, 2)
+    report.repair_pass = {**again.to_dict(), "kept": True}
+    timing["repair"] = round(time.perf_counter() - clock, 2)
+    warnings = [w for w in warnings if w["code"] != "REMESHED"]
+    warnings.append(
+        _warn(
+            "REMESHED",
+            "출력할 수 있게 격자로 다시 만들었어요. 작은 세부와 구멍·고리 치수가 0.1mm 정도 달라질 수 있어요.",
         )
-    warnings = list(report.warnings)
-    edited = any(op["op"] != "RESIZE" for op in operations)
+    )
     files, dfm = judge(result, workdir, request, report, timing)
-    spoiled_edit = edited and needs_repair(dfm)
-    # A wall the service still calls thin after the cleanup (the exact size shrinks it a
-    # little, a ring adds new walls) gets the same second grid pass, kept only if it helps.
-    thin = thin_only(dfm)
-    if request.source_kind == "GPU_BAKED" and (spoiled_edit or thin):
-        # A hole on a curved surface leaves a knife-edge rim, and a boolean can leave faces
-        # the inspection calls self-intersecting. Generated output is a remeshed surface
-        # anyway, so it goes through the grid once more (verify -> repair -> verify again).
-        before = (result, dfm, list(warnings), report.thickened_mm3)
-        clock = time.perf_counter()
-        # back to the edited size (body and ring together), not to maxDimensionMm: that
-        # would shrink the ring and the walls with it
-        edited_size = {
-            "op": "RESIZE",
-            "axis": "LONGEST",
-            "targetMm": float(result.extents.max()),
-        }
-        # Open shells were filled in the first pass, before the operations. Filling here would
-        # fill a blind HOLE back in: it is open one way only, like a shell (MR !317 review).
-        result, again = make_printable(
-            result,
-            mm_per_unit=1.0,
-            min_wall_mm=request.min_wall_mm,
-            force_remesh=True,
-            settings=request.printable,
-        )
-        result, _ = apply_operations(result, [edited_size])
-        try:
-            result = keep_holes_open(result, details)
-        except OperationError as error:
-            raise StageFailure(
-                "OPERATION_FAILED", str(error), details={"operationIndex": error.index}
-            ) from error
-        report.thickened_mm3 = round(report.thickened_mm3 + again.thickened_mm3, 2)
-        report.repair_pass = {**again.to_dict(), "kept": True}
-        timing["repair"] = round(time.perf_counter() - clock, 2)
-        warnings = [w for w in warnings if w["code"] != "REMESHED"]
-        warnings.append(
-            _warn(
-                "REMESHED",
-                "출력할 수 있게 격자로 다시 만들었어요. 작은 세부와 구멍·고리 치수가 0.1mm 정도 달라질 수 있어요.",
-            )
-        )
-        files, dfm = judge(result, workdir, request, report, timing)
-        if thin and not spoiled_edit and not improved(before[1], dfm):
-            result, dfm, warnings, report.thickened_mm3 = before
-            report.repair_pass["kept"] = False
-            files = write_outputs(result, workdir)
+    if thin and not spoiled_edit and not improved(before[1], dfm):
+        result, dfm, warnings, report.thickened_mm3 = before
+        report.repair_pass["kept"] = False
+        files = write_outputs(result, workdir)
+    return result, files, dfm, warnings
+
+
+def _fail_if_unprintable(ctx, printable, dfm, edited):
+    request = ctx["request"]
     # The customer's own file measured fine but the edited one does not: the edit made it
     # unmeasurable (a knife-edge hole rim), which the service would send to manual review.
     spoiled = (
@@ -378,7 +370,9 @@ def _run(request, workdir, timing):
         and edited
         and needs_repair(dfm)
         and not broken(dfm)
-        and not needs_repair(baseline(printable, workdir, request, report, timing))
+        and not needs_repair(
+            baseline(printable, ctx["workdir"], request, ctx["report"], ctx["timing"])
+        )
     )
     if broken(dfm) or spoiled:
         message = (
@@ -392,6 +386,10 @@ def _run(request, workdir, timing):
             retryable=request.source_kind == "GPU_BAKED",
             details={"dfmPreview": dfm},
         )
+
+
+def _closing_warnings(request, details, warnings, result):
+    """완성 결과의 고객 안내 경고를 붙이고 조각 수를 돌려준다."""
     # A 1.2 mm hole is hard to spot in the preview: say where the keyring goes.
     for detail in details:
         if detail["op"] == "KEYRING_HOLE":
@@ -411,6 +409,57 @@ def _run(request, workdir, timing):
                 f"서로 떨어진 부분이 {components}개 있어 따로 출력돼요.",
             )
         )
+    return components
+
+
+def _run(request, workdir, timing):
+    clock = time.perf_counter()
+    errors = validate_plan(request.plan)
+    if errors:
+        raise StageFailure(
+            "PLAN_INVALID", "계획이 허용 범위를 벗어났어요.", details={"fields": errors}
+        )
+    mesh = load_source(request)
+    operations = request.plan.get("operations", [])
+    factor = base_scale(request, mesh)
+    try:
+        factor *= folded_scale(mesh.extents * factor, operations)
+    except OperationError as error:
+        raise _operation_failed(error) from error
+    printable, report = _first_printable(request, mesh, factor)
+    timing["printable"] = round(time.perf_counter() - clock, 2)
+    clock = time.perf_counter()
+    printable = _exact_size(request, printable, report, operations)
+    try:
+        result, details = apply_operations(printable, operations)
+    except OperationError as error:
+        raise _operation_failed(error) from error
+    timing["operations"] = round(time.perf_counter() - clock, 2)
+    if not fits_build_volume(result.extents):
+        raise StageFailure(
+            "OUT_OF_BUILD_VOLUME", "결과가 장비 크기(200×125×210mm)를 넘어요."
+        )
+    warnings = list(report.warnings)
+    edited = any(op["op"] != "RESIZE" for op in operations)
+    files, dfm = judge(result, workdir, request, report, timing)
+    spoiled_edit = edited and needs_repair(dfm)
+    # A wall the service still calls thin after the cleanup (the exact size shrinks it a
+    # little, a ring adds new walls) gets the same second grid pass, kept only if it helps.
+    thin = thin_only(dfm)
+    # 단계 공통 값을 묶어 도우미에 넘긴다
+    ctx = {
+        "request": request,
+        "workdir": workdir,
+        "report": report,
+        "timing": timing,
+        "details": details,
+    }
+    if request.source_kind == "GPU_BAKED" and (spoiled_edit or thin):
+        result, files, dfm, warnings = _repair_pass(
+            ctx, result, dfm, warnings, thin, spoiled_edit
+        )
+    _fail_if_unprintable(ctx, printable, dfm, edited)
+    components = _closing_warnings(request, details, warnings, result)
     return {
         "stageVersion": STAGE_VERSION,
         "files": files,

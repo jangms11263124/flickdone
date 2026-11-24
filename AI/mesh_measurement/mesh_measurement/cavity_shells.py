@@ -27,6 +27,17 @@ def split_shells(mesh, settings):
 
 def classify_shells(mesh, settings, deadline):
     shells = split_shells(mesh, settings)
+    contains, evidence = _containment(shells, settings, deadline)
+    depths = contains.sum(axis=1)
+    rows = [
+        _shell_row(index, shell, face_ids, contains, depths)
+        for index, (shell, face_ids) in enumerate(shells)
+    ]
+    check_cavity_deadline(deadline)
+    return rows, evidence
+
+
+def _containment(shells, settings, deadline):
     contains = np.zeros((len(shells), len(shells)), dtype=bool)
     evidence = []
     for child, (inner, _) in enumerate(shells):
@@ -40,31 +51,28 @@ def classify_shells(mesh, settings, deadline):
                 evidence.append(
                     {"innerShellId": child, "outerShellId": parent, **proof}
                 )
-    depths = contains.sum(axis=1)
-    rows = []
-    for index, (shell, face_ids) in enumerate(shells):
-        parents = np.flatnonzero(contains[index])
-        depth = int(depths[index])
-        if sorted(map(int, depths[parents])) != list(range(depth)):
-            raise MeasurementError("CAVITY_INCONSISTENT_CONTAINMENT")
-        parent = next((int(p) for p in parents if depths[p] == depth - 1), None)
-        shifted = shell.copy()
-        shifted.apply_translation(-shell.vertices.mean(axis=0))
-        volume = float(shifted.volume)
-        expected_sign = 1 if depth % 2 == 0 else -1
-        if not np.isfinite(volume) or volume == 0:
-            raise MeasurementError("CAVITY_NUMERIC_AMBIGUOUS")
-        if np.sign(volume) != expected_sign:
-            raise MeasurementError("CAVITY_ORIENTATION_AMBIGUOUS")
-        rows.append(
-            {
-                "shellId": index,
-                "parentShellId": parent,
-                "depth": depth,
-                "role": "VOID_BOUNDARY" if depth % 2 else "MATERIAL_BOUNDARY",
-                "signedBoundaryVolumeMm3": volume,
-                "originalFaceIds": face_ids,
-            }
-        )
-    check_cavity_deadline(deadline)
-    return rows, evidence
+    return contains, evidence
+
+
+def _shell_row(index, shell, face_ids, contains, depths):
+    parents = np.flatnonzero(contains[index])
+    depth = int(depths[index])
+    if sorted(map(int, depths[parents])) != list(range(depth)):
+        raise MeasurementError("CAVITY_INCONSISTENT_CONTAINMENT")
+    parent = next((int(p) for p in parents if depths[p] == depth - 1), None)
+    shifted = shell.copy()
+    shifted.apply_translation(-shell.vertices.mean(axis=0))
+    volume = float(shifted.volume)
+    expected_sign = 1 if depth % 2 == 0 else -1
+    if not np.isfinite(volume) or volume == 0:
+        raise MeasurementError("CAVITY_NUMERIC_AMBIGUOUS")
+    if np.sign(volume) != expected_sign:
+        raise MeasurementError("CAVITY_ORIENTATION_AMBIGUOUS")
+    return {
+        "shellId": index,
+        "parentShellId": parent,
+        "depth": depth,
+        "role": "VOID_BOUNDARY" if depth % 2 else "MATERIAL_BOUNDARY",
+        "signedBoundaryVolumeMm3": volume,
+        "originalFaceIds": face_ids,
+    }

@@ -205,7 +205,7 @@ class WorkerTests(unittest.TestCase):
     def test_generate_uploads_exact_headers_and_completes(self):
         claim = claimed()
         self.assertEqual(self.run_one(claim), 0)
-        self.assertEqual(self.requests("claim")[0]["loaded"], None)
+        self.assertIsNone(self.requests("claim")[0]["loaded"])
         self.assertEqual(
             [b["stage"] for b in self.requests("heartbeat") if "stage" in b],
             [
@@ -348,11 +348,9 @@ class WorkerTests(unittest.TestCase):
             self.assertNotIn("toy box", text, "PROMPT_IN_LOG")
             self.assertNotIn(str(self.root), text, "PATH_IN_LOG")
         for text in (failure["message"], record, self.output.getvalue(), collected):
-            self.assertTrue(self.config.token not in text, "TOKEN_REDACTION_FAILED")
-            self.assertTrue(
-                self.config.base_url not in text, "ENDPOINT_REDACTION_FAILED"
-            )
-            self.assertTrue("signature=" not in text, "SIGNED_URL_REDACTION_FAILED")
+            self.assertNotIn(self.config.token, text, "TOKEN_REDACTION_FAILED")
+            self.assertNotIn(self.config.base_url, text, "ENDPOINT_REDACTION_FAILED")
+            self.assertNotIn("signature=", text, "SIGNED_URL_REDACTION_FAILED")
 
     def events(self):
         return [

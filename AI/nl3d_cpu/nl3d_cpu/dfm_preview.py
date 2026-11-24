@@ -103,6 +103,22 @@ def _feature_check(feature, rules):
     }
 
 
+def _cavity_verdict(has_cavity):
+    if has_cavity is None:
+        return "UNMEASURED"
+    if has_cavity:
+        return "WARN"
+    return "PASS"
+
+
+def _overhang_verdict(overhang, warn_ratio):
+    if overhang is None:
+        return "UNMEASURED"
+    if overhang > warn_ratio:
+        return "WARN"
+    return "PASS"
+
+
 def judge(inspection, wall, cavity, feature, min_wall_mm, rules=DfmRules()):
     """Checks in contract 7.1 form (without autoFixed, which the stage adds)."""
     verdict, note = _mesh_check(inspection)
@@ -121,20 +137,12 @@ def judge(inspection, wall, cavity, feature, min_wall_mm, rules=DfmRules()):
         _feature_check(feature, rules),
         {
             "ruleCode": "ENCLOSED_CAVITY",
-            "verdict": "UNMEASURED"
-            if has_cavity is None
-            else "WARN"
-            if has_cavity
-            else "PASS",
+            "verdict": _cavity_verdict(has_cavity),
             "note": cavity.get("reasonCode"),
         },
         {
             "ruleCode": "OVERHANG",
-            "verdict": "UNMEASURED"
-            if overhang is None
-            else "WARN"
-            if overhang > rules.overhang_warn_ratio
-            else "PASS",
+            "verdict": _overhang_verdict(overhang, rules.overhang_warn_ratio),
             "measured": overhang,
             "threshold": rules.overhang_warn_ratio,
             "note": "원본 방향 기준",

@@ -7,7 +7,7 @@ import sys
 
 
 def rollout(environment, plan, pipeline_id):
-    if environment not in {'dev', 'qa'} or not re.fullmatch(r'[0-9]{1,18}', pipeline_id):
+    if environment not in {'dev', 'qa'} or not re.fullmatch(r'\d{1,18}', pipeline_id, re.ASCII):
         raise ValueError('INVALID_RELEASE')
     if (plan.get('version') != 1 or not re.fullmatch(r'[0-9a-f]{64}', plan.get('approvalHash', ''))
             or not isinstance(plan.get('pending'), list)

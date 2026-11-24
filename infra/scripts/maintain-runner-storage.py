@@ -15,18 +15,24 @@ def obsolete_releases(root):
         if commit.is_symlink() or not commit.is_dir() or not re.fullmatch(r'[0-9a-f]{40}', commit.name):
             continue
         for release in commit.iterdir():
-            if release.is_symlink() or not release.is_dir() or not re.fullmatch(r'[0-9]{1,18}', release.name):
+            if release.is_symlink() or not release.is_dir() or not re.fullmatch(r'\d{1,18}', release.name, re.ASCII):
                 continue
-            entries = list(release.rglob('*'))
-            if any(entry.is_symlink() for entry in entries):
-                continue
-            metadata = [entry for entry in entries if entry.name.endswith('-image.txt')]
-            tags = [entry.read_text().strip() for entry in metadata]
-            if not tags or any(not re.fullmatch(r'd110-(backend|frontend|backend-migration|cpu-worker):[a-zA-Z0-9_.-]+', tag) for tag in tags):
-                continue
-            releases.append((int(release.name), release))
+            if managed_release(release):
+                releases.append((int(release.name), release))
     newest = {entry[1] for entry in sorted(releases, key=lambda entry: entry[0], reverse=True)[:3]}
     return [path for _, path in releases if path not in newest]
+
+
+def managed_release(release):
+    """정리 대상 모양인지 본다. 심볼릭 링크나 모르는 이미지 태그가 있으면 건드리지 않는다."""
+    entries = list(release.rglob('*'))
+    if any(entry.is_symlink() for entry in entries):
+        return False
+    metadata = [entry for entry in entries if entry.name.endswith('-image.txt')]
+    tags = [entry.read_text().strip() for entry in metadata]
+    if not tags or any(not re.fullmatch(r'd110-(backend|frontend|backend-migration|cpu-worker):[a-zA-Z0-9_.-]+', tag) for tag in tags):
+        return False
+    return True
 
 
 def main(require_free=False, prune_archives=False, reclaim=False):

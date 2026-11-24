@@ -66,6 +66,17 @@ def describe(stage, result, seconds, fields):
     """`log_event` 한 줄의 한국어 설명. 표에 없는 결과면 None(`say` 필드를 붙이지 않음)."""
     where = f"{_stage(stage)} 단계" if _stage(stage) else None
     elapsed = _seconds(seconds, "초째")
+    # 결과 이름은 서로 겹치지 않아 묶음별로 나눠 찾아도 같은 문장이 나온다.
+    text = _describe_worker(result, fields)
+    if text is None:
+        text = _describe_job(stage, result, seconds, fields, where, elapsed)
+    if text is None:
+        text = _describe_notice(result, where)
+    return text
+
+
+def _describe_worker(result, fields):
+    """워커 시작·종료와 작업 받기."""
     if result == "WORKER_STARTED":
         return _join(
             "GPU 워커 시작", _seconds(fields.get("loadSeconds"), "초 걸려 모델 준비")
@@ -80,6 +91,25 @@ def describe(stage, result, seconds, fields):
         return _join("GPU 워커 실행 실패", f"예외 {error}" if error else None)
     if result == "CLAIMED":
         return _join("말로 만들기 GPU 작업 받음", KINDS.get(fields.get("kind")))
+    if result == "AUTH_REJECTED":
+        return _join("서버가 워커 인증을 거절함 · 워커 종료", _http(fields))
+    if result in ("CLAIM_REJECTED", "CLAIM_RETRY"):
+        # 401·403만 AUTH_REJECTED로 끝나고, 그 밖의 거절(배포 중 404 등)·일시 오류는 잠시 뒤 다시 가져온다.
+        count = fields.get("retry")
+        return _join(
+            "작업 가져오기 거절됨"
+            if result == "CLAIM_REJECTED"
+            else "작업 가져오기 실패",
+            _http(fields),
+            f"잠시 뒤 다시 시도({count}번째)"
+            if type(count) is int
+            else "잠시 뒤 다시 시도",
+        )
+    return None
+
+
+def _describe_job(stage, result, seconds, fields, where, elapsed):
+    """작업 단계 진행·성공·실패·중단."""
     if result == "RUNNING":
         return _join(f"{_stage(stage) or '다음 단계'} 시작", elapsed)
     if result == "SUCCEEDED":
@@ -101,20 +131,11 @@ def describe(stage, result, seconds, fields):
     if result == "STOPPED":
         reason = fields.get("reason")
         return _join("작업 중단", STOPS.get(reason) or _code(reason), where, elapsed)
-    if result == "AUTH_REJECTED":
-        return _join("서버가 워커 인증을 거절함 · 워커 종료", _http(fields))
-    if result in ("CLAIM_REJECTED", "CLAIM_RETRY"):
-        # 401·403만 AUTH_REJECTED로 끝나고, 그 밖의 거절(배포 중 404 등)·일시 오류는 잠시 뒤 다시 가져온다.
-        count = fields.get("retry")
-        return _join(
-            "작업 가져오기 거절됨"
-            if result == "CLAIM_REJECTED"
-            else "작업 가져오기 실패",
-            _http(fields),
-            f"잠시 뒤 다시 시도({count}번째)"
-            if type(count) is int
-            else "잠시 뒤 다시 시도",
-        )
+    return None
+
+
+def _describe_notice(result, where):
+    """보고·기록·정리 경고."""
     if result == "INVALID_CLAIM":
         return "받은 작업 정보가 잘못돼 실패로 보고"
     if result == "REPORT_UNCERTAIN":

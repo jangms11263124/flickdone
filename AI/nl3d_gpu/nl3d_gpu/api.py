@@ -27,11 +27,18 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def tls_context():
+    # create_default_context는 인증서·호스트 이름을 검증한다. 최소 버전만 명시한다.
+    context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    return context
+
+
 def opener():
     return urllib.request.build_opener(
         urllib.request.ProxyHandler({}),
         NoRedirect(),
-        urllib.request.HTTPSHandler(context=ssl.create_default_context()),
+        urllib.request.HTTPSHandler(context=tls_context()),
     )
 
 
@@ -87,7 +94,7 @@ class NestApi:
             raise ApiError(error.code, code) from None
         except (ValueError, TypeError):
             raise ApiError(502, "INVALID_RESPONSE") from None
-        except (OSError, urllib.error.URLError, HTTPException):
+        except (OSError, HTTPException):
             raise ApiError() from None
 
 
@@ -122,7 +129,7 @@ class SignedTransfers:
             raise ApiError(error.code, "TRANSFER_FAILED") from None
         except ConfigurationError:
             raise ApiError(400, "SOURCE_UNREADABLE") from None
-        except (OSError, ValueError, urllib.error.URLError, HTTPException):
+        except (OSError, ValueError, HTTPException):
             raise ApiError() from None
 
     def upload(self, url, path, content_type, checkpoint):
@@ -147,5 +154,5 @@ class SignedTransfers:
             raise ApiError(error.code, "TRANSFER_FAILED") from None
         except ConfigurationError:
             raise ApiError(400, "TRANSFER_FAILED") from None
-        except (OSError, urllib.error.URLError, HTTPException):
+        except (OSError, HTTPException):
             raise ApiError() from None

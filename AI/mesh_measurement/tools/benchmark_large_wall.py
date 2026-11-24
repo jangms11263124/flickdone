@@ -29,9 +29,7 @@ def cgroup_memory():
         result[name] = path.read_text().strip() if path.exists() else None
     path = root / "memory.events"
     result["memory.events"] = (
-        dict(line.split() for line in path.read_text().splitlines())
-        if path.exists()
-        else None
+        dict(map(str.split, path.read_text().splitlines())) if path.exists() else None
     )
     return result
 

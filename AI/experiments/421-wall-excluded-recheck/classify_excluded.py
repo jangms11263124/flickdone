@@ -7,6 +7,8 @@ import trimesh
 import open3d as o3d
 from mesh_measurement.local_wall import face_probes
 
+ROW_DOT = "ij,ij->i"  # 행마다 내적 (np.einsum)
+
 CUT = 0.6  # 재질 벽 WARN 기준(STD_GREY)
 NDOT = -0.5  # 인정 조건
 
@@ -39,7 +41,7 @@ def main():
         ok = np.isfinite(d) & (hit >= 0)
         fn = mesh.face_normals
         dot = np.full(len(d), np.nan)
-        dot[ok] = np.einsum("ij,ij->i", nrm[ok], fn[hit[ok]])
+        dot[ok] = np.einsum(ROW_DOT, nrm[ok], fn[hit[ok]])
         excl = ok & (dot > NDOT) & (d + eps < CUT)
         acc = ok & (dot <= NDOT)
         print(f"\n## {path.split('/')[-1]}  faces={len(mesh.faces)} probes={len(d)}")
@@ -69,7 +71,7 @@ def main():
         d2, hit2 = cast(scene, hp - hn * eps, -hn)
         ok2 = np.isfinite(d2) & (hit2 >= 0)
         dot2 = np.full(len(e), np.nan)
-        dot2[ok2] = np.einsum("ij,ij->i", hn[ok2], fn[hit2[ok2]])
+        dot2[ok2] = np.einsum(ROW_DOT, hn[ok2], fn[hit2[ok2]])
         thick_back = ok2 & (dot2 <= NDOT) & (d2 + eps >= CUT)
         thin_back = ok2 & (dot2 <= NDOT) & (d2 + eps < CUT)
         # 3) 출발점에서 여러 방향(-n 기준 0~40도, 24줄)으로: 마주 보는 면까지 최소 거리
@@ -86,7 +88,7 @@ def main():
             dk, hk = cast(scene, pts[e] + n * eps, dirs)
             okk = np.isfinite(dk) & (hk >= 0)
             dotk = np.full(len(e), np.nan)
-            dotk[okk] = np.einsum("ij,ij->i", nrm[e][okk], fn[hk[okk]])
+            dotk[okk] = np.einsum(ROW_DOT, nrm[e][okk], fn[hk[okk]])
             opp = okk & (dotk <= NDOT)
             worst = np.where(opp, np.minimum(worst, dk + eps), worst)
         order = np.argsort(d[e])

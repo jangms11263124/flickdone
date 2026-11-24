@@ -14,6 +14,8 @@ import trimesh
 import open3d as o3d
 from mesh_measurement.local_wall import face_probes
 
+ROW_DOT = "ij,ij->i"  # 행마다 내적 (np.einsum)
+
 NDOT, EPS = -0.5, 1e-4
 RANK = {"PASS": 0, "WARN": 1, "FAIL": 2}
 RULES = ("OR", "BACK", "CONE", "AND")
@@ -22,7 +24,9 @@ RULES = ("OR", "BACK", "CONE", "AND")
 def verdict(v, fail, warn):
     if v is None or not np.isfinite(v):
         return "PASS"
-    return "FAIL" if v < fail else ("WARN" if v < warn else "PASS")
+    if v < fail:
+        return "FAIL"
+    return "WARN" if v < warn else "PASS"
 
 
 def cast(scene, o, dirs):
@@ -39,18 +43,18 @@ def measure(mesh, warn, cone_deg=40, cone_n=24):
         o3d.core.Tensor(mesh.faces.astype(np.uint32)),
     )
     fn = mesh.face_normals
-    pts, nrm, ids = face_probes(mesh)
+    pts, nrm, _ = face_probes(mesh)
     d, hit = cast(scene, pts - nrm * EPS, -nrm)
     d = d + EPS
     ok = np.isfinite(d) & (hit >= 0)
     dot = np.full(len(d), np.nan)
-    dot[ok] = np.einsum("ij,ij->i", nrm[ok], fn[hit[ok]])
+    dot[ok] = np.einsum(ROW_DOT, nrm[ok], fn[hit[ok]])
     acc = ok & (dot <= NDOT)
     exc = ok & (dot > NDOT) & (d < warn)
     acc_min = float(np.min(d[acc])) if acc.any() else None
     exc_min = float(np.min(d[exc])) if exc.any() else None
     if not exc.any():
-        return acc_min, exc_min, {k: None for k in RULES}, 0
+        return acc_min, exc_min, dict.fromkeys(RULES), 0
     e = np.flatnonzero(exc)
     hp = pts[e] - nrm[e] * d[e][:, None]
     hn = fn[hit[e]]
@@ -58,7 +62,7 @@ def measure(mesh, warn, cone_deg=40, cone_n=24):
     d2 = d2 + EPS
     ok2 = np.isfinite(d2) & (h2 >= 0)
     dot2 = np.full(len(e), np.nan)
-    dot2[ok2] = np.einsum("ij,ij->i", hn[ok2], fn[h2[ok2]])
+    dot2[ok2] = np.einsum(ROW_DOT, hn[ok2], fn[h2[ok2]])
     back = ok2 & (dot2 <= NDOT) & (d2 >= warn)
     worst = np.full(len(e), np.inf)
     n = -nrm[e]
@@ -74,7 +78,7 @@ def measure(mesh, warn, cone_deg=40, cone_n=24):
         dk = dk + EPS
         okk = np.isfinite(dk) & (hk >= 0)
         dotk = np.full(len(e), np.nan)
-        dotk[okk] = np.einsum("ij,ij->i", nrm[e][okk], fn[hk[okk]])
+        dotk[okk] = np.einsum(ROW_DOT, nrm[e][okk], fn[hk[okk]])
         worst = np.where(okk & (dotk <= NDOT), np.minimum(worst, dk), worst)
     cone = np.isfinite(worst) & (worst >= warn)
     resolved = {"OR": back | cone, "BACK": back, "CONE": cone, "AND": back & cone}
@@ -257,17 +261,17 @@ def main():
     for kind, sid, truth, m in rows:
         acc, exc, lefts, ne = measure(m, warn)
         base, before = uncertain(acc, exc, fail, warn)
-        row = dict(
-            kind=kind,
-            id=sid,
-            truth=truth,
-            faces=len(m.faces),
-            acc=acc,
-            exc=exc,
-            wall=base,
-            before=before,
-            nExc=ne,
-        )
+        row = {
+            "kind": kind,
+            "id": sid,
+            "truth": truth,
+            "faces": len(m.faces),
+            "acc": acc,
+            "exc": exc,
+            "wall": base,
+            "before": before,
+            "nExc": ne,
+        }
         for k in RULES:
             row["after_" + k] = uncertain(acc, lefts[k], fail, warn)[1]
             row["viol_" + k] = (

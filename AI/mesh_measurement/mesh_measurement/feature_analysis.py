@@ -77,31 +77,7 @@ def _inspect_feature_geometry(
         if diagnostics["hasSelfIntersection"] is not False:
             raise MeasurementError("FEATURE_DIAGNOSTICS_INCOMPLETE")
         observations = observe_caps(mesh, settings, deadline)
-        result["observations"] = observations
-        if observations:
-            result.update(
-                observationState="OBSERVED",
-                minimumObservedFeatureMm=min(
-                    row["thicknessMm"] for row in observations
-                ),
-                reasonCode="PARTIAL_FEATURE_SCOPE",
-            )
-            attached = [
-                row
-                for row in observations
-                if row["attachment"]["state"] == "ATTACHED_PRISM"
-            ]
-            result["attachedObservationCount"] = len(attached)
-            if attached:
-                result["minimumAttachedFeatureMm"] = min(
-                    row["thicknessMm"] for row in attached
-                )
-            else:
-                result["absenceProfileCandidate"] = box_absence_candidate(
-                    mesh, settings
-                )
-        else:
-            result["reasonCode"] = "NO_SUPPORTED_FEATURE_OBSERVATION"
+        _record_observations(result, mesh, settings, observations)
         check_deadline(deadline)
     except MeasurementError as exc:
         result["reasonCode"] = exc.code
@@ -132,6 +108,26 @@ def _inspect_feature_geometry(
     }
     result["elapsedSeconds"] = time.monotonic() - start
     return result
+
+
+def _record_observations(result, mesh, settings, observations):
+    result["observations"] = observations
+    if not observations:
+        result["reasonCode"] = "NO_SUPPORTED_FEATURE_OBSERVATION"
+        return
+    result.update(
+        observationState="OBSERVED",
+        minimumObservedFeatureMm=min(row["thicknessMm"] for row in observations),
+        reasonCode="PARTIAL_FEATURE_SCOPE",
+    )
+    attached = [
+        row for row in observations if row["attachment"]["state"] == "ATTACHED_PRISM"
+    ]
+    result["attachedObservationCount"] = len(attached)
+    if attached:
+        result["minimumAttachedFeatureMm"] = min(row["thicknessMm"] for row in attached)
+    else:
+        result["absenceProfileCandidate"] = box_absence_candidate(mesh, settings)
 
 
 def inspect_feature_file(

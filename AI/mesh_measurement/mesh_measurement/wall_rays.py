@@ -7,6 +7,8 @@ from .wall_settings import WallMeasurementError
 from .wall_hit_evidence import recover_hit_evidence
 from .vertex_faces import vertex_face_neighbors
 
+ROW_DOT = "ij,ij->i"  # 행마다 내적 (np.einsum)
+
 
 class WallRayScene:
     """One immutable-mesh BVH reused by bounded local batches, not global state."""
@@ -41,6 +43,20 @@ def _prepare_scene(mesh, settings):
     return backend, scene, center, scale, numeric_error
 
 
+def _prepared_scene(mesh, settings, ray_scene, evidence_out, defer_refinement_check):
+    if defer_refinement_check and evidence_out is None:
+        raise WallMeasurementError("WALL_REFINEMENT_EVIDENCE_REQUIRED")
+    if evidence_out is not None:
+        evidence_out.clear()
+    prepared = WallRayScene(mesh, settings) if ray_scene is None else ray_scene
+    if (
+        prepared.mesh is not mesh
+        or prepared.max_numeric_error_mm != settings.max_numeric_error_mm
+    ):
+        raise WallMeasurementError("WALL_SCENE_CONTEXT_MISMATCH")
+    return prepared
+
+
 def ray_thickness(
     mesh,
     points,
@@ -60,16 +76,9 @@ def ray_thickness(
     receives the per-probe mismatch mask and fails only for accepted probes; every
     other caller keeps the all-probe check (S15P31D110-211).
     """
-    if defer_refinement_check and evidence_out is None:
-        raise WallMeasurementError("WALL_REFINEMENT_EVIDENCE_REQUIRED")
-    if evidence_out is not None:
-        evidence_out.clear()
-    prepared = WallRayScene(mesh, settings) if ray_scene is None else ray_scene
-    if (
-        prepared.mesh is not mesh
-        or prepared.max_numeric_error_mm != settings.max_numeric_error_mm
-    ):
-        raise WallMeasurementError("WALL_SCENE_CONTEXT_MISMATCH")
+    prepared = _prepared_scene(
+        mesh, settings, ray_scene, evidence_out, defer_refinement_check
+    )
     backend, scene = prepared.backend, prepared.scene
     scale, center, numeric_error = (
         prepared.scale,
@@ -202,8 +211,8 @@ def _refine_hits(mesh, points, directions, hit_ids, edge_tolerance=0.0):
 def _candidate_distances(mesh, points, directions, hit_ids, edge_tolerance=0.0):
     triangles = mesh.triangles[hit_ids]
     normals = mesh.face_normals[hit_ids]
-    denominator = np.einsum("ij,ij->i", directions, normals)
-    numerator = np.einsum("ij,ij->i", triangles[:, 0] - points, normals)
+    denominator = np.einsum(ROW_DOT, directions, normals)
+    numerator = np.einsum(ROW_DOT, triangles[:, 0] - points, normals)
     distances = np.divide(
         numerator,
         denominator,
@@ -221,11 +230,11 @@ def _inside_triangles(triangles, points, edge_tolerance=0.0):
     edges0 = triangles[:, 1] - triangles[:, 0]
     edges1 = triangles[:, 2] - triangles[:, 0]
     delta = points - triangles[:, 0]
-    dot00 = np.einsum("ij,ij->i", edges0, edges0)
-    dot01 = np.einsum("ij,ij->i", edges0, edges1)
-    dot11 = np.einsum("ij,ij->i", edges1, edges1)
-    dot20 = np.einsum("ij,ij->i", delta, edges0)
-    dot21 = np.einsum("ij,ij->i", delta, edges1)
+    dot00 = np.einsum(ROW_DOT, edges0, edges0)
+    dot01 = np.einsum(ROW_DOT, edges0, edges1)
+    dot11 = np.einsum(ROW_DOT, edges1, edges1)
+    dot20 = np.einsum(ROW_DOT, delta, edges0)
+    dot21 = np.einsum(ROW_DOT, delta, edges1)
     divisor = dot00 * dot11 - dot01**2
     if np.any(divisor <= 0):
         raise WallMeasurementError("ILL_CONDITIONED_HIT_TRIANGLE")
@@ -251,6 +260,6 @@ def _inside_triangles(triangles, points, edge_tolerance=0.0):
 
 def _segment_distances(points, starts, ends):
     edges = ends - starts
-    lengths = np.einsum("ij,ij->i", edges, edges)  # > 0: degenerate faces raised above
-    along = np.clip(np.einsum("ij,ij->i", points - starts, edges) / lengths, 0.0, 1.0)
+    lengths = np.einsum(ROW_DOT, edges, edges)  # > 0: degenerate faces raised above
+    along = np.clip(np.einsum(ROW_DOT, points - starts, edges) / lengths, 0.0, 1.0)
     return np.linalg.norm(points - (starts + along[:, None] * edges), axis=1)

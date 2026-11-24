@@ -71,6 +71,47 @@ def _check_generative(generative):
     return errors
 
 
+def _check_resize(base, op, errors):
+    if op.get("axis") not in ("X", "Y", "Z", "LONGEST"):
+        errors.append((f"{base}.axis", "X·Y·Z·LONGEST 중 하나여야 합니다."))
+    if not isinstance(op.get("keepProportions", True), bool):
+        errors.append((f"{base}.keepProportions", "true·false여야 합니다."))
+
+
+def _check_face(base, op, errors):
+    if not isinstance(op.get("face", "TOP"), str) or op.get("face", "TOP") not in FACES:
+        errors.append(
+            (f"{base}.face", "TOP·BOTTOM·FRONT·BACK·LEFT·RIGHT 중 하나여야 합니다.")
+        )
+
+
+def _check_hole(base, op, errors):
+    through = op.get("through", False)
+    if not isinstance(through, bool):
+        errors.append((f"{base}.through", "true·false여야 합니다."))
+    elif through == ("depthMm" in op):
+        errors.append((f"{base}.depthMm", "depthMm와 through 중 하나만 있어야 합니다."))
+    offset = op.get("offsetMm", {})
+    if (
+        not isinstance(offset, dict)
+        or set(offset) - {"u", "v"}
+        or not all(_number(v) for v in offset.values())
+    ):
+        errors.append((f"{base}.offsetMm", "{ u, v } 숫자여야 합니다."))
+
+
+def _check_limits(base, op, kind, errors):
+    for name, (low, high) in LIMITS.items():
+        if name not in FIELDS[kind]:
+            continue
+        value = op.get(name)
+        if name not in op:
+            if name in REQUIRED[kind]:
+                errors.append((f"{base}.{name}", "값이 필요합니다."))
+        elif not _number(value) or not low <= value <= high:
+            errors.append((f"{base}.{name}", f"{low}~{high} 사이여야 합니다."))
+
+
 def _check_operation(base, op):
     if not isinstance(op, dict) or op.get("op") not in OPS:
         return [
@@ -82,41 +123,14 @@ def _check_operation(base, op):
         for name in op
         if name not in FIELDS[kind]
     ]
+    # 오류 순서(필드·크기/면·구멍·범위)는 계약 응답 순서라 그대로 둔다
     if kind == "RESIZE":
-        if op.get("axis") not in ("X", "Y", "Z", "LONGEST"):
-            errors.append((f"{base}.axis", "X·Y·Z·LONGEST 중 하나여야 합니다."))
-        if not isinstance(op.get("keepProportions", True), bool):
-            errors.append((f"{base}.keepProportions", "true·false여야 합니다."))
-    elif kind != "KEYRING_HOLE" and (
-        not isinstance(op.get("face", "TOP"), str) or op.get("face", "TOP") not in FACES
-    ):
-        errors.append(
-            (f"{base}.face", "TOP·BOTTOM·FRONT·BACK·LEFT·RIGHT 중 하나여야 합니다.")
-        )
+        _check_resize(base, op, errors)
+    elif kind != "KEYRING_HOLE":
+        _check_face(base, op, errors)
     if kind == "HOLE":
-        through = op.get("through", False)
-        if not isinstance(through, bool):
-            errors.append((f"{base}.through", "true·false여야 합니다."))
-        elif through == ("depthMm" in op):
-            errors.append(
-                (f"{base}.depthMm", "depthMm와 through 중 하나만 있어야 합니다.")
-            )
-        offset = op.get("offsetMm", {})
-        if (
-            not isinstance(offset, dict)
-            or set(offset) - {"u", "v"}
-            or not all(_number(v) for v in offset.values())
-        ):
-            errors.append((f"{base}.offsetMm", "{ u, v } 숫자여야 합니다."))
-    for name, (low, high) in LIMITS.items():
-        if name not in FIELDS[kind]:
-            continue
-        value = op.get(name)
-        if name not in op:
-            if name in REQUIRED[kind]:
-                errors.append((f"{base}.{name}", "값이 필요합니다."))
-        elif not _number(value) or not low <= value <= high:
-            errors.append((f"{base}.{name}", f"{low}~{high} 사이여야 합니다."))
+        _check_hole(base, op, errors)
+    _check_limits(base, op, kind, errors)
     return errors
 
 

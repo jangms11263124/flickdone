@@ -500,14 +500,15 @@ try {
       .trim()
       .split('\n');
     const removed = log.filter((line) => line.startsWith('image rm '));
+    let expectedImages = ['backend', 'backend-migration', 'frontend'];
+    if (runExit) {
+      expectedImages = ['backend'];
+    } else if (saveExit || archiveExit) {
+      expectedImages = [];
+    }
     assert.deepEqual(
       removed,
-      (runExit
-        ? ['backend']
-        : saveExit || archiveExit
-          ? []
-          : ['backend', 'backend-migration', 'frontend']
-      ).map((image) => `image rm d110-${image}:aaaaaaaa`),
+      expectedImages.map((image) => `image rm d110-${image}:aaaaaaaa`),
     );
     for (const removedImage of removed) {
       const reference = removedImage.slice('image rm '.length);

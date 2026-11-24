@@ -55,37 +55,11 @@ class Heartbeat:
                         body,
                         timeout=min(5, until - sent),
                     )
-                    if (
-                        not isinstance(value, dict)
-                        or type(value.get("canceled")) is not bool
-                        or (
-                            not value["canceled"]
-                            and not isinstance(value.get("leaseUntil"), str)
-                        )
-                    ):
-                        raise ApiError(502, "INVALID_RESPONSE")
-                    if value["canceled"]:
-                        self.reason = "CANCELED"
-                        raise JobStopped()
-                    try:
-                        stamp = datetime.fromisoformat(
-                            value["leaseUntil"].replace("Z", "+00:00")
-                        )
-                        if stamp.tzinfo is None:
-                            raise ValueError()
-                    except (ValueError, OverflowError):
-                        raise ApiError(502, "INVALID_RESPONSE") from None
-                    # 응답을 받은 시각이 아니라 요청을 보낸 시각을 기준으로 한다.
-                    self.deadline = sent + self.claim["leaseSeconds"]
-                    self.check()
+                    # 응답 확인의 502도 이 try 안에서 다시 시도한다.
+                    self._accept(value, sent)
                     return
                 except ApiError as error:
-                    if error.status in {401, 403}:
-                        self.reason, self.fatal = "CONFIGURATION", True
-                        raise JobStopped() from None
-                    if error.status in {404, 409} or not error.retryable:
-                        self.reason = "ATTEMPT_STALE"
-                        raise JobStopped() from None
+                    self._stop_if_rejected(error)
                     remaining = until - self.clock()
                     if delay > remaining:
                         break
@@ -93,6 +67,34 @@ class Heartbeat:
                         return
                     delay *= 2
             self.check()
+
+    def _accept(self, value, sent):
+        if (
+            not isinstance(value, dict)
+            or type(value.get("canceled")) is not bool
+            or (not value["canceled"] and not isinstance(value.get("leaseUntil"), str))
+        ):
+            raise ApiError(502, "INVALID_RESPONSE")
+        if value["canceled"]:
+            self.reason = "CANCELED"
+            raise JobStopped()
+        try:
+            stamp = datetime.fromisoformat(value["leaseUntil"].replace("Z", "+00:00"))
+            if stamp.tzinfo is None:
+                raise ValueError()
+        except (ValueError, OverflowError):
+            raise ApiError(502, "INVALID_RESPONSE") from None
+        # 응답을 받은 시각이 아니라 요청을 보낸 시각을 기준으로 한다.
+        self.deadline = sent + self.claim["leaseSeconds"]
+        self.check()
+
+    def _stop_if_rejected(self, error):
+        if error.status in {401, 403}:
+            self.reason, self.fatal = "CONFIGURATION", True
+            raise JobStopped() from None
+        if error.status in {404, 409} or not error.retryable:
+            self.reason = "ATTEMPT_STALE"
+            raise JobStopped() from None
 
     def on_stage(self, stage):
         self.check()
