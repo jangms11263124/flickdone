@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import { eq, sql, type SQL } from 'drizzle-orm';
 import type { PoolClient } from 'pg';
-import { sha256Hex } from '../src/auth/auth-crypto';
 import { uuidv7 } from '../src/common/uuid';
 import * as s from '../src/db/schema';
 import { AnalysisPublisher } from '../src/files/analysis-publisher';
@@ -17,6 +16,7 @@ import {
   createOrderAuthHarness,
   type OrderAuthHarness,
 } from './support/order-auth.fixture';
+import { createGuestSession, listenTo } from './support/db-events';
 import { byCodeUnit } from './support/compare';
 
 /**
@@ -65,21 +65,10 @@ describeIfDb('분석 요청 발행기·감시기 (e2e)', () => {
     );
     publisher = harness.app.get(AnalysisPublisher);
     watcher = harness.app.get(AnalysisWatcher);
-    const [session] = await harness.db
-      .insert(s.guestSessions)
-      .values({
-        id: uuidv7(),
-        tokenHash: sha256Hex(randomBytes(32).toString('base64url')),
-        expiresAt: new Date(Date.now() + 86_400_000),
-      })
-      .returning();
-    guestSessionId = session!.id;
-    listener = await harness.db.$client.connect();
-    listener.on('notification', (message) => {
-      if (message.channel === 'analysis_events')
-        notified.push(message.payload ?? '');
-    });
-    await listener.query('LISTEN analysis_events');
+    guestSessionId = await createGuestSession(harness);
+    listener = await listenTo(harness, 'analysis_events', (payload) =>
+      notified.push(payload),
+    );
   }, 60_000);
   afterAll(async () => {
     listener?.release();

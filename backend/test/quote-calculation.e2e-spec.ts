@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { and, count, eq } from 'drizzle-orm';
 import request from 'supertest';
 import * as s from '../src/db/schema';
-import { writePolicySnapshot } from '../src/db/seed/import-policy';
 import { sha256Hex } from '../src/auth/auth-crypto';
 import { PG_POOL } from '../src/db/drizzle.module';
 import { Client, type Pool } from 'pg';
@@ -29,6 +28,7 @@ import { accountChangePatch } from './support/order-account-change';
 import { unresolvedMaterialCases } from './support/quote-review-cases';
 import { reviewResolutionResponseSchema } from '../src/review/review-task.schema';
 import { byCodeUnit } from './support/compare';
+import { createPricedHarness } from './support/priced-harness';
 
 let context: Awaited<ReturnType<typeof createOrderAuthHarness>>;
 const provider = {
@@ -78,11 +78,8 @@ async function reviewTask(quoteId: string) {
 
 describe('156 자동 견적 HTTP·DB 통합', () => {
   beforeAll(async () => {
-    context = await createOrderAuthHarness((builder) =>
+    context = await createPricedHarness((builder) =>
       builder.overrideProvider(ShapeEmbeddingProvider).useValue(provider),
-    );
-    await context.db.transaction((tx) =>
-      writePolicySnapshot(tx, samplePricingPolicy, {}),
     );
   }, 30000);
   afterAll(async () => {
