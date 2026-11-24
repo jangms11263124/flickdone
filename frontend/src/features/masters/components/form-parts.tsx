@@ -77,14 +77,11 @@ export function ChangeSummary({
   labels,
 }: Readonly<{ labels: readonly string[] }>) {
   return (
-    <p
-      role="status"
-      className="rounded-field bg-secondary px-3.5 py-2.5 text-label text-muted-foreground"
-    >
+    <output className="block rounded-field bg-secondary px-3.5 py-2.5 text-label text-muted-foreground">
       {labels.length === 0
         ? '아직 바꾼 내용이 없어요.'
         : `바꾼 항목 ${labels.length}개: ${labels.join(', ')}`}
-    </p>
+    </output>
   );
 }
 

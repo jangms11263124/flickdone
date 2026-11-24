@@ -116,6 +116,37 @@ export function codeError(
   return null;
 }
 
+/** 숫자 칸 읽기 함수를 만든다. 규칙을 어기면 errors[field]에 문구를 넣고 0을 돌려준다 */
+export function numberReader<F extends string>(
+  errors: Partial<Record<F, string>>,
+) {
+  return (field: F, text: string, rule: NumberRule): number => {
+    const result = numberError(text, rule);
+    if (typeof result === 'string') errors[field] = result;
+    return typeof result === 'number' ? result : 0;
+  };
+}
+
+/**
+ * 재질·후공정의 코드와 이름을 검증해 errors에 넣는다. 코드는 추가할 때만 서버 형식으로 맞추고 중복을 본다.
+ * 저장에 쓸 코드를 돌려준다.
+ */
+export function checkCodeAndName(
+  form: { code: string; name: string },
+  mode: 'create' | 'edit',
+  takenCodes: readonly string[],
+  errors: Partial<Record<'code' | 'name', string>>,
+): string {
+  const code = mode === 'create' ? normalizeCode(form.code) : form.code;
+  if (mode === 'create') {
+    const message = codeError(code, takenCodes);
+    if (message) errors.code = message;
+  }
+  const nameMessage = nameError(form.name);
+  if (nameMessage) errors.name = nameMessage;
+  return code;
+}
+
 /** 변경 사유 검증(선택 입력). 오류 문구 또는 null */
 export function noteError(note: string): string | null {
   return note.trim().length > NOTE_MAX

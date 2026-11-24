@@ -2,12 +2,10 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Info, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { useSession } from '@/features/auth/hooks/use-session';
-import { isApiError } from '@/lib/api';
 import { formatKstDateTime } from '@/lib/format';
 import {
   patchFinishes,
@@ -18,7 +16,7 @@ import {
   type Material,
   type Policy,
 } from '../api/masters-api';
-import { usePolicy } from '../hooks/use-policy';
+import { throwIfAuthError, usePolicyScreen } from '../hooks/use-policy-screen';
 import { FinishDialog } from './finish-dialog';
 import { FinishList } from './finish-list';
 import { MaterialDialog } from './material-dialog';
@@ -26,6 +24,7 @@ import { MaterialList } from './material-list';
 import { StatusDialog } from './status-dialog';
 import { MachineDialog } from './machine-dialog';
 import { MachineList } from './machine-list';
+import { PolicyScreenNotices } from './policy-screen-notices';
 
 type OpenDialog =
   | { kind: 'machine'; machine?: MachineProfile }
@@ -47,41 +46,10 @@ const note = (changeNote: string | undefined) =>
  * 저장 1번 = 정책 버전 1개이며 저장하면 바로 견적 엔진에 반영된다.
  */
 export function MastersScreen() {
-  const { user } = useSession();
-  const canEdit = user?.role === 'ADMIN';
-  const { state, reload, replace } = usePolicy();
-  const [dialog, setDialog] = useState<OpenDialog | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { canEdit, state, reload, policy, dialog, notice, open, handlers } =
+    usePolicyScreen<OpenDialog>('바로 견적에 반영돼요.');
   const [tab, setTab] = useState('materials');
-
-  // 401·403은 백오피스 오류 화면(error.tsx)이 안내한다. 이벤트 밖(렌더)에서 던져야 오류 경계가 받는다
-  if (
-    state.status === 'error' &&
-    isApiError(state.error) &&
-    (state.error.status === 401 || state.error.status === 403)
-  ) {
-    throw state.error;
-  }
-
-  const policy = state.status === 'ready' ? state.policy : null;
-  const open = (next: OpenDialog) => {
-    setNotice(null);
-    setDialog(next);
-  };
-  const saved = (next: Policy, message: string) => {
-    replace(next);
-    setDialog(null);
-    setNotice(
-      `${message} 정책 버전 ${formatKstDateTime(next.version)}으로 저장했고 바로 견적에 반영돼요.`,
-    );
-  };
-  const conflict = () => {
-    setDialog(null);
-    setNotice(
-      '최신 정책을 다시 불러왔어요. 바뀐 내용을 확인한 뒤 다시 저장해주세요.',
-    );
-    reload();
-  };
+  throwIfAuthError(state);
 
   return (
     <>
@@ -98,35 +66,15 @@ export function MastersScreen() {
             단가 정책 · 버전 이력
           </Link>
         </div>
-        {!canEdit && (
-          <p className="flex items-start gap-2 rounded-field bg-secondary px-4 py-3 text-label text-muted-foreground">
-            <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            조회만 할 수 있어요. 재질과 후공정, 장비는 관리자만 수정할 수
-            있어요.
-          </p>
-        )}
-        {notice && (
-          <p
-            role="status"
-            className="rounded-field bg-success-bg px-4 py-3 text-label text-success"
-          >
-            {notice}
-          </p>
-        )}
-
-        {state.status === 'loading' && (
-          <p role="status">재질과 후공정, 장비를 불러오는 중이에요.</p>
-        )}
-        {state.status === 'error' && (
-          <div role="alert" className="grid justify-items-start gap-4">
-            <p>
-              {isApiError(state.error) && state.error.status === 404
-                ? '아직 등록된 정책이 없어요.'
-                : '재질과 후공정, 장비를 불러오지 못했어요.'}
-            </p>
-            <Button onClick={reload}>다시 시도</Button>
-          </div>
-        )}
+        <PolicyScreenNotices
+          canEdit={canEdit}
+          readOnlyText="조회만 할 수 있어요. 재질과 후공정, 장비는 관리자만 수정할 수 있어요."
+          notice={notice}
+          state={state}
+          loadingText="재질과 후공정, 장비를 불러오는 중이에요."
+          errorText="재질과 후공정, 장비를 불러오지 못했어요."
+          onRetry={reload}
+        />
 
         {policy && (
           <Tabs.Root value={tab} onValueChange={setTab} className="grid gap-5">
@@ -219,9 +167,7 @@ export function MastersScreen() {
           key={dialog.machine?.code ?? 'new'}
           policy={policy}
           machine={dialog.machine}
-          onClose={() => setDialog(null)}
-          onSaved={saved}
-          onConflict={conflict}
+          {...handlers}
         />
       )}
       {policy && canEdit && dialog?.kind === 'machine-status' && (
@@ -238,9 +184,7 @@ export function MastersScreen() {
               { active: !dialog.machine.active },
             )
           }
-          onClose={() => setDialog(null)}
-          onSaved={saved}
-          onConflict={conflict}
+          {...handlers}
         />
       )}
       {policy && canEdit && dialog?.kind === 'material' && (
@@ -248,9 +192,7 @@ export function MastersScreen() {
           key={dialog.material?.code ?? 'new'}
           policy={policy}
           material={dialog.material}
-          onClose={() => setDialog(null)}
-          onSaved={saved}
-          onConflict={conflict}
+          {...handlers}
         />
       )}
       {policy && canEdit && dialog?.kind === 'finish' && (
@@ -258,27 +200,21 @@ export function MastersScreen() {
           key={dialog.finish?.code ?? 'new'}
           policy={policy}
           finish={dialog.finish}
-          onClose={() => setDialog(null)}
-          onSaved={saved}
-          onConflict={conflict}
+          {...handlers}
         />
       )}
       {policy && canEdit && dialog?.kind === 'material-status' && (
         <MaterialStatusDialog
           policy={policy}
           material={dialog.material}
-          onClose={() => setDialog(null)}
-          onSaved={saved}
-          onConflict={conflict}
+          {...handlers}
         />
       )}
       {policy && canEdit && dialog?.kind === 'finish-status' && (
         <FinishStatusDialog
           policy={policy}
           finish={dialog.finish}
-          onClose={() => setDialog(null)}
-          onSaved={saved}
-          onConflict={conflict}
+          {...handlers}
         />
       )}
     </>

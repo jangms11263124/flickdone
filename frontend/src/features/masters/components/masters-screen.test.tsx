@@ -1,28 +1,33 @@
 // @vitest-environment jsdom
-import { Component, type ReactNode } from 'react';
 import {
-  cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useSessionStore } from '@/features/auth/stores/session-store';
-import { setAccessToken } from '@/lib/api';
-import {
-  apiError,
-  fakeBackend,
-  json,
-  type BackendCall,
-} from '@/lib/api/test-backend';
+import { describe, expect, it } from 'vitest';
+import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
 import type { Policy } from '../api/masters-api';
 import { samplePolicy } from '../test/sample-policy';
 import { MastersScreen } from './masters-screen';
-
-const POLICY = 'GET /api/v1/admin/policy';
-const NEXT_VERSION = '2026-11-04T07:00:00.000Z'; // 한국 시간 2026-11-04 16:00
+import {
+  bodyOf,
+  change,
+  countOf,
+  expectCancelSendsNothing,
+  expectConflictReload,
+  expectErrorClearsOnChange,
+  expectForbiddenReachesBoundary,
+  expectNotSentAndFocused,
+  expectSingleSave,
+  heldResponse,
+  NEXT_VERSION,
+  POLICY,
+  setupPolicyScreenTests,
+  signIn,
+  validationFailed,
+} from './policy-screen.fixtures';
 const savedPolicy = (patch: Partial<Policy>): Policy => ({
   ...samplePolicy,
   ...patch,
@@ -34,37 +39,24 @@ const twoActive: Policy = {
   materials: samplePolicy.materials.map((m) => ({ ...m, active: true })),
 };
 
-const signIn = (role: 'ADMIN' | 'OPERATOR') =>
-  useSessionStore.setState({
-    status: 'authenticated',
-    user: {
-      publicId: 'usr_1',
-      email: 'staff@example.com',
-      role,
-      name: '담당자',
-      phone: null,
-    },
-  });
-const bodyOf = (calls: BackendCall[], key: string) =>
-  calls.find((call) => `${call.method} ${call.path}` === key)?.body;
-const countOf = (calls: BackendCall[], key: string) =>
-  calls.filter((call) => `${call.method} ${call.path}` === key).length;
-const change = (element: HTMLElement, value: string) =>
-  fireEvent.change(element, { target: { value } });
-
-beforeEach(() => {
-  setAccessToken('test-token');
-});
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+setupPolicyScreenTests();
 
 async function openScreen(role: 'ADMIN' | 'OPERATOR' = 'ADMIN') {
   signIn(role);
   render(<MastersScreen />);
   return screen.findByRole('list', { name: '재질 목록' });
+}
+
+async function openAddDialog() {
+  await openScreen();
+  fireEvent.click(screen.getByRole('button', { name: '재질 추가' }));
+  return screen.findByRole('dialog', { name: '재질 추가' });
+}
+
+async function openFinishTab() {
+  await openScreen();
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '후공정 3개' }));
+  await screen.findByRole('list', { name: '후공정 목록' });
 }
 
 describe('재질 · 후공정 화면 조회', () => {
@@ -146,41 +138,11 @@ describe('재질 · 후공정 화면 조회', () => {
   });
 
   it('권한 오류(403)는 화면에서 삼키지 않고 백오피스 오류 화면으로 넘긴다', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    fakeBackend({ [POLICY]: () => apiError(403, 'FORBIDDEN') });
-    class Boundary extends Component<
-      { children: ReactNode },
-      { error: Error | null }
-    > {
-      state = { error: null as Error | null };
-      static getDerivedStateFromError(error: Error) {
-        return { error };
-      }
-      render() {
-        return this.state.error ? (
-          <p>경계가 받음: {this.state.error.name}</p>
-        ) : (
-          this.props.children
-        );
-      }
-    }
-    signIn('ADMIN');
-    render(
-      <Boundary>
-        <MastersScreen />
-      </Boundary>,
-    );
-    expect(await screen.findByText(/경계가 받음: ApiError/)).toBeTruthy();
+    await expectForbiddenReachesBoundary(<MastersScreen />);
   });
 });
 
 describe('재질 추가 · 편집', () => {
-  async function openAddDialog() {
-    await openScreen();
-    fireEvent.click(screen.getByRole('button', { name: '재질 추가' }));
-    return screen.findByRole('dialog', { name: '재질 추가' });
-  }
-
   it('추가하면 baseVersion · 변경 사유와 함께 보내고 새 정책 버전을 반영한다', async () => {
     const created = {
       code: 'TOUGH',
@@ -253,12 +215,15 @@ describe('재질 추가 · 편집', () => {
     expect(
       within(dialog).getByLabelText('코드').getAttribute('aria-invalid'),
     ).toBe('true');
-    expect(document.activeElement).toBe(within(dialog).getByLabelText('코드'));
-    expect(countOf(calls, 'POST /api/v1/admin/materials')).toBe(0);
+    expectNotSentAndFocused(
+      dialog,
+      calls,
+      'POST /api/v1/admin/materials',
+      '코드',
+    );
 
     // 칸을 고치면 그 칸의 오류는 사라진다
-    change(within(dialog).getByLabelText('코드'), 'tough');
-    expect(within(dialog).queryByText('코드를 입력해주세요.')).toBeNull();
+    expectErrorClearsOnChange(dialog, '코드', 'tough', '코드를 입력해주세요.');
   });
 
   it('편집은 바꾼 항목만 PATCH로 보내고, 바꾼 게 없으면 저장할 수 없다', async () => {
@@ -308,27 +273,20 @@ describe('재질 추가 · 편집', () => {
     const calls = fakeBackend({ [POLICY]: () => json(200, samplePolicy) });
     const dialog = await openAddDialog();
     change(within(dialog).getByLabelText('이름'), '버릴 입력');
-    fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(calls.map((c) => c.method)).toEqual(['GET']);
+    await expectCancelSendsNothing(dialog, calls);
   });
 
   it('서버가 400으로 거절하면 해당 칸에 사유를 붙이고 나머지는 안내 영역에 모은다', async () => {
     fakeBackend({
       [POLICY]: () => json(200, samplePolicy),
       'POST /api/v1/admin/materials': () =>
-        json(400, {
-          error: {
-            code: 'VALIDATION_FAILED',
-            message: '정책을 저장할 수 없습니다',
-            details: {
-              fields: [
-                { path: 'materials.0.code', reason: '이미 있음' },
-                { path: 'materials', reason: '활성 재질이 1개 이상 필요' },
-              ],
-            },
-          },
-        }),
+        validationFailed(
+          [
+            { path: 'materials.0.code', reason: '이미 있음' },
+            { path: 'materials', reason: '활성 재질이 1개 이상 필요' },
+          ],
+          '정책을 저장할 수 없습니다',
+        ),
     });
     const dialog = await openAddDialog();
     change(within(dialog).getByLabelText('코드'), 'tough');
@@ -367,31 +325,16 @@ describe('재질 추가 · 편집', () => {
     change(within(dialog).getByLabelText('이름'), '새 이름');
     fireEvent.click(within(dialog).getByRole('button', { name: '저장' }));
 
-    const alert = await within(dialog).findByRole('alert');
-    expect(alert.textContent).toContain('다른 관리자가 먼저 정책을 저장했어요');
-    fireEvent.click(
-      within(alert).getByRole('button', { name: '최신 정책 다시 불러오기' }),
+    await expectConflictReload(dialog, calls, () =>
+      screen.findByRole('list', { name: '재질 목록' }),
     );
-
-    await waitFor(() => expect(countOf(calls, POLICY)).toBe(2));
-    await screen.findByRole('list', { name: '재질 목록' });
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(
-      screen.getByText(/최신 정책을 다시 불러왔어요/).textContent,
-    ).toContain('다시 저장해주세요');
-    expect(
-      screen.getByRole('heading', { level: 1 }).parentElement?.textContent,
-    ).toContain('2026-11-04 16:00');
   });
 
   it('저장하는 동안 버튼을 잠가 같은 저장을 두 번 보내지 않는다', async () => {
-    let release: () => void = () => undefined;
+    const held = heldResponse(() => json(200, savedPolicy({})));
     const calls = fakeBackend({
       [POLICY]: () => json(200, samplePolicy),
-      'PATCH /api/v1/admin/materials': () =>
-        new Promise<Response>((resolve) => {
-          release = () => resolve(json(200, savedPolicy({})));
-        }),
+      'PATCH /api/v1/admin/materials': held.handler,
     });
     await openScreen();
     fireEvent.click(
@@ -399,25 +342,12 @@ describe('재질 추가 · 편집', () => {
     );
     const dialog = await screen.findByRole('dialog', { name: '재질 편집' });
     change(within(dialog).getByLabelText('이름'), '새 이름');
-    const save = within(dialog).getByRole('button', { name: '저장' });
-    fireEvent.click(save);
-    fireEvent.click(save);
-
-    await waitFor(() =>
-      expect(
-        within(dialog).getByRole('button', { name: '저장 중' }),
-      ).toBeTruthy(),
+    await expectSingleSave(
+      dialog,
+      calls,
+      'PATCH /api/v1/admin/materials',
+      held.release,
     );
-    expect(
-      (
-        within(dialog).getByRole('button', {
-          name: '취소',
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
-    expect(countOf(calls, 'PATCH /api/v1/admin/materials')).toBe(1);
-    release();
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });
 
@@ -569,20 +499,15 @@ describe('비활성화 · 다시 활성화', () => {
     fakeBackend({
       [POLICY]: () => json(200, samplePolicy),
       'PATCH /api/v1/admin/finishes': () =>
-        json(400, {
-          error: {
-            code: 'VALIDATION_FAILED',
-            message: '정책을 저장할 수 없습니다',
-            details: {
-              fields: [
-                {
-                  path: 'finishes.PAINT.active',
-                  reason: '필수 후공정은 비활성화할 수 없음',
-                },
-              ],
+        validationFailed(
+          [
+            {
+              path: 'finishes.PAINT.active',
+              reason: '필수 후공정은 비활성화할 수 없음',
             },
-          },
-        }),
+          ],
+          '정책을 저장할 수 없습니다',
+        ),
     });
     await openScreen();
     fireEvent.mouseDown(screen.getByRole('tab', { name: '후공정 3개' }));
@@ -600,12 +525,6 @@ describe('비활성화 · 다시 활성화', () => {
 });
 
 describe('후공정 추가 · 편집', () => {
-  async function openFinishTab() {
-    await openScreen();
-    fireEvent.mouseDown(screen.getByRole('tab', { name: '후공정 3개' }));
-    await screen.findByRole('list', { name: '후공정 목록' });
-  }
-
   it('후공정을 추가하면 비용 방식 · 비용 · 납기를 숫자로 바꿔 보낸다', async () => {
     const created = {
       code: 'COAT',

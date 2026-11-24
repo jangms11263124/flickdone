@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { Component, type ReactNode } from 'react';
 import {
   cleanup,
   fireEvent,
@@ -8,22 +7,29 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useSessionStore } from '@/features/auth/stores/session-store';
-import { setAccessToken } from '@/lib/api';
-import {
-  apiError,
-  fakeBackend,
-  json,
-  type BackendCall,
-} from '@/lib/api/test-backend';
+import { describe, expect, it } from 'vitest';
+import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
 import type { Policy, Settings } from '../api/masters-api';
 import { samplePolicy } from '../test/sample-policy';
 import { PricingScreen } from './pricing-screen';
-
-const POLICY = 'GET /api/v1/admin/policy';
-const SETTING = (key: string) => `PATCH /api/v1/admin/settings/${key}`;
-const NEXT_VERSION = '2026-11-04T07:00:00.000Z'; // 한국 시간 2026-11-04 16:00
+import {
+  bodyOf,
+  change,
+  countOf,
+  expectCancelSendsNothing,
+  expectConflictReload,
+  expectErrorClearsOnChange,
+  expectForbiddenReachesBoundary,
+  expectNotSentAndFocused,
+  expectSingleSave,
+  heldResponse,
+  NEXT_VERSION,
+  POLICY,
+  SETTING,
+  setupPolicyScreenTests,
+  signIn,
+  validationFailed,
+} from './policy-screen.fixtures';
 
 /** 저장 뒤 서버가 돌려주는 새 정책 (설정 일부만 바뀜) */
 const savedWith = (settings: Partial<Settings>): Policy => ({
@@ -40,32 +46,7 @@ const withHolidays: Policy = {
   },
 };
 
-const signIn = (role: 'ADMIN' | 'OPERATOR') =>
-  useSessionStore.setState({
-    status: 'authenticated',
-    user: {
-      publicId: 'usr_1',
-      email: 'staff@example.com',
-      role,
-      name: '담당자',
-      phone: null,
-    },
-  });
-const bodyOf = (calls: BackendCall[], key: string) =>
-  calls.find((call) => `${call.method} ${call.path}` === key)?.body;
-const countOf = (calls: BackendCall[], key: string) =>
-  calls.filter((call) => `${call.method} ${call.path}` === key).length;
-const change = (element: HTMLElement, value: string) =>
-  fireEvent.change(element, { target: { value } });
-
-beforeEach(() => {
-  setAccessToken('test-token');
-});
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+setupPolicyScreenTests();
 
 async function openScreen(role: 'ADMIN' | 'OPERATOR' = 'ADMIN') {
   signIn(role);
@@ -169,31 +150,7 @@ describe('단가 정책 화면 조회', () => {
   });
 
   it('권한 오류(403)는 화면에서 삼키지 않고 백오피스 오류 화면으로 넘긴다', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    fakeBackend({ [POLICY]: () => apiError(403, 'FORBIDDEN') });
-    class Boundary extends Component<
-      { children: ReactNode },
-      { error: Error | null }
-    > {
-      state = { error: null as Error | null };
-      static getDerivedStateFromError(error: Error) {
-        return { error };
-      }
-      render() {
-        return this.state.error ? (
-          <p>경계가 받음: {this.state.error.name}</p>
-        ) : (
-          this.props.children
-        );
-      }
-    }
-    signIn('ADMIN');
-    render(
-      <Boundary>
-        <PricingScreen />
-      </Boundary>,
-    );
-    expect(await screen.findByText(/경계가 받음: ApiError/)).toBeTruthy();
+    await expectForbiddenReachesBoundary(<PricingScreen />);
   });
 });
 
@@ -297,50 +254,44 @@ describe('견적 단가 · 판매 조건 수정', () => {
     expect(
       within(dialog).getByText(/원가에 더하는 이익 비율이에요/),
     ).toBeTruthy();
-    expect(document.activeElement).toBe(
-      within(dialog).getByLabelText('마진율 (%)'),
-    );
-    expect(countOf(calls, SETTING('PRICING'))).toBe(0);
+    expectNotSentAndFocused(dialog, calls, SETTING('PRICING'), '마진율 (%)');
 
     // 칸을 고치면 그 칸의 오류는 사라진다
-    change(within(dialog).getByLabelText('마진율 (%)'), '35');
-    expect(within(dialog).queryByText('1,000 이하로 입력해주세요.')).toBeNull();
+    expectErrorClearsOnChange(
+      dialog,
+      '마진율 (%)',
+      '35',
+      '1,000 이하로 입력해주세요.',
+    );
   });
 
   it('취소하면 서버에 아무것도 보내지 않고 닫는다', async () => {
     const calls = fakeBackend({ [POLICY]: () => json(200, samplePolicy) });
     const dialog = await openDialog(NAME);
     change(within(dialog).getByLabelText('마진율 (%)'), '99');
-    fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(calls.map((c) => c.method)).toEqual(['GET']);
+    await expectCancelSendsNothing(dialog, calls);
   });
 
   it('서버가 400으로 거절하면 해당 칸에 사유를 붙이고 나머지는 안내 영역에 모은다', async () => {
     fakeBackend({
       [POLICY]: () => json(200, samplePolicy),
       [SETTING('PRICING')]: () =>
-        json(400, {
-          error: {
-            code: 'VALIDATION_FAILED',
-            message: '정책을 저장할 수 없습니다',
-            details: {
-              fields: [
-                { path: 'value.vat_rate', reason: '서버가 본 부가세율 오류' },
-                {
-                  path: 'settings.PRICING.default_machine_code',
-                  reason: '활성 장비여야 함',
-                },
-                {
-                  path: 'machineProfiles',
-                  reason: '활성 장비가 1개 이상 필요',
-                },
-                // 다른 키의 오류는 칸에 붙이지 않는다
-                { path: 'settings.RAG.top_k', reason: '다른 설정의 오류' },
-              ],
+        validationFailed(
+          [
+            { path: 'value.vat_rate', reason: '서버가 본 부가세율 오류' },
+            {
+              path: 'settings.PRICING.default_machine_code',
+              reason: '활성 장비여야 함',
             },
-          },
-        }),
+            {
+              path: 'machineProfiles',
+              reason: '활성 장비가 1개 이상 필요',
+            },
+            // 다른 키의 오류는 칸에 붙이지 않는다
+            { path: 'settings.RAG.top_k', reason: '다른 설정의 오류' },
+          ],
+          '정책을 저장할 수 없습니다',
+        ),
     });
     const dialog = await openDialog(NAME);
     change(within(dialog).getByLabelText('마진율 (%)'), '35');
@@ -371,53 +322,20 @@ describe('견적 단가 · 판매 조건 수정', () => {
     change(within(dialog).getByLabelText('마진율 (%)'), '35');
     fireEvent.click(within(dialog).getByRole('button', { name: '저장' }));
 
-    const alert = await within(dialog).findByRole('alert');
-    expect(alert.textContent).toContain('다른 관리자가 먼저 정책을 저장했어요');
-    fireEvent.click(
-      within(alert).getByRole('button', { name: '최신 정책 다시 불러오기' }),
+    await expectConflictReload(dialog, calls, () =>
+      screen.findByRole('region', { name: '이력 보정' }),
     );
-
-    await waitFor(() => expect(countOf(calls, POLICY)).toBe(2));
-    await screen.findByRole('region', { name: '이력 보정' });
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(
-      screen.getByText(/최신 정책을 다시 불러왔어요/).textContent,
-    ).toContain('다시 저장해주세요');
-    expect(
-      screen.getByRole('heading', { level: 1 }).parentElement?.textContent,
-    ).toContain('2026-11-04 16:00');
   });
 
   it('저장하는 동안 버튼을 잠가 같은 저장을 두 번 보내지 않는다', async () => {
-    let release: () => void = () => undefined;
+    const held = heldResponse(() => json(200, savedWith({})));
     const calls = fakeBackend({
       [POLICY]: () => json(200, samplePolicy),
-      [SETTING('PRICING')]: () =>
-        new Promise<Response>((resolve) => {
-          release = () => resolve(json(200, savedWith({})));
-        }),
+      [SETTING('PRICING')]: held.handler,
     });
     const dialog = await openDialog(NAME);
     change(within(dialog).getByLabelText('마진율 (%)'), '35');
-    const save = within(dialog).getByRole('button', { name: '저장' });
-    fireEvent.click(save);
-    fireEvent.click(save);
-
-    await waitFor(() =>
-      expect(
-        within(dialog).getByRole('button', { name: '저장 중' }),
-      ).toBeTruthy(),
-    );
-    expect(
-      (
-        within(dialog).getByRole('button', {
-          name: '취소',
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
-    expect(countOf(calls, SETTING('PRICING'))).toBe(1);
-    release();
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await expectSingleSave(dialog, calls, SETTING('PRICING'), held.release);
   });
 });
 
@@ -456,27 +374,16 @@ describe('이력 보정 수정', () => {
     expect(
       within(dialog).getByText('보정 계수 하한 이상이어야 해요.'),
     ).toBeTruthy();
-    expect(document.activeElement).toBe(
-      within(dialog).getByLabelText('보정 계수 상한'),
-    );
-    expect(countOf(calls, SETTING('RAG'))).toBe(0);
+    expectNotSentAndFocused(dialog, calls, SETTING('RAG'), '보정 계수 상한');
   });
 
   it('서버의 clamp_max 오류를 상한 칸에 붙인다', async () => {
     fakeBackend({
       [POLICY]: () => json(200, samplePolicy),
       [SETTING('RAG')]: () =>
-        json(400, {
-          error: {
-            code: 'VALIDATION_FAILED',
-            message: 'x',
-            details: {
-              fields: [
-                { path: 'value.clamp_max', reason: 'clamp_min 이상이어야 함' },
-              ],
-            },
-          },
-        }),
+        validationFailed([
+          { path: 'value.clamp_max', reason: 'clamp_min 이상이어야 함' },
+        ]),
     });
     const dialog = await openDialog(NAME);
     change(within(dialog).getByLabelText('참고할 이력 수 (건)'), '6');

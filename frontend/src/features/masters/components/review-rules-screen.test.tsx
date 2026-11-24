@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { Component, type ReactNode } from 'react';
 import {
   cleanup,
   fireEvent,
@@ -8,22 +7,27 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useSessionStore } from '@/features/auth/stores/session-store';
-import { setAccessToken } from '@/lib/api';
-import {
-  apiError,
-  fakeBackend,
-  json,
-  type BackendCall,
-} from '@/lib/api/test-backend';
+import { describe, expect, it } from 'vitest';
+import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
 import type { Policy, Settings } from '../api/masters-api';
 import { samplePolicy } from '../test/sample-policy';
 import { ReviewRulesScreen } from './review-rules-screen';
-
-const POLICY = 'GET /api/v1/admin/policy';
-const SETTING = (key: string) => `PATCH /api/v1/admin/settings/${key}`;
-const NEXT_VERSION = '2026-11-04T07:00:00.000Z'; // 한국 시간 2026-11-04 16:00
+import {
+  bodyOf,
+  change,
+  countOf,
+  expectCancelSendsNothing,
+  expectErrorClearsOnChange,
+  expectForbiddenReachesBoundary,
+  expectNotSentAndFocused,
+  NEXT_VERSION,
+  POLICY,
+  saveAndWaitClosed,
+  SETTING,
+  setupPolicyScreenTests,
+  signIn,
+  validationFailed,
+} from './policy-screen.fixtures';
 
 /** 키워드가 있는 현재 정책. 샘플 정책의 REVIEW는 키워드가 비어 있다 */
 const REVIEW = {
@@ -43,32 +47,7 @@ const savedWith = (settings: Partial<Settings>): Policy => ({
   settings: { ...POLICY_WITH_KEYWORDS.settings, ...settings },
 });
 
-const signIn = (role: 'ADMIN' | 'OPERATOR') =>
-  useSessionStore.setState({
-    status: 'authenticated',
-    user: {
-      publicId: 'usr_1',
-      email: 'staff@example.com',
-      role,
-      name: '담당자',
-      phone: null,
-    },
-  });
-const bodyOf = (calls: BackendCall[], key: string) =>
-  calls.find((call) => `${call.method} ${call.path}` === key)?.body;
-const countOf = (calls: BackendCall[], key: string) =>
-  calls.filter((call) => `${call.method} ${call.path}` === key).length;
-const change = (element: HTMLElement, value: string) =>
-  fireEvent.change(element, { target: { value } });
-
-beforeEach(() => {
-  setAccessToken('test-token');
-});
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+setupPolicyScreenTests();
 
 async function openScreen(role: 'ADMIN' | 'OPERATOR' = 'ADMIN') {
   signIn(role);
@@ -164,31 +143,7 @@ describe('검토 조건 화면 조회', () => {
   });
 
   it('권한 오류(403)는 화면에서 삼키지 않고 백오피스 오류 화면으로 넘긴다', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    fakeBackend({ [POLICY]: () => apiError(403, 'FORBIDDEN') });
-    class Boundary extends Component<
-      { children: ReactNode },
-      { error: Error | null }
-    > {
-      state = { error: null as Error | null };
-      static getDerivedStateFromError(error: Error) {
-        return { error };
-      }
-      render() {
-        return this.state.error ? (
-          <p>경계가 받음: {this.state.error.name}</p>
-        ) : (
-          this.props.children
-        );
-      }
-    }
-    signIn('ADMIN');
-    render(
-      <Boundary>
-        <ReviewRulesScreen />
-      </Boundary>,
-    );
-    expect(await screen.findByText(/경계가 받음: ApiError/)).toBeTruthy();
+    await expectForbiddenReachesBoundary(<ReviewRulesScreen />);
   });
 });
 
@@ -237,9 +192,7 @@ describe('검토 조건 수정', () => {
         '바꾼 항목 4개: 검토 금액 기준, 레진 탱크 용량, 되물음 최대 횟수, 치수 허용 비율',
       ),
     ).toBeTruthy();
-    fireEvent.click(saveButton(dialog));
-
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await saveAndWaitClosed(dialog);
     // 고치지 않은 칸과 키워드도 현재 값 그대로 담긴다 (설정은 값 전체를 교체한다)
     expect(bodyOf(calls, SETTING('REVIEW'))).toEqual({
       baseVersion: POLICY_WITH_KEYWORDS.version,
@@ -278,14 +231,20 @@ describe('검토 조건 수정', () => {
       within(dialog).getByText('소수 없이 정수로 입력해주세요.'),
     ).toBeTruthy();
     // 화면 위쪽 칸(검토 수량 기준)부터 포커스한다
-    expect(document.activeElement).toBe(
-      within(dialog).getByLabelText('검토 수량 기준 (개)'),
+    expectNotSentAndFocused(
+      dialog,
+      calls,
+      SETTING('REVIEW'),
+      '검토 수량 기준 (개)',
     );
-    expect(countOf(calls, SETTING('REVIEW'))).toBe(0);
 
     // 칸을 고치면 그 칸의 오류는 사라진다
-    change(within(dialog).getByLabelText('치수 허용 비율 (%)'), '10');
-    expect(within(dialog).queryByText('100 이하로 입력해주세요.')).toBeNull();
+    expectErrorClearsOnChange(
+      dialog,
+      '치수 허용 비율 (%)',
+      '10',
+      '100 이하로 입력해주세요.',
+    );
   });
 
   it('변경 사유가 500자를 넘으면 보내지 않고 알려 준다', async () => {
@@ -304,28 +263,23 @@ describe('검토 조건 수정', () => {
     fakeBackend({
       [POLICY]: () => json(200, POLICY_WITH_KEYWORDS),
       [SETTING('REVIEW')]: () =>
-        json(400, {
-          error: {
-            code: 'VALIDATION_FAILED',
-            message: '정책을 저장할 수 없습니다',
-            details: {
-              fields: [
-                {
-                  path: 'value.resin_tank_mm3',
-                  reason: '서버가 본 탱크 용량 오류',
-                },
-                {
-                  path: 'value.ai_clarification_max_rounds',
-                  reason: '서버가 본 되물음 횟수 오류',
-                },
-                {
-                  path: 'settings.PRICING.default_machine_code',
-                  reason: '기본 장비 오류',
-                },
-              ],
+        validationFailed(
+          [
+            {
+              path: 'value.resin_tank_mm3',
+              reason: '서버가 본 탱크 용량 오류',
             },
-          },
-        }),
+            {
+              path: 'value.ai_clarification_max_rounds',
+              reason: '서버가 본 되물음 횟수 오류',
+            },
+            {
+              path: 'settings.PRICING.default_machine_code',
+              reason: '기본 장비 오류',
+            },
+          ],
+          '정책을 저장할 수 없습니다',
+        ),
     });
     const dialog = await openDialog(NAME);
     change(within(dialog).getByLabelText('검토 수량 기준 (개)'), '50');
@@ -485,9 +439,7 @@ describe('주의 · 금지 키워드 수정', () => {
       within(dialog).getByText('바꾼 항목 2개: 주의 키워드, 금지 키워드'),
     ).toBeTruthy();
     change(within(dialog).getByLabelText('변경 사유 (선택)'), '키워드 정리');
-    fireEvent.click(saveButton(dialog));
-
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await saveAndWaitClosed(dialog);
     expect(bodyOf(calls, SETTING('REVIEW'))).toEqual({
       baseVersion: POLICY_WITH_KEYWORDS.version,
       changeNote: '키워드 정리',
@@ -564,20 +516,12 @@ describe('주의 · 금지 키워드 수정', () => {
     fakeBackend({
       [POLICY]: () => json(200, POLICY_WITH_KEYWORDS),
       [SETTING('REVIEW')]: () =>
-        json(400, {
-          error: {
-            code: 'VALIDATION_FAILED',
-            message: 'x',
-            details: {
-              fields: [
-                {
-                  path: 'value.prohibited_keywords.0',
-                  reason: '서버가 본 금지 키워드 오류',
-                },
-              ],
-            },
+        validationFailed([
+          {
+            path: 'value.prohibited_keywords.0',
+            reason: '서버가 본 금지 키워드 오류',
           },
-        }),
+        ]),
     });
     const dialog = await openDialog(NAME);
     fireEvent.click(within(dialog).getByRole('button', { name: '총기 삭제' }));
@@ -619,9 +563,7 @@ describe('DFM 기준값 수정', () => {
         '바꾼 항목 2개: 벽 두께 제작 불가 기준, 오버행 경고 비율',
       ),
     ).toBeTruthy();
-    fireEvent.click(saveButton(dialog));
-
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await saveAndWaitClosed(dialog);
     expect(bodyOf(calls, SETTING('DFM'))).toEqual({
       baseVersion: POLICY_WITH_KEYWORDS.version,
       value: saved,
@@ -647,30 +589,24 @@ describe('DFM 기준값 수정', () => {
     ).toBeTruthy();
     expect(within(dialog).getByText('10 이하로 입력해주세요.')).toBeTruthy();
     expect(within(dialog).getByText('100 이하로 입력해주세요.')).toBeTruthy();
-    expect(document.activeElement).toBe(
-      within(dialog).getByLabelText('벽 두께 제작 불가 기준 (mm)'),
+    expectNotSentAndFocused(
+      dialog,
+      calls,
+      SETTING('DFM'),
+      '벽 두께 제작 불가 기준 (mm)',
     );
-    expect(countOf(calls, SETTING('DFM'))).toBe(0);
   });
 
   it('서버가 400으로 거절하면 해당 칸에 사유를 붙인다', async () => {
     fakeBackend({
       [POLICY]: () => json(200, POLICY_WITH_KEYWORDS),
       [SETTING('DFM')]: () =>
-        json(400, {
-          error: {
-            code: 'VALIDATION_FAILED',
-            message: 'x',
-            details: {
-              fields: [
-                {
-                  path: 'value.overhang_warn_ratio',
-                  reason: '서버가 본 오버행 오류',
-                },
-              ],
-            },
+        validationFailed([
+          {
+            path: 'value.overhang_warn_ratio',
+            reason: '서버가 본 오버행 오류',
           },
-        }),
+        ]),
     });
     const dialog = await openDialog(NAME);
     change(within(dialog).getByLabelText('오버행 경고 비율 (%)'), '40');
@@ -686,8 +622,6 @@ describe('DFM 기준값 수정', () => {
     });
     const dialog = await openDialog(NAME);
     change(within(dialog).getByLabelText('오버행 경고 비율 (%)'), '99');
-    fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(calls.map((c) => c.method)).toEqual(['GET']);
+    await expectCancelSendsNothing(dialog, calls);
   });
 });

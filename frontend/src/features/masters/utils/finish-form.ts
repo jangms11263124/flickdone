@@ -5,11 +5,9 @@ import type {
   PricingType,
 } from '../api/masters-api';
 import {
-  codeError,
+  checkCodeAndName,
   POLICY_LIMITS,
-  nameError,
-  normalizeCode,
-  numberError,
+  numberReader,
   type NumberRule,
 } from './number-input';
 
@@ -114,19 +112,8 @@ export function validateFinishForm(
   { mode, takenCodes, materials }: ValidationContext,
 ): FinishValidation {
   const errors: FinishErrors = {};
-  const read = (field: FinishField, text: string, rule: NumberRule) => {
-    const result = numberError(text, rule);
-    if (typeof result === 'string') errors[field] = result;
-    return typeof result === 'number' ? result : 0;
-  };
-
-  const code = mode === 'create' ? normalizeCode(form.code) : form.code;
-  if (mode === 'create') {
-    const message = codeError(code, takenCodes);
-    if (message) errors.code = message;
-  }
-  const nameMessage = nameError(form.name);
-  if (nameMessage) errors.name = nameMessage;
+  const read = numberReader(errors);
+  const code = checkCodeAndName(form, mode, takenCodes, errors);
 
   const baseKrw = read('baseKrw', form.baseKrw, BASE_KRW);
   const krwPerCm2 = read('krwPerCm2', form.krwPerCm2, KRW_PER_CM2);

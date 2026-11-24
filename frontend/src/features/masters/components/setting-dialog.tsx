@@ -1,19 +1,10 @@
 'use client';
 
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { focusField } from '@/features/auth/utils/focus-field';
 import {
   patchSetting,
+  saveMeta,
   type EditableSettingKey,
   type Policy,
   type Settings,
@@ -21,7 +12,7 @@ import {
 import { useSaveRequest } from '../hooks/use-save-request';
 import { noteError } from '../utils/number-input';
 import { mapSettingIssues } from '../utils/save-error';
-import { ChangeNoteField, ChangeSummary, SaveFailureAlert } from './form-parts';
+import { EditorDialog } from './editor-dialog';
 
 type Errors<Field extends string> = Partial<Record<Field, string>>;
 
@@ -125,10 +116,7 @@ export function SettingDialog<
       return;
     }
 
-    const meta = {
-      baseVersion: policy.version,
-      ...(note.trim() ? { changeNote: note.trim() } : {}),
-    };
+    const meta = saveMeta(policy.version, note);
     const saved = await run(() => patchSetting(settingKey, meta, result.value));
     if (saved.ok) {
       onSaved(saved.policy, successMessage);
@@ -144,52 +132,27 @@ export function SettingDialog<
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
-      <DialogContent size="wide" aria-busy={pending || undefined}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <form
-          ref={formRef}
-          noValidate
-          onSubmit={submit}
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          <DialogBody className="grid gap-5 py-4">
-            {children({ form, errors, update })}
-
-            <ChangeNoteField
-              value={note}
-              error={noteMessage}
-              onChange={(value) => {
-                setNote(value);
-                setNoteMessage(undefined);
-              }}
-            />
-            <ChangeSummary labels={changed.map((field) => fieldLabel[field])} />
-            <SaveFailureAlert
-              failure={failure}
-              general={general}
-              onReload={onConflict}
-            />
-          </DialogBody>
-          <DialogFooter divider>
-            <Button disabled={pending} onClick={onClose}>
-              취소
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              loading={pending}
-              loadingText="저장 중"
-              disabled={changed.length === 0}
-            >
-              저장
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <EditorDialog
+      title={title}
+      description={description}
+      pending={pending}
+      formRef={formRef}
+      onSubmit={submit}
+      onClose={onClose}
+      note={note}
+      noteMessage={noteMessage}
+      onNoteChange={(value) => {
+        setNote(value);
+        setNoteMessage(undefined);
+      }}
+      summaryLabels={changed.map((field) => fieldLabel[field])}
+      failure={failure}
+      general={general}
+      onConflict={onConflict}
+      submitLabel="저장"
+      submitDisabled={changed.length === 0}
+    >
+      {children({ form, errors, update })}
+    </EditorDialog>
   );
 }
