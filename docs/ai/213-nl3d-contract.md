@@ -462,7 +462,7 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 | `GET /api/v1/model-jobs/active` | 내 진행 중 작업(없으면 `204`). 접수 응답을 놓친 화면이 작업 번호를 되찾는다(6.3) |
 | `GET /api/v1/model-jobs/{publicId}/events` | 변경 신호 SSE(8.1) |
 | `POST /api/v1/model-jobs/{publicId}/accept` | `result.stl`을 MODEL 파일로 등록하고 `fileId`를 돌려준다. 이후 견적 품목으로 쓴다(`POST /quotes` 또는 `POST /quotes/{quoteNo}/items`. 02 화면은 파일 없이 시작해도 '이대로 만들기' 때 빈 견적을 만들어 두므로 그 견적에 품목을 추가한다). 두 번 불러도 같은 `fileId`. **175 구현**: `result.stl`을 새 불변 키 `files/…`로 복사해 단위 `MM` 파일로 등록하고 형상 분석을 건다. 등록한 파일을 지웠으면 새로 등록한다. 다 만들지 않았으면 `409 MODEL_JOB_NOT_SUCCEEDED`, 결과 객체가 없으면 `410 MODEL_JOB_RESULT_GONE` |
-| `GET /api/v1/model-jobs/{publicId}/preview-url` | `baked.glb`·`concept.png`(생성·형태 편집)·`preview.glb` 서명 URL. **175 구현**: `{ previewGlbUrl, bakedGlbUrl | null, conceptImageUrl | null, expiresAt }`(FE 234 제안 형식, 5분) |
+| `GET /api/v1/model-jobs/{publicId}/preview-url` | `baked.glb`·`concept.png`(생성·형태 편집)·`preview.glb` 서명 URL. **175 구현**: `{ previewGlbUrl, conceptImageUrl | null, expiresAt }`(FE 234 제안 형식, 5분. `bakedGlbUrl`은 S15P31D110-452에서 뺐다) |
 
 - 고객이 버린 결과까지 분석하지 않도록 등록은 `accept` 시점을 추천한다.
 - 비회원 허용과 하루 횟수 제한(GPU 비용), 대기열 상한은 NestJS가 정한다.

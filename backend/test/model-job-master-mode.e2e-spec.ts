@@ -296,7 +296,7 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
     expect(urls.previewGlbUrl).toMatch(
       new RegExp(String.raw`model-jobs/${created.jobId}/[^/]+/preview\.glb`),
     );
-    expect(urls.bakedGlbUrl).toBeNull();
+    expect(urls).not.toHaveProperty('bakedGlbUrl');
 
     // 확정: 분석 작업을 새로 돌리지 않고 미리 돌린 결과를 완료로 붙인다
     const { fileId } = modelJobAcceptedSchema.parse(
@@ -331,6 +331,18 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
       .set('Authorization', customer.authorization)
       .expect(200);
     expect(fileView.body).toMatchObject({ analysis: { status: 'SUCCEEDED' } });
+    // 시연 결과도 말로 만든 모델이라 고객은 원본을 받지 못한다(뷰어용 PREVIEW는 받음, S15P31D110-452)
+    const denied = await http()
+      .get(`/api/v1/files/${fileId}/download-url`)
+      .set('Authorization', customer.authorization)
+      .expect(403);
+    expect((denied.body as ErrorBody).error.code).toBe(
+      'FILE_DOWNLOAD_NOT_ALLOWED',
+    );
+    await http()
+      .get(`/api/v1/files/${fileId}/download-url?purpose=PREVIEW`)
+      .set('Authorization', customer.authorization)
+      .expect(200);
 
     // 견적 계산은 분석을 끝까지 마친 이 파일의 모델 사유를 운영자 확인으로 보내지 않는다
     const result = calculateQuoteResult(

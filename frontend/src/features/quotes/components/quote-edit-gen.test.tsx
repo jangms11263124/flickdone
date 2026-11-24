@@ -52,7 +52,6 @@ function renderScreen(
     'GET /api/v1/model-jobs/mjb_1/preview-url': () =>
       json(200, {
         previewGlbUrl: 'https://storage.example/mjb_1/preview.glb',
-        bakedGlbUrl: null,
         conceptImageUrl: null,
         expiresAt: '2099-01-01T00:00:00.000Z',
       }),

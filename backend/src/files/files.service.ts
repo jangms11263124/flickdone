@@ -19,8 +19,10 @@ import {
 } from '../storage/object-storage';
 import { enqueueAnalysis } from './analysis-request';
 import { successfulResults } from './analysis-results';
+import { customerMayDownload, fileDownloadNotAllowed } from './download-lock';
 import {
   FileActors,
+  isStaff,
   lockFileActor,
   ownedBy,
   visibleTo,
@@ -228,7 +230,8 @@ export class FilesService {
 
   /**
    * GET /files/{fileId}/download-url: 서명 GET URL (불변 키). 3D 뷰어용 PREVIEW는 5분, 원본 내려받기(사양서·모델 파일)는 1시간.
-   * PREVIEW면 가장 최근 성공 결과의 미리보기 메시, 없으면 원본. 항상 attachment로 내려받게 한다 (ERD 3.3·3.14, 5차 QA 24번)
+   * PREVIEW면 가장 최근 성공 결과의 미리보기 메시, 없으면 원본. 항상 attachment로 내려받게 한다 (ERD 3.3·3.14, 5차 QA 24번).
+   * 판정 순서: 404 → 410 → 409 → 403 FILE_DOWNLOAD_NOT_ALLOWED (고객이 직접 올리지 않은 파일의 원본, S15P31D110-452)
    */
   async downloadUrl(request: Request, fileId: string, query: unknown) {
     const actor = await this.actors.resolve(request);
@@ -238,6 +241,9 @@ export class FilesService {
     const { file } = row;
     if (file.deletedAt) throw fileDeleted();
     if (!file.storageKey) throw fileNotReady();
+    // 고객은 직접 올린 파일만 원본을 받는다(말로 만든 결과 · 작품 복사본 거절). 뷰어용 PREVIEW는 막지 않는다
+    if (purpose !== 'PREVIEW' && !isStaff(actor) && !customerMayDownload(file))
+      throw fileDownloadNotAllowed();
     const preview =
       purpose === 'PREVIEW' ? await this.previewKey(file.id) : null;
     // 원본·분석 미리보기 모두 같은 Z-up 좌표를 쓴다. 이름이나 저장소 키로 출처를 추측하지 않는다.

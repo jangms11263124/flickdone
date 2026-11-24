@@ -287,11 +287,11 @@ export type ModelJobAccepted = z.infer<typeof modelJobAcceptedSchema>;
 
 /**
  * `GET /model-jobs/{jobId}/preview-url` 응답 (계약 8장). 서명 GET URL은 5분짜리다.
- * 정밀 편집은 GPU 단계가 없어 색 있는 모양(baked.glb)·그림(concept.png)이 null이다
+ * 정밀 편집은 GPU 단계가 없어 그림(concept.png)이 null이다. 색 있는 모양(baked.glb)은 화면이 쓰지 않고
+ * 형상을 그대로 담고 있어 주지 않는다 (S15P31D110-452)
  */
 export const modelJobPreviewUrlsSchema = z.strictObject({
   previewGlbUrl: z.string(),
-  bakedGlbUrl: z.string().nullable(),
   conceptImageUrl: z.string().nullable(),
   expiresAt: z.iso.datetime(),
 });

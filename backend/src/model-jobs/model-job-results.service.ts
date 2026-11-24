@@ -186,7 +186,6 @@ export class ModelJobResultsService {
         status: job.status,
       });
     const preview = resultFile(job, 'PREVIEW');
-    const baked = gpuFileKey(job, 'baked.glb');
     const concept = gpuFileKey(job, 'concept.png');
     const expiresAt = new Date(Date.now() + SIGNED_URL_TTL_SECONDS * 1000);
     const sign = (key: string, contentType: string, name: string) =>
@@ -200,9 +199,6 @@ export class ModelJobResultsService {
         'model/gltf-binary',
         'preview.glb',
       ),
-      bakedGlbUrl: baked
-        ? await sign(baked, 'model/gltf-binary', 'baked.glb')
-        : null,
       conceptImageUrl: concept
         ? await sign(concept, CONTENT_TYPES.PNG, 'concept.png')
         : null,

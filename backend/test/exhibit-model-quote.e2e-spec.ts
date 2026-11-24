@@ -349,6 +349,18 @@ describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
           ),
         );
       expect(jobs).toHaveLength(1);
+
+      // 작품 복사본은 고객 파일이어도 원본을 주지 않는다. 화면용 PREVIEW와 운영자 받기는 그대로 (S15P31D110-452)
+      const download = (auth: string, query = '') =>
+        http()
+          .get(`/api/v1/files/${file.publicId}/download-url${query}`)
+          .set('Authorization', auth);
+      const denied = await download(customer).expect(403);
+      expect((denied.body as ErrorBody).error.code).toBe(
+        'FILE_DOWNLOAD_NOT_ALLOWED',
+      );
+      await download(customer, '?purpose=PREVIEW').expect(200);
+      await download(operator).expect(200);
     });
 
     it('12. 다시 주문하면 새 견적, 파일은 다시 씀 (동시에 눌러도 하나)', async () => {

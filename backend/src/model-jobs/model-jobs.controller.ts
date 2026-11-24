@@ -175,9 +175,9 @@ export class ModelJobsController {
   @Get(':jobId/preview-url')
   @ApiOperation({
     summary:
-      '결과 미리보기 서명 URL (5분): 출력될 모습 preview.glb, AI가 이해한 모습 baked.glb, 그림 concept.png',
+      '결과 미리보기 서명 URL (5분): 출력될 모습 preview.glb, 그림 concept.png',
     description:
-      '다 만든 작업만. 정밀 편집은 GPU 단계가 없어 bakedGlbUrl·conceptImageUrl이 null이다. expiresAt 전에 다시 받는다',
+      '다 만든 작업만. 정밀 편집은 GPU 단계가 없어 conceptImageUrl이 null이다. 색 있는 모양(baked.glb)은 주지 않는다(S15P31D110-452). expiresAt 전에 다시 받는다',
   })
   @ApiOkResponse({
     schema: openApiSchema(modelJobPreviewUrlsSchema, 'output'),

@@ -1202,8 +1202,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * 결과 미리보기 서명 URL (5분): 출력될 모습 preview.glb, AI가 이해한 모습 baked.glb, 그림 concept.png
-     * @description 다 만든 작업만. 정밀 편집은 GPU 단계가 없어 bakedGlbUrl·conceptImageUrl이 null이다. expiresAt 전에 다시 받는다
+     * 결과 미리보기 서명 URL (5분): 출력될 모습 preview.glb, 그림 concept.png
+     * @description 다 만든 작업만. 정밀 편집은 GPU 단계가 없어 conceptImageUrl이 null이다. 색 있는 모양(baked.glb)은 주지 않는다(S15P31D110-452). expiresAt 전에 다시 받는다
      */
     get: operations['ModelJobsController_previewUrls'];
     put?: never;
@@ -3618,7 +3618,7 @@ export interface operations {
           };
         };
       };
-      /** @description FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드·이름 바꾸기) */
+      /** @description FORBIDDEN (X-Requested-With 없음) · FILE_DOWNLOAD_NOT_ALLOWED (고객이 직접 올리지 않은 파일(말로 만든 결과 · 작품 복사본)의 원본. PREVIEW는 허용) */
       403: {
         headers: {
           [name: string]: unknown;
@@ -13901,7 +13901,6 @@ export interface operations {
         content: {
           'application/json': {
             previewGlbUrl: string;
-            bakedGlbUrl: string | null;
             conceptImageUrl: string | null;
             /** Format: date-time */
             expiresAt: string;
