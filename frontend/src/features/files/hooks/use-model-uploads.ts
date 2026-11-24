@@ -214,7 +214,7 @@ export function useModelUploads({
           return fileId ? { key: item.key, fileId } : null;
         }),
     );
-    if (ready.some((item) => item === null)) return null;
+    if (ready.includes(null)) return null;
     return ready.filter(
       (item): item is { key: string; fileId: string } => item !== null,
     );

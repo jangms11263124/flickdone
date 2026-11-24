@@ -36,9 +36,9 @@ function connectorClass(next: ReviewStep) {
  */
 export function ReviewTimeline({
   quote,
-}: {
+}: Readonly<{
   quote: Pick<QuoteSheet, 'status' | 'timeline' | 'rejection'>;
-}) {
+}>) {
   const steps = reviewTimeline(quote);
   return (
     <section

@@ -216,9 +216,9 @@ describe('QuoteStart 말로 만들기 (4차 QA 4번: 견적은 제작 조건 고
 
     // 확정 전에는 넘어가지 않는다
     fireEvent.click(screen.getByRole('button', { name: '제작 조건 고르기' }));
-    expect(
-      screen.getByText('말로 만든 모델을 확정해주세요').getAttribute('role'),
-    ).toBe('status');
+    expect(screen.getAllByRole('status')).toContain(
+      screen.getByText('말로 만든 모델을 확정해주세요'),
+    );
 
     fireEvent.click(proceed);
     // 확정한 모델은 칩으로 남고 고른다. 견적에는 아직 넣지 않는다

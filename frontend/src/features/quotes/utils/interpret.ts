@@ -376,6 +376,19 @@ function coveredByMissing(
   );
 }
 
+/** 모순 물음의 답 앞에 붙일 대상: 품목 물음은 파일 이름, 희망 수령일 물음은 '희망 수령일' */
+function conflictSubject(
+  item: DraftQuoteItem | undefined,
+  field: InterpretResult['conflicts'][number]['field'],
+) {
+  if (item) return item.file.name;
+  return field === 'requestedDueDate' ? '희망 수령일' : null;
+}
+
+function subjectPrefix(subject: string | null | undefined) {
+  return subject ? `${subject}: ` : '';
+}
+
 /**
  * 되물음 목록. 재질 누락은 재질을, 모순은 서버가 준 선택지를 고르게 한다.
  * 칸을 채우면(재질 · 수량) 그 값이 답이 되고, 선택지가 없는 물음은 직접 답한다.
@@ -460,20 +473,14 @@ export function buildAsks(
         selected: picked === date && quote.requestedDueDate === date,
       }));
     }
-    const subject = item
-      ? item.file.name
-      : conflict.field === 'requestedDueDate'
-        ? '희망 수령일'
-        : null;
+    const subject = conflictSubject(item, conflict.field);
     const answered = choices.find((choice) => choice.selected);
     asks.push({
       key,
       itemNo: conflict.itemNo ?? null,
       message: conflict.message,
       choices,
-      answer: answered
-        ? `${subject ? `${subject}: ` : ''}${answered.label}`
-        : null,
+      answer: answered ? `${subjectPrefix(subject)}${answered.label}` : null,
     });
   });
 

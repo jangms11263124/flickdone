@@ -36,7 +36,7 @@ const TOTAL: Record<string, number> = {
 };
 
 /** 스탠다드 그레이 2개 · 도색 · 고정밀(0.05mm) */
-const item = (): DraftQuoteItem => draftQuote().items[0]!;
+const item = (): DraftQuoteItem => draftQuote().items[0];
 
 /**
  * 보낸 재질에 맞춰 그 품목만의 합계(itemTotalWithVat)를 돌려준다. 서버는 안 보낸 품목도 더해 summary가 견적 전체라
@@ -46,7 +46,7 @@ function priced(call: BackendCall) {
   const body = call.body as {
     items: { itemNo: number; materialCode: string }[];
   };
-  const sent = body.items[0]!;
+  const sent = body.items[0];
   return json(200, {
     items: [
       {
@@ -157,7 +157,7 @@ describe('MaterialRows', () => {
 
     expect(countCalls(calls, ESTIMATE)).toBe(3);
     const tough = within(
-      screen.getByRole('radio', { name: /^고강도\(Tough\)/ }).closest('label')!,
+      screen.getByRole('radio', { name: /^고강도\(Tough\)/ }).closest('label')!, // NOSONAR S4325 오탐: 받는 쪽이 null을 받지 않아 지우면 TS2345
     );
     // 고른 스탠다드 그레이는 모델 금액(20,000원), 고강도는 그 차이 (S15P31D110-345)
     expect(screen.getByText('20,000원')).toBeTruthy();
@@ -234,7 +234,7 @@ describe('MaterialRows', () => {
     const calls = fakeBackend({
       [ESTIMATE]: (call) => {
         const code = (call.body as { items: { materialCode: string }[] })
-          .items[0]!.materialCode;
+          .items[0].materialCode;
         if (code === 'TOUGH') {
           toughFails += 1;
           return apiError(500, 'INTERNAL');
@@ -250,7 +250,7 @@ describe('MaterialRows', () => {
 
     expect(screen.getByText('20,000원')).toBeTruthy();
     const row = (name: RegExp) =>
-      within(screen.getByRole('radio', { name }).closest('label')!);
+      within(screen.getByRole('radio', { name }).closest('label')!); // NOSONAR S4325 오탐: 받는 쪽이 null을 받지 않아 지우면 TS2345
     expect(row(/^고강도\(Tough\)/).queryByText(/원$|계산 중/)).toBeNull();
     expect(row(/^스탠다드 화이트/).queryByText(/원$|계산 중/)).toBeNull();
 
@@ -352,7 +352,6 @@ function sentMaterials(calls: BackendCall[]) {
     .filter((c) => `${c.method} ${c.path}` === ESTIMATE)
     .map(
       (c) =>
-        (c.body as { items: { materialCode: string }[] }).items[0]!
-          .materialCode,
+        (c.body as { items: { materialCode: string }[] }).items[0].materialCode,
     );
 }

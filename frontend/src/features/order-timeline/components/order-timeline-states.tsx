@@ -11,7 +11,9 @@ export function TimelineLoading() {
 }
 
 /** 같은 주문으로 다시 부른다. 카드 가운데 실패라 테두리 버튼이다 (docs/ui-rules.md 2.3) */
-export function TimelineLoadError({ onRetry }: { onRetry: () => void }) {
+export function TimelineLoadError({
+  onRetry,
+}: Readonly<{ onRetry: () => void }>) {
   return (
     <div role="alert" className="grid justify-items-center gap-4 py-10">
       <p>상태 이력을 불러오지 못했어요</p>

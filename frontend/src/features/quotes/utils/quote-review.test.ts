@@ -19,7 +19,7 @@ describe('reviewTargetNos', () => {
       review: review([3, 9, 2]),
     });
 
-    expect([...reviewTargetNos(quote)].sort()).toEqual([2, 3]);
+    expect([...reviewTargetNos(quote)].sort((a, b) => a - b)).toEqual([2, 3]);
   });
 
   it('빈 배열이거나 review가 없으면 품목을 고르지 않는다 (견적 전체가 검토 대상)', () => {

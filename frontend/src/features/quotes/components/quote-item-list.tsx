@@ -38,7 +38,7 @@ export function QuoteItemList({
   selectedNo,
   onSelect,
   onRenamed,
-}: QuoteItemListProps) {
+}: Readonly<QuoteItemListProps>) {
   return (
     <section
       aria-labelledby="quote-items-title"

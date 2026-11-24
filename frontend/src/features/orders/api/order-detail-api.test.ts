@@ -72,7 +72,7 @@ describe('결제 · 환불 내역 조회', () => {
     const calls = fakeBackend({
       'GET /api/v1/orders/ORD-1/payments': (call) => {
         const page = Number(
-          new URL(call.path, 'http://x').searchParams.get('page'),
+          new URL(call.path, 'https://x').searchParams.get('page'),
         );
         const items = rows.slice((page - 1) * 100, page * 100);
         return json(200, { items, page, size: 100, total: 101 });
@@ -93,7 +93,7 @@ describe('결제 · 환불 내역 조회', () => {
     const calls = fakeBackend({
       'GET /api/v1/orders/ORD-1/payments': (call) => {
         const page = Number(
-          new URL(call.path, 'http://x').searchParams.get('page'),
+          new URL(call.path, 'https://x').searchParams.get('page'),
         );
         return json(200, {
           items: page === 1 ? [orderPayment()] : [],
@@ -112,11 +112,11 @@ describe('결제 · 환불 내역 조회', () => {
     fakeBackend({
       'GET /api/v1/orders/ORD-1/payments': (call) => {
         const page = Number(
-          new URL(call.path, 'http://x').searchParams.get('page'),
+          new URL(call.path, 'https://x').searchParams.get('page'),
         );
         return page === 1
           ? json(200, {
-              items: Array(100).fill(orderPayment()),
+              items: new Array(100).fill(orderPayment()),
               page,
               size: 100,
               total: 150,

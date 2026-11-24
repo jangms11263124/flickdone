@@ -24,7 +24,10 @@ type QuoteItemDetailProps = {
  * 품목 이름 · 조건은 왼쪽 품목 카드와 같아 되풀이하지 않는다(2026-11-13 치형). 제목은 목록과 상세가 위아래로 쌓이는 좁은 화면에만 보여
  * 골라서 내려온 상세가 어느 품목인지 알리고, 넓은 화면은 화면 읽기 프로그램에만 둔다(고르면 포커스를 옮기는 자리)
  */
-export function QuoteItemDetail({ item, headingRef }: QuoteItemDetailProps) {
+export function QuoteItemDetail({
+  item,
+  headingRef,
+}: Readonly<QuoteItemDetailProps>) {
   return (
     <section
       aria-labelledby="quote-item-title"
@@ -57,7 +60,7 @@ type PriceRowProps = {
 };
 
 /** 오른쪽 견적 금액과 같은 한 줄 (왼쪽 이름 · 오른쪽 금액) */
-function PriceRow({ label, sign, caption, children }: PriceRowProps) {
+function PriceRow({ label, sign, caption, children }: Readonly<PriceRowProps>) {
   return (
     <div className={AMOUNT_ROW}>
       <dt className="text-muted-foreground">
@@ -80,7 +83,7 @@ function PriceRow({ label, sign, caption, children }: PriceRowProps) {
  * 단가 × 수량 − 수량 할인 + 후처리 = 품목 금액을 영수증처럼 위에서 아래로. 원가 · 마진 · 보정 계수는 보이지 않는다 (docs/screens.md 5장 2번).
  * 와이어프레임의 칸 모양은 넓이에 따라 식이 두 줄로 끊겨 한 줄씩 쌓는다 (5장 24번)
  */
-function PriceBreakdown({ item }: { item: QuoteSheetItem }) {
+function PriceBreakdown({ item }: Readonly<{ item: QuoteSheetItem }>) {
   return (
     <section
       aria-labelledby="price-breakdown-title"
@@ -103,10 +106,10 @@ function PriceBreakdown({ item }: { item: QuoteSheetItem }) {
 function PriceRows({
   item,
   price,
-}: {
+}: Readonly<{
   item: QuoteSheetItem;
   price: NonNullable<QuoteSheetItem['price']>;
-}) {
+}>) {
   const line = lineBreakdown(price, item.options.quantity);
   return (
     <>
@@ -135,7 +138,7 @@ function PriceRows({
         <div className={`${AMOUNT_ROW} mt-1 border-t border-border pt-3`}>
           {/* 고객 화면에서 부가세 전 금액은 여기 · 견적 금액 · 금액 자세히에만 있어 기준을 붙인다 (S15P31D110-330) */}
           <dt className="font-semibold">
-            품목 금액
+            품목 금액{/* 띄우지 않고 붙인다 */}
             <span className="block text-caption font-normal text-muted-foreground">
               부가세 전
             </span>
@@ -154,12 +157,21 @@ function PriceRows({
   );
 }
 
+/** 검사한 규칙이 없을 때의 한 줄: 검사하지 못함 · 판정만 제작 어려움 · 문제 없음 */
+function noChecksText(
+  verdict: QuoteSheetItem['dfm']['verdict'],
+  failUnlisted: boolean,
+) {
+  if (verdict === null) return '자동으로 검사하지 못했어요. 운영자가 확인해요.';
+  return failUnlisted ? DFM_FAIL_UNLISTED : '확인할 문제가 없어요.';
+}
+
 /**
  * 규칙별 판정 · 측정값 · 기준값 · 설명 (docs/screens.md 5장 4번 · 9번). 밀폐 공동처럼 있다 · 없다로 재는 규칙은 측정 줄이 없다.
  * 규칙이 비었는데 판정이 제작 어려움이면 '문제 없음'이 아니라 06과 같은 한 줄을 보인다 (docs/ui-rules.md 5.12).
  * 견적을 받은 뒤 몇 초 안에 설명이 AI 문구로 바뀌면(변경 신호로 다시 읽기) 같은 줄의 글만 바꾼다. 출처는 따로 표시하지 않는다 (docs/ui-rules.md 5.10)
  */
-function DfmChecks({ item }: { item: QuoteSheetItem }) {
+function DfmChecks({ item }: Readonly<{ item: QuoteSheetItem }>) {
   const { verdict, checks } = item.dfm;
   // 06과 같게, 판정은 제작 어려움인데 그 규칙이 없으면 목록 위에 한 줄로 알린다 (docs/ui-rules.md 5.12)
   const failUnlisted =
@@ -175,15 +187,7 @@ function DfmChecks({ item }: { item: QuoteSheetItem }) {
       </h3>
       {checks.length === 0 ? (
         <p className="text-body text-muted-foreground">
-          <Sentences
-            text={
-              verdict === null
-                ? '자동으로 검사하지 못했어요. 운영자가 확인해요.'
-                : failUnlisted
-                  ? DFM_FAIL_UNLISTED
-                  : '확인할 문제가 없어요.'
-            }
-          />
+          <Sentences text={noChecksText(verdict, failUnlisted)} />
         </p>
       ) : (
         <>

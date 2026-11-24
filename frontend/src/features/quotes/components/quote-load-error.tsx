@@ -26,10 +26,10 @@ import { cn } from '@/lib/utils';
 export function QuoteLoadError({
   notFound,
   onRetry,
-}: {
+}: Readonly<{
   notFound: boolean;
   onRetry: () => void;
-}) {
+}>) {
   const status = useSessionStore((state) => state.status);
   const pathname = usePathname();
   const router = useRouter();
@@ -145,14 +145,14 @@ function LoadNotice({
   description,
   action,
   secondary,
-}: {
+}: Readonly<{
   tone: keyof typeof TONE_CLASS;
   icon: LucideIcon;
   title: string;
   description: string;
   action: ReactNode;
   secondary: ReactNode;
-}) {
+}>) {
   return (
     <section
       role="alert"
@@ -182,10 +182,10 @@ function LoadNotice({
 function SecondaryLink({
   href,
   children,
-}: {
+}: Readonly<{
   href: string;
   children: ReactNode;
-}) {
+}>) {
   return (
     <Link
       href={href}

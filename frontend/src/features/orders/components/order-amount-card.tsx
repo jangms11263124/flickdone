@@ -48,7 +48,7 @@ export function OrderAmountCard({
   audience = 'operator',
   expectedDueDate = null,
   today = formatKstDate(new Date().toISOString()),
-}: {
+}: Readonly<{
   order: OrderDetail;
   /** 운영자 화면(10)은 audience 없이 불러 기본이 운영자다. 07은 'customer'를 넘긴다 */
   audience?: StatusAudience;
@@ -56,7 +56,7 @@ export function OrderAmountCard({
   expectedDueDate?: string | null;
   /** 오늘(KST 날짜). 지난 예상 발송일은 약속처럼 보이지 않게 숨긴다(제목 아래 한 줄이 늦어짐을 알린다) */
   today?: string;
-}) {
+}>) {
   const titleId = useId();
   // 취소 · 반려된 주문은 더 낼 돈도 받을 물건도 없다. 고객 화면에서는 청구 금액을 크게 두지 않고 납기를 감춘다
   const ended =

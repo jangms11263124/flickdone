@@ -113,8 +113,9 @@ export function useReviseQuote({
           setLocked(result.lock);
           break;
         case 'message':
-          if (!result.canRetry) setStuck(result.message);
-          else setFailure({ signature, message: result.message });
+          if (result.canRetry)
+            setFailure({ signature, message: result.message });
+          else setStuck(result.message);
           if (result.itemNo !== null) onFailedItem(result.itemNo);
           break;
       }
@@ -130,8 +131,7 @@ export function useReviseQuote({
     locked,
     /** 지금 조건으로 보낸 뒤 받은 실패 문구 */
     failure:
-      stuck ??
-      (failure && failure.signature === signature ? failure.message : null),
+      stuck ?? (failure?.signature === signature ? failure.message : null),
     /** 다시 보내도 같은 결과라 주 버튼을 잠근다 */
     stuck: stuck !== null,
     /** 주 버튼: 운영자 확인 대상이면 확인 창부터, 아니면 바로 보낸다 */

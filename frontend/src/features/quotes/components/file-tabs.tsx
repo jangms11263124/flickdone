@@ -102,7 +102,11 @@ export function FileTabs({
               <button
                 type="button"
                 aria-current={selected || undefined}
-                aria-label={`${item.file.name}${label ? ` ${label.text}` : ''}`}
+                aria-label={
+                  label
+                    ? `${item.file.name} ${label.text}`
+                    : `${item.file.name}`
+                }
                 data-item-no={item.itemNo}
                 onClick={() => onSelect(item.itemNo)}
                 className={cn(chipButtonClassName, tabPadding)}

@@ -125,7 +125,7 @@ describe('historyHref', () => {
 
   it('주소로 만든 조건을 다시 읽으면 같다', () => {
     const filters = { status: 'SHIPPED', to: '2026-10-22', q: '0003' } as const;
-    const url = new URL(historyHref('/orders', filters, 4), 'http://x');
+    const url = new URL(historyHref('/orders', filters, 4), 'https://x');
     expect(parseOrderFilters(url.searchParams)).toEqual(filters);
     expect(parsePage(url.searchParams)).toBe(4);
   });

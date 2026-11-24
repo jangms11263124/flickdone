@@ -99,10 +99,9 @@ export function MasterModeAdmin() {
   useEffect(() => {
     if (!analyzing) return;
     const controller = new AbortController();
-    const timer = setInterval(
-      () => void load(controller.signal, false),
-      POLL_MS,
-    );
+    const timer = setInterval(() => {
+      load(controller.signal, false);
+    }, POLL_MS);
     return () => {
       clearInterval(timer);
       controller.abort();
@@ -220,27 +219,33 @@ export function MasterModeAdmin() {
         }
       />
       <div className="grid max-w-3xl gap-6 p-4 md:p-8">
-        {notice && (
+        {notice?.tone === 'error' && (
           <p
-            role={notice.tone === 'error' ? 'alert' : 'status'}
-            className={
-              notice.tone === 'error'
-                ? 'rounded-field bg-danger-bg px-4 py-3 text-label text-danger'
-                : 'rounded-field bg-success-bg px-4 py-3 text-label text-success'
-            }
+            role="alert"
+            className="rounded-field bg-danger-bg px-4 py-3 text-label text-danger"
           >
             {notice.text}
           </p>
         )}
+        {notice?.tone === 'success' && (
+          <output className="block rounded-field bg-success-bg px-4 py-3 text-label text-success">
+            {notice.text}
+          </output>
+        )}
         {state.status === 'loading' && (
-          <p role="status" className="py-10 text-center text-muted-foreground">
+          <output className="block py-10 text-center text-muted-foreground">
             설정을 불러오는 중이에요.
-          </p>
+          </output>
         )}
         {state.status === 'error' && (
           <div role="alert" className="grid justify-items-center gap-4 py-10">
             <p>설정을 불러오지 못했어요.</p>
-            <Button variant="primary" onClick={() => void load()}>
+            <Button
+              variant="primary"
+              onClick={() => {
+                load();
+              }}
+            >
               다시 시도
             </Button>
           </div>
@@ -400,6 +405,12 @@ export function MasterModeAdmin() {
   );
 }
 
+/** 스위치 옆 글자: 바꾸는 동안은 바뀌는 쪽을, 아니면 지금 상태를 보인다 */
+function switchLabel(on: boolean, busy: boolean) {
+  if (busy) return on ? '끄는 중' : '켜는 중';
+  return on ? '켜짐' : '꺼짐';
+}
+
 /** 마스터 모드 켜기 · 끄기 스위치. 지금 상태를 글자(켜짐 · 꺼짐)로도 보인다 */
 function ModeSwitch({
   on,
@@ -415,7 +426,7 @@ function ModeSwitch({
   return (
     <label className="inline-flex items-center gap-3 text-label font-semibold">
       <span className={on ? 'text-primary' : 'text-muted-foreground'}>
-        {busy ? (on ? '끄는 중' : '켜는 중') : on ? '켜짐' : '꺼짐'}
+        {switchLabel(on, busy)}
       </span>
       <button
         type="button"

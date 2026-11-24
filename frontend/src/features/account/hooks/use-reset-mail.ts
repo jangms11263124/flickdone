@@ -28,8 +28,8 @@ export function useResetMail(email: string) {
       try {
         await requestPasswordResetMail(email);
         setSent((count) => count + 1);
-      } catch (failed) {
-        setError(resetMailFailure(failed).message);
+      } catch (error_) {
+        setError(resetMailFailure(error_).message);
       }
       sending.current = false;
     });

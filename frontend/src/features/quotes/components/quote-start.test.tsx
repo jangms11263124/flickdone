@@ -402,9 +402,9 @@ describe('QuoteStart', () => {
 
     // 확정하지 않은 말로 만들기가 있으면 '제작 조건 고르기'는 잠깐 안내만 띄운다
     goNext();
-    expect(
-      screen.getByText('말로 만든 모델을 확정해주세요').getAttribute('role'),
-    ).toBe('status');
+    expect(screen.getAllByRole('status')).toContain(
+      screen.getByText('말로 만든 모델을 확정해주세요'),
+    );
     expect(
       server.calls.find((c) => c.path === '/api/v1/quotes'),
     ).toBeUndefined();

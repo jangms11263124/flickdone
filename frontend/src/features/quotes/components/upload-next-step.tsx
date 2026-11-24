@@ -22,6 +22,34 @@ export type UploadNextStepProps = {
   notice?: string | null;
 };
 
+/** 올리기가 끝난 뒤 상태 줄: 올리지 못한 파일이 있으면 그 안내, 아니면 고르거나 올린 수 */
+function uploadCountText(
+  doneCount: number,
+  selectedCount: number,
+  problemCount: number,
+) {
+  const readyCount = doneCount + selectedCount;
+  if (problemCount > 0) {
+    return readyCount > 0
+      ? `올리지 못한 ${problemCount}개는 빼고 만들어요`
+      : '다시 올리거나 다른 파일을 골라주세요.';
+  }
+  return selectedCount > 0
+    ? `파일 ${readyCount}개를 선택했어요`
+    : `파일 ${doneCount}개를 올렸어요`;
+}
+
+/** 다음 버튼 글: 올리지 못한 파일을 빼고 넘어가면 무엇으로 계속하는지 알린다 */
+function nextLabel(
+  selectedCount: number,
+  problemCount: number,
+  readyCount: number,
+) {
+  if (problemCount > 0 && readyCount > 0)
+    return selectedCount > 0 ? '선택한 파일로 계속' : '올린 파일로 계속';
+  return '제작 조건 고르기';
+}
+
 /**
  * 파일 칸 아래 다음 할 일 (S15P31D110-344). 견적 시작 화면과 제작 조건 화면의 빈 파일 칸이 같이 쓴다: 다 올릴 때까지 기다렸다가 고객이 '제작 조건 고르기'로 넘어간다.
  * 올리지 못한 파일이 있으면 그 파일을 빼고 '올린 파일로 계속'. 견적을 만드는 중 · 실패도 이 자리에 둔다
@@ -51,17 +79,10 @@ export function UploadNextStep({
   }
   const readyCount = doneCount + selectedCount;
   // 만드는 동안에도 버튼을 그대로 두고 처리 중으로만 바꾼다(버튼이 사라지면 키보드 포커스가 페이지 처음으로 돌아간다)
-  const status = creating
-    ? creatingText
-    : busy
-      ? '파일을 올리는 중이에요'
-      : problemCount > 0
-        ? readyCount > 0
-          ? `올리지 못한 ${problemCount}개는 빼고 만들어요`
-          : '다시 올리거나 다른 파일을 골라주세요.'
-        : selectedCount > 0
-          ? `파일 ${readyCount}개를 선택했어요`
-          : `파일 ${doneCount}개를 올렸어요`;
+  let status: string;
+  if (creating) status = creatingText;
+  else if (busy) status = '파일을 올리는 중이에요';
+  else status = uploadCountText(doneCount, selectedCount, problemCount);
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       {/* 만드는 중 문구는 위 상태 영역이 읽어 주므로 여기서는 두 번 읽지 않는다 */}
@@ -73,12 +94,11 @@ export function UploadNextStep({
       </p>
       <div className="ml-auto flex items-center gap-2">
         {/* 노랑은 고객이 할 일 색이다 (docs/ui-rules.md 5.6) */}
-        <p
-          role="status"
-          className={notice ? 'text-caption text-warning' : 'sr-only'}
+        <output
+          className={notice ? 'block text-caption text-warning' : 'sr-only'}
         >
           {notice}
-        </p>
+        </output>
         {/* 아래 형식 · 단위 줄보다 무겁지 않게 작은 버튼 (S15P31D110-370 · -380) */}
         <Button
           variant="primary"
@@ -87,11 +107,7 @@ export function UploadNextStep({
           loading={creating}
           onClick={onNext}
         >
-          {problemCount > 0 && readyCount > 0
-            ? selectedCount > 0
-              ? '선택한 파일로 계속'
-              : '올린 파일로 계속'
-            : '제작 조건 고르기'}
+          {nextLabel(selectedCount, problemCount, readyCount)}
         </Button>
       </div>
     </div>

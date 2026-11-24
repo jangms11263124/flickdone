@@ -104,17 +104,15 @@ const returnToTab = async () => {
 const card = (name: string | RegExp) => screen.getByRole('region', { name });
 const text = (element: HTMLElement) => element.textContent;
 
+async function openRequote() {
+  fireEvent.click(
+    await screen.findByRole('button', { name: '다시 견적 받기' }),
+  );
+  return within(await screen.findByRole('dialog', { name: '다시 견적 받기' }));
+}
+
 describe('07 주문 품목 다시 견적', () => {
   const POST_REQUOTE = `POST /api/v1/orders/${ORDER_NO}/reorder`;
-
-  async function openRequote() {
-    fireEvent.click(
-      await screen.findByRole('button', { name: '다시 견적 받기' }),
-    );
-    return within(
-      await screen.findByRole('dialog', { name: '다시 견적 받기' }),
-    );
-  }
 
   it('취소 주문에서도 선택한 품목만 한 번 보내고 새 견적 편집 화면으로 이동한다', async () => {
     const response = deferred<Response>();
@@ -430,8 +428,8 @@ describe('07 주문 상세 (고객)', () => {
       expect(text(heading)).toBe(title);
       // 예상 납기를 받는 동안은 한 줄을 비워 두어 기다린다
       if (sentence)
-        await waitFor(() =>
-          expect(text(heading.parentElement!)).toContain(sentence),
+        await waitFor(
+          () => expect(text(heading.parentElement!)).toContain(sentence), // NOSONAR S4325 오탐: 받는 쪽이 null을 받지 않아 지우면 TS2345
         );
     },
   );
@@ -1116,7 +1114,7 @@ describe('07 주문 직후 확인 · 예상 납기', () => {
       scroll: false,
     });
     // 할 일(입금)은 입금 계좌 카드, '결제 대기' 배지는 되풀이하지 않는다
-    const head = text(heading.parentElement!);
+    const head = text(heading.parentElement!); // NOSONAR S4325 오탐: 받는 쪽이 null을 받지 않아 지우면 TS2345
     expect(text(card('입금 계좌'))).toContain('1,821,160원을 입금해주세요');
     expect(head).not.toContain('결제 대기');
     await expectNoAxeViolations();
@@ -1124,10 +1122,10 @@ describe('07 주문 직후 확인 · 예상 납기', () => {
     // 화면 읽기 프로그램이 '주문했어요'와 할 일을 바로 읽게 제목으로 포커스를 옮긴다
     expect(document.activeElement).toBe(heading);
     expect(heading.getAttribute('aria-describedby')).toBeTruthy();
-    expect(
-      document.getElementById(heading.getAttribute('aria-describedby')!)
-        ?.textContent,
-    ).toBe('10월 23일 (금)까지 1,821,160원을 입금해주세요');
+    const describedBy = heading.getAttribute('aria-describedby')!; // NOSONAR S4325 오탐: TS2345
+    expect(document.getElementById(describedBy)?.textContent).toBe(
+      '10월 23일 (금)까지 1,821,160원을 입금해주세요',
+    );
 
     // 주소에서 표시가 지워져도 같은 화면에서는 그대로
     navigation.search = '';
@@ -1162,7 +1160,7 @@ describe('07 주문 직후 확인 · 예상 납기', () => {
       expect(text(card('주문 금액'))).toContain('예상 발송11월 10일 (화)'),
     );
     // 제목 아래 'OO쯤 보내드려요'는 뺐다 (QA 후속 2026-11-13)
-    expect(text(heading.parentElement!)).not.toContain('보내드려요');
+    expect(text(heading.parentElement!)).not.toContain('보내드려요'); // NOSONAR S4325 오탐: 받는 쪽이 null을 받지 않아 지우면 TS2345
     const list = calls.find((call) => call.path.startsWith('/api/v1/orders?'));
     const query = new URL(list!.path, 'http://localhost').searchParams;
     expect(query.get('q')).toBe(ORDER_NO);
@@ -1175,12 +1173,12 @@ describe('07 주문 직후 확인 · 예상 납기', () => {
     backend({ [LIST]: () => reply.promise });
     render(<OrderDetail />);
     const heading = await loaded();
-    expect(text(heading.parentElement!)).not.toContain('출력을 시작했어요');
+    expect(text(heading.parentElement!)).not.toContain('출력을 시작했어요'); // NOSONAR S4325 오탐: 받는 쪽이 null을 받지 않아 지우면 TS2345
     await act(async () => reply.resolve(listBody('2026-11-10')));
-    await waitFor(() =>
-      expect(text(heading.parentElement!)).toContain('출력을 시작했어요'),
+    await waitFor(
+      () => expect(text(heading.parentElement!)).toContain('출력을 시작했어요'), // NOSONAR S4325 오탐: 받는 쪽이 null을 받지 않아 지우면 TS2345
     );
-    expect(text(heading.parentElement!)).not.toContain('보내드려요');
+    expect(text(heading.parentElement!)).not.toContain('보내드려요'); // NOSONAR S4325 오탐: 받는 쪽이 null을 받지 않아 지우면 TS2345
   });
 
   it('예상 납기가 오늘보다 지났으면 지난 날짜 대신 늦어지고 있다고 알린다', async () => {
@@ -1191,11 +1189,11 @@ describe('07 주문 직후 확인 · 예상 납기', () => {
     render(<OrderDetail />);
     const heading = await loaded();
     await waitFor(() =>
-      expect(text(heading.parentElement!)).toContain(
-        '예상보다 늦어지고 있어요',
-      ),
+      expect(
+        text(heading.parentElement! /* NOSONAR S4325 오탐: TS2345 */),
+      ).toContain('예상보다 늦어지고 있어요'),
     );
-    expect(text(heading.parentElement!)).not.toContain('11월 4일');
+    expect(text(heading.parentElement!)).not.toContain('11월 4일'); // NOSONAR S4325 오탐: 받는 쪽이 null을 받지 않아 지우면 TS2345
   });
 
   it('예상 납기를 다시 받다 실패하면 보이던 날짜를 그대로 둔다', async () => {
@@ -1222,11 +1220,11 @@ describe('07 주문 직후 확인 · 예상 납기', () => {
     render(<OrderDetail />);
     const heading = await loaded();
     await waitFor(() =>
-      expect(text(heading.parentElement!)).toContain(
-        '10월 21일 (수)에 출력을 시작했어요',
-      ),
+      expect(
+        text(heading.parentElement! /* NOSONAR S4325 오탐: TS2345 */),
+      ).toContain('10월 21일 (수)에 출력을 시작했어요'),
     );
-    expect(text(heading.parentElement!)).not.toContain('쯤 보내드려요');
+    expect(text(heading.parentElement!)).not.toContain('쯤 보내드려요'); // NOSONAR S4325 오탐: 받는 쪽이 null을 받지 않아 지우면 TS2345
   });
 
   it.each([

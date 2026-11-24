@@ -41,11 +41,7 @@ export function NewPasswordFields({
         label={label}
         description={
           // 오류가 있으면 오류만 보인다(같은 말을 두 줄로 되풀이하지 않게). 길이를 채우면 비밀번호 확인 칸처럼 바로 알린다
-          errors.password ? undefined : passwordLongEnough(values.password) ? (
-            <Satisfied>사용할 수 있는 비밀번호예요</Satisfied>
-          ) : (
-            `${PASSWORD_MIN}자 이상 입력해주세요`
-          )
+          errors.password ? undefined : passwordHint(values.password)
         }
         error={errors.password}
       >
@@ -61,11 +57,7 @@ export function NewPasswordFields({
         label={`${label} 확인`}
         description={
           // 제출 뒤 오류가 있으면 오류만 보인다(같은 말을 두 줄로 되풀이하지 않게)
-          errors.passwordConfirm ? undefined : passwordsMatch(values) ? (
-            <Satisfied>비밀번호가 같아요</Satisfied>
-          ) : (
-            passwordsDiffer(values) && <Differ>비밀번호가 달라요</Differ>
-          )
+          errors.passwordConfirm ? undefined : confirmHint(values)
         }
         error={errors.passwordConfirm}
       >
@@ -80,6 +72,19 @@ export function NewPasswordFields({
       </Field>
     </>
   );
+}
+
+/** 첫 칸 안내: 길이를 채우면 바로 알리고, 아니면 최소 길이를 안내한다 */
+function passwordHint(password: string) {
+  if (passwordLongEnough(password))
+    return <Satisfied>사용할 수 있는 비밀번호예요</Satisfied>;
+  return `${PASSWORD_MIN}자 이상 입력해주세요`;
+}
+
+/** 확인 칸 안내: 같으면 같다고, 다르면 다르다고 알린다 */
+function confirmHint(values: NewPasswordValues) {
+  if (passwordsMatch(values)) return <Satisfied>비밀번호가 같아요</Satisfied>;
+  return passwordsDiffer(values) && <Differ>비밀번호가 달라요</Differ>;
 }
 
 /** 제출 전 미리 알림. 색만으로 알리지 않도록 아이콘을 붙인다 */

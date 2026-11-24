@@ -35,10 +35,10 @@ describe('QuoteItemList', () => {
     );
 
     const badgeOf = (name: string) =>
-      itemButton(name).querySelector('[data-slot=badge]');
+      itemButton(name).querySelector<HTMLElement>('[data-slot=badge]');
     expect(badgeOf('part-1.stl')).toBeNull();
     expect(badgeOf('part-2.stl')?.textContent).toBe('경고');
-    expect(badgeOf('part-2.stl')?.getAttribute('data-tone')).toBe('warning');
+    expect(badgeOf('part-2.stl')?.dataset.tone).toBe('warning');
     expect(badgeOf('part-3.stl')?.textContent).toBe('제작 어려움');
     expect(screen.queryByText('제작 가능')).toBeNull();
   });
@@ -64,9 +64,9 @@ describe('QuoteItemList', () => {
     );
 
     const badgeOf = (name: string) =>
-      itemButton(name).querySelector('[data-slot=badge]');
+      itemButton(name).querySelector<HTMLElement>('[data-slot=badge]');
     expect(badgeOf('part-1.stl')?.textContent).toBe('안내');
-    expect(badgeOf('part-1.stl')?.getAttribute('data-tone')).toBe('muted');
+    expect(badgeOf('part-1.stl')?.dataset.tone).toBe('muted');
     expect(badgeOf('part-2.stl')?.textContent).toBe('경고');
     expect(badgeOf('part-3.stl')?.textContent).toBe('경고');
     expect(screen.queryByText('제작 가능')).toBeNull();

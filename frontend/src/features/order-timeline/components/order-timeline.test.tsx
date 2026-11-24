@@ -104,7 +104,7 @@ describe('주문 상태 타임라인 (고객)', () => {
     await renderSample('ORD-SAMPLE-PRINTING', 'customer');
 
     const items = timelineItems();
-    expect(items.map((item) => item.getAttribute('data-node'))).toEqual([
+    expect(items.map((item) => item.dataset.node)).toEqual([
       'event',
       'event',
       'event',
@@ -445,16 +445,12 @@ describe('주문 상태 타임라인 (운영자)', () => {
     await renderSample('ORD-SAMPLE-REMAKE', 'operator');
 
     const rows = historyRows();
-    const rollback = rows.find(
-      (row) => row.getAttribute('data-rollback') === 'true',
-    );
-    const unapplied = rows.find(
-      (row) => row.getAttribute('data-applied') === 'false',
-    );
+    const rollback = rows.find((row) => row.dataset.rollback === 'true');
+    const unapplied = rows.find((row) => row.dataset.applied === 'false');
     const badges = (row: HTMLElement | undefined) =>
-      Array.from(row?.querySelectorAll('[data-slot="badge"]') ?? []).map(
-        (badge) => [badge.textContent, badge.getAttribute('data-tone')],
-      );
+      Array.from(
+        row?.querySelectorAll<HTMLElement>('[data-slot="badge"]') ?? [],
+      ).map((badge) => [badge.textContent, badge.dataset.tone]);
     expect(badges(rollback)).toContainEqual(['재제작 되돌림', 'warning']);
     expect(badges(unapplied)).toContainEqual(['미반영 · 중복 보고', 'neutral']);
   });

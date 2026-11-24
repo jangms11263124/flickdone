@@ -244,7 +244,7 @@ function QuoteEditBody({
     );
     if (!added) return;
     copyOptions.current = null;
-    void updateItem(added.itemNo, pending.patch);
+    updateItem(added.itemNo, pending.patch);
   }, [draft.quote, updateItem]);
   const selected = items.find((i) => i.itemNo === selectedNo) ?? items[0];
   // 바꾼 파일이 품목으로 들어오면 그 탭을 고른다 (렌더 중 상태 맞추기)
@@ -291,7 +291,7 @@ function QuoteEditBody({
   // 품목마다 한 번만 보낸다(저장이 실패해도 다시 보내며 맴돌지 않게).
   const quantityDefaulted = useRef(new Set<number>());
   const fillQuantity = useEffectEvent((itemNo: number) => {
-    void draft.updateItem(itemNo, { quantity: DEFAULT_QUANTITY });
+    draft.updateItem(itemNo, { quantity: DEFAULT_QUANTITY });
   });
   useEffect(() => {
     for (const item of draft.quote?.items ?? []) {
@@ -327,7 +327,7 @@ function QuoteEditBody({
     const old = draftItemsRef.current.find((item) => item.itemNo === oldNo);
     if (old)
       copyOptions.current = { fileId, patch: copyableOptions(old.options) };
-    void draft.removeItem(oldNo).then((result) => {
+    draft.removeItem(oldNo).then((result) => {
       if (result.status !== 'removed' && result.status !== 'gone') return;
       // 누른 '다른 파일로 바꾸기'가 사라져 포커스가 빠졌으면 새로 고른 칩으로 옮긴다(고객이 옮긴 포커스는 두고)
       requestAnimationFrame(() => {
@@ -419,7 +419,7 @@ function QuoteEditBody({
   const discardEmpty = useEffectEvent(() => {
     if (leaving.current) return;
     leaving.current = true;
-    void draft.discardEmpty();
+    draft.discardEmpty();
   });
   useEffect(() => {
     if (emptyQuote) discardEmpty();
@@ -430,7 +430,9 @@ function QuoteEditBody({
       <EditFrame>
         <QuoteLoadError
           {...draft.loadError}
-          onRetry={() => void draft.reload()}
+          onRetry={() => {
+            draft.reload();
+          }}
         />
       </EditFrame>
     );
@@ -438,9 +440,9 @@ function QuoteEditBody({
   if (!draft.quote) {
     return (
       <EditFrame>
-        <p role="status" className="py-12 text-body text-muted-foreground">
+        <output className="block py-12 text-body text-muted-foreground">
           견적을 불러오는 중이에요
-        </p>
+        </output>
       </EditFrame>
     );
   }
@@ -645,7 +647,7 @@ function QuoteEditBody({
                   onRemove={removePrepChip}
                   // 이미 넣은 파일은 견적을 다시 읽고, 더 고른 파일은 칩 이름을 바꾼다 (4차 QA 8번)
                   onRenamed={(key, name) => {
-                    if (key.startsWith('item:')) void draft.reload();
+                    if (key.startsWith('item:')) draft.reload();
                     else uploads.rename(key, name);
                   }}
                   disabled={locked || addingHeld}
@@ -691,7 +693,9 @@ function QuoteEditBody({
                     onSelect={pickItem}
                     onRemove={openRemove}
                     // 이름을 바꾸면 견적을 다시 읽어 탭 · 아래 바 이름을 맞춘다 (4차 QA 8번)
-                    onRenamed={() => void draft.reload()}
+                    onRenamed={() => {
+                      draft.reload();
+                    }}
                     removeDisabled={locked}
                     reviewItemNos={review?.itemNos}
                   />
@@ -831,10 +835,12 @@ function QuoteEditBody({
                         ? totalView.summary.expectedDueDate
                         : null
                     }
-                    onChange={(patch) =>
-                      void draft.updateItem(selected.itemNo, patch)
-                    }
-                    onDueDateChange={(date) => void draft.setDueDate(date)}
+                    onChange={(patch) => {
+                      draft.updateItem(selected.itemNo, patch);
+                    }}
+                    onDueDateChange={(date) => {
+                      draft.setDueDate(date);
+                    }}
                     // 합계 미리보기가 실패하면(한도 등) 재질 금액도 부르지 않아 합계가 한도를 쓰게 한다
                     priceable={priceable(selected.itemNo) && !estimate.failed}
                     selectedPrice={selectedPrice}

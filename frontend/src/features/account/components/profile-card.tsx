@@ -38,6 +38,8 @@ import {
   type ProfileValues,
 } from '../utils/profile-form';
 
+/** 세는 값을 하나 올린다 (상태 갱신 함수) */
+const countUp = (count: number) => count + 1;
 const SAVED_MESSAGE = '저장했어요';
 /** 저장했다는 표시를 두는 시간. 계속 남으면 다음에 열었을 때도 방금 저장한 것처럼 보인다 */
 const SAVED_VISIBLE_MS = 4000;
@@ -114,9 +116,7 @@ export function ProfileCard({ user }: Readonly<{ user: SessionUser }>) {
         )}
       </div>
       {/* 처음부터 있는 알림 영역. 보기로 돌아오며 새로 그린 문구는 화면 읽기 프로그램이 놓칠 수 있다 */}
-      <p role="status" className="sr-only">
-        {saved ? SAVED_MESSAGE : ''}
-      </p>
+      <output className="sr-only">{saved ? SAVED_MESSAGE : ''}</output>
       {editing ? (
         <ProfileForm user={user} formRef={formRef} onDone={finishEditing} />
       ) : (
@@ -244,7 +244,7 @@ function ProfileForm({
           if (failure.field) setErrors({ [failure.field]: failure.message });
           else {
             setFormError(failure.message);
-            setAlerts((count) => count + 1);
+            setAlerts(countUp);
           }
         });
         if (failure.field) focusField(formRef.current, failure.field);

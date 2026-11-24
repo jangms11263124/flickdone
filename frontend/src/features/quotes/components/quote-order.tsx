@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
   type Ref,
 } from 'react';
 import { flushSync } from 'react-dom';
@@ -89,11 +90,13 @@ export function QuoteOrder() {
   return <QuoteOrderLoader key={decoded} quoteNo={decoded} />;
 }
 
-function QuoteOrderLoader({ quoteNo }: { quoteNo: string }) {
+function QuoteOrderLoader({ quoteNo }: Readonly<{ quoteNo: string }>) {
   const router = useRouter();
   const { state, reload, refresh } = useQuoteSheet(quoteNo);
   // 파일 이름을 바꾸면 화면을 비우지 않고 견적서를 다시 읽는다 (4차 QA 8번)
-  const renamed = () => void refresh();
+  const renamed = () => {
+    refresh();
+  };
   const sheetPath = quoteSheetPath(quoteNo);
   const leaving =
     state.status === 'draft' ||
@@ -119,25 +122,32 @@ function QuoteOrderLoader({ quoteNo }: { quoteNo: string }) {
     if (leaving) router.replace(sheetPath);
   }, [leaving, router, sheetPath]);
 
+  let body: ReactNode;
+  if (state.status === 'error') {
+    body = <QuoteLoadError {...state} onRetry={reload} />;
+  } else if (state.status === 'ready' && !leaving) {
+    body = (
+      <div ref={bodyRef} className="contents">
+        <OrderForm
+          quote={state.quote}
+          names={state.names}
+          onRenamed={renamed}
+        />
+      </div>
+    );
+  } else {
+    body = (
+      <output className="block py-12 text-body text-muted-foreground">
+        {leaving ? '견적서로 옮기는 중이에요' : '견적을 불러오는 중이에요'}
+      </output>
+    );
+  }
+
   // 견적서로 옮기는 중에는 04 단계를 켜지 않는다 (05 견적서도 이미 주문한 견적 · DRAFT는 단계 표시를 뺀다)
   return (
     <>
       {!leaving && <QuoteSteps current="order" />}
-      {state.status === 'error' ? (
-        <QuoteLoadError {...state} onRetry={reload} />
-      ) : state.status === 'ready' && !leaving ? (
-        <div ref={bodyRef} className="contents">
-          <OrderForm
-            quote={state.quote}
-            names={state.names}
-            onRenamed={renamed}
-          />
-        </div>
-      ) : (
-        <p role="status" className="py-12 text-body text-muted-foreground">
-          {leaving ? '견적서로 옮기는 중이에요' : '견적을 불러오는 중이에요'}
-        </p>
-      )}
+      {body}
     </>
   );
 }
@@ -146,11 +156,11 @@ function OrderForm({
   quote,
   names,
   onRenamed,
-}: {
+}: Readonly<{
   quote: QuoteSheet;
   names: CatalogNames | null;
   onRenamed: () => void;
-}) {
+}>) {
   const noteId = useId();
   // 화면을 연 채 유효기간이 지나면 주문 확정 대신 새 견적을 안내한다
   const expired = isExpired(quote, useTimePassed(quote.expiresAt));
@@ -445,13 +455,15 @@ function OrderForm({
         {/* 막힌 이유와 합계를 한 묶음으로 둬, 막힌 이유가 비어도 빈 줄 간격이 남지 않는다 */}
         <div className="grid min-w-0 lg:flex lg:flex-1 lg:items-center lg:justify-between lg:gap-4">
           {/* 실패 안내가 떠 있어도 아직 막힌 이유는 따로 보인다 */}
-          <p
+          <output
             id={noteId}
-            role="status"
-            className={cn('text-label text-warning', blocked && 'max-lg:mb-1')}
+            className={cn(
+              'block text-label text-warning',
+              blocked && 'max-lg:mb-1',
+            )}
           >
             {blocked && note}
-          </p>
+          </output>
           {/* 넓은 화면에서 주문 요약 합계가 보이면 숨긴다(자리는 그대로). 휴대폰은 늘 둔다 */}
           <p
             className={cn(
@@ -517,7 +529,7 @@ function OrderItems({
   onToggle,
   disabled,
   onRenamed,
-}: {
+}: Readonly<{
   quote: QuoteSheet;
   names: CatalogNames | null;
   warned: WarnedItem[];
@@ -528,7 +540,7 @@ function OrderItems({
   checked: ReadonlySet<string>;
   onToggle: (key: string, on: boolean) => void;
   disabled: boolean;
-}) {
+}>) {
   const byItem = new Map(warned.map((item) => [item.itemNo, item]));
   const done = checked.size >= total;
   return (
@@ -635,11 +647,11 @@ function WarningCheck({
   warning,
   checked,
   onToggle,
-}: {
+}: Readonly<{
   warning: OrderWarning;
   checked: boolean;
   onToggle: (key: string, on: boolean) => void;
-}) {
+}>) {
   return (
     <label className={CHECK_LABEL}>
       <Checkbox
@@ -673,11 +685,11 @@ function WarningCheck({
 function OrderSummary({
   quote,
   totalRef,
-}: {
+}: Readonly<{
   quote: QuoteSheet;
   /** 넓은 화면 아래 바가 이 합계가 보이는 동안 같은 금액을 숨긴다 */
   totalRef?: Ref<HTMLDivElement>;
-}) {
+}>) {
   const { summary, items } = quote;
   return (
     <section

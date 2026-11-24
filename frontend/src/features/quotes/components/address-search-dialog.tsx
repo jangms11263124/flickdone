@@ -82,12 +82,10 @@ export function AddressSearchDialog({
             event.preventDefault();
           }}
           onCloseAutoFocus={(event) => {
-            const focusAfter =
-              closedBy.current === 'picked'
-                ? focusAfterPick
-                : closedBy.current === 'manual'
-                  ? focusAfterManual
-                  : undefined;
+            let focusAfter: (() => void) | undefined;
+            if (closedBy.current === 'picked') focusAfter = focusAfterPick;
+            else if (closedBy.current === 'manual')
+              focusAfter = focusAfterManual;
             if (!focusAfter) return;
             event.preventDefault();
             focusAfter();
@@ -183,9 +181,9 @@ function PostcodeFrame({
       className="flex min-h-0 flex-1 flex-col px-8 pb-8 max-md:px-6 max-md:pb-6"
     >
       {state === 'loading' && (
-        <p role="status" className="py-4 text-body text-muted-foreground">
+        <output className="block py-4 text-body text-muted-foreground">
           주소 찾기를 불러오는 중이에요
-        </p>
+        </output>
       )}
       {failed && (
         // 광고 차단 · 회사망으로 카카오가 막히면 다시 불러와도 같다. 할 일(직접 입력)을 주 버튼으로 둔다

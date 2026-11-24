@@ -97,7 +97,7 @@ export function initialShipping(
 export function postalCodeInput(value: string): string {
   return value
     .replace(/[０-９]/g, (digit) =>
-      String.fromCharCode(digit.charCodeAt(0) - 0xfee0),
+      String.fromCodePoint((digit.codePointAt(0) ?? 0) - 0xfee0),
     )
     .replace(/\D/g, '')
     .slice(0, 5);
@@ -105,7 +105,8 @@ export function postalCodeInput(value: string): string {
 
 /** 직접 입력한 기본 주소는 한 줄이다. 붙여 넣은 줄바꿈은 띄어쓰기 하나로 바꾼다 */
 export function address1Input(value: string): string {
-  return value.replace(/\s*[\r\n]+\s*/g, ' ');
+  // 줄바꿈이 든 공백 묶음만 띄어쓰기 하나로 바꾼다. 공백 묶음을 한 번만 훑어 긴 입력에서도 선형 시간이다
+  return value.replace(/\s+/g, (run) => (/[\r\n]/.test(run) ? ' ' : run));
 }
 
 /**
@@ -129,8 +130,29 @@ export function validateShipping(
   if (!phone) errors.phone = SHIPPING_MESSAGES.phoneEmpty;
   else if (!isPhoneFormat(phone)) errors.phone = SHIPPING_MESSAGES.phoneFormat;
 
-  const postalCode = values.postalCode.trim();
-  const address1 = values.address1.trim();
+  validateAddress(
+    errors,
+    values.postalCode.trim(),
+    values.address1.trim(),
+    manualAddress,
+  );
+
+  const address2 = values.address2.trim();
+  if (!address2) errors.address2 = SHIPPING_MESSAGES.address2Empty;
+  else if (address2.length > SHIPPING_MAX.address2)
+    errors.address2 = SHIPPING_MESSAGES.tooLong(SHIPPING_MAX.address2);
+  if (values.note.trim().length > SHIPPING_MAX.note)
+    errors.note = SHIPPING_MESSAGES.tooLong(SHIPPING_MAX.note);
+  return errors;
+}
+
+/** 우편번호 · 기본 주소 검증 (validateShipping). 받은 errors에 같은 순서로 더한다 */
+function validateAddress(
+  errors: FieldErrors<ShippingField>,
+  postalCode: string,
+  address1: string,
+  manualAddress: boolean,
+) {
   if (manualAddress) {
     if (!postalCode) errors.postalCode = SHIPPING_MESSAGES.postalCodeEmpty;
     else if (!POSTAL_CODE_PATTERN.test(postalCode))
@@ -143,14 +165,6 @@ export function validateShipping(
   } else if (!POSTAL_CODE_PATTERN.test(postalCode)) {
     errors.postalCode = SHIPPING_MESSAGES.addressAgain;
   }
-
-  const address2 = values.address2.trim();
-  if (!address2) errors.address2 = SHIPPING_MESSAGES.address2Empty;
-  else if (address2.length > SHIPPING_MAX.address2)
-    errors.address2 = SHIPPING_MESSAGES.tooLong(SHIPPING_MAX.address2);
-  if (values.note.trim().length > SHIPPING_MAX.note)
-    errors.note = SHIPPING_MESSAGES.tooLong(SHIPPING_MAX.note);
-  return errors;
 }
 
 /** POST /orders `shipping`. 앞뒤 공백을 빼고, 비운 배송 요청은 보내지 않는다 */

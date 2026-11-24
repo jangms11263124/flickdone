@@ -80,7 +80,7 @@ export function ConditionChangeDialog({
   onRevised,
   onExpired,
   ...props
-}: ConditionChangeDialogProps) {
+}: Readonly<ConditionChangeDialogProps>) {
   const [open, setOpen] = useState(false);
   // 열 때마다 견적서 조건에서 다시 시작한다
   const [session, setSession] = useState(0);
@@ -180,12 +180,12 @@ function CloseConfirm({
   onOpenChange,
   changes,
   onConfirm,
-}: {
+}: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   changes: ConditionChanges;
   onConfirm: () => void;
-}) {
+}>) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="confirm">
@@ -204,6 +204,22 @@ function CloseConfirm({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** 지금 조건의 판정을 받았고 검토 대상일 때만 그 판정 (바꾼 직후 · 계산하는 중에는 감춘다) */
+function currentReview(
+  estimate: ReturnType<typeof useConditionEstimate>,
+  anyChanged: boolean,
+) {
+  return anyChanged && estimate.current && estimate.estimate?.reviewRequired
+    ? estimate.estimate
+    : null;
+}
+
+/** 새 견적을 받을 수 없는 까닭. 받을 수 있으면 null */
+function blockedReasonOf(incomplete: boolean, anyChanged: boolean) {
+  if (incomplete) return '모든 품목의 재질과 수량을 골라주세요';
+  return anyChanged ? null : '조건을 바꾸면 받을 수 있어요';
 }
 
 function ConditionChangeContent({
@@ -240,10 +256,7 @@ function ConditionChangeContent({
   const dueChanged = dueDate !== quote.requestedDueDate;
   const anyChanged = changed.size > 0 || dueChanged;
   // 지금 조건의 판정을 받았고 검토 대상일 때만 (바꾼 직후 · 계산하는 중에는 감춘다)
-  const review =
-    anyChanged && estimate.current && estimate.estimate?.reviewRequired
-      ? estimate.estimate
-      : null;
+  const review = currentReview(estimate, anyChanged);
   const revise = useReviseQuote({
     quote,
     draft,
@@ -272,11 +285,7 @@ function ConditionChangeContent({
   );
   useEffect(() => onLockChange(locked), [locked, onLockChange]);
   // 받을 수 없는 까닭. 버튼 바로 위에 두고 버튼이 읽어 준다
-  const blockedReason = revise.incomplete
-    ? '모든 품목의 재질과 수량을 골라주세요'
-    : anyChanged
-      ? null
-      : '조건을 바꾸면 받을 수 있어요';
+  const blockedReason = blockedReasonOf(revise.incomplete, anyChanged);
   const total = totalView(estimate, quote, anyChanged);
   const revertSelected = () => {
     if (!selected) return;
@@ -429,9 +438,9 @@ function ConditionChangeContent({
         {/* 본문을 내려야 보이면 지나치기 쉬워 합계 바로 위에 둔다 (02 아래 바와 같은 자리) */}
         {review && <ReviewNotice review={review} />}
         {/* 안내는 계산이 끝난 뒤 새로 생겨, 처음부터 있는 영역에서 읽어 준다 (docs/ui-rules.md 10.4) */}
-        <p role="status" className="sr-only">
+        <output className="sr-only">
           {review ? '이대로 바꾸면 운영자 확인이 필요해요' : ''}
-        </p>
+        </output>
         <EstimateTotal
           view={total}
           onRetry={estimate.retry}
@@ -499,12 +508,12 @@ function ItemActions({
   itemChanged,
   onRevert,
   fallbackId,
-}: {
+}: Readonly<{
   itemChanged: boolean;
   onRevert: () => void;
   /** 되돌리면 버튼이 사라지므로 포커스를 옮길 곳(품목 제목) */
   fallbackId: string;
-}) {
+}>) {
   // 누른 버튼이 사라지므로 품목 제목으로 포커스를 옮긴다 (docs/ui-rules.md 10.2)
   const revert = () => {
     flushSync(onRevert);
@@ -524,7 +533,7 @@ function ItemActions({
  * 이대로 바꾸면 운영자 확인으로 넘어간다. 사유는 서버가 보낸 사유의 태그, 설명은 서버 문구 그대로.
  * 운영자가 정한 금액을 다시 정하는 것은 경고가 아니라 태그 대신 안내 문장으로 둔다 (2026-11-19 사용자 결정)
  */
-function ReviewNotice({ review }: { review: QuoteEstimate }) {
+function ReviewNotice({ review }: Readonly<{ review: QuoteEstimate }>) {
   const headingId = useId();
   const { flat, manualPrice } = reviewTags(review.reviewReasons);
   return (
@@ -566,10 +575,10 @@ const LOCKED = {
 function LockedContent({
   locked,
   onReload,
-}: {
+}: Readonly<{
   locked: ConditionLock;
   onReload: () => void;
-}) {
+}>) {
   const text = LOCKED[locked];
   return (
     <DialogContent size="confirm" role="alertdialog">
@@ -600,6 +609,12 @@ function LockedContent({
   );
 }
 
+/** 품목 탭 배지: 검토 대상이 바뀜보다 앞선다 */
+function itemTabLabel(reviewTarget: boolean, changed: boolean) {
+  if (reviewTarget) return { text: '검토 대상', tone: 'warning' } as const;
+  return changed ? ({ text: '바뀜', tone: 'info' } as const) : null;
+}
+
 /**
  * 품목 탭 (02 파일 탭과 같은 모양). 바꾼 품목은 '바뀜', 이대로 바꾸면 검토 대상인 품목은 '검토 대상'.
  * 검토 대상은 배지만 경고색으로 둔다. 탭 바탕까지 칠하면 고른 탭보다 눈에 먼저 들어온다.
@@ -612,14 +627,14 @@ function ItemTabs({
   changed,
   reviewItemNos,
   className,
-}: {
+}: Readonly<{
   quote: QuoteSheet;
   selectedNo: number;
   onSelect: (itemNo: number) => void;
   changed: ReadonlySet<number>;
   reviewItemNos: ReadonlySet<number>;
   className?: string;
-}) {
+}>) {
   const selectedRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     selectedRef.current?.scrollIntoView?.({
@@ -634,11 +649,10 @@ function ItemTabs({
     >
       {quote.items.map((item) => {
         const selected = item.itemNo === selectedNo;
-        const label = reviewItemNos.has(item.itemNo)
-          ? ({ text: '검토 대상', tone: 'warning' } as const)
-          : changed.has(item.itemNo)
-            ? ({ text: '바뀜', tone: 'info' } as const)
-            : null;
+        const label = itemTabLabel(
+          reviewItemNos.has(item.itemNo),
+          changed.has(item.itemNo),
+        );
         return (
           <li key={item.itemNo} className="shrink-0">
             <button

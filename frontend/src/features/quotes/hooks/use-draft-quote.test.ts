@@ -93,7 +93,9 @@ function quoteBackend({
     'PATCH /api/v1/quotes/Q-1': async (call) => {
       await patches.shift()?.opened;
       const body = call.body as QuotePatch;
-      if (body.specFileId !== undefined) {
+      if (body.specFileId === undefined) {
+        server.requestedDueDate = body.requestedDueDate ?? null;
+      } else {
         server.specFile = body.specFileId
           ? { fileId: body.specFileId, name: 'spec.pdf', interpreted: false }
           : null;
@@ -115,8 +117,6 @@ function quoteBackend({
           };
           server.requestedDueDate = '2026-12-01';
         }
-      } else {
-        server.requestedDueDate = body.requestedDueDate ?? null;
       }
       server.baseVersion = nextVersion(server.baseVersion);
       return json(200, structuredClone(server));
@@ -198,8 +198,8 @@ describe('useDraftQuote', () => {
     const { result } = await renderLoaded();
 
     act(() => {
-      void result.current.updateItem(1, { quantity: 10 });
-      void result.current.updateItem(1, { quantity: 20 });
+      result.current.updateItem(1, { quantity: 10 });
+      result.current.updateItem(1, { quantity: 20 });
     });
     expect(firstOptions(result.current.quote)?.quantity).toBe(20);
     // 앞 저장이 끝나기 전에는 다음 저장을 보내지 않는다
@@ -229,7 +229,7 @@ describe('useDraftQuote', () => {
 
     let added: Promise<boolean> | undefined;
     act(() => {
-      void result.current.setDueDate('2099-11-20');
+      result.current.setDueDate('2099-11-20');
       added = result.current.addFile('fil_3');
     });
     // 다시 읽기는 희망일 저장이 처리되기 전에 읽어 예전 날짜(null)를 들고 있다
@@ -256,7 +256,7 @@ describe('useDraftQuote', () => {
     let attached: Promise<void> | undefined;
     act(() => {
       attached = result.current.setSpecFile('fil_spec');
-      void result.current.updateItem(1, { quantity: 9 });
+      result.current.updateItem(1, { quantity: 9 });
     });
     await act(async () => {
       attachSpec.open();
@@ -285,7 +285,7 @@ describe('useDraftQuote', () => {
     let attached: Promise<void> | undefined;
     act(() => {
       attached = result.current.setSpecFile('fil_spec');
-      void result.current.reload();
+      result.current.reload();
     });
     // 다시 읽기는 사양서를 붙이기 전에 읽어 specFile이 null이다
     await waitFor(() =>
@@ -340,7 +340,7 @@ describe('useDraftQuote', () => {
     const { result } = await renderLoaded();
 
     act(() => {
-      void result.current.updateItem(1, { materialCode: 'CLEAR' });
+      result.current.updateItem(1, { materialCode: 'CLEAR' });
     });
     // 저장 전에 화면에 먼저 보인다
     expect(firstOptions(result.current.quote)?.materialCode).toBe('CLEAR');
@@ -358,7 +358,7 @@ describe('useDraftQuote', () => {
     const { result } = await renderLoaded();
 
     act(() => {
-      void result.current.updateItem(1, { materialCode: 'CLEAR' });
+      result.current.updateItem(1, { materialCode: 'CLEAR' });
     });
     await waitFor(() => expect(result.current.saveError).not.toBeNull());
     // 화면은 아직 저장되지 않은 값(CLEAR)이라 미리보기 · 견적 받기를 기다리게 한다

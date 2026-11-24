@@ -41,10 +41,7 @@ export function PasswordCard({ email }: Readonly<{ email: string }>) {
         </Button>
       </div>
       {/* 처음부터 있는 알림 영역. 다시 받기를 눌러도 같은 문구라 횟수를 key로 새로 그려 다시 읽게 한다 */}
-      <div
-        role="status"
-        className="grid gap-1 text-label text-muted-foreground"
-      >
+      <output className="grid gap-1 text-label text-muted-foreground">
         {sent > 0 ? (
           <div key={sent} className="grid gap-1">
             <p className="inline-flex items-start gap-1.5 text-foreground">
@@ -69,7 +66,7 @@ export function PasswordCard({ email }: Readonly<{ email: string }>) {
             보내요.
           </p>
         )}
-      </div>
+      </output>
       {error && (
         <div className="mt-1.5">
           <FormAlert>{error}</FormAlert>

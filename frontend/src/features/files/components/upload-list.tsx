@@ -109,19 +109,13 @@ function UploadRow({
 
       {item.status === 'sending' && (
         <div className="flex items-center gap-3">
-          <div
-            role="progressbar"
+          {/* 막대 모양은 브라우저 기본 대신 바탕 · 채움 색을 직접 칠한다 */}
+          <progress
             aria-label={`${item.name} 보내는 중`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percent}
-            className="h-1.5 flex-1 overflow-hidden rounded-badge bg-secondary"
-          >
-            <div
-              className="h-full bg-primary transition-[width]"
-              style={{ width: `${percent}%` }}
-            />
-          </div>
+            max={100}
+            value={percent}
+            className="h-1.5 flex-1 appearance-none overflow-hidden rounded-badge bg-secondary [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-secondary [&::-webkit-progress-value]:bg-primary [&::-webkit-progress-value]:transition-[width]"
+          />
           <span aria-hidden="true" className="text-caption tabular-nums">
             {percent}%
           </span>

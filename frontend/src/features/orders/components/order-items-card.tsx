@@ -27,7 +27,7 @@ export function OrderItemsCard({
   itemAction,
   onRenamed,
   downloadable = false,
-}: {
+}: Readonly<{
   items: OrderDetail['items'];
   names: CatalogNames | null;
   /** 운영자 화면(10)은 제작 지시를 위해 품목 번호 · DFM 경고 동의 · 외부 참조도 보인다 */
@@ -39,7 +39,7 @@ export function OrderItemsCard({
   onRenamed?: () => void;
   /** 이름 옆에 모델 원본 받기 아이콘을 둔다(고객 · 운영자 주문 상세, 5차 QA 24번) */
   downloadable?: boolean;
-}) {
+}>) {
   const titleId = useId();
   return (
     <section
@@ -154,7 +154,10 @@ function hasCustomerDetail(item: OrderDetail['items'][number]) {
   );
 }
 
-function Detail({ label, children }: { label: string; children: ReactNode }) {
+function Detail({
+  label,
+  children,
+}: Readonly<{ label: string; children: ReactNode }>) {
   return (
     <div className="flex gap-1.5">
       <dt>{label}</dt>

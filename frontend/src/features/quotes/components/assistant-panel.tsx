@@ -7,6 +7,12 @@ import { cn } from '@/lib/utils';
 
 export type AssistantTab = 'chat' | 'conditions';
 
+/** 탭 하나만 보일 때 영역 이름 */
+const TAB_LABEL: Record<AssistantTab, string> = {
+  chat: 'AI 대화',
+  conditions: '제작 조건',
+};
+
 /**
  * 탭 아래 입력창 문구 (와이어프레임 v1.1 02). 모양 글 · 조건 글을 한 칸에 쓴다.
  * 아래 안내는 키 안내만 둔다. '모양 · 조건 모두 여기에 적어요'는 입력창 안 글과 같은 말이라 뺐고, 터치 화면은 안내 줄이 없다 (docs/screens.md 5장 39번)
@@ -87,13 +93,7 @@ export function AssistantPanel({
   };
   return (
     <section
-      aria-label={
-        singleTab === 'chat'
-          ? 'AI 대화'
-          : singleTab === 'conditions'
-            ? '제작 조건'
-            : 'AI 대화 · 제작 조건'
-      }
+      aria-label={singleTab ? TAB_LABEL[singleTab] : 'AI 대화 · 제작 조건'}
       className={cn(
         'relative flex min-h-[30rem] flex-col overflow-clip rounded-board border border-border bg-card lg:min-h-0',
         className,

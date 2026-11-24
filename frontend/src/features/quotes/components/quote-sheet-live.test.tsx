@@ -81,6 +81,28 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/**
+ * jsdom은 배치를 하지 않는다: 휴대폰처럼 검사 카드 아래 '견적 금액'이 읽는 눈높이(256px)에 있고,
+ * grown 글이 화면에 생기면 위 내용이 134px 길어져 그만큼 밀린다고 둔다
+ */
+function layoutSummary(grown: string) {
+  const scrollBy = vi.fn();
+  vi.stubGlobal('scrollBy', scrollBy);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+    function (this: Element) {
+      if (this.id !== 'quote-summary-title') return new DOMRect();
+      const moved = this.ownerDocument.body.textContent?.includes(grown);
+      return DOMRect.fromRect({
+        x: 0,
+        y: moved ? 390 : 256,
+        width: window.innerWidth,
+        height: 28,
+      });
+    },
+  );
+  return scrollBy;
+}
+
 describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo}/events)', () => {
   it('06 검토 중에 승인 신호를 받으면 다시 읽어 05 견적서로 바뀌고, 화면 읽기 프로그램에 알린다', async () => {
     const api = server(inReview());
@@ -195,8 +217,8 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
     const notice = (
       await screen.findByRole('heading', { name: '견적을 드릴 수 없어요' })
     ).closest('section');
-    expect(within(notice!).getByText(reason)).toBeTruthy();
-    expect(within(notice!).getByText('11월 8일 15:40')).toBeTruthy();
+    expect(within(notice!).getByText(reason)).toBeTruthy(); // NOSONAR S4325 오탐: 받는 쪽이 null을 받지 않아 지우면 TS2345
+    expect(within(notice!).getByText('11월 8일 15:40')).toBeTruthy(); // NOSONAR S4325 오탐: 받는 쪽이 null을 받지 않아 지우면 TS2345
     expect(
       screen.queryByText('메일로 보낸 사유를 확인하고 새 견적을 받아주세요.'),
     ).toBeNull();
@@ -269,27 +291,6 @@ describe('QuoteSheet 견적 변경 신호 (docs/api.md 5장 GET /quotes/{quoteNo
     expect(announced()).toEqual(before);
   });
 
-  /**
-   * jsdom은 배치를 하지 않는다: 휴대폰처럼 검사 카드 아래 '견적 금액'이 읽는 눈높이(256px)에 있고,
-   * grown 글이 화면에 생기면 위 내용이 134px 길어져 그만큼 밀린다고 둔다
-   */
-  function layoutSummary(grown: string) {
-    const scrollBy = vi.fn();
-    vi.stubGlobal('scrollBy', scrollBy);
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
-      function (this: Element) {
-        if (this.id !== 'quote-summary-title') return new DOMRect();
-        const moved = this.ownerDocument.body.textContent?.includes(grown);
-        return DOMRect.fromRect({
-          x: 0,
-          y: moved ? 390 : 256,
-          width: window.innerWidth,
-          height: 28,
-        });
-      },
-    );
-    return scrollBy;
-  }
   const AI_ADVICE = '서포트와 표면 후처리 방법을 운영자와 확인해 주세요.';
   const withExplanation = (
     source: 'DEFAULT' | 'AI',

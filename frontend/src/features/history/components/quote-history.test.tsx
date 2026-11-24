@@ -140,7 +140,7 @@ describe('QuoteHistory', () => {
     expect(quoted.textContent).toContain('57,970원');
     expect(quoted.textContent).toContain('주문 가능');
     // 유효기간은 남은 날만, 날짜는 마우스를 올리거나 화면 읽기 프로그램으로
-    expect(quoted.textContent).toMatch(/\d+일 남음 \(2099-10-26까지\)/);
+    expect(quoted.textContent).toMatch(/\d일 남음 \(2099-10-26까지\)/);
     expect(
       within(quoted)
         .getByRole('link', { name: 'Q-QUOTED' })
@@ -310,7 +310,7 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
     let shown = items;
     return fakeBackend({
       'GET /api/v1/quotes': (call) => {
-        const status = new URL(call.path, 'http://x').searchParams.get(
+        const status = new URL(call.path, 'https://x').searchParams.get(
           'status',
         );
         const found = status
@@ -355,7 +355,7 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
   const focusedQuoteLink = () =>
     (document.activeElement as HTMLElement | null)?.dataset.quoteLink;
   const sizeOneCalls = (calls: BackendCall[]) =>
-    calls.filter((call) => /\/quotes\?size=1$/.test(call.path)).length;
+    calls.filter((call) => call.path.endsWith('/quotes?size=1')).length;
 
   it('작성 중 · 주문 가능 견적에 휴지통이 있고, 누르면 취소에 포커스를 둔 확인 창이 열린다', async () => {
     discardBackend(noContent);
@@ -384,14 +384,10 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
     expect(document.activeElement?.textContent).toBe('취소');
     // 확인 창은 글자 버튼. 되돌릴 수 없는 일이라 삭제하기만 빨간 글자 (docs/ui-rules.md 2.11 · 2.12)
     expect(
-      within(dialog)
-        .getByRole('button', { name: '삭제하기' })
-        .getAttribute('data-variant'),
+      within(dialog).getByRole('button', { name: '삭제하기' }).dataset.variant,
     ).toBe('quiet-danger');
     expect(
-      within(dialog)
-        .getByRole('button', { name: '취소' })
-        .getAttribute('data-variant'),
+      within(dialog).getByRole('button', { name: '취소' }).dataset.variant,
     ).toBe('quiet');
   });
 

@@ -44,7 +44,7 @@ export function SocialSignIn({ action }: Readonly<SocialSignInProps>) {
     <div className="grid gap-3">
       <p className="flex items-center gap-3 text-caption text-muted-foreground">
         <span aria-hidden="true" className="h-px flex-1 bg-border" />
-        또는
+        {/* 띄우지 않고 붙인다 */}또는{/* 띄우지 않고 붙인다 */}
         <span aria-hidden="true" className="h-px flex-1 bg-border" />
       </p>
       {PROVIDERS.map((provider) => (

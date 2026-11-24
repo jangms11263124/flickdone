@@ -317,17 +317,17 @@ export function paymentLabel(
   payment: OrderPayment,
   audience: StatusAudience = 'customer',
 ) {
+  const base = paymentBaseLabel(payment, audience);
+  return payment.status === 'FAILED' ? `${base} 실패` : base;
+}
+
+function paymentBaseLabel(payment: OrderPayment, audience: StatusAudience) {
   const known = Object.hasOwn(PAYMENT_LABEL, payment.kind);
   const kind = known ? PAYMENT_LABEL[payment.kind] : null;
-  const base =
-    kind && Object.hasOwn(kind, payment.purpose)
-      ? kind[payment.purpose]
-      : audience === 'operator'
-        ? `${payment.kind} ${payment.purpose}`
-        : known
-          ? PAYMENT_KIND_LABEL[payment.kind]
-          : '결제 기록';
-  return payment.status === 'FAILED' ? `${base} 실패` : base;
+  if (kind && Object.hasOwn(kind, payment.purpose))
+    return kind[payment.purpose];
+  if (audience === 'operator') return `${payment.kind} ${payment.purpose}`;
+  return known ? PAYMENT_KIND_LABEL[payment.kind] : '결제 기록';
 }
 
 /** 금액 앞 부호. 환불은 빼기 */

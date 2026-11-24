@@ -106,9 +106,9 @@ export function AddressBookCard() {
         </Button>
       </div>
       {/* 처음부터 있는 알림 영역. 새로 그린 문구는 화면 읽기 프로그램이 놓칠 수 있다 (docs/ui-rules.md 10.4) */}
-      <p role="status" className="sr-only">
+      <output className="sr-only">
         {state.status === 'loading' ? '배송지를 불러오는 중' : notice}
-      </p>
+      </output>
 
       {state.status === 'loading' && (
         <p aria-hidden="true" className="text-label text-muted-foreground">
@@ -202,7 +202,9 @@ export function AddressBookCard() {
           setForm(null);
           setNotice('저장했어요');
         }}
-        onGone={() => void refresh()}
+        onGone={() => {
+          refresh();
+        }}
       />
       <DeleteAddressDialog
         address={deleting}

@@ -1,13 +1,22 @@
 import { cn } from '@/lib/utils';
 import type { ProgressStep } from '../utils/order-progress';
 
+/** 화면 읽기 프로그램에 단계 이름 뒤로 읽는 상태 */
+const STEP_STATE_TEXT: Record<ProgressStep['state'], string> = {
+  done: ' 지난 단계',
+  current: ' 지금 단계',
+  upcoming: ' 남은 단계',
+};
+
 /**
  * 07 진행 상황 바 (QA 후속 2026-11-13): 다섯 단계를 가로 한 줄 동그라미로 두고 지금 단계에 표시한다.
  * 지난 단계는 채운 원, 지금 단계는 테두리 + 가운데 점과 굵은 이름, 남은 단계는 빈 원이다.
  * 지금 단계 아래 '현재' 글자는 원 모양 · 굵은 이름과 같은 말이라 뺐다(QA 후속 2026-11-13). 화면 읽기에는 '지금 단계'로 읽힌다.
  * 원 사이 선은 지나온 만큼 파랗다. 휴대폰에서도 다섯 칸이 한 줄에 들도록 이름은 두 줄까지 접힌다
  */
-export function OrderProgressBar({ steps }: { steps: ProgressStep[] }) {
+export function OrderProgressBar({
+  steps,
+}: Readonly<{ steps: ProgressStep[] }>) {
   const current = steps.findIndex((step) => step.state === 'current');
   // 선은 첫 원 가운데부터 마지막 원 가운데까지(칸 폭의 10% ~ 90%)
   const filled = current <= 0 ? 0 : (current / (steps.length - 1)) * 80;
@@ -57,13 +66,7 @@ export function OrderProgressBar({ steps }: { steps: ProgressStep[] }) {
             )}
           >
             {step.label}
-            <span className="sr-only">
-              {step.state === 'done'
-                ? ' 지난 단계'
-                : step.state === 'current'
-                  ? ' 지금 단계'
-                  : ' 남은 단계'}
-            </span>
+            <span className="sr-only">{STEP_STATE_TEXT[step.state]}</span>
           </span>
           {step.date && (
             <span className="text-caption text-muted-foreground tabular-nums">

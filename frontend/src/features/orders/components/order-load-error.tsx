@@ -46,12 +46,12 @@ function Notice({
   description,
   action,
   secondary,
-}: {
+}: Readonly<{
   title: string;
   description: string;
   action: ReactNode;
   secondary?: ReactNode;
-}) {
+}>) {
   return (
     <section
       role="alert"

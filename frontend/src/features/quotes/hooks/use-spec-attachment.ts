@@ -65,9 +65,9 @@ export function useSpecAttachment({
       stage = 'attach';
       await setSpecFile(uploaded.fileId);
       return true;
-    } catch (caught) {
-      if (!abort.signal.aborted && !isApiError(caught, 'QUOTE_NOT_EDITABLE')) {
-        setError(specErrorMessage(caught, stage));
+    } catch (error_) {
+      if (!abort.signal.aborted && !isApiError(error_, 'QUOTE_NOT_EDITABLE')) {
+        setError(specErrorMessage(error_, stage));
       }
       return false;
     } finally {
@@ -83,8 +83,8 @@ export function useSpecAttachment({
     setRemoving(true);
     try {
       await setSpecFile(null);
-    } catch (caught) {
-      if (!isApiError(caught, 'QUOTE_NOT_EDITABLE')) {
+    } catch (error_) {
+      if (!isApiError(error_, 'QUOTE_NOT_EDITABLE')) {
         setError('사양서를 빼지 못했어요. 다시 시도해주세요.');
       }
     } finally {

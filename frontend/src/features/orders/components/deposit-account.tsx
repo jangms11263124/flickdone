@@ -20,41 +20,41 @@ type CopyState = 'idle' | 'copied' | 'failed';
 export function DepositAccountBox({
   amount,
   onCard = false,
-}: {
+}: Readonly<{
   amount?: number;
   /**
    * 카드 바로 안에 놓는다(07 입금 계좌 카드). 옅은 바탕 상자로 한 겹만 둔다.
    * 기본은 옅은 바탕 상자 안에 놓는 모양이라 한 단계 진한 상자(bg-card)다 (QA 후속 2026-11-13: 07은 상자 세 겹 → 두 겹)
    */
   onCard?: boolean;
-}) {
+}>) {
   const account = depositAccount();
   const [copy, setCopy] = useState<CopyState>('idle');
   const numberRef = useRef<HTMLSpanElement>(null);
-  const timer = useRef<number | undefined>(undefined);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // 클립보드가 끝나기 전에 화면을 떠나면(주문 확정 → 07) 상태 · 타이머를 건드리지 않는다
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      window.clearTimeout(timer.current);
+      globalThis.clearTimeout(timer.current);
     };
   }, []);
 
   const copyAccount = async () => {
-    window.clearTimeout(timer.current);
+    globalThis.clearTimeout(timer.current);
     try {
       await navigator.clipboard.writeText(depositAccountText(account));
       if (!mounted.current) return;
       setCopy('copied');
-      timer.current = window.setTimeout(() => setCopy('idle'), COPIED_MS);
+      timer.current = globalThis.setTimeout(() => setCopy('idle'), COPIED_MS);
     } catch {
       if (!mounted.current) return;
       // 클립보드를 쓸 수 없으면(권한 거절 · 보안 연결 아님) 번호를 골라 두어 바로 직접 복사할 수 있게 한다
       setCopy('failed');
       const number = numberRef.current;
-      const selection = window.getSelection();
+      const selection = globalThis.getSelection();
       if (number && selection) selection.selectAllChildren(number);
     }
   };
@@ -99,9 +99,9 @@ export function DepositAccountBox({
         )}
       </div>
       {/* 버튼 글이 바뀌어도 화면 읽기 프로그램은 다시 읽지 않아 알림 영역으로 알린다 (docs/ui-rules.md 10.4) */}
-      <p role="status" className="sr-only">
+      <output className="sr-only">
         {copy === 'copied' ? '계좌번호를 복사했어요' : ''}
-      </p>
+      </output>
       {copy === 'failed' && (
         <p role="alert" className="text-caption text-danger">
           복사하지 못했어요. 계좌번호를 직접 복사해주세요.

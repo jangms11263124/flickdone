@@ -42,6 +42,13 @@ type UploadChipsProps = {
  * 칩을 빼면 포커스를 옆 칩(뒤 → 앞)으로 옮긴다. 마지막 칩이면 이 줄이 사라져 미리보기 칸이 '파일 선택'으로 옮긴다.
  * 올리지 못한 파일이 생기면 그 칩을 보이게 민다(흐린 끝에 숨지 않게) (S15P31D110-344)
  */
+/** 칩 상태 글 (화면 읽기용): 실패 · 올리는 중 · 올림, 고르기만 했으면 없음 */
+function chipStatusText(problem: boolean, uploading: boolean, done: boolean) {
+  if (problem) return '올리지 못함';
+  if (uploading) return '올리는 중';
+  return done ? '올림' : '';
+}
+
 export function UploadChips({
   items,
   selectedKey,
@@ -102,13 +109,11 @@ export function UploadChips({
         const selected = item.key === selectedKey;
         const problem = isProblem(item);
         const uploading = isUploading(item);
-        const statusText = problem
-          ? '올리지 못함'
-          : uploading
-            ? '올리는 중'
-            : item.status === 'done'
-              ? '올림'
-              : '';
+        const statusText = chipStatusText(
+          problem,
+          uploading,
+          item.status === 'done',
+        );
         const percent = Math.round(item.progress * 100);
         // 연필을 두는 칩 (올린 파일 · 고르기만 한 파일)
         const renamable =
@@ -121,11 +126,8 @@ export function UploadChips({
             className={cn(
               // 누르는 자리 44px(docs/ui-rules.md 2.4). 고른 칩은 테두리를 두껍게 해 문제 칩(빨강)이어도 고른 것이 보인다
               'flex h-11 max-w-72 shrink-0 items-center rounded-button border bg-card transition-colors',
-              problem
-                ? 'border-danger'
-                : selected
-                  ? 'border-primary'
-                  : 'border-border',
+              problem && 'border-danger',
+              !problem && (selected ? 'border-primary' : 'border-border'),
               selected &&
                 (problem ? 'ring-1 ring-danger' : 'ring-1 ring-primary'),
             )}

@@ -84,7 +84,7 @@ function renderCard(initial: SavedAddress[], routes: Routes = {}) {
         addressId: 'adr_new',
         phone: '01099998888',
         isDefault: items.length === 0,
-      } as SavedAddress;
+      };
       items = [...items, created];
       return json(201, created);
     },
@@ -140,7 +140,7 @@ describe('AddressBookCard', () => {
     );
     expect(first!.textContent).toContain('배송 요청 문 앞에 놓아주세요');
     expect(
-      within(first!).queryByRole('button', { name: /기본 배송지로 지정/ }),
+      within(first).queryByRole('button', { name: /기본 배송지로 지정/ }),
     ).toBeNull();
     // 이름이 없는 배송지는 받는 분으로 부른다
     expect(second!.textContent).toContain('박회사');

@@ -54,7 +54,7 @@ export function customerHistoryRows(
   let last: string | null = null;
   for (const event of events) {
     if (!event.applied) continue;
-    const label = HISTORY_LABEL[event.toStatus as OrderStatus];
+    const label = HISTORY_LABEL[event.toStatus];
     if (!label) continue;
     if (event.isRollback) {
       rows.push({ event, label: '다시 만들기', withNotes: true });
@@ -80,6 +80,12 @@ export type ProgressStep = {
   date: string | null;
 };
 
+/** 지금 단계(index)를 기준으로 i번째 단계가 지났는지 · 지금인지 · 남았는지 */
+function stepState(i: number, index: number): ProgressStep['state'] {
+  if (i < index) return 'done';
+  return i === index ? 'current' : 'upcoming';
+}
+
 /**
  * 지금 상태로 다섯 칸의 상태를 정하고, 지난 · 지금 칸에는 그 단계에 마지막으로 들어온 날을 붙인다.
  * 재제작으로 앞 단계로 돌아가면 그 단계가 다시 '현재'이고, 날짜는 돌아온 날이다
@@ -90,18 +96,16 @@ export function progressSteps(
 ): ProgressStep[] {
   const index = progressIndex(status);
   return PROGRESS_STEPS.map((step, i) => {
-    const state = i < index ? 'done' : i === index ? 'current' : 'upcoming';
+    const state = stepState(i, index);
     const entered =
       state === 'upcoming'
         ? undefined
-        : events
-            .filter(
-              (event) =>
-                event.applied &&
-                step.statuses.includes(event.toStatus as OrderStatus) &&
-                !step.statuses.includes(event.fromStatus as OrderStatus),
-            )
-            .at(-1);
+        : events.findLast(
+            (event) =>
+              event.applied &&
+              step.statuses.includes(event.toStatus) &&
+              !step.statuses.includes(event.fromStatus as OrderStatus),
+          );
     return {
       label: step.label,
       state,

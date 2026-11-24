@@ -20,7 +20,7 @@ export function QuoteSummary({
   actions,
   onSelectItem,
   totalRef,
-}: {
+}: Readonly<{
   quote: QuoteSheet;
   /** 주문할 수 있는 견적(QUOTED · 만료 전)에만 '주문할 때 확인할 경고'를 보인다 */
   showOrderWarnings: boolean;
@@ -30,7 +30,7 @@ export function QuoteSummary({
   onSelectItem?: (itemNo: number) => void;
   /** 넓은 화면 아래 바가 이 합계가 보이는 동안 같은 금액을 숨긴다 */
   totalRef?: Ref<HTMLDivElement>;
-}) {
+}>) {
   const { summary, items } = quote;
   // 경고 수는 주문할 때 동의가 필요한 것(ackRequired)만 센다. 품목 배지 · 주문 동의 체크와 같은 기준 (S15P31D110-368)
   const ackCount = (item: (typeof items)[number]) =>
@@ -114,7 +114,7 @@ export function QuoteSummary({
 }
 
 /** 예상 납기 · 희망 납기를 금액 아래 같은 줄 모양으로 두고, 최소 주문 금액 안내를 그 아래에 둔다 */
-function DeliveryNote({ quote }: { quote: QuoteSheet }) {
+function DeliveryNote({ quote }: Readonly<{ quote: QuoteSheet }>) {
   const { summary } = quote;
   return (
     <div className="grid gap-3">
@@ -140,7 +140,7 @@ function DeliveryNote({ quote }: { quote: QuoteSheet }) {
  * 예상 납기 '11월 12일 (목)' · 희망 납기 '11월 20일 (금)'. 금액 다음으로 주문을 정하는 값이라 금액과 같은 줄 모양으로 둔다.
  * 05 · 05-3 요약에서 쓴다 (docs/screens.md 5장 24번). 날짜 꼴은 lib/format-date.ts
  */
-export function DueDates({ quote }: { quote: QuoteSheet }) {
+export function DueDates({ quote }: Readonly<{ quote: QuoteSheet }>) {
   const { summary, requestedDueDate } = quote;
   if (!summary.expectedDueDate && !requestedDueDate) return null;
   return (

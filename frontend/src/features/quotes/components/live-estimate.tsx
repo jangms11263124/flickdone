@@ -196,19 +196,7 @@ export function EstimateTotal({
           )}
         />
         {change !== null && (
-          // 바꿔서 얼마나 달라졌는지가 05-2에서 가장 궁금한 값이라 좁은 화면에서도 접지 않는다.
-          // 오르면(늦어지면) 경고색, 내리면(빨라지면) 성공색이고 글로도 알린다(색만으로 구분하지 않는다)
-          <p className="text-caption">
-            <span className={changeTone(change)}>{changeText(change)}</span>
-            {dueChange !== null && dueChange !== 0 && (
-              <>
-                <span className="text-muted-foreground"> · </span>
-                <span className={changeTone(dueChange)}>
-                  {dueText(dueChange)}
-                </span>
-              </>
-            )}
-          </p>
+          <ChangeLine change={change} dueChange={dueChange} />
         )}
         <div
           className={cn(
@@ -254,6 +242,27 @@ export function EstimateTotal({
         <EstimateDetail id={controlsId} summary={summary} lines={lines} />
       )}
     </div>
+  );
+}
+
+/**
+ * 05-2 조건 바꾸기: 바꿔서 얼마나 달라졌는지가 가장 궁금한 값이라 좁은 화면에서도 접지 않는다.
+ * 오르면(늦어지면) 경고색, 내리면(빨라지면) 성공색이고 글로도 알린다(색만으로 구분하지 않는다)
+ */
+function ChangeLine({
+  change,
+  dueChange,
+}: Readonly<{ change: number; dueChange: number | null }>) {
+  return (
+    <p className="text-caption">
+      <span className={changeTone(change)}>{changeText(change)}</span>
+      {dueChange !== null && dueChange !== 0 && (
+        <>
+          <span className="text-muted-foreground"> · </span>
+          <span className={changeTone(dueChange)}>{dueText(dueChange)}</span>
+        </>
+      )}
+    </p>
   );
 }
 

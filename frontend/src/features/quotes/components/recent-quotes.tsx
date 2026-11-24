@@ -185,11 +185,11 @@ function StripArrows({
   listId,
   listRef,
   edges,
-}: {
+}: Readonly<{
   listId: string;
   listRef: RefObject<HTMLUListElement | null>;
   edges: { before: boolean; after: boolean };
-}) {
+}>) {
   const slide = (direction: -1 | 1) => {
     const list = listRef.current;
     if (!list) return;
@@ -237,7 +237,10 @@ function StripArrows({
  * 접은 줄 제목 옆: 곧 끝나는(3일 이하) 주문 가능 견적이 있으면 가장 급한 것 하나('주문 가능 · 2일 후 만료'), 없으면 그리지 않는다.
  * 펼치지 않고 바로 할 일(주문하기)로 가게 링크로 둔다. 이름은 보이는 글자로 시작하고 어느 견적의 무엇인지 덧붙인다 (S15P31D110-344)
  */
-function UrgentNote({ quotes, now }: { quotes: QuoteListItem[]; now: number }) {
+function UrgentNote({
+  quotes,
+  now,
+}: Readonly<{ quotes: QuoteListItem[]; now: number }>) {
   const urgent = quotes
     .map((quote) => {
       const status = shownQuoteStatus(quote, now);
@@ -272,6 +275,15 @@ function UrgentNote({ quotes, now }: { quotes: QuoteListItem[]; now: number }) {
   );
 }
 
+/** 카드 제목: 첫 파일 이름, 이름이 없으면 품목 유무로 */
+function recentQuoteTitle(
+  firstFile: string | null | undefined,
+  itemsCount: number,
+) {
+  if (firstFile) return modelDisplayName(firstFile);
+  return itemsCount > 0 ? '이름 없는 파일' : '파일 없는 견적';
+}
+
 /**
  * 최근 견적 카드 한 장. 카드 어디를 눌러도 견적으로 간다.
  * 왼쪽은 파일명과 그 아래 설명, 오른쪽에 금액(카드 높이 가운데)과 휴지통을 둔다.
@@ -282,12 +294,12 @@ function RecentQuoteCard({
   quote,
   now,
   onDiscard,
-}: {
+}: Readonly<{
   quote: QuoteListItem;
   now: number;
   /** 버릴 수 있는 견적(작성 중 · 주문 가능)의 휴지통을 누름. 없으면 휴지통을 두지 않는다 */
   onDiscard?: (quote: QuoteListItem, opener: HTMLElement) => void;
-}) {
+}>) {
   const status = shownQuoteStatus(quote, now);
   const note = recentQuoteNote(status, quote);
   const validity = quoteValidity(status, quote.expiresAt, now);
@@ -295,11 +307,7 @@ function RecentQuoteCard({
   const discardable = isDiscardableQuote(status) && onDiscard;
   const total = quote.totalWithVat;
   const firstFile = quote.fileNames?.[0];
-  const title = firstFile
-    ? modelDisplayName(firstFile)
-    : quote.itemsCount > 0
-      ? '이름 없는 파일'
-      : '파일 없는 견적';
+  const title = recentQuoteTitle(firstFile, quote.itemsCount);
 
   return (
     <li className="relative flex w-max max-w-full shrink-0 snap-start items-center gap-2 rounded-card bg-card py-2.5 pr-2 pl-3 transition-colors hover:bg-accent/60">

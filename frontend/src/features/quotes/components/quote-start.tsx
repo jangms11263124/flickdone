@@ -124,9 +124,9 @@ function StartFrame({ status }: Readonly<{ status?: string }>) {
     <div className="grid gap-6 pt-6 pb-8 md:pt-10 md:pb-10 lg:pt-6">
       <StartHeading />
       {status && (
-        <p role="status" className="py-12 text-body text-muted-foreground">
+        <output className="block py-12 text-body text-muted-foreground">
           {status}
-        </p>
+        </output>
       )}
     </div>
   );
@@ -174,6 +174,20 @@ function StartHeading() {
       <h1 className="text-page text-foreground">무엇을 만들까요?</h1>
     </div>
   );
+}
+
+/** 처음부터 있는 상태 영역의 문구 */
+function startStatusText(busy: boolean, creating: boolean) {
+  if (busy) return '파일을 올리는 중이에요';
+  return creating ? '견적을 만드는 중이에요' : '';
+}
+
+/** 넓은 화면 두 칸 높이. 이어 할 견적 줄이 있으면 그만큼, 펼쳤으면 카드 한 줄만큼 더 줄인다 */
+function boardHeightClass(returning: boolean, recentOpen: boolean) {
+  if (!returning) return 'lg:h-[clamp(32rem,calc(100dvh-12rem),48rem)]';
+  return recentOpen
+    ? 'lg:h-[clamp(32rem,calc(100dvh-24rem),48rem)]'
+    : 'lg:h-[clamp(32rem,calc(100dvh-17rem),48rem)]';
 }
 
 /**
@@ -478,12 +492,9 @@ function QuoteStartBody({
         renderViewer={renderJobViewer}
       />
     ) : (
-      <p
-        role="status"
-        className="grid flex-1 place-content-center text-label text-muted-foreground"
-      >
+      <output className="grid flex-1 place-content-center text-label text-muted-foreground">
         {madeFailed ? '모양을 불러오지 못했어요' : '모양을 불러오는 중이에요'}
-      </p>
+      </output>
     );
   else if (shownChip)
     stage = (
@@ -501,13 +512,7 @@ function QuoteStartBody({
       <StartHeading />
 
       {/* 처음부터 있는 상태 영역이어야 화면 읽기 프로그램이 바뀐 문구를 읽는다 */}
-      <p role="status" className="sr-only">
-        {busy
-          ? '파일을 올리는 중이에요'
-          : creating
-            ? '견적을 만드는 중이에요'
-            : ''}
-      </p>
+      <output className="sr-only">{startStatusText(busy, creating)}</output>
 
       {/* 다시 온 고객의 이어 할 견적은 제목 아래 접은 한 줄. AI 대화 탭은 새로 만들기만 둔다 (S15P31D110-344) */}
       {returning && (
@@ -523,11 +528,7 @@ function QuoteStartBody({
       <div
         className={cn(
           'grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28.75rem)]',
-          !returning
-            ? 'lg:h-[clamp(32rem,calc(100dvh-12rem),48rem)]'
-            : recentOpen
-              ? 'lg:h-[clamp(32rem,calc(100dvh-24rem),48rem)]'
-              : 'lg:h-[clamp(32rem,calc(100dvh-17rem),48rem)]',
+          boardHeightClass(returning, recentOpen),
         )}
       >
         <ModelDropZone

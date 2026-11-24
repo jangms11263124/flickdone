@@ -32,7 +32,7 @@ export function unappliedCount(events: readonly StatusEvent[]) {
 /** 마지막으로 반영된 이벤트의 도착 상태. 반영된 이벤트가 없으면 null */
 export function currentStatus(events: readonly StatusEvent[]) {
   const applied = appliedEvents(events);
-  return applied.length > 0 ? applied[applied.length - 1].toStatus : null;
+  return applied.at(-1)?.toStatus ?? null;
 }
 
 /**

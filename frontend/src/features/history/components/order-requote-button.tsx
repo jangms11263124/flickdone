@@ -73,10 +73,10 @@ export function OrderRequoteButton({
     try {
       const { quoteNo } = await requoteWholeOrder(orderNo, controller.signal);
       if (!controller.signal.aborted) router.push(quoteEditPath(quoteNo));
-    } catch (failure) {
+    } catch (error_) {
       if (controller.signal.aborted) return;
-      setError(requoteError(failure));
-      setUnusable(isUnusableFile(failure));
+      setError(requoteError(error_));
+      setUnusable(isUnusableFile(error_));
       request.current = null;
       setPending(false);
     }
