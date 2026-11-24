@@ -16,6 +16,11 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // 화면은 모두 요청 때 그린다(app/layout.tsx, CSP nonce). 루트 레이아웃이 요청을 기다려 개발 서버의 '즉시 이동' 검사가
+    // 화면마다 "segment was dropped" 오류를 낸다. instant를 직접 적은 구간만 검사한다
+    instantInsights: { validationLevel: 'manual-warning' },
+  },
   turbopack: {
     rules: {
       // Tailwind 변환은 전역 스타일에만 적용하고 CSS 모듈은 Turbopack이 직접 처리한다.
@@ -49,13 +54,13 @@ const nextConfig: NextConfig = {
       })),
     ];
   },
-  // 보안 응답 헤더. 다른 사이트 iframe에 끼우는 클릭재킹을 막는다. HSTS는 nginx 몫
+  // 보안 응답 헤더. 다른 사이트 iframe에 끼우는 클릭재킹을 막는다. HSTS는 nginx 몫.
+  // CSP(frame-ancestors 포함)는 요청마다 nonce가 달라 src/proxy.ts가 붙인다
   headers() {
     return [
       {
         source: '/:path*',
         headers: [
-          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           {

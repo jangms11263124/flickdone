@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { saveFile, startDownload } from './save-file';
+import { isDownloadUrl, saveFile, startDownload } from './save-file';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -60,5 +60,36 @@ describe('startDownload', () => {
     expect(document.querySelector('iframe')).not.toBeNull();
     vi.runAllTimers();
     expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('http(s)가 아닌 주소는 틀을 만들지 않고 오류를 던진다(부르는 쪽이 받기 실패로 보여 준다)', () => {
+    for (const url of [
+      'javascript:alert(document.domain)',
+      'data:text/html,<script>alert(1)</script>',
+      'blob:https://flickdone.co.kr/1',
+    ]) {
+      expect(() => startDownload(url)).toThrow();
+    }
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+});
+
+describe('isDownloadUrl', () => {
+  it('운영은 https만 받는다', () => {
+    expect(isDownloadUrl('https://storage.example.com/a.stl', false)).toBe(
+      true,
+    );
+    expect(isDownloadUrl('http://storage.example.com/a.stl', false)).toBe(
+      false,
+    );
+    expect(isDownloadUrl('JavaScript:alert(1)', false)).toBe(false);
+  });
+
+  it('로컬 개발은 http도 받고, 상대 주소는 지금 화면 주소 기준으로 본다', () => {
+    expect(isDownloadUrl('http://127.0.0.1:9000/a.stl', true)).toBe(true);
+    // jsdom 화면 주소는 http://localhost:3000
+    expect(isDownloadUrl('/api/v1/__storage/a.stl', true)).toBe(true);
+    expect(isDownloadUrl('/api/v1/__storage/a.stl', false)).toBe(false);
+    expect(isDownloadUrl('data:text/plain,x', true)).toBe(false);
   });
 });
