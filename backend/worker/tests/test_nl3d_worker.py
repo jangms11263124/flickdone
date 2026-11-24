@@ -25,7 +25,12 @@ from tests.fixtures import claim as analyzer_claim
 from nl3d_cpu.plan import validate_plan
 from nl3d_worker.config import Settings
 from nl3d_worker.__main__ import main as cpu_main
-from nl3d_worker.execution import ContractFailure, policy_rules, prepare
+from nl3d_worker.execution import (
+    ContractFailure,
+    ExecutionRequest,
+    policy_rules,
+    prepare,
+)
 from nl3d_worker.local import LocalSubscription
 from nl3d_worker.models import job_public_id
 from nl3d_worker.repository import CpuRepository
@@ -133,6 +138,171 @@ class CpuValidationTests(unittest.TestCase):
         self.assertEqual(policy_rules(None), {})
         with self.assertRaises(WorkerError):
             policy_rules({})
+
+    def prepared(self, row, **repository):
+        """DB 없이 prepare만 실행한다. 정책은 개발 기본값(None)."""
+        repo = Mock(**repository)
+        repo.policy.return_value = None
+        row = {"plan": PLAN, "output": {}, "public_id": "mjb_prep", **row}
+        return prepare(repo, SimpleNamespace(row=row)), repo
+
+    def test_prepare_inputs_for_each_source(self):
+        attempt = str(uuid4())
+        key = f"model-jobs/mjb_prep/{attempt}/baked.glb"
+        gpu = {
+            "attemptId": attempt,
+            "files": {"baked.glb": {"key": key, "sizeBytes": 9}},
+            "mmPerUnit": 2.5,
+        }
+        base = {"plan": PLAN, "minWallMm": 0.6, "rules": {}}
+        (result, _) = self.prepared(
+            {"kind": "GENERATE", "gpu_output": gpu, "output": {"maxDimensionMm": 40}}
+        )
+        self.assertEqual(
+            result,
+            (
+                key,
+                9,
+                "glb",
+                ExecutionRequest(
+                    "MM", {**base, "sourceKind": "GPU_BAKED", "maxDimensionMm": 40}
+                ),
+                None,
+            ),
+        )
+        for openings, extra in (
+            (["TOP"], {"sourceOpenings": ["TOP"]}),
+            (None, {}),
+        ):
+            with self.subTest(openings=openings):
+                (result, repo) = self.prepared(
+                    {"kind": "SHAPE_EDIT", "gpu_output": gpu},
+                    **{"generated_openings.return_value": openings},
+                )
+                self.assertEqual(
+                    result[3].settings,
+                    {**base, "sourceKind": "GPU_BAKED", "mmPerUnit": 2.5, **extra},
+                )
+        (result, repo) = self.prepared(
+            {"kind": "PRECISE_EDIT", "output": {"minWallMm": 1}},
+            **{
+                "source.return_value": {
+                    "storage_key": "files/a.obj",
+                    "size_bytes": 7,
+                    "unit": "INCH",
+                    "format": "OBJ",
+                    "sha256": "a" * 64,
+                }
+            },
+        )
+        self.assertEqual(
+            result,
+            (
+                "files/a.obj",
+                7,
+                "obj",
+                ExecutionRequest(
+                    "INCH", {**base, "minWallMm": 1, "sourceKind": "UPLOAD"}
+                ),
+                "a" * 64,
+            ),
+        )
+        repo.source_job.assert_not_called()
+        print_key = "model-jobs/mjb_src/attempt/result.stl"
+        (result, repo) = self.prepared(
+            {"kind": "PRECISE_EDIT", "source_job_id": 5},
+            **{
+                "source_job.return_value": {
+                    "public_id": "mjb_src",
+                    "result": {
+                        "files": [
+                            {
+                                "role": "PRINT",
+                                "key": print_key,
+                                "sizeBytes": 11,
+                                "sha256": "b" * 64,
+                            }
+                        ]
+                    },
+                }
+            },
+        )
+        self.assertEqual(
+            result,
+            (
+                print_key,
+                11,
+                "stl",
+                ExecutionRequest("MM", {**base, "sourceKind": "UPLOAD"}),
+                "b" * 64,
+            ),
+        )
+        repo.source.assert_not_called()
+
+    def test_prepare_rejects_unusable_sources(self):
+        attempt = str(uuid4())
+        good = {
+            "attemptId": attempt,
+            "files": {
+                "baked.glb": {
+                    "key": f"model-jobs/mjb_prep/{attempt}/baked.glb",
+                    "sizeBytes": 9,
+                }
+            },
+        }
+        wrong_key = {
+            **good,
+            "files": {"baked.glb": {"key": "model-jobs/x/baked.glb", "sizeBytes": 9}},
+        }
+        upload = {
+            "storage_key": "files/a.stl",
+            "size_bytes": 7,
+            "unit": "MM",
+            "format": "STL",
+            "sha256": None,
+        }
+        for row, repository in (
+            ({"kind": "GENERATE", "gpu_output": None}, {}),
+            ({"kind": "GENERATE", "gpu_output": wrong_key}, {}),
+            ({"kind": "SHAPE_EDIT", "gpu_output": good}, {}),
+            ({"kind": "PRECISE_EDIT"}, {"source.return_value": None}),
+            (
+                {"kind": "PRECISE_EDIT"},
+                {"source.return_value": {**upload, "format": "GLB"}},
+            ),
+            (
+                {"kind": "PRECISE_EDIT"},
+                {"source.return_value": {**upload, "unit": "CM"}},
+            ),
+            (
+                {"kind": "PRECISE_EDIT"},
+                {"source.return_value": {**upload, "storage_key": ""}},
+            ),
+            (
+                {"kind": "PRECISE_EDIT", "source_job_id": 5},
+                {"source_job.return_value": None},
+            ),
+        ):
+            with (
+                self.subTest(row=row, repository=repository),
+                self.assertRaises(ContractFailure) as error,
+            ):
+                self.prepared(row, **repository)
+            self.assertEqual(error.exception.failure["code"], "SOURCE_UNREADABLE")
+        with self.assertRaises(WorkerError) as error:
+            self.prepared(
+                {"kind": "GENERATE", "gpu_output": good, "output": {"minWallMm": 0}}
+            )
+        self.assertEqual(error.exception.code, "CPU_OUTPUT_INVALID")
+
+    def test_claim_rejects_first_attempt_only_without_connecting(self):
+        repository = CpuRepository("postgresql://localhost/unused")
+        with (
+            patch.object(repository, "connect") as connect,
+            self.assertRaises(NotImplementedError),
+        ):
+            repository.claim("mjb_x", first_attempt_only=True)
+        connect.assert_not_called()
 
     def test_configuration_validation_does_not_connect(self):
         env = {

@@ -206,6 +206,19 @@ const eventProjection = {
 };
 
 /** 사용자·서비스의 조회 범위를 모든 읽기 쿼리에 적용한다. */
+/** 희망 납기를 비운 주문의 기본 납기(저장하지 않음). 리드타임이 없으면 null */
+async function defaultDueDate(
+  tx: Tx,
+  row: { createdAt: Date; leadTimeBusinessDays: number | null },
+): Promise<string | null> {
+  if (row.leadTimeBusinessDays === null) return null;
+  return expectedDueDate(
+    kstDate(row.createdAt),
+    row.leadTimeBusinessDays,
+    await calendarHolidays(tx, 'lenient'),
+  );
+}
+
 @Injectable()
 export class OrderQueryService {
   constructor(
@@ -734,14 +747,7 @@ export class OrderQueryService {
     const remakeDueDate = lastRemake?.dueDate ?? null;
     const expectedDue = ENDED.has(row.status)
       ? null
-      : (remakeDueDate ??
-        (row.leadTimeBusinessDays === null
-          ? null
-          : expectedDueDate(
-              kstDate(row.createdAt),
-              row.leadTimeBusinessDays,
-              await calendarHolidays(tx, 'lenient'),
-            )));
+      : (remakeDueDate ?? (await defaultDueDate(tx, row)));
     return memberOrderDetailSchema.parse({
       ...base,
       ...payment,

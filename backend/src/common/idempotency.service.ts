@@ -1,11 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, eq, sql } from 'drizzle-orm';
-import { DRIZZLE, type Db } from '../db/drizzle.module';
+import { and, eq, sql, type ExtractTablesWithRelations } from 'drizzle-orm';
+import type { NodePgQueryResultHKT } from 'drizzle-orm/node-postgres';
+import type { PgTransaction } from 'drizzle-orm/pg-core';
+import { DRIZZLE, type Db, type Schema } from '../db/drizzle.module';
 import { idempotencyKeys } from '../db/schema';
 import { ApiError, toErrorResponse } from './api-error';
 
-export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+/** db.transaction() 콜백이 받는 트랜잭션. Db의 transaction 인자와 같은 타입을 이름으로 적는다 */
+export type Tx = PgTransaction<
+  NodePgQueryResultHKT,
+  Schema,
+  ExtractTablesWithRelations<Schema>
+>;
 export type IdempotencyScope = {
   type: 'USER' | 'GUEST' | 'SERVICE';
   id: string;

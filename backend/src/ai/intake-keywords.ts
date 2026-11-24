@@ -38,7 +38,8 @@ function indexed(raw: string) {
     if (/\s/.test(char)) continue;
     const lower = char.toLocaleLowerCase();
     text += lower;
-    for (let k = 0; k < lower.length; k++) at.push(i);
+    // 소문자로 길어진 글자("İ" → 2칸)는 칸마다 같은 원래 위치를 둔다
+    at.push(...Array.from({ length: lower.length }, () => i));
   }
   return { source, text, at };
 }
@@ -51,6 +52,56 @@ function kindsOf(keywords: KeywordLists) {
   return kinds;
 }
 
+/** 원래 글의 [start, end) 자리에 걸린 한 곳 */
+function hitAt(
+  source: string,
+  start: number,
+  end: number,
+  keyword: string,
+  kind: KeywordKind,
+): KeywordHit {
+  const standalone =
+    !/\s/.test(source.slice(start, end)) &&
+    !wordChar.test(source[start - 1] ?? '') &&
+    !wordChar.test(source[end] ?? '');
+  const snippet = source
+    .slice(Math.max(0, start - WINDOW), end + WINDOW)
+    .replace(/\s+/g, ' ')
+    .trim();
+  return {
+    keyword,
+    kind,
+    snippet,
+    key: compact(snippet),
+    standalone,
+  };
+}
+
+/** 글 하나에서 키워드 하나가 걸린 곳을 모두 hits에 더한다(seen으로 같은 곳은 한 번만) */
+function addKeywordHits(
+  { source, text, at }: ReturnType<typeof indexed>,
+  keyword: string,
+  kind: KeywordKind,
+  seen: Set<string>,
+  hits: KeywordHit[],
+) {
+  const key = compact(keyword);
+  if (!key) return;
+  for (
+    let found = text.indexOf(key);
+    found >= 0;
+    found = text.indexOf(key, found + 1)
+  ) {
+    const start = at[found]!;
+    const end = at[found + key.length - 1]! + 1;
+    const hit = hitAt(source, start, end, keyword, kind);
+    const id = `${keyword}\u0000${hit.key}\u0000${String(hit.standalone)}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    hits.push(hit);
+  }
+}
+
 /** 글 하나하나에서 키워드가 걸린 곳을 모두 찾는다(글끼리 이어 붙이지 않는다) */
 export function keywordHits(
   texts: readonly (string | null | undefined)[],
@@ -61,38 +112,9 @@ export function keywordHits(
   const seen = new Set<string>();
   for (const raw of texts) {
     if (!raw) continue;
-    const { source, text, at } = indexed(raw);
-    for (const [keyword, kind] of kinds) {
-      const key = compact(keyword);
-      if (!key) continue;
-      for (
-        let found = text.indexOf(key);
-        found >= 0;
-        found = text.indexOf(key, found + 1)
-      ) {
-        const start = at[found]!;
-        const end = at[found + key.length - 1]! + 1;
-        const standalone =
-          !/\s/.test(source.slice(start, end)) &&
-          !wordChar.test(source[start - 1] ?? '') &&
-          !wordChar.test(source[end] ?? '');
-        const snippet = source
-          .slice(Math.max(0, start - WINDOW), end + WINDOW)
-          .replace(/\s+/g, ' ')
-          .trim();
-        const hit = {
-          keyword,
-          kind,
-          snippet,
-          key: compact(snippet),
-          standalone,
-        };
-        const id = `${keyword}\u0000${hit.key}\u0000${String(standalone)}`;
-        if (seen.has(id)) continue;
-        seen.add(id);
-        hits.push(hit);
-      }
-    }
+    const indexedText = indexed(raw);
+    for (const [keyword, kind] of kinds)
+      addKeywordHits(indexedText, keyword, kind, seen, hits);
   }
   return hits;
 }

@@ -31,8 +31,9 @@ ANALYZER_KILL_GRACE_SECONDS = 30
 MODEL_TOO_COMPLEX = "MODEL_TOO_COMPLEX"
 _COMPLEX_CODES = frozenset({"ANALYSIS_DIAGNOSTICS_INCOMPLETE"})
 _COMPLEX_EXCEPTIONS = frozenset({"AnalysisDeadlineExceeded"})
-_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,31}")
-_REASON = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")  # 사유 코드는 32자를 넘기도 한다
+# re.ASCII: \w를 [A-Za-z0-9_]로만 해석한다(유니코드 글자·숫자는 통과시키지 않는다)
+_NAME = re.compile(r"[A-Za-z]\w{0,31}", re.ASCII)
+_REASON = re.compile(r"[A-Za-z]\w{0,63}", re.ASCII)  # 사유 코드는 32자를 넘기도 한다
 
 
 class ProgressReader:
@@ -230,68 +231,55 @@ def _complex_failure(result):
     )
 
 
-def _run(
-    command,
-    env,
-    result_path,
+def _memory_exceeded(process, memory_limit_bytes, metrics):
+    try:
+        rss = resident_bytes(process.pid)
+        if metrics is not None:
+            metrics["peakRssBytes"] = max(metrics.get("peakRssBytes", 0), rss)
+        return rss > memory_limit_bytes
+    except OSError as exc:
+        # /proc may lose VmRSS just before waitpid can reap the
+        # child. Confirm exit before treating that as a broken
+        # counter; a still-running child remains fail-closed.
+        try:
+            process.wait(timeout=0.2)
+        except subprocess.TimeoutExpired:
+            raise WorkerError("ANALYZER_RESOURCE_CHECK_FAILED") from exc
+        return False
+
+
+def _watch(
+    process,
     lease,
     memory_limit_bytes,
     metrics,
-    claim,
     progress,
-    kill_after=None,
-    complex_failures=False,
+    kill_after,
+    complex_failures,
 ):
-    oom_before = oom_kill_count()
-    with subprocess.Popen(
-        command,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        env=env,
-        shell=False,
-    ) as process:
+    """자식이 끝날 때까지 0.2초마다 진행·점유·하드 상한·메모리를 확인한다."""
+    while True:
+        progress.poll()
+        lease.check()
+        if kill_after is not None and time.monotonic() > kill_after:
+            # finally가 자식을 죽인다. 대기로 줄어든 시도면 모델 탓이 아니라 시간 부족이다
+            raise WorkerError(
+                MODEL_TOO_COMPLEX if complex_failures else "ANALYSIS_TIME_EXHAUSTED"
+            )
+        if (
+            memory_limit_bytes is not None
+            and process.poll() is None
+            and _memory_exceeded(process, memory_limit_bytes, metrics)
+        ):
+            raise WorkerError("ANALYZER_MEMORY_LIMIT")
         try:
-            while True:
-                progress.poll()
-                lease.check()
-                if kill_after is not None and time.monotonic() > kill_after:
-                    # finally가 자식을 죽인다. 대기로 줄어든 시도면 모델 탓이 아니라 시간 부족이다
-                    raise WorkerError(
-                        MODEL_TOO_COMPLEX
-                        if complex_failures
-                        else "ANALYSIS_TIME_EXHAUSTED"
-                    )
-                if memory_limit_bytes is not None and process.poll() is None:
-                    try:
-                        rss = resident_bytes(process.pid)
-                        if metrics is not None:
-                            metrics["peakRssBytes"] = max(
-                                metrics.get("peakRssBytes", 0), rss
-                            )
-                        exceeded = rss > memory_limit_bytes
-                    except OSError as exc:
-                        # /proc may lose VmRSS just before waitpid can reap the
-                        # child. Confirm exit before treating that as a broken
-                        # counter; a still-running child remains fail-closed.
-                        try:
-                            process.wait(timeout=0.2)
-                        except subprocess.TimeoutExpired:
-                            raise WorkerError("ANALYZER_RESOURCE_CHECK_FAILED") from exc
-                        exceeded = False
-                    if exceeded:
-                        raise WorkerError("ANALYZER_MEMORY_LIMIT")
-                try:
-                    process.wait(timeout=0.2)
-                    break
-                except subprocess.TimeoutExpired:
-                    continue
-            lease.check()
-        finally:
-            if process.poll() is None:
-                process.kill()
-            process.wait(timeout=5)
-            progress.poll()
+            process.wait(timeout=0.2)
+            return
+        except subprocess.TimeoutExpired:
+            continue
+
+
+def _check_exit(process, result_path, oom_before):
     if process.returncode == -9 and oom_before is not None:
         oom_after = oom_kill_count()
         if oom_after is not None and oom_after > oom_before:
@@ -302,6 +290,9 @@ def _run(
         or result_path.stat().st_size > MAX_RESULT_BYTES
     ):
         raise WorkerError("ANALYZER_PROCESS_FAILED")
+
+
+def _read_result(result_path, claim, progress, complex_failures):
     try:
         result = json.loads(result_path.read_text(encoding="utf-8"))
     except (ValueError, OSError) as exc:
@@ -324,3 +315,44 @@ def _run(
     if result.get("analyzerVersion") != claim.request.analyzer_version:
         raise WorkerError("ANALYZER_VERSION_MISMATCH")
     return result
+
+
+def _run(
+    command,
+    env,
+    result_path,
+    lease,
+    memory_limit_bytes,
+    metrics,
+    claim,
+    progress,
+    kill_after=None,
+    complex_failures=False,
+):
+    oom_before = oom_kill_count()
+    with subprocess.Popen(
+        command,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        env=env,
+        shell=False,
+    ) as process:
+        try:
+            _watch(
+                process,
+                lease,
+                memory_limit_bytes,
+                metrics,
+                progress,
+                kill_after,
+                complex_failures,
+            )
+            lease.check()
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.wait(timeout=5)
+            progress.poll()
+    _check_exit(process, result_path, oom_before)
+    return _read_result(result_path, claim, progress, complex_failures)

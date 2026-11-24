@@ -89,106 +89,109 @@ function withUnappliedMessages(
   );
 }
 
+type InterpretationPlan = NonNullable<InterpretationAnswer['plan']>;
+
+/** 생성 계획(generative)의 null 정리. 모드에 따라 쓰지 않는 필드는 뺀다 */
+function omitGenerativeNulls(generative: Record<string, unknown>) {
+  if (generative.subject === null) delete generative.subject;
+  // 열린 면은 새로 만들 때만 쓴다(311). 생성인데 빠지면 닫힌 물체([])로 둔다: CPU가 속을 채우는 쪽이 안전하다
+  if (generative.mode === 'GENERATE') generative.openings ??= [];
+  else delete generative.openings;
+  // 고치는 쪽은 형태 편집에만 쓴다(11/16). 없으면 GPU가 앞쪽 기본 방향으로 그린다
+  if (generative.mode !== 'SHAPE_EDIT' || generative.editSide === null)
+    delete generative.editSide;
+  if (generative.mode !== 'SHAPE_EDIT' || generative.editRoute === null)
+    delete generative.editRoute;
+}
+
+/** 작업 목록의 선택 필드 null 정리. 객체가 아닌 항목은 그대로 두고 스키마 검사에 맡긴다 */
+function omitOperationNulls(operations: unknown[]) {
+  for (const entry of operations) {
+    if (!entry || typeof entry !== 'object') continue;
+    const op = entry as Record<string, unknown>;
+    for (const key of [
+      'face',
+      'keepProportions',
+      'depthMm',
+      'through',
+      'offsetMm',
+      'holeDiameterMm',
+      'bandThicknessMm',
+    ])
+      if (op[key] === null) delete op[key];
+  }
+}
+
 /** Qwen의 strict 스키마가 요구하는 nullable 선택 필드만 생략으로 바꾼다. */
 function omitWireNulls(raw: unknown): unknown {
   const data = z.record(z.string(), z.unknown()).parse(raw);
   if (data.subjectKo === null) delete data.subjectKo;
   if (data.plan && typeof data.plan === 'object') {
     const plan = data.plan as Record<string, unknown>;
-    if (plan.generative && typeof plan.generative === 'object') {
-      const generative = plan.generative as Record<string, unknown>;
-      if (generative.subject === null) delete generative.subject;
-      // 열린 면은 새로 만들 때만 쓴다(311). 생성인데 빠지면 닫힌 물체([])로 둔다: CPU가 속을 채우는 쪽이 안전하다
-      if (generative.mode === 'GENERATE') generative.openings ??= [];
-      else delete generative.openings;
-      // 고치는 쪽은 형태 편집에만 쓴다(11/16). 없으면 GPU가 앞쪽 기본 방향으로 그린다
-      if (generative.mode !== 'SHAPE_EDIT' || generative.editSide === null)
-        delete generative.editSide;
-      if (generative.mode !== 'SHAPE_EDIT' || generative.editRoute === null)
-        delete generative.editRoute;
-    }
-    if (Array.isArray(plan.operations))
-      for (const entry of plan.operations) {
-        if (!entry || typeof entry !== 'object') continue;
-        const op = entry as Record<string, unknown>;
-        for (const key of [
-          'face',
-          'keepProportions',
-          'depthMm',
-          'through',
-          'offsetMm',
-          'holeDiameterMm',
-          'bandThicknessMm',
-        ])
-          if (op[key] === null) delete op[key];
-      }
+    if (plan.generative && typeof plan.generative === 'object')
+      omitGenerativeNulls(plan.generative as Record<string, unknown>);
+    if (Array.isArray(plan.operations)) omitOperationNulls(plan.operations);
   }
   return data;
 }
 
-export function validateInterpretation(
-  raw: string,
-  input: InterpretationInput,
+/** 안전 거절. 거절 경고·분류·미지원·계획 없음이 모두 맞아야 고정 문구로 돌려준다 */
+function rejectedResult(
+  answer: InterpretationAnswer,
+  rejected: boolean,
+  safetyCategory: SafetyCategory | null,
 ) {
-  const wire = interpretationAnswerSchema.extend({
-    safetyCategory: safetyCategorySchema.nullable(),
-  });
-  const { safetyCategory, ...answer } = wire.parse(
-    omitWireNulls(parseModelJson(raw)),
-  );
-  if (answer.warnings.some((w) => w.code === 'NEW_MODEL_NEEDS_RESET'))
-    throw new Error('MODEL_INVALID_OUTPUT');
-  const rejected = answer.warnings.some((w) => w.code === 'CONTENT_REJECTED');
-  if (rejected || safetyCategory) {
-    if (
-      !rejected ||
-      !safetyCategory ||
-      answer.kind !== 'UNSUPPORTED' ||
-      answer.plan
-    )
-      throw new Error('MODEL_INVALID_OUTPUT');
-    return { answer: rejectedAnswer(safetyCategory), category: safetyCategory };
-  }
-  if (answer.kind === 'NEEDS_CLARIFICATION' || answer.kind === 'UNSUPPORTED') {
-    if (
-      answer.plan ||
-      (answer.kind === 'NEEDS_CLARIFICATION' && !answer.questionsKo.length)
-    )
-      throw new Error('MODEL_INVALID_OUTPUT');
-    if (
-      answer.kind === 'UNSUPPORTED' &&
-      !['COLOR_IS_MATERIAL', 'ORDER_OPTION', 'OUT_OF_SCOPE'].includes(
-        answer.warnings[0]?.code ?? '',
-      )
-    )
-      throw new Error('MODEL_INVALID_OUTPUT');
-    // 미지원에 질문이 섞여 오면 버리지 않는다. 다시 물어도 같은 답이라 503이 됐다
-    // (11/12 실측: 고양이 결과에 "좀 더 귀엽게 다시 만들어줘" 2/2).
-    // 범위 밖이면 고객에게 묻고 싶은 것이라 되물음으로 바꾸고, 색·주문 조건이면 서버 고정 안내만 두고 질문을 버린다
-    if (answer.kind === 'UNSUPPORTED' && answer.questionsKo.length) {
-      if (answer.warnings[0]?.code === 'OUT_OF_SCOPE') {
-        answer.kind = 'NEEDS_CLARIFICATION';
-        answer.warnings = answer.warnings.filter(
-          (warning) => warning.code !== 'OUT_OF_SCOPE',
-        );
-      } else answer.questionsKo = [];
-    }
-    delete answer.subjectKo;
-    answer.warnings = withOutOfScopeMessage(
-      withUnappliedMessages(answer.warnings, false),
-    );
-    // 미지원 요약은 안내 문장과 같게 둔다. Qwen 요약이 이유와 어긋나기도 했다(11/11: 이유는 "다시 적어 주세요", 요약은 "오류가 발생했어요")
-    if (answer.kind === 'UNSUPPORTED')
-      answer.summaryKo = answer.warnings[0]!.message;
-    return { answer, category: null };
-  }
   if (
-    !answer.plan ||
-    answer.questionsKo.length ||
-    (answer.plan.generative?.mode ?? 'PRECISE_EDIT') !== answer.kind
+    !rejected ||
+    !safetyCategory ||
+    answer.kind !== 'UNSUPPORTED' ||
+    answer.plan
   )
     throw new Error('MODEL_INVALID_OUTPUT');
-  if (answer.kind === 'GENERATE' && input.source) {
+  return { answer: rejectedAnswer(safetyCategory), category: safetyCategory };
+}
+
+/** 되물음·미지원 응답(계획 없음) 정리 */
+function clarificationResult(answer: InterpretationAnswer) {
+  if (
+    answer.plan ||
+    (answer.kind === 'NEEDS_CLARIFICATION' && !answer.questionsKo.length)
+  )
+    throw new Error('MODEL_INVALID_OUTPUT');
+  if (
+    answer.kind === 'UNSUPPORTED' &&
+    !['COLOR_IS_MATERIAL', 'ORDER_OPTION', 'OUT_OF_SCOPE'].includes(
+      answer.warnings[0]?.code ?? '',
+    )
+  )
+    throw new Error('MODEL_INVALID_OUTPUT');
+  // 미지원에 질문이 섞여 오면 버리지 않는다. 다시 물어도 같은 답이라 503이 됐다
+  // (11/12 실측: 고양이 결과에 "좀 더 귀엽게 다시 만들어줘" 2/2).
+  // 범위 밖이면 고객에게 묻고 싶은 것이라 되물음으로 바꾸고, 색·주문 조건이면 서버 고정 안내만 두고 질문을 버린다
+  if (answer.kind === 'UNSUPPORTED' && answer.questionsKo.length) {
+    if (answer.warnings[0]?.code === 'OUT_OF_SCOPE') {
+      answer.kind = 'NEEDS_CLARIFICATION';
+      answer.warnings = answer.warnings.filter(
+        (warning) => warning.code !== 'OUT_OF_SCOPE',
+      );
+    } else answer.questionsKo = [];
+  }
+  delete answer.subjectKo;
+  answer.warnings = withOutOfScopeMessage(
+    withUnappliedMessages(answer.warnings, false),
+  );
+  // 미지원 요약은 안내 문장과 같게 둔다. Qwen 요약이 이유와 어긋나기도 했다(11/11: 이유는 "다시 적어 주세요", 요약은 "오류가 발생했어요")
+  if (answer.kind === 'UNSUPPORTED')
+    answer.summaryKo = answer.warnings[0]!.message;
+  return { answer, category: null };
+}
+
+/** 계획과 원본 유무가 어긋날 때의 안내. 맞으면 null */
+function sourceMismatchResult(
+  kind: InterpretationAnswer['kind'],
+  input: InterpretationInput,
+): { answer: InterpretationAnswer; category: null } | null {
+  if (kind === 'GENERATE' && input.source) {
     // 원본을 고치는 중에 새로 만들기를 요청했다. 되물으면 답에 같은 원본이 다시 붙어 같은 질문이 반복됐다
     // (11/12 실측 "다른 고양이로 다시 만들어줘"). 원본을 빼고 다시 적도록 안내만 하고, 화면이 빼기 버튼을 붙인다
     const message = NEW_MODEL_MESSAGES[input.sourceOrigin ?? 'UPLOAD'];
@@ -203,7 +206,7 @@ export function validateInterpretation(
       category: null,
     };
   }
-  if (answer.kind !== 'GENERATE' && !input.source) {
+  if (kind !== 'GENERATE' && !input.source) {
     return {
       answer: {
         kind: 'NEEDS_CLARIFICATION' as const,
@@ -216,26 +219,36 @@ export function validateInterpretation(
       category: null,
     };
   }
-  if (answer.kind === 'GENERATE') {
-    const resize = answer.plan.operations.filter((op) => op.op === 'RESIZE');
-    if (
-      resize.length > 1 ||
-      resize.some((op) => op.targetMm < 5 || op.targetMm > 200)
-    )
-      throw new Error('MODEL_INVALID_OUTPUT');
-    answer.plan.operations = answer.plan.operations.map((op) =>
-      op.op === 'RESIZE'
-        ? { ...op, axis: 'LONGEST' as const, keepProportions: true }
-        : op,
-    );
-  }
+  return null;
+}
+
+/** 새로 만들기의 크기 조정은 하나만, 5~200mm만 받고 가장 긴 변 기준 비율 유지로 고친다 */
+function normalizeGenerateResize(plan: InterpretationPlan) {
+  const resize = plan.operations.filter((op) => op.op === 'RESIZE');
+  if (
+    resize.length > 1 ||
+    resize.some((op) => op.targetMm < 5 || op.targetMm > 200)
+  )
+    throw new Error('MODEL_INVALID_OUTPUT');
+  plan.operations = plan.operations.map((op) =>
+    op.op === 'RESIZE'
+      ? { ...op, axis: 'LONGEST' as const, keepProportions: true }
+      : op,
+  );
+}
+
+/** 만들 수 있는 계획의 요약·안내 문구를 서버 고정 문장으로 맞춘다 */
+function applyPlanNotices(
+  answer: InterpretationAnswer,
+  plan: InterpretationPlan,
+) {
   if (
     answer.kind === 'PRECISE_EDIT' &&
-    answer.plan.operations.every((op) => op.op === 'KEYRING_HOLE')
+    plan.operations.every((op) => op.op === 'KEYRING_HOLE')
   )
     answer.summaryKo = KEYRING_HOLE_SUMMARY;
   if (
-    answer.plan.generative &&
+    plan.generative &&
     !answer.warnings.some((w) => w.code === 'DIMENSIONS_APPROXIMATE')
   )
     answer.warnings.push({
@@ -251,6 +264,35 @@ export function validateInterpretation(
         ? { ...warning, message: APPROXIMATE_MESSAGE }
         : warning,
   );
+}
+
+export function validateInterpretation(
+  raw: string,
+  input: InterpretationInput,
+) {
+  const wire = interpretationAnswerSchema.extend({
+    safetyCategory: safetyCategorySchema.nullable(),
+  });
+  const { safetyCategory, ...answer } = wire.parse(
+    omitWireNulls(parseModelJson(raw)),
+  );
+  if (answer.warnings.some((w) => w.code === 'NEW_MODEL_NEEDS_RESET'))
+    throw new Error('MODEL_INVALID_OUTPUT');
+  const rejected = answer.warnings.some((w) => w.code === 'CONTENT_REJECTED');
+  if (rejected || safetyCategory)
+    return rejectedResult(answer, rejected, safetyCategory);
+  if (answer.kind === 'NEEDS_CLARIFICATION' || answer.kind === 'UNSUPPORTED')
+    return clarificationResult(answer);
+  if (
+    !answer.plan ||
+    answer.questionsKo.length ||
+    (answer.plan.generative?.mode ?? 'PRECISE_EDIT') !== answer.kind
+  )
+    throw new Error('MODEL_INVALID_OUTPUT');
+  const mismatch = sourceMismatchResult(answer.kind, input);
+  if (mismatch) return mismatch;
+  if (answer.kind === 'GENERATE') normalizeGenerateResize(answer.plan);
+  applyPlanNotices(answer, answer.plan);
   return { answer: interpretationAnswerSchema.parse(answer), category: null };
 }
 

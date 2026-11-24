@@ -1,4 +1,6 @@
-import { startPeriodicJob } from './periodic-job';
+import type { ConfigService } from '@nestjs/config';
+import type { Env } from '../config/env';
+import { PeriodicService, startPeriodicJob } from './periodic-job';
 
 describe('startPeriodicJob', () => {
   beforeEach(() => jest.useFakeTimers());
@@ -73,5 +75,50 @@ describe('startPeriodicJob', () => {
     }).stop();
     await jest.advanceTimersByTimeAsync(2_000);
     expect(early).not.toHaveBeenCalled();
+  });
+});
+
+describe('PeriodicService (주기 작업 서비스의 시작·종료)', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  class Counter extends PeriodicService {
+    readonly run = jest.fn().mockResolvedValue(undefined);
+    readonly failed = jest.fn();
+    constructor(nodeEnv: string) {
+      super({ get: () => nodeEnv } as unknown as ConfigService<Env, true>, {
+        firstMs: 1_000,
+        everyMs: 1_000,
+      });
+    }
+    runOnce() {
+      return this.run() as Promise<unknown>;
+    }
+    protected runFailed(error: unknown) {
+      this.failed(error);
+    }
+  }
+
+  it('서버가 뜨면 주기마다 돌고, 실패는 runFailed로 넘기며, 끝나면 멈춘다', async () => {
+    const service = new Counter('production');
+    service.onApplicationBootstrap();
+    await jest.advanceTimersByTimeAsync(999);
+    expect(service.run).toHaveBeenCalledTimes(0);
+    service.run.mockRejectedValueOnce(new Error('boom'));
+    await jest.advanceTimersByTimeAsync(1);
+    expect(service.failed).toHaveBeenCalledWith(new Error('boom'));
+    await jest.advanceTimersByTimeAsync(1_000);
+    expect(service.run).toHaveBeenCalledTimes(2);
+    await service.onModuleDestroy();
+    await jest.advanceTimersByTimeAsync(5_000);
+    expect(service.run).toHaveBeenCalledTimes(2);
+  });
+
+  it('시험(NODE_ENV=test)에서는 돌지 않는다', async () => {
+    const service = new Counter('test');
+    service.onApplicationBootstrap();
+    await jest.advanceTimersByTimeAsync(5_000);
+    expect(service.run).not.toHaveBeenCalled();
+    await service.onModuleDestroy();
   });
 });

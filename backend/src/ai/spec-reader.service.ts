@@ -11,6 +11,7 @@ import {
   SpecReadError,
   splitPages,
   storedSpecPages,
+  type SpecImage,
   type SpecPage,
 } from './spec-document';
 import { renderSpec } from './spec-renderer';
@@ -84,6 +85,15 @@ export class SpecReaderService {
       });
       return { status: 'UNREAD', reason };
     }
+    return this.transcribePages(quoteId, file.id, images);
+  }
+
+  /** 쪽 이미지를 전사한다. 쪽 구분이 틀렸거나 모델 서버 오류면 한 번 더 부른다 */
+  private async transcribePages(
+    quoteId: string,
+    fileId: string,
+    images: SpecImage[],
+  ): Promise<SpecReading> {
     const inputText = `[사양서 ${images.length}쪽, 이미지·URL 로그 제외]`;
     let errors: string[] = [];
     for (let attemptNo = 1; attemptNo <= 2; attemptNo++) {
@@ -101,7 +111,7 @@ export class SpecReaderService {
           maskIntakeLog(rawOutput),
           images.map((image) => image.page),
         );
-        await this.log(quoteId, file.id, attemptNo, {
+        await this.log(quoteId, fileId, attemptNo, {
           inputText,
           rawOutput,
           result: { pages },
@@ -117,7 +127,7 @@ export class SpecReaderService {
             ? `보낸 ${images.length}쪽을 ===PAGE_n=== 구분선으로 모두 전사하지 않음`
             : reason,
         ];
-        await this.log(quoteId, file.id, attemptNo, {
+        await this.log(quoteId, fileId, attemptNo, {
           inputText,
           rawOutput,
           schemaValid: false,

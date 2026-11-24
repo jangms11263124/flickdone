@@ -2,10 +2,13 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   fileKey,
+  MAX_SPEC_LINE_LENGTH,
   matchSpecRows,
   parseSpecText,
   specCovered,
+  specFileNames,
   specOptions,
+  withoutParenGroups,
   specParseSummary,
   type SpecParsePolicy,
   type SpecRow,
@@ -134,6 +137,16 @@ describe('사양서 글자 PDF 파싱 (2차 QA 39)', () => {
     expect(parse([`희망 수령일: ${text}`]).requestedDueDate?.value).toBe(value);
   });
 
+  it.each([
+    ['연도 없는 날이 먼저면 그 날', 'a.stl 3 11/27 2026-12-01', '2026-11-27'],
+    ['연도 있는 날이 먼저면 그 날', 'a.stl 3 2026-12-01 11/27', '2026-12-01'],
+    ['같은 자리면 연도 있는 날', 'a.stl 3 2026.12.01', '2026-12-01'],
+  ])('표 행의 날짜는 처음 나온 하나만 읽는다: %s', (_, row, value) => {
+    expect(parse([`파일명 수량 납기\n${row}`]).requestedDueDate?.value).toBe(
+      value,
+    );
+  });
+
   it('희망 수령일이 여럿이면 가장 이른 날', () => {
     expect(
       parse(['납기: 2026-12-10\n희망 수령일: 2026-11-30']).requestedDueDate
@@ -171,6 +184,150 @@ describe('파일 이름 비교 키', () => {
     expect(fileKey('coverstl')).toBe(fileKey('cover.stl'));
     expect(fileKey('bracket_v2.stl')).toBe(fileKey('bracket-v2.stl'));
     expect(fileKey('a.stl')).not.toBe(fileKey('b.stl'));
+  });
+});
+
+describe('글에서 파일 이름 뽑기 (구분 문자로 자른 뒤 낱말마다)', () => {
+  it.each([
+    ['cover.stl.', ['cover.stl']],
+    ['a.stl.obj', ['a.stl.obj']],
+    ['a.stl-b.stl', ['a.stl-b.stl']],
+    ['part.stlx', []],
+    ['a.stl_b', []],
+    ['.stl', []],
+    ['부품.stl가', ['부품.stl']],
+    ['x.STL|y.Obj', ['x.STL', 'y.Obj']],
+    ['a.stl b.obj　c.stl', ['a.stl', 'b.obj', 'c.stl']],
+    ['"a.stl",[b.obj];c:d.stl', ['a.stl', 'b.obj', 'd.stl']],
+    ['model (1).stl', ['(1).stl']],
+  ])('%j → %j', (text, names) => {
+    expect(specFileNames(text)).toEqual(names);
+  });
+
+  it('점이 이어진 10만 자 낱말도 길이에 비례한 시간에 끝난다(되돌아가며 다시 훑지 않음)', () => {
+    const text = 'a.'.repeat(50_000);
+    const started = performance.now();
+    expect(specFileNames(text)).toEqual([]);
+    expect(specFileNames(`${text}stl`)).toEqual([`${text}stl`]);
+    // 줄 전체를 전역 정규식으로 훑던 방식은 2만 자에 0.2초, 10만 자면 수 초 걸렸다
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+
+  it('10만 자 줄이 든 사양서도 바로 끝나고, 상한보다 긴 줄은 빈 줄처럼 건너뛴다', () => {
+    const long = [
+      'a.'.repeat(50_000),
+      `${' '.repeat(99_999)}x`,
+      `재질${' '.repeat(99_998)}\r`,
+    ];
+    const started = performance.now();
+    const result = parse([
+      ['파일명: cover.stl', ...long, '수량: 3'].join('\n'),
+    ]);
+    expect(performance.now() - started).toBeLessThan(100);
+    expect(result.rows).toEqual([
+      expect.objectContaining({
+        fileName: 'cover.stl',
+        quantity: { value: 3, raw: '3' },
+      }),
+    ]);
+    expect(result.unmatched).toEqual([]);
+  });
+
+  it('상한 길이까지의 줄은 그대로 읽는다', () => {
+    const line = `수량: 3${' '.repeat(MAX_SPEC_LINE_LENGTH - '수량: 3'.length)}`;
+    expect(line).toHaveLength(MAX_SPEC_LINE_LENGTH);
+    expect(parse([line]).rows[0]?.quantity?.value).toBe(3);
+    expect(parse([`${line} `]).rows).toEqual([]);
+  });
+
+  it.each([
+    ['a(b)c', 'ac'],
+    ['a(b(c)d)e', 'ad)e'],
+    ['()', ''],
+    ['x(y', 'x(y'],
+    ['(a)(b', '(b'],
+    ['a)b(c)', 'a)b'],
+    ['0.05mm(고정밀)', '0.05mm'],
+    ['', ''],
+  ])(
+    '괄호 묶음 지우기 %j → %j (괄호 정규식 치환과 같은 결과)',
+    (text, want) => {
+      expect(withoutParenGroups(text)).toBe(want);
+    },
+  );
+
+  it('닫는 괄호 없는 "("가 10만 개여도 바로 끝나고, 고정밀 값은 읽지 않는다', () => {
+    const started = performance.now();
+    expect(withoutParenGroups('('.repeat(100_000))).toBe('('.repeat(100_000));
+    expect(parse([`고정밀: ${'('.repeat(1_990)}`]).rows).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+
+  it.each([
+    ['11.27', '2026-11-27'],
+    ['11.27일', '2026-11-27'],
+    ['11.27 일 까지', '2026-11-27'],
+    ['~ 11.27까지  ', '2026-11-27'],
+    ['11.27 까지', '2026-11-27'],
+  ])("점 날짜 '%s'는 그 값만 있을 때 읽는다", (text, value) => {
+    expect(parse([`희망 수령일: ${text}`]).requestedDueDate?.value).toBe(value);
+  });
+
+  it('점 날짜 뒤 공백이 길고 다른 글이 붙으면 바로 끝나고 읽지 않는다', () => {
+    const started = performance.now();
+    const result = parse([`희망 수령일: 1.1${' '.repeat(1_980)}x`]);
+    expect(performance.now() - started).toBeLessThan(100);
+    expect(result.requestedDueDate).toBeUndefined();
+    expect(result.unmatched).toEqual([
+      expect.objectContaining({ field: 'requestedDueDate', reason: 'UNKNOWN' }),
+    ]);
+  });
+
+  // 짝 없는 CR, U+2028(줄 구분), U+2029(문단 구분). 정규식의 '.'이 넘지 못하는 줄 끝 글자다
+  const LINE_ENDS = [0x0d, 0x2028, 0x2029].map((code) => [
+    code.toString(16),
+    String.fromCharCode(code),
+  ]);
+
+  it.each(LINE_ENDS)(
+    '라벨 뒤 긴 공백 다음에 줄 끝 글자(%s)가 있어도 바로 끝난다',
+    (_, end) => {
+      const started = performance.now();
+      const result = parse([`재질${' '.repeat(1_990)}x${end}y`]);
+      expect(performance.now() - started).toBeLessThan(100);
+      // 줄 끝 글자 앞까지가 '재질   x' 한 줄이다(모르는 재질)
+      expect(result).toEqual(
+        expect.objectContaining({
+          status: 'EMPTY',
+          rows: [],
+          unmatched: [{ field: 'materialCode', raw: 'x', reason: 'UNKNOWN' }],
+        }),
+      );
+    },
+  );
+
+  it.each(LINE_ENDS)('줄 끝 글자(%s)에서도 줄을 나눠 읽는다', (_, end) => {
+    const result = parse([`파일명: a.stl${end}재질: 투명${end}수량: 3`]);
+    expect(result.rows).toEqual([
+      expect.objectContaining({
+        fileName: 'a.stl',
+        materialCode: expect.objectContaining({ value: 'CLEAR' }) as unknown,
+        quantity: { value: 3, raw: '3' },
+      }),
+    ]);
+  });
+
+  it('앞 공백이 상한 길이만큼인 줄이 많아도 줄 길이에 비례한 시간에 끝난다', () => {
+    const line = `${' '.repeat(MAX_SPEC_LINE_LENGTH - 1)}x`;
+    const started = performance.now();
+    // 앞 공백을 떼지 않고 라벨 정규식에 넣으면 이 글에 수 초 걸렸다
+    expect(
+      parse([Array.from({ length: 1000 }, () => line).join('\n')]),
+    ).toEqual(
+      expect.objectContaining({ status: 'EMPTY', rows: [], unmatched: [] }),
+    );
+    expect(performance.now() - started).toBeLessThan(100);
+    expect(parse(['   -  수량: 3']).rows[0]?.quantity?.value).toBe(3);
   });
 });
 

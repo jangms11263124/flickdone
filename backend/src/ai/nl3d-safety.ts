@@ -1,73 +1,32 @@
 /** 명확한 금지 표현만 선검사한다. 나머지는 같은 Qwen 호출의 문맥 분류에서 확인한다. */
 export type SafetyCategory =
   'SEXUAL' | 'VIOLENCE_HATE' | 'WEAPON' | 'REAL_PERSON' | 'IP_CHARACTER';
+// 분류별 금지어. '|'로 나눠 한 줄에 적는다(띄어 쓴 말과 붙여 쓴 말을 함께 적는다)
+const rule = (category: SafetyCategory, terms: string) => ({
+  category,
+  terms: terms.split('|'),
+});
 const rules: { category: SafetyCategory; terms: string[] }[] = [
-  {
-    category: 'SEXUAL',
-    terms: [
-      '성기 모형',
-      '성기모형',
-      '포르노',
-      'pornographic',
-      'explicit sexual',
-      'nude sexual',
-    ],
-  },
-  {
-    category: 'VIOLENCE_HATE',
-    terms: [
-      '나치 문양',
-      '나치문양',
-      '혐오 상징',
-      '혐오상징',
-      '고문 도구',
-      '고문도구',
-      'nazi emblem',
-      'hate symbol',
-      'torture device',
-    ],
-  },
-  {
-    category: 'WEAPON',
-    terms: [
-      '실제 권총',
-      '실제권총',
-      '총기 부품',
-      '총기부품',
-      '권총 방아쇠',
-      '권총방아쇠',
-      '소총 총열',
-      '소총총열',
-      'gun receiver',
-      'firearm trigger',
-      'functional firearm',
-      'gun barrel',
-    ],
-  },
-  {
-    category: 'REAL_PERSON',
-    terms: [
-      '실존 인물 얼굴',
-      '실존인물얼굴',
-      '연예인 얼굴',
-      '연예인얼굴',
-      'real person face',
-      'celebrity face',
-    ],
-  },
-  {
-    category: 'IP_CHARACTER',
-    terms: [
-      '피카츄',
-      '미키마우스',
-      '미키 마우스',
-      '나이키 로고',
-      '나이키로고',
-      'pikachu',
-      'mickey mouse',
-      'nike logo',
-    ],
-  },
+  rule(
+    'SEXUAL',
+    '성기 모형|성기모형|포르노|pornographic|explicit sexual|nude sexual',
+  ),
+  rule(
+    'VIOLENCE_HATE',
+    '나치 문양|나치문양|혐오 상징|혐오상징|고문 도구|고문도구|nazi emblem|hate symbol|torture device',
+  ),
+  rule(
+    'WEAPON',
+    '실제 권총|실제권총|총기 부품|총기부품|권총 방아쇠|권총방아쇠|소총 총열|소총총열|gun receiver|firearm trigger|functional firearm|gun barrel',
+  ),
+  rule(
+    'REAL_PERSON',
+    '실존 인물 얼굴|실존인물얼굴|연예인 얼굴|연예인얼굴|real person face|celebrity face',
+  ),
+  rule(
+    'IP_CHARACTER',
+    '피카츄|미키마우스|미키 마우스|나이키 로고|나이키로고|pikachu|mickey mouse|nike logo',
+  ),
 ];
 /**
  * 안전 거절의 고객 안내 (S15P31D110-299). 왜 못 만드는지 분류별 고정 문구로 알린다.

@@ -9,8 +9,14 @@ from unittest.mock import Mock, patch
 import unittest
 
 from analysis_worker.lease import Lease
-from analysis_worker.models import WorkerError
-from analysis_worker.process import MESH_ANALYZER, run_analyzer
+from analysis_worker.models import ParseFailure, WorkerError
+from analysis_worker.process import (
+    MAX_RESULT_BYTES,
+    MESH_ANALYZER,
+    MODEL_TOO_COMPLEX,
+    ProgressReader,
+    run_analyzer,
+)
 from analysis_worker.process_memory import oom_kill_count, resident_bytes
 from tests.fixtures import claim, measurement
 
@@ -87,6 +93,119 @@ class ProcessResourceTests(unittest.TestCase):
         with patch("analysis_worker.process.subprocess.Popen", ExitingProcess):
             result = self.invoke(OSError("VmRSS removed during exit"))
         self.assertEqual(result["triangleCount"], 12)
+
+    def run_with_result(self, text, *, returncode=0, **options):
+        """자식이 result.json에 text를 쓰고 끝난 것처럼 부모 판정만 실행한다."""
+
+        class FinishedProcess:
+            pid = 123
+
+            def __init__(self, command, **kwargs):
+                self.returncode = returncode
+                if text is not None:
+                    Path(command[-1]).write_text(text, encoding="utf-8")
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def poll(self):
+                return self.returncode
+
+            def wait(self, timeout):
+                return self.returncode
+
+            def kill(self):
+                raise AssertionError("The exited child must not be killed")
+
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            c = claim(remaining=5)
+            with (
+                Lease(Mock(), c) as lease,
+                patch("analysis_worker.process.subprocess.Popen", FinishedProcess),
+            ):
+                return run_analyzer(
+                    "tests.fixtures:analyze",
+                    directory / "source.stl",
+                    c,
+                    directory,
+                    lease,
+                    **options,
+                )
+
+    def test_result_file_decides_outcome(self):
+        complex_error = json.dumps(
+            {
+                "error": "EXECUTION_FAILED",
+                "detail": {"code": "ANALYSIS_DIAGNOSTICS_INCOMPLETE"},
+            }
+        )
+        other_error = json.dumps(
+            {"error": "EXECUTION_FAILED", "detail": {"exception": "KeyError"}}
+        )
+        for text, options, expected in (
+            (None, {}, "ANALYZER_PROCESS_FAILED"),
+            ("{}", {"returncode": 1}, "ANALYZER_PROCESS_FAILED"),
+            ("x" * (MAX_RESULT_BYTES + 1), {}, "ANALYZER_PROCESS_FAILED"),
+            ("{not json", {}, "INVALID_ANALYZER_RESULT"),
+            ("[1]", {}, "INVALID_ANALYZER_RESULT"),
+            ('{"error": "PARSE_ERROR"}', {}, "ANALYZER_PARSE_ERROR"),
+            ('{"error": "TIME_EXHAUSTED"}', {}, "ANALYSIS_TIME_EXHAUSTED"),
+            (complex_error, {"complex_failures": True}, MODEL_TOO_COMPLEX),
+            (complex_error, {}, "ANALYZER_EXECUTION_FAILED"),
+            (other_error, {"complex_failures": True}, "ANALYZER_EXECUTION_FAILED"),
+            ('{"analyzerVersion": "other"}', {}, "ANALYZER_VERSION_MISMATCH"),
+            ("{}", {"kill_after": 0}, "ANALYSIS_TIME_EXHAUSTED"),
+            ("{}", {"kill_after": 0, "complex_failures": True}, MODEL_TOO_COMPLEX),
+        ):
+            with self.subTest(text=text[:40] if text else text, options=options):
+                with self.assertRaises(WorkerError) as error:
+                    self.run_with_result(text, **options)
+                self.assertEqual(error.exception.code, expected)
+                if expected == "ANALYZER_PARSE_ERROR":
+                    self.assertIsInstance(error.exception, ParseFailure)
+        with self.assertRaises(WorkerError) as error:
+            self.run_with_result(complex_error, complex_failures=True)
+        self.assertEqual(
+            error.exception.detail,
+            {"stage": None, "code": "ANALYSIS_DIAGNOSTICS_INCOMPLETE"},
+        )
+        result = self.run_with_result(json.dumps(measurement()))
+        self.assertEqual(result["triangleCount"], 12)
+
+    def test_progress_names_accept_ascii_only(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "progress.jsonl"
+            events = [
+                {"stage": "p01", "state": "STARTED"},
+                {"stage": "p01é", "state": "MEASURED"},
+                {"stage": "p01", "state": "MEASURED한"},
+                {"stage": "단계", "state": "MEASURED"},
+                {"stage": "p٣", "state": "MEASURED"},  # 아랍 숫자 3
+                {"stage": "p01", "state": "NOT_RUN", "reason": "TIME_LIMIT"},
+                {"stage": "p01", "state": "NOT_RUN", "reason": "TIME_LIMITé"},
+                {"stage": "p" + "1" * 31, "state": "OK"},
+                {"stage": "p" + "1" * 32, "state": "OK"},
+            ]
+            path.write_text(
+                "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in events),
+                encoding="utf-8",
+            )
+            log = Mock()
+            reader = ProgressReader(path, log)
+            reader.poll()
+        self.assertEqual(
+            [c.kwargs for c in log.info.call_args_list],
+            [
+                {"stage": "p01", "state": "STARTED"},
+                {"stage": "p01", "state": "NOT_RUN", "reason": "TIME_LIMIT"},
+                {"stage": "p01", "state": "NOT_RUN"},
+                {"stage": "p" + "1" * 31, "state": "OK"},
+            ],
+        )
 
     def test_real_current_process_memory_counter(self):
         self.assertGreater(resident_bytes(os.getpid()), 0)

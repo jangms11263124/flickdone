@@ -1,12 +1,7 @@
-import {
-  Inject,
-  Injectable,
-  Logger,
-  type OnApplicationBootstrap,
-  type OnModuleDestroy,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { sql } from 'drizzle-orm';
+import { PeriodicService } from '../common/periodic-job';
 import type { Env } from '../config/env';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 
@@ -29,33 +24,19 @@ const overdue = sql`deleted_at IS NULL AND (
  * 견적에 붙지 않은 사양서도 24시간 뒤 같은 방법으로 정리한다. 원본 객체는 FilePurge가 지운다 (ERD 1.3)
  */
 @Injectable()
-export class UploadCleanup implements OnApplicationBootstrap, OnModuleDestroy {
+export class UploadCleanup extends PeriodicService {
   private readonly logger = new Logger(UploadCleanup.name);
-  private timer: NodeJS.Timeout | undefined;
-  private running: Promise<unknown> | undefined;
 
   constructor(
     @Inject(DRIZZLE) private readonly db: Db,
-    private readonly config: ConfigService<Env, true>,
-  ) {}
-
-  onApplicationBootstrap(): void {
-    // 테스트는 runOnce를 직접 부른다
-    if (this.config.get('NODE_ENV', { infer: true }) === 'test') return;
-    this.timer = setInterval(() => {
-      this.running ??= this.runOnce()
-        .catch((error: unknown) =>
-          this.logger.error(`업로드 정리 실패: ${(error as Error).message}`),
-        )
-        .finally(() => {
-          this.running = undefined;
-        });
-    }, INTERVAL_MS);
+    config: ConfigService<Env, true>,
+  ) {
+    // 첫 회차도 주기만큼 기다린다
+    super(config, { firstMs: INTERVAL_MS, everyMs: INTERVAL_MS });
   }
 
-  async onModuleDestroy(): Promise<void> {
-    clearInterval(this.timer);
-    await this.running;
+  protected runFailed(error: unknown): void {
+    this.logger.error(`업로드 정리 실패: ${(error as Error).message}`);
   }
 
   /** 한 번 정리하고 정리한 파일 수를 돌려준다. 잠긴 행은 건너뛰고 다음 실행에서 다시 본다 */

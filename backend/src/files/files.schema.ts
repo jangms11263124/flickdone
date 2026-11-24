@@ -56,7 +56,7 @@ export const hasControlChar = (value: string) =>
     return code < 0x20 || code === 0x7f;
   });
 
-const RESERVED_FILE_NAME_CHARS = '\\/:*?"<>|';
+const RESERVED_FILE_NAME_CHARS = String.raw`\/:*?"<>|`;
 /** 파일 이름에 쓸 수 없는 글자: 경로 구분·Windows 예약 문자·제어문자(업로드와 같은 규칙) */
 export function hasForbiddenFileNameChar(value: string) {
   return (
@@ -134,7 +134,7 @@ export const fileRenameRequestSchema = z.strictObject({
         ),
     )
     .describe(
-      '새 이름(확장자를 뺀 줄기, 앞뒤 공백 제거 후 1~100자). 끝의 .stl·.obj는 있어도 없어도 되고, 서버가 파일 형식에 맞는 확장자를 붙인다. \\ / : * ? " < > | 와 제어문자는 쓸 수 없다',
+      String.raw`새 이름(확장자를 뺀 줄기, 앞뒤 공백 제거 후 1~100자). 끝의 .stl·.obj는 있어도 없어도 되고, 서버가 파일 형식에 맞는 확장자를 붙인다. \ / : * ? " < > | 와 제어문자는 쓸 수 없다`,
     ),
 });
 export type FileRenameCommand = z.infer<typeof fileRenameRequestSchema>;

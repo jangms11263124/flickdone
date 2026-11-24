@@ -267,7 +267,8 @@ export class ExhibitsService {
         .values({ id: uuidv7(), publicId: publicId('exh'), ...body })
         .returning(),
     );
-    return adminView(row!);
+    if (!row) throw new Error('전시를 저장하지 못했습니다');
+    return adminView(row);
   }
 
   async update(

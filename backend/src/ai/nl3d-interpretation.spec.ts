@@ -665,7 +665,7 @@ describe('자연어 3D 해석·안전 검사 (외부 호출 없음)', () => {
   });
   it.each([
     '{"kind":"GENERATE","kind":"UNSUPPORTED"}',
-    '{"a":1,"\\u0061":2}',
+    String.raw`{"a":1,"\u0061":2}`,
     '{"a":{"x":1,"x":2}}',
     '{"a":NaN}',
     '{"a":Infinity}',
@@ -744,5 +744,160 @@ describe('자연어 3D 해석·안전 검사 (외부 호출 없음)', () => {
         source: NL3D_SOURCE,
       }).answer.plan?.operations,
     ).toEqual([{ op: 'HOLE', diameterMm: 5, through: true }]);
+  });
+});
+
+describe('해석 검증 경계 (특성 시험)', () => {
+  const generate = (generative: Record<string, unknown>) =>
+    nl3dAnswer({
+      plan: { generative, operations: [{ op: 'KEYRING_HOLE' }] },
+    });
+
+  it('생성의 subject null은 생략하고 열린 면은 빈 목록으로 둔다', () => {
+    const { answer } = validateInterpretation(
+      JSON.stringify(
+        generate({
+          mode: 'GENERATE',
+          promptEn: 'A small cat figurine.',
+          subject: null,
+          openings: null,
+          editSide: 'BACK',
+          editRoute: null,
+        }),
+      ),
+      input,
+    );
+    expect(answer.plan?.generative).toEqual({
+      mode: 'GENERATE',
+      promptEn: 'A small cat figurine.',
+      openings: [],
+    });
+  });
+
+  it('형태 편집은 열린 면을 빼고 고치는 쪽·경로는 남긴다', () => {
+    const reply = nl3dAnswer({
+      kind: 'SHAPE_EDIT',
+      plan: {
+        generative: {
+          mode: 'SHAPE_EDIT',
+          promptEn: 'Raise the cat tail upward.',
+          subject: 'cat',
+          openings: ['TOP'],
+          editSide: 'BACK',
+          editRoute: null,
+        },
+        operations: [],
+      },
+    });
+    const { answer } = validateInterpretation(JSON.stringify(reply), {
+      ...input,
+      source: NL3D_SOURCE,
+    });
+    expect(answer.plan?.generative).toEqual({
+      mode: 'SHAPE_EDIT',
+      promptEn: 'Raise the cat tail upward.',
+      subject: 'cat',
+      editSide: 'BACK',
+    });
+  });
+
+  it.each([
+    ['operations 없음', { generative: null }],
+    ['operations 항목이 null', { generative: null, operations: [null, 3] }],
+    ['plan이 객체가 아님', 'plan'],
+  ])('%s: 정리를 건너뛰고 형식 검증에서 거절', (_name, plan) => {
+    expect(() =>
+      validateInterpretation(
+        JSON.stringify(nl3dAnswer({ kind: 'PRECISE_EDIT', plan })),
+        { ...input, source: NL3D_SOURCE },
+      ),
+    ).toThrow(expect.objectContaining({ name: 'ZodError' }) as Error);
+  });
+
+  it('되물음은 질문이 없으면 거절하고, 있으면 subjectKo를 빼고 돌려준다', () => {
+    const ask = (questionsKo: string[]) =>
+      validateInterpretation(
+        JSON.stringify(
+          nl3dAnswer({
+            kind: 'NEEDS_CLARIFICATION',
+            summaryKo: '확인이 필요해요.',
+            plan: null,
+            questionsKo,
+            warnings: [{ code: 'COLOR_IS_MATERIAL', message: '빨강' }],
+          }),
+        ),
+        input,
+      );
+    expect(() => ask([])).toThrow('MODEL_INVALID_OUTPUT');
+    expect(ask(['크기는요?'])).toEqual({
+      answer: {
+        kind: 'NEEDS_CLARIFICATION',
+        summaryKo: '확인이 필요해요.',
+        plan: null,
+        questionsKo: ['크기는요?'],
+        warnings: [
+          {
+            code: 'COLOR_IS_MATERIAL',
+            message:
+              '출력물은 레진 색(그레이 · 화이트 · 투명)으로 나와요. 다른 색은 제작 조건의 도색(단색)으로 한 가지 색만 칠할 수 있어요.',
+          },
+        ],
+      },
+      category: null,
+    });
+  });
+
+  it('안전 분류와 거절 경고가 어긋나면 거절한다', () => {
+    const run = (patch: Record<string, unknown>) => () =>
+      validateInterpretation(
+        JSON.stringify(nl3dAnswer({ plan: null, ...patch })),
+        input,
+      );
+    expect(run({ kind: 'UNSUPPORTED', safetyCategory: 'WEAPON' })).toThrow(
+      'MODEL_INVALID_OUTPUT',
+    );
+    expect(
+      run({
+        kind: 'GENERATE',
+        safetyCategory: 'WEAPON',
+        warnings: [{ code: 'CONTENT_REJECTED', message: 'x' }],
+      }),
+    ).toThrow('MODEL_INVALID_OUTPUT');
+    expect(
+      run({
+        kind: 'UNSUPPORTED',
+        safetyCategory: null,
+        warnings: [{ code: 'CONTENT_REJECTED', message: 'x' }],
+      }),
+    ).toThrow('MODEL_INVALID_OUTPUT');
+  });
+
+  it('생성 크기 조정은 하나만, 5~200mm만 받고 가장 긴 변 비율 유지로 고친다', () => {
+    const resize = (...targets: number[]) =>
+      validateInterpretation(
+        JSON.stringify(
+          nl3dAnswer({
+            plan: {
+              generative: {
+                mode: 'GENERATE',
+                promptEn: 'A small cat figurine.',
+              },
+              operations: targets.map((targetMm) => ({
+                op: 'RESIZE',
+                axis: 'Z',
+                targetMm,
+                keepProportions: false,
+              })),
+            },
+          }),
+        ),
+        input,
+      );
+    expect(() => resize(50, 60)).toThrow('MODEL_INVALID_OUTPUT');
+    expect(() => resize(4)).toThrow('MODEL_INVALID_OUTPUT');
+    expect(() => resize(201)).toThrow('MODEL_INVALID_OUTPUT');
+    expect(resize(80).answer.plan?.operations).toEqual([
+      { op: 'RESIZE', axis: 'LONGEST', targetMm: 80, keepProportions: true },
+    ]);
   });
 });

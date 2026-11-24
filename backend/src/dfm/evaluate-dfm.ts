@@ -383,19 +383,12 @@ function parseMeasurementInput(
   return { parsed: inputSchema.parse(normalized), feature, wall };
 }
 
-/**
- * F2-03. 검증된 측정과 불변 정책 스냅샷으로 판정하는 순수 함수.
- * 고객이 보낸 측정값을 받는 공개 API가 아니다. 소유·작업·파일 관계는 호출 계층에서 확인한다.
- * 미측정은 판정 enum에 추가하지 않고 complete=false / verdict=null로 보류한다.
- */
-export function evaluateDfm(
-  policyInput: PolicySnapshot,
-  input: DfmInput,
-  options?: DfmEvaluationOptions,
+/** 고른 재질과 기본 장비(둘 다 활성). 재질 오류를 장비 오류보다 먼저 낸다 */
+function activeMaterialAndMachine(
+  policy: PolicySnapshot,
+  materialCode: string,
+  itemNo: number,
 ) {
-  const policy = policySnapshotSchema.parse(policyInput);
-  const { parsed, feature, wall } = parseMeasurementInput(input, options);
-  const { itemNo, materialCode, source, analysis } = parsed;
   const material = policy.materials.find(
     (m) => m.active && m.code === materialCode,
   );
@@ -410,6 +403,42 @@ export function evaluateDfm(
       { itemNo },
     );
   if (!machine) throw new Error('정책에 활성 기본 장비가 없습니다.');
+  return { material, machine };
+}
+
+/** 운영자 확인 사유. 순서: 측정 실패 → 복잡한 모델 → 제작 검사 실패 */
+function dfmReviewReasons(
+  complete: boolean,
+  limitIncomplete: boolean,
+  complexModel: boolean,
+  verdict: DfmVerdict | null,
+) {
+  const reviewReasons: ('ANALYSIS_FAILED' | 'COMPLEX_MODEL' | 'DFM_FAIL')[] =
+    [];
+  if (!complete && !limitIncomplete) reviewReasons.push('ANALYSIS_FAILED');
+  if (complexModel) reviewReasons.push('COMPLEX_MODEL');
+  if (verdict === 'FAIL') reviewReasons.push('DFM_FAIL');
+  return reviewReasons;
+}
+
+/**
+ * F2-03. 검증된 측정과 불변 정책 스냅샷으로 판정하는 순수 함수.
+ * 고객이 보낸 측정값을 받는 공개 API가 아니다. 소유·작업·파일 관계는 호출 계층에서 확인한다.
+ * 미측정은 판정 enum에 추가하지 않고 complete=false / verdict=null로 보류한다.
+ */
+export function evaluateDfm(
+  policyInput: PolicySnapshot,
+  input: DfmInput,
+  options?: DfmEvaluationOptions,
+) {
+  const policy = policySnapshotSchema.parse(policyInput);
+  const { parsed, feature, wall } = parseMeasurementInput(input, options);
+  const { itemNo, materialCode, source, analysis } = parsed;
+  const { material, machine } = activeMaterialAndMachine(
+    policy,
+    materialCode,
+    itemNo,
+  );
   const missing = new Set<string>();
   if (!source) missing.add('source');
   if (!analysis) missing.add('analysis');
@@ -440,11 +469,12 @@ export function evaluateDfm(
     : { incomplete: false, extra: false };
   // 상한으로 못 잰 미완료는 실패가 아니라 복잡한 모델이다. 끝까지 잰 판정에 상한이 섞였으면 판정은 두고 검토만 더한다
   const complexModel = (!complete && limits.incomplete) || limits.extra;
-  const reviewReasons: ('ANALYSIS_FAILED' | 'COMPLEX_MODEL' | 'DFM_FAIL')[] =
-    [];
-  if (!complete && !limits.incomplete) reviewReasons.push('ANALYSIS_FAILED');
-  if (complexModel) reviewReasons.push('COMPLEX_MODEL');
-  if (verdict === 'FAIL') reviewReasons.push('DFM_FAIL');
+  const reviewReasons = dfmReviewReasons(
+    complete,
+    limits.incomplete,
+    complexModel,
+    verdict,
+  );
   return {
     itemNo,
     materialCode,

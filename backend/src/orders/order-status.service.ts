@@ -181,7 +181,11 @@ async function dbNow(tx: Tx): Promise<Date> {
 
 type Scope = ServiceClient['scopes'][number];
 /** 되돌림 요청(RECEIVED·REVIEWING·QUEUED)은 쓰기 범위가 있으면 통과시켜 409로 판정한다 */
-const MES_ROLLBACK: readonly unknown[] = ['RECEIVED', 'REVIEWING', 'QUEUED'];
+const MES_ROLLBACK: ReadonlySet<unknown> = new Set([
+  'RECEIVED',
+  'REVIEWING',
+  'QUEUED',
+]);
 
 /**
  * MES 처리 순서 1번(허용 범위): PRINTING·COMPLETED는 PRODUCTION_EVENT_WRITE, SHIPPED는 SHIPMENT_WRITE.
@@ -192,7 +196,7 @@ function assertMesScope(client: ServiceClient, toStatus: unknown): void {
   if (toStatus === 'SHIPPED') needed = ['SHIPMENT_WRITE'];
   else if (MES_TARGETS.includes(toStatus as Status))
     needed = ['PRODUCTION_EVENT_WRITE'];
-  else if (MES_ROLLBACK.includes(toStatus))
+  else if (MES_ROLLBACK.has(toStatus))
     needed = ['PRODUCTION_EVENT_WRITE', 'SHIPMENT_WRITE'];
   if (!needed.some((scope) => client.scopes.includes(scope)))
     throw new ApiError(

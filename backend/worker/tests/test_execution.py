@@ -3,7 +3,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from analysis_worker.lease import Lease
 from analysis_worker.models import LeaseLost, ParseFailure, WorkerError
@@ -404,3 +404,40 @@ class ServiceTests(unittest.TestCase):
             self.worker.handle(message())
         self.repository.claim.assert_not_called()
         self.assertEqual(self.queue.acks, [])
+
+
+class MeshAnalyzerBudgetTests(unittest.TestCase):
+    def test_budget_must_be_a_positive_number(self):
+        from analysis_worker import mesh_analyzer
+
+        # NaN·bool·문자열도 부모 예산으로 받지 않는다
+        for value in (None, 0, -1, 0.0, -0.5, float("nan"), float("-inf"), True, "5"):
+            with (
+                self.subTest(value=value),
+                patch.object(mesh_analyzer, "analyze_file") as analyze_file,
+                self.assertRaisesRegex(ValueError, "Parent execution budget required"),
+            ):
+                mesh_analyzer.analyze(
+                    Path("x.stl"), "MM", {}, Path("."), remaining_seconds=value
+                )
+            analyze_file.assert_not_called()
+        for value in (0.001, 5, float("inf")):
+            with (
+                self.subTest(value=value),
+                patch.object(mesh_analyzer, "analyze_file") as analyze_file,
+                patch.object(mesh_analyzer, "AnalysisBudget") as budget,
+            ):
+                result = mesh_analyzer.analyze(
+                    Path("x.stl"), "MM", {}, Path("."), remaining_seconds=value
+                )
+                self.assertIs(result, analyze_file.return_value)
+                budget.assert_called_once()
+        # 아주 큰 정수는 검사를 통과하고 기한 계산에서 실패한다(검사가 막지 않음)
+        with (
+            patch.object(mesh_analyzer, "analyze_file") as analyze_file,
+            self.assertRaises(OverflowError),
+        ):
+            mesh_analyzer.analyze(
+                Path("x.stl"), "MM", {}, Path("."), remaining_seconds=10**400
+            )
+        analyze_file.assert_not_called()

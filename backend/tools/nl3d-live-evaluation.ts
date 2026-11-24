@@ -243,8 +243,7 @@ const cases: Case[] = [
 
 function sameFaces(actual: readonly string[] | undefined, expected: string[]) {
   return (
-    actual !== undefined &&
-    actual.length === expected.length &&
+    actual?.length === expected.length &&
     expected.every((face) => actual.includes(face))
   );
 }

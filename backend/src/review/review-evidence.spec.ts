@@ -219,3 +219,41 @@ describe('reasonDetail (형상 사유 근거 한 줄)', () => {
     ).toContain('교차 면 없음');
   });
 });
+
+describe('reasonDetail 경계 (특성 시험)', () => {
+  it('MIN_WALL_UNCERTAIN: 판정에 쓴 측정값이 없으면 괄호를 붙이지 않는다', () => {
+    expect(
+      reasonDetail(
+        'MIN_WALL_UNCERTAIN',
+        item({
+          checks: [
+            {
+              ruleCode: 'MIN_WALL',
+              verdict: 'PASS',
+              measured: null,
+              threshold: 0.6,
+            },
+          ],
+          wallExcluded: {
+            minimumMm: 0.072,
+            pointMm: [0, 0, 1],
+            hitPointMm: [0, 0, 0.9],
+          },
+        }),
+      ),
+    ).toBe(
+      '제외 관측 0.072 mm가 기준 0.6 mm보다 짧아요. 마주 보지 않는 면까지의 거리라 판정에 넣지 않았어요',
+    );
+  });
+
+  it('ANALYSIS_FAILED: 국소 벽 FAILED도 이유 코드와 함께 적는다', () => {
+    expect(
+      reasonDetail(
+        'ANALYSIS_FAILED',
+        item({
+          measurementStatus: wallStatus('FAILED', null, 'LOCAL_WALL_ERROR'),
+        }),
+      ),
+    ).toBe('측정하지 못한 항목: 국소 벽 두께 FAILED(LOCAL_WALL_ERROR)');
+  });
+});

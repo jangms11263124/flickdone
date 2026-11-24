@@ -73,18 +73,14 @@ describe('PATCH /files/{fileId} 이름 바꾸기', () => {
     const transaction = jest.fn((run: (t: typeof tx) => Promise<unknown>) =>
       run(tx),
     );
+    const reread = () =>
+      Promise.resolve([{ file: { ...file, ...saved }, job: null }]);
     const db = {
       transaction,
       // 커밋 뒤 다시 읽기
       select: () => ({
         from: () => ({
-          leftJoin: () => ({
-            where: jest
-              .fn()
-              .mockImplementation(() =>
-                Promise.resolve([{ file: { ...file, ...saved }, job: null }]),
-              ),
-          }),
+          leftJoin: () => ({ where: jest.fn().mockImplementation(reread) }),
         }),
       }),
     } as unknown as Db;

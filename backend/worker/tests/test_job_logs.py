@@ -14,11 +14,12 @@ import httpx
 
 from analysis_worker.__main__ import run_loop
 from analysis_worker.joblog import JobLineFormatter, JobLog, error_fields
-from analysis_worker.korean import REASONS
+from analysis_worker.korean import REASONS, describe as describe_analysis
 from analysis_worker.models import LeaseLost, WorkerError
 from analysis_worker.pubsub import Message
 from analysis_worker.service import AnalysisWorker
 from nl3d_worker.models import Claim as CpuClaim
+from nl3d_worker.korean import describe as describe_cpu
 from nl3d_worker.service import CpuWorker
 from tests.fixtures import (
     ANALYZER_VERSION,
@@ -332,6 +333,54 @@ class CpuLogTests(unittest.TestCase):
             say(aborted), "처리 중 오류로 중단 · 요청이 다시 배달됨 · 작업 점유가 끊김"
         )
 
+    def assert_not_owner(self, outcome, logs):
+        self.assertEqual(outcome, "FENCED")
+        fenced = event(logs, "JOB_FENCED")
+        self.assertEqual(fenced.levelname, "WARNING")
+        self.assertRegex(
+            fenced.getMessage(),
+            r"^JOB_FENCED worker=nl3d job=mjb_log1 attempt=3 reason=NOT_OWNER "
+            r"seconds=\d+\.\d\d$",
+        )
+        self.assertFalse(
+            any(
+                r.getMessage().startswith(("JOB_FAILED", "JOB_RETRY"))
+                for r in logs.records
+            )
+        )
+        self.queue.ack.assert_called_once()
+
+    def test_contract_failure_after_losing_ownership_is_fenced(self):
+        self.runner.return_value = {"stage": {"failure": {"code": "NOT_REPAIRABLE"}}}
+        self.repository.finish.return_value = False
+        self.assert_not_owner(*self.handle())
+
+    def test_retry_after_losing_ownership_is_fenced(self):
+        self.runner.side_effect = WorkerError("CPU_ATTEMPT_TIMEOUT")
+        self.repository.retry.return_value = None
+        self.assert_not_owner(*self.handle())
+        self.repository.retry.assert_called_once()
+        self.assertEqual(self.repository.retry.call_args.args[1], "CPU_ATTEMPT_TIMEOUT")
+
+    def test_unknown_error_retries_with_execution_code(self):
+        self.runner.side_effect = RuntimeError("private text")
+        self.repository.retry.return_value = "WAITING_CPU"
+        outcome, logs = self.handle()
+        self.assertEqual(outcome, "RETRY_OR_FAILED")
+        self.assertEqual(
+            self.repository.retry.call_args.args[1], "CPU_EXECUTION_FAILED"
+        )
+        retry = event(logs, "JOB_RETRY").getMessage()
+        self.assertRegex(
+            retry,
+            r"^JOB_RETRY worker=nl3d job=mjb_log1 attempt=3 code=CPU_EXECUTION_FAILED "
+            r"seconds=\d+\.\d\d error=RuntimeError cause=- at=\S+$",
+        )
+
+    def test_success_saved_after_losing_ownership_is_fenced(self):
+        self.repository.finish.return_value = False
+        self.assert_not_owner(*self.handle())
+
     def test_korean_prefix_for_each_step_keeps_message(self):
         """말로 만들기 CPU 줄도 앞에 한국어 설명이 붙고 뒤 EVENT key=value는 그대로다."""
         _, logs = self.handle()
@@ -606,3 +655,332 @@ class KoreanLineTests(unittest.TestCase):
         repository.fail.assert_called_once_with(
             work, "ANALYZER_EXECUTION_FAILED", parse_error=False, extra_attempt=False
         )
+
+
+class DescribeCharacterizationTests(unittest.TestCase):
+    """이벤트마다 한국어 설명을 고정한다(함수를 나눠도 문장이 그대로인지 확인)."""
+
+    ANALYSIS_CASES = (
+        ("WORKER_STARTED", {"worker": "other"}, None, None),
+        (
+            "WORKER_STARTED",
+            {"worker": "analysis", "concurrency": 2},
+            None,
+            "형상 분석 워커 시작 · 동시 처리 2개",
+        ),
+        ("WORKER_STOPPED", {"worker": "analysis"}, None, "형상 분석 워커 종료"),
+        (
+            "WORKER_CYCLE_FAILED",
+            {"worker": "analysis", "code": "STORAGE_UNAVAILABLE"},
+            None,
+            "분석 요청 받기 실패 · 5초 뒤 다시 받음 · 파일 저장소에 연결하지 못함",
+        ),
+        (
+            "WORKER_CYCLE_FAILED",
+            {"worker": "analysis"},
+            None,
+            "분석 요청 받기 실패 · 5초 뒤 다시 받음",
+        ),
+        (
+            "JOB_MESSAGE_INVALID",
+            {"worker": "analysis"},
+            None,
+            "형식이 잘못된 분석 요청이라 버림",
+        ),
+        ("JOB_RECEIVED", {"worker": "analysis"}, None, "분석 요청 받음"),
+        (
+            "SLOT_WAITING",
+            {"worker": "analysis", "exclusive": True},
+            None,
+            "단독 실행 차례 기다리는 중 · 다른 분석이 끝나야 시작",
+        ),
+        (
+            "SLOT_WAITING",
+            {"worker": "analysis", "exclusive": False},
+            None,
+            "동시 실행 자리 기다리는 중",
+        ),
+        (
+            "JOB_SKIPPED",
+            {"worker": "analysis"},
+            None,
+            "이미 처리됐거나 지금 처리할 수 없는 요청이라 건너뜀",
+        ),
+        (
+            "JOB_CLAIMED",
+            {
+                "worker": "analysis",
+                "attempt": 1,
+                "max_attempts": 3,
+                "size_bytes": 2097152,
+            },
+            None,
+            "형상 분석 시작 · 1/3회차 · 파일 2.0MB",
+        ),
+        (
+            "JOB_CLAIMED",
+            {"worker": "analysis", "attempt": 2, "size_bytes": 512},
+            None,
+            "형상 분석 재시도 중 · 2회차 · 파일 0.5KB",
+        ),
+        ("JOB_CLAIMED", {"worker": "analysis", "attempt": "2"}, None, "형상 분석 시작"),
+        (
+            "STAGE_STARTED",
+            {"worker": "analysis", "stage": "download"},
+            None,
+            "원본 받기 시작",
+        ),
+        (
+            "STAGE_FINISHED",
+            {"worker": "analysis", "stage": "analyze", "seconds": 1.25},
+            None,
+            "형상 분석 통과 · 1.2초",
+        ),
+        (
+            "STAGE_FAILED",
+            {"worker": "analysis", "stage": "unknown_x", "seconds": 3},
+            None,
+            "unknown_x 실패 · 3.0초",
+        ),
+        (
+            "ANALYZER_STAGE",
+            {
+                "worker": "analysis",
+                "stage": "cavity",
+                "state": "NOT_RUN",
+                "reason": "CAVITY_TIMEOUT",
+            },
+            None,
+            "내부 빈 공간 미측정 · 시간 안에 끝나지 않아 건너뜀",
+        ),
+        (
+            "JOB_COMPLETED",
+            {"worker": "analysis", "outcome": "REUSED", "seconds": 0.5},
+            None,
+            "기존 결과 재사용 완료 · 0.5초",
+        ),
+        (
+            "JOB_COMPLETED",
+            {"worker": "analysis", "outcome": "SUCCEEDED", "seconds": 9.0},
+            None,
+            "형상 분석 완료 · 9.0초",
+        ),
+        (
+            "JOB_NEEDS_REVIEW",
+            {"worker": "analysis"},
+            {"review": [("cavity", "CAVITY_TIMEOUT"), ("p01", None)]},
+            "제작 검사 확인 필요 · 내부 빈 공간(시간 안에 끝나지 않아 건너뜀) · 벽 두께(사유 없음) · 운영자 검토로 넘김(가격은 계산)",
+        ),
+        (
+            "JOB_NEEDS_REVIEW",
+            {"worker": "analysis"},
+            None,
+            "제작 검사 확인 필요 · 운영자 검토로 넘김(가격은 계산)",
+        ),
+        (
+            "JOB_MEMORY_FALLBACK",
+            {"worker": "analysis"},
+            None,
+            "동시 실행 메모리 상한(2GB)을 넘음 · 다음 시도는 단독으로 5GB까지",
+        ),
+        (
+            "JOB_RETRY",
+            {
+                "worker": "analysis",
+                "attempt": 1,
+                "max_attempts": 3,
+                "step": "analyze",
+                "reason": "FEATURE_TIMEOUT",
+                "library": "numpy",
+                "where": "mesh.x:10",
+            },
+            {"exclusive_next": True},
+            "형상 분석 실패 · 형상 분석 단계 · 시간 안에 끝나지 않아 건너뜀 · numpy 라이브러리에서 오류 · 위치 mesh.x:10 · 약 1~2분 뒤 다시 시도(2/3회차) · 다음 시도는 단독 실행",
+        ),
+        (
+            "JOB_RETRY",
+            {"worker": "analysis", "code": "STORAGE_UNAVAILABLE"},
+            None,
+            "형상 분석 실패 · 파일 저장소에 연결하지 못함 · 약 1~2분 뒤 다시 시도",
+        ),
+        (
+            "JOB_FAILED",
+            {"worker": "analysis", "code": "ANALYZER_PARSE_ERROR"},
+            None,
+            "파일을 읽을 수 없어 분석 중단 · 다시 시도하지 않음",
+        ),
+        (
+            "JOB_FAILED",
+            {
+                "worker": "analysis",
+                "code": "ANALYZER_MEMORY_LIMIT",
+                "step": "p01",
+                "attempt": 3,
+                "max_attempts": 3,
+            },
+            None,
+            "형상 분석 최종 실패 · 벽 두께 단계 · 메모리 상한을 넘어 분석을 멈춤 · 3/3회차 · 더 시도하지 않음",
+        ),
+        (
+            "JOB_FENCED",
+            {"worker": "analysis", "step": "upload", "seconds": 2},
+            None,
+            "작업 점유가 끊겨 이 시도 중단 · 시도 시간이 끝났거나 다른 워커가 가져감 · 결과 저장 단계 · 2.0초",
+        ),
+        (
+            "JOB_FENCED",
+            {"worker": "analysis"},
+            None,
+            "작업 점유가 끊겨 이 시도 중단 · 시도 시간이 끝났거나 다른 워커가 가져감",
+        ),
+        (
+            "JOB_ABORTED",
+            {"worker": "analysis", "code": "LEASE_LOST"},
+            None,
+            "처리 중 오류로 중단 · 요청이 다시 배달됨 · 작업 점유가 끊김",
+        ),
+        (
+            "LEASE_RENEW_FAILED",
+            {"worker": "analysis"},
+            None,
+            "작업 점유 연장 실패 · 이 시도는 곧 중단됨",
+        ),
+        ("SOMETHING_NEW", {"worker": "analysis"}, None, None),
+    )
+
+    CPU_CASES = (
+        ("WORKER_STARTED", {"worker": "analysis"}, None, None),
+        (
+            "WORKER_STARTED",
+            {"worker": "nl3d", "attempt_limit_s": 600, "rss_limit_mib": 7168},
+            None,
+            "말로 만들기 CPU 워커 시작 · 시도 시간 상한 600초 · 메모리 상한 7168MB",
+        ),
+        (
+            "WORKER_STARTED",
+            {"worker": "nl3d", "attempt_limit_s": 1.5},
+            None,
+            "말로 만들기 CPU 워커 시작",
+        ),
+        ("WORKER_STOPPED", {"worker": "nl3d"}, None, "말로 만들기 CPU 워커 종료"),
+        (
+            "WORKER_CYCLE_FAILED",
+            {"worker": "nl3d", "code": "STORAGE_UNAVAILABLE", "error": "WorkerError"},
+            None,
+            "작업 요청 받기 실패 · 5초 뒤 다시 받음 · 파일 저장소에 연결하지 못함",
+        ),
+        (
+            "JOB_MESSAGE_INVALID",
+            {"worker": "nl3d"},
+            None,
+            "형식이 잘못된 작업 요청이라 버림",
+        ),
+        ("JOB_RECEIVED", {"worker": "nl3d"}, None, "말로 만들기 후처리 요청 받음"),
+        (
+            "JOB_SKIPPED",
+            {"worker": "nl3d"},
+            None,
+            "이미 처리됐거나 지금 처리할 수 없는 요청이라 건너뜀",
+        ),
+        (
+            "JOB_CLAIMED",
+            {"worker": "nl3d", "attempt": 1, "limit_s": 599.6},
+            None,
+            "말로 만들기 후처리 시작 · 1회차 · 남은 시간 600초",
+        ),
+        (
+            "JOB_CLAIMED",
+            {"worker": "nl3d", "attempt": 3},
+            None,
+            "말로 만들기 후처리 재시도 중 · 3회차",
+        ),
+        (
+            "STAGE_STARTED",
+            {"worker": "nl3d", "stage": "cpu_stage", "source_kind": "GPU_BAKED"},
+            None,
+            "출력용 모델 정리 시작 · GPU에서 만든 모델",
+        ),
+        (
+            "STAGE_STARTED",
+            {"worker": "nl3d", "stage": "prepare", "source_kind": "NEW_KIND"},
+            None,
+            "작업 준비 시작 · NEW_KIND",
+        ),
+        (
+            "STAGE_FINISHED",
+            {"worker": "nl3d", "stage": "download", "seconds": 0.25},
+            None,
+            "원본 받기 통과 · 0.2초",
+        ),
+        (
+            "STAGE_FAILED",
+            {"worker": "nl3d", "stage": "upload", "seconds": 4},
+            None,
+            "결과 올리기 실패 · 4.0초",
+        ),
+        (
+            "JOB_COMPLETED",
+            {"worker": "nl3d", "seconds": 12.0, "dfm": "WARN", "warnings": 2},
+            None,
+            "말로 만들기 후처리 완료 · 12.0초 · 출력 검사 주의 · 경고 2개",
+        ),
+        (
+            "JOB_COMPLETED",
+            {"worker": "nl3d", "dfm": "OTHER", "warnings": 0},
+            None,
+            "말로 만들기 후처리 완료",
+        ),
+        (
+            "JOB_RETRY",
+            {
+                "worker": "nl3d",
+                "attempt": 2,
+                "code": "CPU_ATTEMPT_TIMEOUT",
+                "seconds": 3.5,
+            },
+            None,
+            "말로 만들기 후처리 실패 · 시도 시간 상한을 넘음 · 3.5초 · 다시 시도(3회차)",
+        ),
+        (
+            "JOB_RETRY",
+            {"worker": "nl3d", "error": "MemoryError"},
+            None,
+            "말로 만들기 후처리 실패 · 메모리 부족 · 다시 시도",
+        ),
+        (
+            "JOB_FAILED",
+            {"worker": "nl3d", "attempt": 3, "code": "WORKER_LOST", "seconds": 1},
+            None,
+            "말로 만들기 후처리 최종 실패 · 시도 횟수를 다 씀 · 3회차 · 1.0초 · 더 시도하지 않음",
+        ),
+        (
+            "JOB_FENCED",
+            {"worker": "nl3d", "reason": "NOT_OWNER", "seconds": 2.0},
+            None,
+            "이 시도 중단 · 이 시도가 더 이상 작업 주인이 아님(취소·만료·다른 시도) · 2.0초",
+        ),
+        (
+            "JOB_FENCED",
+            {"worker": "nl3d", "reason": "OTHER_REASON"},
+            None,
+            "이 시도 중단 · OTHER_REASON",
+        ),
+        (
+            "JOB_ABORTED",
+            {"worker": "nl3d", "code": "LEASE_LOST"},
+            None,
+            "처리 중 오류로 중단 · 요청이 다시 배달됨 · 작업 점유가 끊김",
+        ),
+        ("SOMETHING_NEW", {"worker": "nl3d"}, None, None),
+    )
+
+    def check(self, describe, cases):
+        for event_name, values, context, expected in cases:
+            with self.subTest(event=event_name, values=values):
+                self.assertEqual(describe(event_name, values, context), expected)
+
+    def test_analysis_sentences(self):
+        self.check(describe_analysis, self.ANALYSIS_CASES)
+
+    def test_cpu_sentences(self):
+        self.check(describe_cpu, self.CPU_CASES)

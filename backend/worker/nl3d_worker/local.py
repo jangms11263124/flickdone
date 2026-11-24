@@ -20,10 +20,13 @@ class LocalSubscription:
         return [Message("local", data)]
 
     def ack(self, _message):
+        # 로컬 조회는 DB 점유·작업 상태가 확인 역할을 한다. 보낼 큐 ACK가 없다
         pass
 
     def renew(self, _message):
+        # 로컬 조회는 연장할 큐 메시지 기한이 없다
         pass
 
     def close(self):
+        # 로컬 조회는 열어 둔 연결이 없어 닫을 것이 없다
         pass

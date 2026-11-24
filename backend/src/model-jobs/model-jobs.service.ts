@@ -44,6 +44,7 @@ import {
 import { modelJobEventStream, notifyModelJob } from './model-job-events';
 import { isInterpretationOf } from './interpretation-id';
 import { storedResultFile } from './model-job-stored-result';
+import { ownedModelJob } from './owned-model-job';
 import { DEMO_PROMPT_EN } from './master-mode/master-mode';
 import { MasterModeService } from './master-mode/master-mode.service';
 
@@ -477,13 +478,7 @@ export class ModelJobsService {
     jobId: string,
     lock = false,
   ): Promise<ModelJob> {
-    const query = db
-      .select()
-      .from(modelJobs)
-      .where(
-        and(eq(modelJobs.publicId, jobId), eq(modelJobs.customerId, actor.id)),
-      );
-    const [job] = lock ? await query.for('update') : await query;
+    const job = await ownedModelJob(db, actor.id, jobId, lock);
     if (!job) fail(HttpStatus.NOT_FOUND, 'NOT_FOUND');
     return job;
   }

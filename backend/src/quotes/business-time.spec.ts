@@ -22,7 +22,10 @@ describe('검토 회신 영업시간', () => {
       reviewReplyAt(new Date('2026-10-26T17:30:00+09:00'), 1, [], 10, 17),
     ).toEqual(new Date('2026-10-27T11:00:00+09:00'));
   });
-  it.each([0, -1, Infinity, NaN])('잘못된 시간 %s는 거절한다', (hours) => {
-    expect(() => reviewReplyAt(new Date(), hours, [])).toThrow();
-  });
+  it.each([0, -1, Infinity, Number.NaN])(
+    '잘못된 시간 %s는 거절한다',
+    (hours) => {
+      expect(() => reviewReplyAt(new Date(), hours, [])).toThrow();
+    },
+  );
 });

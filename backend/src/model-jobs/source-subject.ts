@@ -22,7 +22,8 @@ export async function findSourceSubject(
   load: (jobId: string) => Promise<SubjectChainJob | undefined>,
 ): Promise<string | undefined> {
   let job: SubjectChainJob | undefined = first;
-  for (let read = 1; job; read++) {
+  let read = 1;
+  while (job) {
     const parsed = storedPlanSchema.safeParse(job.plan);
     if (!parsed.success) return undefined;
     const generative = parsed.data.generative;
@@ -30,6 +31,7 @@ export async function findSourceSubject(
       return clip(generative.subject?.trim() || generative.promptEn);
     if (!job.sourceJobId || read >= SOURCE_SUBJECT_MAX_JOBS) return undefined;
     job = await load(job.sourceJobId);
+    read += 1;
   }
   return undefined;
 }

@@ -14,7 +14,7 @@ const ROW_2 =
   'PH-0002,2026-03-03,SHP-024,TOUGH_2000,0.05,20,43.3,48.1,213.86,238.59,1,warp,1';
 
 const history = (...rows: string[]) => [HISTORY_HEADER, ...rows].join('\r\n');
-const BOM = String.fromCharCode(0xfeff);
+const BOM = String.fromCodePoint(0xfeff);
 
 function problems(historyCsv: string, shapesCsv = SHAPES): string[] {
   try {

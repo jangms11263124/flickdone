@@ -440,16 +440,18 @@ describe('194 견적서·주문서 PDF 내용', () => {
 describe('견적서 받는 분 (5차 QA 리뷰)', () => {
   it('주문 배송지가 생겨도 견적서에는 구매자 이름과 연락처를 표시한다', async () => {
     let ordered = false;
+    const rowsOf = (table: unknown): unknown[] => {
+      if (table === tables.quotes)
+        return [{ name: '김구매', phone: '01012345678' }];
+      if (table === tables.orders && ordered)
+        return [{ recipientName: '박배송', phone: '010-9876-5432' }];
+      return [];
+    };
     const db = {
       select: () => ({
-        from: (table: unknown) => {
-          const rows =
-            table === tables.quotes
-              ? [{ name: '김구매', phone: '01012345678' }]
-              : table === tables.orders && ordered
-                ? [{ recipientName: '박배송', phone: '010-9876-5432' }]
-                : [];
-          return {
+        // 이어 부르는 조회 메서드는 자기 자신을 돌려주고, await하면 행 목록이 된다
+        from: (table: unknown) =>
+          Object.assign(Promise.resolve(rowsOf(table)), {
             innerJoin() {
               return this;
             },
@@ -462,14 +464,7 @@ describe('견적서 받는 분 (5차 QA 리뷰)', () => {
             limit() {
               return this;
             },
-            then(
-              resolve: (value: unknown[]) => unknown,
-              reject?: (error: unknown) => unknown,
-            ) {
-              return Promise.resolve(rows).then(resolve, reject);
-            },
-          };
-        },
+          }),
       }),
     } as unknown as Db;
     const render = jest

@@ -15,7 +15,8 @@ import * as schema from './schema';
 export const DRIZZLE = Symbol('DRIZZLE');
 export const PG_POOL = Symbol('PG_POOL');
 
-export type Db = NodePgDatabase<typeof schema>;
+export type Schema = typeof schema;
+export type Db = NodePgDatabase<Schema>;
 
 /**
  * 앱 전체가 쓰는 DB 연결 하나. 리포지토리는 `@Inject(DRIZZLE) private readonly db: Db`로 받는다.

@@ -9,24 +9,19 @@ import {
   keywordJudgementSchema,
   type KeywordQuestion,
 } from './keyword-context';
-import { modelCallLimitReached } from './model-call-limit';
 import { sharedModelQueue } from './model-queue';
+import {
+  assertModelCallAllowed,
+  qwenChatResult,
+  qwenChatTarget,
+  qwenResponseSchema,
+} from './qwen-chat';
 
 const prompt = readFileSync(
   join(__dirname, 'assets/keyword-context-r1.md'),
   'utf8',
 );
-const responseSchema = z.object({
-  model: z.string().max(100).optional(),
-  choices: z
-    .array(
-      z.object({
-        finish_reason: z.literal('stop'),
-        message: z.object({ content: z.string().max(20000) }),
-      }),
-    )
-    .min(1),
-});
+const responseSchema = qwenResponseSchema(20000);
 const schema = (() => {
   const json = z.toJSONSchema(keywordJudgementSchema);
   delete json.$schema;
@@ -52,18 +47,7 @@ export class QwenKeywordJudge extends KeywordJudge {
   }
 
   async judge(questions: KeywordQuestion[]) {
-    if (this.config.get('AI_MVP_ENABLE_MODEL', { infer: true }) !== '1')
-      throw new Error('MODEL_DISABLED');
-    const baseUrl = this.config.get('QWEN_BASE_URL', { infer: true });
-    const key = this.config.get('QWEN_API_KEY', { infer: true });
-    if (!baseUrl || !key) throw new Error('MODEL_NOT_CONFIGURED');
-    const target = new URL(baseUrl.replace(/\/$/, '') + '/chat/completions');
-    if (
-      !['http:', 'https:'].includes(target.protocol) ||
-      target.username ||
-      target.password
-    )
-      throw new Error('MODEL_NOT_CONFIGURED');
+    const { target, key } = qwenChatTarget(this.config);
     const signal = AbortSignal.timeout(
       Math.min(
         KEYWORD_JUDGE_TIMEOUT_MS,
@@ -71,14 +55,7 @@ export class QwenKeywordJudge extends KeywordJudge {
       ),
     );
     return this.queue.run(async () => {
-      if (
-        modelCallLimitReached(
-          this.calls,
-          this.config.get('AI_MVP_MAX_MODEL_CALLS', { infer: true }),
-          this.config.get('AI_MODEL_CALL_LIMIT_MODE', { infer: true }),
-        )
-      )
-        throw new Error('MODEL_CALL_LIMIT');
+      assertModelCallAllowed(this.calls, this.config);
       this.calls++;
       const started = performance.now();
       const response = await fetch(target, {
@@ -104,19 +81,7 @@ export class QwenKeywordJudge extends KeywordJudge {
         }),
         signal,
       });
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw new Error('MODEL_HTTP_FAILED');
-      }
-      const parsed = responseSchema.parse(await response.json());
-      return {
-        rawOutput: parsed.choices[0]!.message.content,
-        model:
-          parsed.model ??
-          this.config.get('QWEN_MODEL', { infer: true }) ??
-          'qwen3.8-27b',
-        latencyMs: Math.round(performance.now() - started),
-      };
+      return qwenChatResult(response, responseSchema, this.config, started);
     }, signal);
   }
 }

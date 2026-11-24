@@ -150,6 +150,50 @@ function responseItem(
     },
   };
 }
+/**
+ * 품목 하나의 운영자 확인 사유를 순서대로 reasons에 더한다(모델 사유 → 미등록 재질 · 후가공 → 분석 상태).
+ * 미등록 재질 · 후가공 요청이 있는지 돌려준다
+ */
+function addItemReasons(
+  entry: CalculationItem,
+  demo: boolean,
+  reasons: ReviewReason[],
+): boolean {
+  const { item, dfm } = entry;
+  // 분석 작업이 시간 · 메모리 상한으로 끝나 결과가 없으면, 결과 없음(ANALYSIS_FAILED)은 COMPLEX_MODEL이 설명한다
+  const jobComplex =
+    entry.complexModel && !dfm?.reviewReasons.includes('COMPLEX_MODEL');
+  for (const code of demo ? [] : (dfm?.reviewReasons ?? []))
+    if (!(jobComplex && code === 'ANALYSIS_FAILED'))
+      reasons.push({ code, itemNo: item.itemNo });
+  const unknown = Boolean(
+    item.requestedMaterialText?.trim() || item.requestedFinishText?.trim(),
+  );
+  if (unknown)
+    reasons.push({ code: 'UNKNOWN_MATERIAL_OR_FINISH', itemNo: item.itemNo });
+  // DFM에서 이미 COMPLEX_MODEL이 나왔으면 아래 Map이 같은 사유를 하나로 합친다
+  if (!demo && entry.complexModel)
+    reasons.push({ code: 'COMPLEX_MODEL', itemNo: item.itemNo });
+  else if (!demo && !entry.analysisComplete && !entry.analysisPending)
+    reasons.push({ code: 'ANALYSIS_FAILED', itemNo: item.itemNo });
+  return unknown;
+}
+
+/** 엔진 사유에서 시연 결과 품목의 DFM_FAIL만 뺀다 */
+function withoutDemoDfmFail<T extends ReviewReason>(
+  reasons: readonly T[],
+  demoItems: ReadonlySet<number>,
+): T[] {
+  return reasons.filter(
+    (reason) =>
+      !(
+        reason.code === 'DFM_FAIL' &&
+        reason.itemNo !== undefined &&
+        demoItems.has(reason.itemNo)
+      ),
+  );
+}
+
 export function calculateQuoteResult(
   policy: PolicySnapshot,
   date: string,
@@ -180,22 +224,7 @@ export function calculateQuoteResult(
     const { item, dfm } = entry;
     const options = validateQuoteOptions(policy, item, needsReview || preview);
     const demo = demoItems.has(item.itemNo);
-    // 분석 작업이 시간 · 메모리 상한으로 끝나 결과가 없으면, 결과 없음(ANALYSIS_FAILED)은 COMPLEX_MODEL이 설명한다
-    const jobComplex =
-      entry.complexModel && !dfm?.reviewReasons.includes('COMPLEX_MODEL');
-    for (const code of demo ? [] : (dfm?.reviewReasons ?? []))
-      if (!(jobComplex && code === 'ANALYSIS_FAILED'))
-        reasons.push({ code, itemNo: item.itemNo });
-    const unknown = Boolean(
-      item.requestedMaterialText?.trim() || item.requestedFinishText?.trim(),
-    );
-    if (unknown)
-      reasons.push({ code: 'UNKNOWN_MATERIAL_OR_FINISH', itemNo: item.itemNo });
-    // DFM에서 이미 COMPLEX_MODEL이 나왔으면 아래 Map이 같은 사유를 하나로 합친다
-    if (!demo && entry.complexModel)
-      reasons.push({ code: 'COMPLEX_MODEL', itemNo: item.itemNo });
-    else if (!demo && !entry.analysisComplete && !entry.analysisPending)
-      reasons.push({ code: 'ANALYSIS_FAILED', itemNo: item.itemNo });
+    const unknown = addItemReasons(entry, demo, reasons);
     if (!options || unknown || item.quantity === null || !dfm?.geometry)
       continue;
     // 출력 이력 검색을 못 해도(rag.available false) 계수 1.0으로 금액을 내고 검토로 보내지 않는다.
@@ -220,14 +249,7 @@ export function calculateQuoteResult(
       })
     : null;
   reasons.push(
-    ...(calculation?.reviewReasons ?? []).filter(
-      (reason) =>
-        !(
-          reason.code === 'DFM_FAIL' &&
-          reason.itemNo !== undefined &&
-          demoItems.has(reason.itemNo)
-        ),
-    ),
+    ...withoutDemoDfmFail(calculation?.reviewReasons ?? [], demoItems),
   );
   const lines = new Map(
     calculation?.lines.map((line) => [line.itemNo, line]) ?? [],

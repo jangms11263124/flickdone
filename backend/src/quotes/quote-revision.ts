@@ -77,11 +77,12 @@ export function revisedItems(
   let next = lastItemNo;
   const added: QuoteItem[] = [];
   const items = requested.map((r) => {
-    if ('itemNo' in r)
-      return withOptions(
-        current.find((c) => c.itemNo === r.itemNo)!,
-        r,
-      );
+    if ('itemNo' in r) {
+      // 위에서 모든 번호가 이 견적에 있는지 확인했다
+      const kept = current.find((c) => c.itemNo === r.itemNo);
+      if (!kept) throw invalid('이 견적의 품목을 중복 없이 지정해 주세요');
+      return withOptions(kept, r);
+    }
     const file = owned.get(r.fileId)!;
     next += 1;
     if (next > 99) throw invalid('품목 번호는 99까지입니다');

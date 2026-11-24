@@ -1,14 +1,8 @@
-import {
-  Inject,
-  Injectable,
-  Logger,
-  type OnApplicationBootstrap,
-  type OnModuleDestroy,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { loggableError } from '../common/api-exception.filter';
-import { startPeriodicJob, type PeriodicJob } from '../common/periodic-job';
+import { PeriodicService } from '../common/periodic-job';
 import type { Env } from '../config/env';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import { uploadedFiles } from '../db/schema';
@@ -30,30 +24,21 @@ const BATCH = 100;
  * shortcut: 인스턴스가 여러 대면 같은 객체를 두 번 지울 수 있다(결과는 같음), 대상이 많아지면 점유 칸 추가
  */
 @Injectable()
-export class FilePurge implements OnApplicationBootstrap, OnModuleDestroy {
+export class FilePurge extends PeriodicService {
   private readonly logger = new Logger(FilePurge.name);
-  private job: PeriodicJob | undefined;
   /** 이번 바퀴에 실패한 파일. 대상을 끝까지 보면 비워 다음 회차에 다시 본다 (재시작하면 처음부터) */
   private readonly failed = new Set<string>();
 
   constructor(
     @Inject(DRIZZLE) private readonly db: Db,
-    private readonly config: ConfigService<Env, true>,
+    config: ConfigService<Env, true>,
     private readonly storage: ObjectStorage,
-  ) {}
-
-  onApplicationBootstrap(): void {
-    // 테스트는 runOnce를 직접 부른다
-    if (this.config.get('NODE_ENV', { infer: true }) === 'test') return;
-    this.job = startPeriodicJob(
-      () => this.runOnce(),
-      (error) => this.logger.error(`원본 삭제 실패: ${loggableError(error)}`),
-      { firstMs: FIRST_RUN_MS, everyMs: INTERVAL_MS },
-    );
+  ) {
+    super(config, { firstMs: FIRST_RUN_MS, everyMs: INTERVAL_MS });
   }
 
-  async onModuleDestroy(): Promise<void> {
-    await this.job?.stop();
+  protected runFailed(error: unknown): void {
+    this.logger.error(`원본 삭제 실패: ${loggableError(error)}`);
   }
 
   /** 한 회차를 돌고 purged_at을 기록한 수를 돌려준다. 저장소 설정이 없으면 아무것도 하지 않는다 */

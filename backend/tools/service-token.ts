@@ -20,12 +20,12 @@ type Options = {
   confirmDatabase?: string;
 };
 
-const COMMANDS: readonly string[] = ['issue', 'revoke', 'list'];
-const VALUE_FLAGS: readonly string[] = [
+const COMMANDS: ReadonlySet<string> = new Set(['issue', 'revoke', 'list']);
+const VALUE_FLAGS: ReadonlySet<string> = new Set([
   '--name',
   '--scope',
   '--confirm-database',
-];
+]);
 
 function invalidArguments(): never {
   throw new Error('INVALID_ARGUMENTS');
@@ -75,7 +75,7 @@ function hasValidCommandOptions(options: Options): boolean {
 
 export function parseArguments(args: string[]): Options {
   const [command, ...rest] = args.filter((value) => value !== '--');
-  if (!COMMANDS.includes(command ?? '')) invalidArguments();
+  if (!COMMANDS.has(command ?? '')) invalidArguments();
   const options: Options = {
     command: command as Options['command'],
     scopes: [],
@@ -85,7 +85,7 @@ export function parseArguments(args: string[]): Options {
   for (let i = 0; i < rest.length; i++) {
     const key = rest[i] ?? '';
     if (key === '--yes' || key === '--allow-remote') applySwitch(options, key);
-    else if (VALUE_FLAGS.includes(key)) applyValue(options, key, rest[++i]);
+    else if (VALUE_FLAGS.has(key)) applyValue(options, key, rest[++i]);
     else if (
       options.command === 'revoke' &&
       !options.publicId &&
@@ -104,7 +104,7 @@ export function checkedDatabase(
   options: Options,
 ): string {
   try {
-    if (!value) throw new Error();
+    if (!value) throw new Error('DATABASE_URL_MISSING');
     const url = new URL(value);
     const database = decodeURIComponent(url.pathname.slice(1));
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
@@ -122,7 +122,7 @@ export function checkedDatabase(
       (options.command !== 'list' &&
         (!options.yes || options.confirmDatabase !== database))
     )
-      throw new Error();
+      throw new Error('DATABASE_NOT_CONFIRMED');
     return value;
   } catch {
     throw new Error('DATABASE_CONFIRMATION_REQUIRED');

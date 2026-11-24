@@ -1,15 +1,10 @@
-import {
-  Inject,
-  Injectable,
-  Logger,
-  type OnApplicationBootstrap,
-  type OnModuleDestroy,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { AuthKeys, publicId } from '../../auth/auth-crypto';
 import type { AuthUser } from '../../auth/auth.guard';
 import { loggableError } from '../../common/api-exception.filter';
+import { PeriodicService } from '../../common/periodic-job';
 import type { Tx } from '../../common/idempotency.service';
 import { uuidv7 } from '../../common/uuid';
 import type { Env } from '../../config/env';
@@ -118,12 +113,8 @@ function dfmPreview(dfm: DfmResult) {
  * 3 확정: 미리 돌린 형상 분석 결과를 고객 파일의 완료된 분석으로 붙여 제작 조건에서 바로 DFM을 보인다
  */
 @Injectable()
-export class MasterModeService
-  implements OnApplicationBootstrap, OnModuleDestroy
-{
+export class MasterModeService extends PeriodicService {
   private readonly logger = new Logger(MasterModeService.name);
-  private timer: NodeJS.Timeout | undefined;
-  private running: Promise<unknown> | undefined;
   /** 결과로 끝내지 못해 이미 오류를 남긴 작업. 점유 기한까지 1초마다 같은 로그가 쌓이지 않게 한 번만 남긴다 */
   private readonly reported = new Set<string>();
 
@@ -131,26 +122,14 @@ export class MasterModeService
     @Inject(DRIZZLE) private readonly db: Db,
     private readonly storage: ObjectStorage,
     private readonly keys: AuthKeys,
-    private readonly config: ConfigService<Env, true>,
-  ) {}
-
-  onApplicationBootstrap(): void {
-    // 테스트는 runOnce를 직접 부른다
-    if (this.config.get('NODE_ENV', { infer: true }) === 'test') return;
-    this.timer = setInterval(() => {
-      this.running ??= this.runOnce()
-        .catch((error: unknown) =>
-          this.logger.error(`시연 작업 진행 실패: ${loggableError(error)}`),
-        )
-        .finally(() => {
-          this.running = undefined;
-        });
-    }, TICK_MS);
+    config: ConfigService<Env, true>,
+  ) {
+    // 첫 회차도 주기만큼 기다린다
+    super(config, { firstMs: TICK_MS, everyMs: TICK_MS });
   }
 
-  async onModuleDestroy(): Promise<void> {
-    clearInterval(this.timer);
-    await this.running;
+  protected runFailed(error: unknown): void {
+    this.logger.error(`시연 작업 진행 실패: ${loggableError(error)}`);
   }
 
   async settings(db: Reader = this.db): Promise<Settings> {
@@ -408,9 +387,14 @@ export class MasterModeService
 
   /** 취소·다른 처리로 바뀌지 않은 같은 실행일 때만 */
   private stillRunning(job: ModelJob) {
+    // 실행 중인 작업에는 시도 id가 있다. 없으면 같은 실행으로 볼 수 없어 어느 행과도 맞지 않게 한다(= NULL 비교와 같음)
+    const sameAttempt =
+      job.attemptId === null
+        ? sql`false`
+        : eq(modelJobs.attemptId, job.attemptId);
     return and(
       eq(modelJobs.id, job.id),
-      eq(modelJobs.attemptId, job.attemptId!),
+      sameAttempt,
       inArray(modelJobs.status, ['GPU_RUNNING', 'CPU_RUNNING']),
     );
   }

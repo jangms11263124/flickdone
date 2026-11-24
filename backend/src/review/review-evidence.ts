@@ -126,14 +126,13 @@ function unmeasured(measurementStatus: unknown, limitOnly = false) {
     ['국소 벽 두께', parsed.data.wallLocalMinMm],
     ['미세 피처', parsed.data.minFeatureMm],
   ] as const;
-  return entries.flatMap(([name, entry]) =>
-    (entry.state === 'NOT_RUN' || entry.state === 'FAILED') &&
-    (!limitOnly || isResourceLimit(entry.reasonCode))
-      ? [
-          `${name} ${entry.state}${entry.reasonCode ? `(${entry.reasonCode})` : ''}`,
-        ]
-      : [],
-  );
+  return entries.flatMap(([name, entry]) => {
+    const reason = entry.reasonCode ? `(${entry.reasonCode})` : '';
+    return (entry.state === 'NOT_RUN' || entry.state === 'FAILED') &&
+      (!limitOnly || isResourceLimit(entry.reasonCode))
+      ? [`${name} ${entry.state}${reason}`]
+      : [];
+  });
 }
 
 /**
@@ -146,29 +145,34 @@ export function reasonDetail(
   item: ItemEvidence | undefined,
 ): string | undefined {
   if (!item) return undefined;
-  if (code === 'MIN_WALL_UNCERTAIN') {
-    const wall = item.checks.find((c) => c.ruleCode === 'MIN_WALL');
-    if (!item.wallExcluded || wall?.threshold == null) return undefined;
-    const measured =
-      wall.measured === null ? '' : `(측정 ${mm(wall.measured)})`;
-    return `제외 관측 ${mm(item.wallExcluded.minimumMm)}가 기준 ${mm(wall.threshold)}보다 짧아요${measured}. 마주 보지 않는 면까지의 거리라 판정에 넣지 않았어요`;
-  }
+  if (code === 'MIN_WALL_UNCERTAIN') return minWallUncertainDetail(item);
   if (code === 'DFM_FAIL') {
     const fails = item.checks.filter((c) => c.verdict === 'FAIL');
     if (fails.length === 0) return undefined;
     return `FAIL ${fails.map((c) => failText(c, item.meshErrors)).join(', ')}`;
   }
-  if (code === 'ANALYSIS_FAILED') {
-    if (!item.hasAnalysis) return '계산에 쓸 형상 분석 결과가 없었어요';
-    if (item.repairStatus === 'FAILED')
-      return '메시를 자동으로 수리하지 못해 측정을 끝내지 못했어요';
-    const missing = unmeasured(item.measurementStatus);
-    return missing.length > 0
-      ? `측정하지 못한 항목: ${missing.join(', ')}`
-      : undefined;
-  }
+  if (code === 'ANALYSIS_FAILED') return analysisFailedDetail(item);
   if (code === 'COMPLEX_MODEL') return complexDetail(item);
   return undefined;
+}
+
+/** 판정에서 뺀 짧은 벽 관측과 기준 (MIN_WALL_UNCERTAIN) */
+function minWallUncertainDetail(item: ItemEvidence): string | undefined {
+  const wall = item.checks.find((c) => c.ruleCode === 'MIN_WALL');
+  if (!item.wallExcluded || wall?.threshold == null) return undefined;
+  const measured = wall.measured === null ? '' : `(측정 ${mm(wall.measured)})`;
+  return `제외 관측 ${mm(item.wallExcluded.minimumMm)}가 기준 ${mm(wall.threshold)}보다 짧아요${measured}. 마주 보지 않는 면까지의 거리라 판정에 넣지 않았어요`;
+}
+
+/** 분석 결과 없음 → 수리 실패 → 측정하지 못한 항목 순서 (ANALYSIS_FAILED) */
+function analysisFailedDetail(item: ItemEvidence): string | undefined {
+  if (!item.hasAnalysis) return '계산에 쓸 형상 분석 결과가 없었어요';
+  if (item.repairStatus === 'FAILED')
+    return '메시를 자동으로 수리하지 못해 측정을 끝내지 못했어요';
+  const missing = unmeasured(item.measurementStatus);
+  return missing.length > 0
+    ? `측정하지 못한 항목: ${missing.join(', ')}`
+    : undefined;
 }
 
 /** 어느 측정이 시간 · 메모리 상한으로 빠졌는지 (COMPLEX_MODEL, docs/ai/complex-model-review.md) */

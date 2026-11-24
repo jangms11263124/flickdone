@@ -95,6 +95,25 @@ const kstDate = () =>
   );
 const notFound = () =>
   new ApiError(404, 'NOT_FOUND', '견적 또는 파일을 찾을 수 없습니다');
+/** 품목에 지금 저장된 조건(사양서 값을 덮기 전) */
+const currentOptions = (item: typeof s.quoteItems.$inferSelect) => ({
+  materialCode: item.materialCode,
+  quantity: item.quantity,
+  finishCodes: item.finishCodes,
+  layerHeightMm:
+    item.layerHeightMm === null ? null : Number(item.layerHeightMm),
+});
+/** 사양서의 희망 수령일. 사양서를 붙일 때(onlyItemNo 없음)만, 내일 이후 날짜만 넣는다 */
+function specDueDate(
+  result: SpecParseResult,
+  onlyItemNo: number | undefined,
+): string | null {
+  return onlyItemNo === undefined &&
+    result.requestedDueDate &&
+    result.requestedDueDate.value > kstDate()
+    ? result.requestedDueDate.value
+    : null;
+}
 @Injectable()
 export class QuoteIntakeService {
   private readonly logger = new Logger(QuoteIntakeService.name);
@@ -1031,37 +1050,13 @@ export class QuoteIntakeService {
     const patched = await this.db.transaction(async (tx) => {
       await this.lockActor(tx, actor);
       // 잠금 순서 주체 → 파일 → 견적. 사양서 독점 연결은 파일 행 배타 잠금으로 직렬화한다 (ERD 4.3)
-      let spec: File | null | undefined;
-      if (early?.specFileId) {
-        await tx
-          .select({ id: s.uploadedFiles.id })
-          .from(s.uploadedFiles)
-          .where(eq(s.uploadedFiles.publicId, early.specFileId))
-          .for('update');
-      }
+      await this.lockSpecFileRow(tx, early?.specFileId);
       const quote = await this.ownedQuote(tx, actor, quoteNo, true);
       this.editable(quote);
       const patch = parseBody(commonPatchSchema, body);
-      if (patch.specFileId)
-        spec = (
-          await this.files(tx, actor, [
-            { id: patch.specFileId, kind: 'SPEC_DOC' },
-          ])
-        ).get(patch.specFileId)!;
-      else if (patch.specFileId === null) spec = null;
+      const spec = await this.patchedSpec(tx, actor, patch.specFileId);
       const previousSpecId = quote.specFileId;
-      if (spec && spec.id !== previousSpecId) {
-        const used = await tx
-          .select({ id: s.quotes.id })
-          .from(s.quotes)
-          .where(eq(s.quotes.specFileId, spec.id));
-        if (used.length)
-          throw new ApiError(
-            400,
-            'VALIDATION_FAILED',
-            '다른 견적에 연결된 사양서입니다',
-          );
-      }
+      await this.assertSpecUnused(tx, spec, previousSpecId);
       const specChanged =
         spec !== undefined && (spec?.id ?? null) !== previousSpecId;
       const [updated] = await tx
@@ -1103,6 +1098,49 @@ export class QuoteIntakeService {
     return patched.attached
       ? this.attachSpec(actor, patched.response, patched.attached)
       : patched.response;
+  }
+  /** 붙일 사양서의 파일 행을 견적보다 먼저 배타 잠금한다 */
+  private async lockSpecFileRow(tx: Tx, specFileId: string | null | undefined) {
+    if (specFileId) {
+      await tx
+        .select({ id: s.uploadedFiles.id })
+        .from(s.uploadedFiles)
+        .where(eq(s.uploadedFiles.publicId, specFileId))
+        .for('update');
+    }
+  }
+  /** 본문의 사양서: 파일 ID면 그 파일, null이면 빼기(null), 없으면 그대로(undefined) */
+  private async patchedSpec(
+    tx: Tx,
+    actor: IntakeActor,
+    specFileId: string | null | undefined,
+  ): Promise<File | null | undefined> {
+    let spec: File | null | undefined;
+    if (specFileId)
+      spec = (
+        await this.files(tx, actor, [{ id: specFileId, kind: 'SPEC_DOC' }])
+      ).get(specFileId)!;
+    else if (specFileId === null) spec = null;
+    return spec;
+  }
+  /** 새로 붙이는 사양서가 다른 견적에 이미 연결돼 있으면 거절한다 */
+  private async assertSpecUnused(
+    tx: Tx,
+    spec: File | null | undefined,
+    previousSpecId: string | null,
+  ) {
+    if (spec && spec.id !== previousSpecId) {
+      const used = await tx
+        .select({ id: s.quotes.id })
+        .from(s.quotes)
+        .where(eq(s.quotes.specFileId, spec.id));
+      if (used.length)
+        throw new ApiError(
+          400,
+          'VALIDATION_FAILED',
+          '다른 견적에 연결된 사양서입니다',
+        );
+    }
   }
   /**
    * 새로 붙인 사양서를 전용 파싱으로 읽어 조건에 넣는다 (2차 QA 39, 방향 C. LLM 없음).
@@ -1182,17 +1220,7 @@ export class QuoteIntakeService {
       let options: Options;
       try {
         options = this.validateOptions(
-          specOptions(
-            row,
-            {
-              materialCode: item.materialCode,
-              quantity: item.quantity,
-              finishCodes: item.finishCodes,
-              layerHeightMm:
-                item.layerHeightMm === null ? null : Number(item.layerHeightMm),
-            },
-            policy.materials,
-          ),
+          specOptions(row, currentOptions(item), policy.materials),
           policy,
           item.itemNo,
         );
@@ -1209,12 +1237,7 @@ export class QuoteIntakeService {
         .where(eq(s.quoteItems.id, item.id));
       changed = true;
     }
-    const due =
-      onlyItemNo === undefined &&
-      result.requestedDueDate &&
-      result.requestedDueDate.value > kstDate()
-        ? result.requestedDueDate.value
-        : null;
+    const due = specDueDate(result, onlyItemNo);
     if (!changed && !due) return quote;
     const [updated] = await tx
       .update(s.quotes)

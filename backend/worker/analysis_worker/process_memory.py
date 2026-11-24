@@ -3,6 +3,8 @@
 import os
 from pathlib import Path
 
+_COUNTER_UNAVAILABLE = "Process memory counter unavailable"
+
 
 def oom_kill_count():
     try:
@@ -21,7 +23,7 @@ def resident_bytes(pid):
     for line in Path(f"/proc/{pid}/status").read_text().splitlines():
         if line.startswith("VmRSS:"):
             return int(line.split()[1]) * 1024
-    raise OSError("Process memory counter unavailable")
+    raise OSError(_COUNTER_UNAVAILABLE)
 
 
 def _windows_resident_bytes(pid):
@@ -59,12 +61,12 @@ def _windows_resident_bytes(pid):
     ]
     handle = kernel.OpenProcess(0x0410, False, pid)
     if not handle:
-        raise OSError("Process memory counter unavailable")
+        raise OSError(_COUNTER_UNAVAILABLE)
     try:
         info = Counters()
         info.cb = ctypes.sizeof(info)
         if not psapi.GetProcessMemoryInfo(handle, ctypes.byref(info), info.cb):
-            raise OSError("Process memory counter unavailable")
+            raise OSError(_COUNTER_UNAVAILABLE)
         return info.WorkingSetSize
     finally:
         kernel.CloseHandle(handle)

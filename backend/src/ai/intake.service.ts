@@ -24,6 +24,27 @@ const NO_RETRY_ERRORS = new Set([
 /** 기록에 남겨도 되는 우리 쪽 오류 코드. 외부 예외 message는 URL·키를 담을 수 있어 남기지 않는다 */
 const RECORDED_ERRORS = new Set([...NO_RETRY_ERRORS, 'MODEL_HTTP_FAILED']);
 
+/**
+ * 실패한 시도의 기록 문구(error), 다음 시도에 넘길 오류(nextErrors), 그만둘지(stop).
+ * errors는 이 시도에 넘긴 오류 목록이다
+ */
+function failedAttempt(error: unknown, errors: string[]) {
+  // 외부 예외의 message·응답 본문은 URL·키를 포함할 수 있어 저장하지 않는다.
+  const code =
+    error instanceof Error && RECORDED_ERRORS.has(error.message)
+      ? error.message
+      : null;
+  let recorded = errors;
+  if (!code)
+    recorded = recorded.length ? recorded : ['MODEL_OUTPUT_OR_CALL_FAILED'];
+  return {
+    error: (code ?? recorded.join(',')).slice(0, 255),
+    // 우리 쪽 오류 코드는 모델 출력이 없으니 고칠 것도 없다. 다시 부를 때 처음처럼 보낸다 (!375 리뷰 P5)
+    nextErrors: code ? [] : recorded,
+    stop: code !== null && NO_RETRY_ERRORS.has(code),
+  };
+}
+
 @Injectable()
 export class AiIntakeService {
   constructor(private readonly provider: IntakeProvider) {}
@@ -65,24 +86,17 @@ export class AiIntakeService {
           manualInputRequired: false,
         };
       } catch (error) {
-        // 외부 예외의 message·응답 본문은 URL·키를 포함할 수 있어 저장하지 않는다.
-        const code =
-          error instanceof Error && RECORDED_ERRORS.has(error.message)
-            ? error.message
-            : null;
-        if (!code)
-          errors = errors.length ? errors : ['MODEL_OUTPUT_OR_CALL_FAILED'];
+        const failure = failedAttempt(error, errors);
         attempts.push({
           attemptNo,
           rawOutput,
           model,
           latencyMs: latencyMs || Math.round(performance.now() - started),
           schemaValid: false,
-          error: (code ?? errors.join(',')).slice(0, 255),
+          error: failure.error,
         });
-        // 우리 쪽 오류 코드는 모델 출력이 없으니 고칠 것도 없다. 다시 부를 때 처음처럼 보낸다 (!375 리뷰 P5)
-        if (code) errors = [];
-        if (code && NO_RETRY_ERRORS.has(code)) break;
+        errors = failure.nextErrors;
+        if (failure.stop) break;
       }
     }
     return {
