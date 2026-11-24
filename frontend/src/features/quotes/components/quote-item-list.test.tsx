@@ -6,7 +6,7 @@ import { QuoteItemList } from './quote-item-list';
 
 afterEach(cleanup);
 
-/** 품목을 고르는 버튼(aria-pressed). 같은 이름이 들어간 받기 아이콘 · 연필은 빼고 찾는다 */
+/** 품목을 고르는 버튼(aria-pressed). 같은 이름이 들어간 연필은 빼고 찾는다 */
 const itemButton = (name: string) => {
   const found = screen
     .getAllByRole('button', { name: new RegExp(name) })
@@ -86,5 +86,22 @@ describe('QuoteItemList', () => {
     const button = (name: string) => itemButton(name);
     expect(button('part-1.stl').textContent).not.toContain('금액 확인 중');
     expect(button('part-2.stl').textContent).toContain('금액 확인 중');
+  });
+
+  it('모델 파일 받기 아이콘은 두지 않고 연필만 둔다 (S15P31D110-449)', () => {
+    render(
+      <QuoteItemList
+        items={[sheetItem(1), sheetItem(2)]}
+        names={null}
+        selectedNo={1}
+        onSelect={() => undefined}
+        onRenamed={() => undefined}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /파일 받기/ })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /이름 바꾸기/ })).toHaveLength(
+      2,
+    );
   });
 });

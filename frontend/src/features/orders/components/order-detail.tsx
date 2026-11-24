@@ -257,8 +257,7 @@ function OrderDetailView({
             names={names}
             // 고객은 주문한 뒤에도 파일 이름을 바꿀 수 있다 (4차 QA 8번)
             onRenamed={onRefresh}
-            // 이름 옆 아이콘으로 주문한 모델 원본을 다시 받는다 (5차 QA 24번)
-            downloadable
+            // 모델 원본 받기 아이콘은 두지 않는다(운영 화면만, docs/ui-rules.md 4.8)
             footerAction={
               order.items.length > 0 && (
                 <OrderRequoteAction
