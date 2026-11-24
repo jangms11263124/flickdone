@@ -2,7 +2,7 @@
 
 형상 측정·DFM·요청 해석·말로 만들기의 구현·검증 기록입니다. 파일 이름 앞 숫자가 Jira 이슈 번호(S15P31D110-NN)입니다. 같은 번호의 `.json`·`.csv`는 그 문서가 근거로 쓴 측정·평가 결과입니다.
 
-코드 실행 방법은 [AI/README.md](../../AI/README.md)에 있습니다.
+코드 실행 방법은 [AI/README.md](../../AI/README.md)에 있습니다. 제목 뒤에 "지난 방식 →"이 붙은 문서는 그 뒤 방식이 바뀌었으니 화살표가 가리키는 문서를 함께 보세요.
 
 ## 계약·연동·운영 안내
 
@@ -20,7 +20,7 @@
 - [105 제작 요청 해석 NestJS 어댑터](./105-intake-adapter.md)
 - [106 누락·충돌·키워드·회차 검토](./106-diagnostics.md)
 - [S15P31D110-117 최종 고정 사례 평가 (주문 해석)](./117-final-intake-evaluation.md)
-- [S15P31D110-119 사양서 VLM 파싱·근거 연결](./119-spec-doc-vlm.md)
+- [S15P31D110-119 사양서 VLM 파싱·근거 연결](./119-spec-doc-vlm.md) — 지난 방식 → 지금은 글자 PDF 규칙 판독(S15P31D110-410, !404)
 - [177 자연어 3D 해석 — NestJS 직접 호출 (2026-11-04)](./177-nl3d-interpretation.md)
 - [S15P31D110-242 Qwen 복구 후 실모델 확인·형식 호환 수정](./242-qwen-schema-compat.md)
 - [S15P31D110-250 주문 해석 프롬프트 보완·재평가](./250-intake-prompt-fixes.md)
@@ -39,7 +39,7 @@
 - [170번 P2: 공유 꼭짓점·모서리 밖의 교차 검출](./170-shared-contact-review.md)
 - [170번 공간 분할 자기교차 검사와 워커 검증](./170-spatial-intersections.md)
 - [S15P31D110-422 메시 오류 항목별 개수 — 운영자 MESH_ERROR 세부](./422-mesh-error-counts.md)
-- [436 형상 분석 1회 시도·불확실한 DFM은 운영자 확인 (2026-11-17)](./436-uncertain-dfm-single-attempt.md)
+- [436 형상 분석 1회 시도·불확실한 DFM은 운영자 확인 (2026-11-17)](./436-uncertain-dfm-single-attempt.md) — 운영자 확인 부분은 지난 방식 → [벽 두께 제외 관측 안내](./min-wall-excluded-notice.md)
 - [복잡한 모델은 운영자 검토로 (측정 90초 · 분석 240초)](./complex-model-review.md)
 
 ## 벽 두께
@@ -56,8 +56,8 @@
 - [S15P31D110-211 곡면 메시 국소 벽 두께 측정 실패 수정](./211-local-wall-grazing-rays.md)
 - [S15P31D110-215 국소 벽 측정의 단일 측정점 실패 검사 정리](./215-local-wall-edge-refinement.md)
 - [S15P31D110-261 국소 벽 두께 면 상한을 공통 업로드 상한으로 상향](./261-local-wall-face-cap.md)
-- [S15P31D110-421 곡면 메시의 벽 두께 판정 불확실(MIN_WALL_UNCERTAIN) 조사](./421-local-wall-excluded-recheck.md)
-- [휘어진 핀을 얇은 영역 중심선으로 가르기 (wall-0.5.3, 통합 0.2.7)](./bent-pin-centreline-split.md)
+- [S15P31D110-421 곡면 메시의 벽 두께 판정 불확실(MIN_WALL_UNCERTAIN) 조사](./421-local-wall-excluded-recheck.md) — 지난 방식 → [벽 두께 제외 관측 안내](./min-wall-excluded-notice.md)
+- [휘어진 핀을 얇은 영역 중심선으로 가르기 (wall-0.5.3, 통합 0.2.7)](./bent-pin-centreline-split.md) — 최종 반영은 통합 0.2.8 → [국소 벽 해상도·수리 넓이 수정](./wall-resolution-repair-area-fix.md)
 - [벽 두께 제외 관측: 운영자 검토 대신 고객 안내로](./min-wall-excluded-notice.md)
 - [국소 벽 해상도 검사와 수리 넓이 기준 수정 (wall-0.5.4 · inspection-0.4.4, 통합 0.2.8)](./wall-resolution-repair-area-fix.md)
 
