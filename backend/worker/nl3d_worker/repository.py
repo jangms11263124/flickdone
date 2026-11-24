@@ -27,7 +27,13 @@ class CpuRepository(JobRepository):
     def notify(conn, public_id):
         conn.execute("SELECT pg_notify('model_job_events', %s)", (public_id,))
 
-    def claim(self, public_id):
+    def claim(self, public_id, *, first_attempt_only=False):
+        # 부모(형상 분석)와 같은 인자를 받는다. CPU 워커는 한 작업씩만 처리해 첫 시도만 고르는
+        # 점유(동시 실행 자리용)를 쓰지 않는다. 요청되면 조용히 무시하지 않고 거절한다
+        if first_attempt_only:
+            raise NotImplementedError(
+                "first_attempt_only is not supported for CPU jobs"
+            )
         attempt_id, started = uuid4(), time.monotonic()
         with self.connect() as conn, conn.transaction():
             row = conn.execute(

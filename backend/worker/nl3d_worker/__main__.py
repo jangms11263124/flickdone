@@ -2,11 +2,9 @@
 
 import argparse
 import logging
-import signal
-import threading
 
-from analysis_worker.__main__ import run_loop
-from analysis_worker.joblog import JobLineFormatter, JobLog
+from analysis_worker.__main__ import run_loop, start_cli, stop_on_signals
+from analysis_worker.joblog import JobLog
 from analysis_worker.models import WorkerError
 from analysis_worker.pubsub import KakaoSubscription
 from analysis_worker.storage import ObjectStorage
@@ -21,15 +19,8 @@ def main():
     parser.add_argument("--mode", choices=("pubsub", "local"), default="pubsub")
     parser.add_argument("--once", action="store_true")
     parser.add_argument("--check-config", action="store_true")
-    args = parser.parse_args()
-    if args.once and args.mode != "local":
-        parser.error("--once requires --mode local")
-    # 작업 줄은 앞에 한국어 설명이 붙는다(nl3d_worker/korean.py). 나머지 줄 모양(LEVEL message)은 그대로
-    handler = logging.StreamHandler()
-    handler.setFormatter(JobLineFormatter())
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
-    for name in ("httpx", "httpcore", "boto3", "botocore", "psycopg"):
-        logging.getLogger(name).setLevel(logging.CRITICAL)
+    # 작업 줄 앞의 한국어 설명은 nl3d_worker/korean.py가 만든다
+    args = start_cli(parser)
     try:
         settings = Settings.from_env(mode=args.mode)
     except (WorkerError, ValueError):
@@ -38,9 +29,7 @@ def main():
     if args.check_config:
         logging.info("CPU_WORKER_CONFIG_VALID")
         return 0
-    stop = threading.Event()
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        signal.signal(sig, lambda *_: stop.set())
+    stop = stop_on_signals()
     repository = CpuRepository(
         settings.connection.database_url,
         local=args.mode == "local",

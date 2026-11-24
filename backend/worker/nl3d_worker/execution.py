@@ -87,22 +87,33 @@ def prepare(repository, claim):
     if row["kind"] == "PRECISE_EDIT" and row.get("source_job_id"):
         return job_source(repository, claim, options)
     if row["kind"] == "PRECISE_EDIT":
-        source = repository.source(claim)
-        if (
-            source is None
-            or source["format"] not in {"STL", "OBJ"}
-            or source["unit"] not in {"MM", "INCH"}
-            or not source["storage_key"]
-        ):
-            raise unreadable()
-        options["sourceKind"] = "UPLOAD"
-        return (
-            source["storage_key"],
-            source["size_bytes"],
-            source["format"].lower(),
-            ExecutionRequest(source["unit"], options),
-            source["sha256"],
-        )
+        return upload_source(repository, claim, options)
+    return gpu_source(repository, claim, options)
+
+
+def upload_source(repository, claim, options):
+    """고객이 올린 파일을 정밀 편집한다."""
+    source = repository.source(claim)
+    if (
+        source is None
+        or source["format"] not in {"STL", "OBJ"}
+        or source["unit"] not in {"MM", "INCH"}
+        or not source["storage_key"]
+    ):
+        raise unreadable()
+    options["sourceKind"] = "UPLOAD"
+    return (
+        source["storage_key"],
+        source["size_bytes"],
+        source["format"].lower(),
+        ExecutionRequest(source["unit"], options),
+        source["sha256"],
+    )
+
+
+def gpu_source(repository, claim, options):
+    """GPU가 만든 이번 작업의 baked.glb를 정리한다(생성·형태 편집)."""
+    row = claim.row
     gpu = row.get("gpu_output") or {}
     try:
         attempt = str(UUID(gpu["attemptId"]))

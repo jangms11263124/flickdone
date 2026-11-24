@@ -85,86 +85,128 @@ def _attempt(values):
     return f"{attempt}회차" if type(attempt) is int else None
 
 
+# 값과 상관없이 늘 같은 문장인 이벤트
+_FIXED = {
+    "WORKER_STOPPED": "말로 만들기 CPU 워커 종료",
+    "JOB_MESSAGE_INVALID": "형식이 잘못된 작업 요청이라 버림",
+    "JOB_RECEIVED": "말로 만들기 후처리 요청 받음",
+    "JOB_SKIPPED": "이미 처리됐거나 지금 처리할 수 없는 요청이라 건너뜀",
+}
+
+
+def _why(values):
+    return reason(values.get("code"), values.get("error"))
+
+
+def _worker_started(values):
+    limit, memory = values.get("attempt_limit_s"), values.get("rss_limit_mib")
+    return _join(
+        "말로 만들기 CPU 워커 시작",
+        f"시도 시간 상한 {limit}초" if type(limit) is int else None,
+        f"메모리 상한 {memory}MB" if type(memory) is int else None,
+    )
+
+
+def _cycle_failed(values):
+    return _join("작업 요청 받기 실패 · 5초 뒤 다시 받음", _why(values))
+
+
+def _claimed(values):
+    attempt, limit = values.get("attempt"), values.get("limit_s")
+    title = (
+        "말로 만들기 후처리 재시도 중"
+        if type(attempt) is int and attempt > 1
+        else "말로 만들기 후처리 시작"
+    )
+    return _join(
+        title,
+        _attempt(values),
+        f"남은 시간 {limit:.0f}초" if type(limit) in (int, float) else None,
+    )
+
+
+def _stage_started(values):
+    source = values.get("source_kind")
+    return _join(
+        f"{stage(values.get('stage'))} 시작",
+        SOURCES.get(source) or _code(source),
+    )
+
+
+def _stage_finished(values):
+    return _join(f"{stage(values.get('stage'))} 통과", _seconds(values.get("seconds")))
+
+
+def _stage_failed(values):
+    return _join(f"{stage(values.get('stage'))} 실패", _seconds(values.get("seconds")))
+
+
+def _completed(values):
+    warnings = values.get("warnings")
+    return _join(
+        "말로 만들기 후처리 완료",
+        _seconds(values.get("seconds")),
+        VERDICTS.get(values.get("dfm")),
+        f"경고 {warnings}개" if type(warnings) is int and warnings > 0 else None,
+    )
+
+
+def _retry(values):
+    attempt = values.get("attempt")
+    return _join(
+        "말로 만들기 후처리 실패",
+        _why(values),
+        _seconds(values.get("seconds")),
+        (f"다시 시도({attempt + 1}회차)" if type(attempt) is int else "다시 시도"),
+    )
+
+
+def _failed(values):
+    return _join(
+        "말로 만들기 후처리 최종 실패",
+        _why(values),
+        _attempt(values),
+        _seconds(values.get("seconds")),
+        "더 시도하지 않음",
+    )
+
+
+def _fenced(values):
+    return _join(
+        "이 시도 중단",
+        FENCED.get(values.get("reason")) or _code(values.get("reason")),
+        _seconds(values.get("seconds")),
+    )
+
+
+def _aborted(values):
+    return _join("처리 중 오류로 중단 · 요청이 다시 배달됨", _why(values))
+
+
+# 값에 따라 문장이 달라지는 이벤트
+_DESCRIBERS = {
+    "WORKER_STARTED": _worker_started,
+    "WORKER_CYCLE_FAILED": _cycle_failed,
+    "JOB_CLAIMED": _claimed,
+    "STAGE_STARTED": _stage_started,
+    "STAGE_FINISHED": _stage_finished,
+    "STAGE_FAILED": _stage_failed,
+    "JOB_COMPLETED": _completed,
+    "JOB_RETRY": _retry,
+    "JOB_FAILED": _failed,
+    "JOB_FENCED": _fenced,
+    "JOB_ABORTED": _aborted,
+}
+
+
 def describe(event, values, context=None):
-    """로그 줄 앞에 붙일 한국어 문장. 말로 만들기 CPU 워커가 아니거나 표에 없는 이벤트면 None."""
+    """로그 줄 앞에 붙일 한국어 문장. 말로 만들기 CPU 워커가 아니거나 표에 없는 이벤트면 None.
+
+    context는 형상 분석 워커와 같은 호출 모양을 맞추려고 받는다(이 워커는 쓰지 않는다).
+    """
     if values.get("worker") != "nl3d":
         return None
-    seconds = _seconds(values.get("seconds"))
-    if event == "WORKER_STARTED":
-        limit, memory = values.get("attempt_limit_s"), values.get("rss_limit_mib")
-        return _join(
-            "말로 만들기 CPU 워커 시작",
-            f"시도 시간 상한 {limit}초" if type(limit) is int else None,
-            f"메모리 상한 {memory}MB" if type(memory) is int else None,
-        )
-    if event == "WORKER_STOPPED":
-        return "말로 만들기 CPU 워커 종료"
-    if event == "WORKER_CYCLE_FAILED":
-        return _join(
-            "작업 요청 받기 실패 · 5초 뒤 다시 받음",
-            reason(values.get("code"), values.get("error")),
-        )
-    if event == "JOB_MESSAGE_INVALID":
-        return "형식이 잘못된 작업 요청이라 버림"
-    if event == "JOB_RECEIVED":
-        return "말로 만들기 후처리 요청 받음"
-    if event == "JOB_SKIPPED":
-        return "이미 처리됐거나 지금 처리할 수 없는 요청이라 건너뜀"
-    if event == "JOB_CLAIMED":
-        attempt, limit = values.get("attempt"), values.get("limit_s")
-        title = (
-            "말로 만들기 후처리 재시도 중"
-            if type(attempt) is int and attempt > 1
-            else "말로 만들기 후처리 시작"
-        )
-        return _join(
-            title,
-            _attempt(values),
-            f"남은 시간 {limit:.0f}초" if type(limit) in (int, float) else None,
-        )
-    if event == "STAGE_STARTED":
-        source = values.get("source_kind")
-        return _join(
-            f"{stage(values.get('stage'))} 시작",
-            SOURCES.get(source) or _code(source),
-        )
-    if event == "STAGE_FINISHED":
-        return _join(f"{stage(values.get('stage'))} 통과", seconds)
-    if event == "STAGE_FAILED":
-        return _join(f"{stage(values.get('stage'))} 실패", seconds)
-    if event == "JOB_COMPLETED":
-        warnings = values.get("warnings")
-        return _join(
-            "말로 만들기 후처리 완료",
-            seconds,
-            VERDICTS.get(values.get("dfm")),
-            f"경고 {warnings}개" if type(warnings) is int and warnings > 0 else None,
-        )
-    if event == "JOB_RETRY":
-        attempt = values.get("attempt")
-        return _join(
-            "말로 만들기 후처리 실패",
-            reason(values.get("code"), values.get("error")),
-            seconds,
-            (f"다시 시도({attempt + 1}회차)" if type(attempt) is int else "다시 시도"),
-        )
-    if event == "JOB_FAILED":
-        return _join(
-            "말로 만들기 후처리 최종 실패",
-            reason(values.get("code"), values.get("error")),
-            _attempt(values),
-            seconds,
-            "더 시도하지 않음",
-        )
-    if event == "JOB_FENCED":
-        return _join(
-            "이 시도 중단",
-            FENCED.get(values.get("reason")) or _code(values.get("reason")),
-            seconds,
-        )
-    if event == "JOB_ABORTED":
-        return _join(
-            "처리 중 오류로 중단 · 요청이 다시 배달됨",
-            reason(values.get("code"), values.get("error")),
-        )
-    return None
+    if event in _FIXED:
+        return _FIXED[event]
+    describer = _DESCRIBERS.get(event)
+    return describer(values) if describer else None

@@ -43,6 +43,29 @@ def run_loop(worker, queue, stop, *, local, once):
     return 0
 
 
+def start_cli(parser):
+    """두 워커(형상 분석·말로 만들기 CPU) 공통: 인수를 읽고 로그 줄 형식을 정한다."""
+    args = parser.parse_args()
+    if args.once and args.mode != "local":
+        parser.error("--once requires --mode local")
+    # 작업 줄은 앞에 한국어 설명이 붙는다. 나머지 줄 모양(LEVEL message)은 그대로 (S15P31D110-436)
+    handler = logging.StreamHandler()
+    handler.setFormatter(JobLineFormatter())
+    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    # Third-party HTTP/DB loggers must never emit credential-bearing URLs or headers.
+    for name in ("httpx", "httpcore", "boto3", "botocore", "psycopg"):
+        logging.getLogger(name).setLevel(logging.CRITICAL)
+    return args
+
+
+def stop_on_signals():
+    """SIGINT·SIGTERM을 받으면 켜지는 종료 신호. 두 워커가 같이 쓴다."""
+    stop = threading.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: stop.set())
+    return stop
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check-config", action="store_true")
@@ -51,16 +74,7 @@ def main():
     parser.add_argument(
         "--once", action="store_true", help="Local mode: one polling cycle"
     )
-    args = parser.parse_args()
-    if args.once and args.mode != "local":
-        parser.error("--once requires --mode local")
-    # 형상 분석 작업 줄은 앞에 한국어 설명이 붙는다. 나머지 줄 모양(LEVEL message)은 그대로 (S15P31D110-436)
-    handler = logging.StreamHandler()
-    handler.setFormatter(JobLineFormatter())
-    logging.basicConfig(level=logging.INFO, handlers=[handler])
-    # Third-party HTTP/DB loggers must never emit credential-bearing URLs or headers.
-    for name in ("httpx", "httpcore", "boto3", "botocore", "psycopg"):
-        logging.getLogger(name).setLevel(logging.CRITICAL)
+    args = start_cli(parser)
     try:
         settings = Settings.from_env(mode=args.mode)
     except (WorkerError, ValueError):
@@ -69,9 +83,7 @@ def main():
     if args.check_config:
         logging.info("WORKER_CONFIG_VALID")
         return 0
-    stop = threading.Event()
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        signal.signal(sig, lambda *_: stop.set())
+    stop = stop_on_signals()
     log = JobLog(worker="analysis")
     log.info(
         "WORKER_STARTED",

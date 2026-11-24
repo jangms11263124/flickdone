@@ -73,42 +73,50 @@ class CpuWorker:
             outcome = "FENCED"
             log.warning("JOB_FENCED", reason="LEASE_LOST", seconds=since(started))
         except ContractFailure as exc:
-            code = exc.failure.get("code")
-            if self.repository.finish(claim, failure=exc.failure):
-                outcome = "FAILED"
-                log.error("JOB_FAILED", code=code, seconds=since(started))
-            else:
-                outcome = "FENCED"
-                log.warning("JOB_FENCED", reason="NOT_OWNER", seconds=since(started))
+            outcome = self._contract_failed(claim, exc, log, started)
         except Exception as exc:
             # 트랜잭션 결과가 불명확하면 재확인 SQL도 실패하며 ACK까지 도달하지 않는다.
-            code = exc.code if isinstance(exc, WorkerError) else "CPU_EXECUTION_FAILED"
-            status = self.repository.retry(claim, code)
-            outcome = "RETRY_OR_FAILED" if status else "FENCED"
-            cause = error_fields(exc)
-            del cause["code"]
-            if not status:
-                log.warning("JOB_FENCED", reason="NOT_OWNER", seconds=since(started))
-            elif status == "FAILED":
-                # 시도 횟수를 다 써서 끝남. 고객에게는 WORKER_LOST로 저장된다.
-                log.error("JOB_FAILED", code=code, seconds=since(started), **cause)
-            else:
-                log.warning("JOB_RETRY", code=code, seconds=since(started), **cause)
+            outcome = self._retry(claim, exc, log, started)
         else:
-            if stored is None:
-                outcome = "FENCED"
-                log.warning("JOB_FENCED", reason="NOT_OWNER", seconds=since(started))
-            else:
-                outcome = "COMPLETED"
-                dfm = stored.get("dfmPreview")
-                log.info(
-                    "JOB_COMPLETED",
-                    seconds=since(started),
-                    dfm=dfm.get("verdict") if isinstance(dfm, dict) else None,
-                    warnings=len(stored.get("warnings") or ()),
-                )
+            outcome = self._stored(stored, log, started)
         self.queue.ack(message)
         return outcome
+
+    def _contract_failed(self, claim, exc, log, started):
+        code = exc.failure.get("code")
+        if self.repository.finish(claim, failure=exc.failure):
+            log.error("JOB_FAILED", code=code, seconds=since(started))
+            return "FAILED"
+        log.warning("JOB_FENCED", reason="NOT_OWNER", seconds=since(started))
+        return "FENCED"
+
+    def _retry(self, claim, exc, log, started):
+        code = exc.code if isinstance(exc, WorkerError) else "CPU_EXECUTION_FAILED"
+        status = self.repository.retry(claim, code)
+        outcome = "RETRY_OR_FAILED" if status else "FENCED"
+        cause = error_fields(exc)
+        del cause["code"]
+        if not status:
+            log.warning("JOB_FENCED", reason="NOT_OWNER", seconds=since(started))
+        elif status == "FAILED":
+            # 시도 횟수를 다 써서 끝남. 고객에게는 WORKER_LOST로 저장된다.
+            log.error("JOB_FAILED", code=code, seconds=since(started), **cause)
+        else:
+            log.warning("JOB_RETRY", code=code, seconds=since(started), **cause)
+        return outcome
+
+    def _stored(self, stored, log, started):
+        if stored is None:
+            log.warning("JOB_FENCED", reason="NOT_OWNER", seconds=since(started))
+            return "FENCED"
+        dfm = stored.get("dfmPreview")
+        log.info(
+            "JOB_COMPLETED",
+            seconds=since(started),
+            dfm=dfm.get("verdict") if isinstance(dfm, dict) else None,
+            warnings=len(stored.get("warnings") or ()),
+        )
+        return "COMPLETED"
 
     def execute(self, claim, message, log=None):
         """저장한 결과를 돌려준다. 저장 직전에 점유를 잃었으면 None."""
