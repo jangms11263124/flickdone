@@ -17,6 +17,7 @@ import {
   json,
   type BackendCall,
 } from '@/lib/api/test-backend';
+import { samplePolicy } from '../test/sample-policy';
 import type { ServerIssue } from '../utils/save-error';
 
 export const POLICY = 'GET /api/v1/admin/policy';
@@ -191,4 +192,32 @@ export async function expectSingleSave(
   expect(countOf(calls, key)).toBe(1);
   release();
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+}
+
+/** 불러오기에 실패하면 안내와 다시 시도를 보여 주고(다시 시도하면 readyRegion이 보인다), 정책이 없으면(404) 그 안내를 보여 준다 */
+export async function expectLoadFailureThenMissing(
+  screenElement: ReactNode,
+  readyRegion: string,
+) {
+  let attempts = 0;
+  const calls = fakeBackend({
+    [POLICY]: () =>
+      ++attempts === 1
+        ? apiError(500, 'INTERNAL_ERROR')
+        : json(200, samplePolicy),
+  });
+  signIn('ADMIN');
+  render(screenElement);
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('불러오지 못했어요');
+  fireEvent.click(within(alert).getByRole('button', { name: '다시 시도' }));
+  await screen.findByRole('region', { name: readyRegion });
+  expect(countOf(calls, POLICY)).toBe(2);
+
+  cleanup();
+  fakeBackend({ [POLICY]: () => apiError(404, 'NOT_FOUND') });
+  render(screenElement);
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    '아직 등록된 정책이 없어요',
+  );
 }

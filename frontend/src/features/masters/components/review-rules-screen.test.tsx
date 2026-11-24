@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import {
-  cleanup,
   fireEvent,
   render,
   screen,
@@ -27,6 +26,7 @@ import {
   setupPolicyScreenTests,
   signIn,
   validationFailed,
+  expectLoadFailureThenMissing,
 } from './policy-screen.fixtures';
 
 /** 키워드가 있는 현재 정책. 샘플 정책의 REVIEW는 키워드가 비어 있다 */
@@ -119,27 +119,7 @@ describe('검토 조건 화면 조회', () => {
   });
 
   it('불러오기에 실패하면 안내와 다시 시도를 보여 주고, 정책이 없으면(404) 그 안내를 보여 준다', async () => {
-    let attempts = 0;
-    const calls = fakeBackend({
-      [POLICY]: () =>
-        ++attempts === 1
-          ? apiError(500, 'INTERNAL_ERROR')
-          : json(200, samplePolicy),
-    });
-    signIn('ADMIN');
-    render(<ReviewRulesScreen />);
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('불러오지 못했어요');
-    fireEvent.click(within(alert).getByRole('button', { name: '다시 시도' }));
-    await screen.findByRole('region', { name: 'DFM 기준값' });
-    expect(countOf(calls, POLICY)).toBe(2);
-
-    cleanup();
-    fakeBackend({ [POLICY]: () => apiError(404, 'NOT_FOUND') });
-    render(<ReviewRulesScreen />);
-    expect((await screen.findByRole('alert')).textContent).toContain(
-      '아직 등록된 정책이 없어요',
-    );
+    await expectLoadFailureThenMissing(<ReviewRulesScreen />, 'DFM 기준값');
   });
 
   it('권한 오류(403)는 화면에서 삼키지 않고 백오피스 오류 화면으로 넘긴다', async () => {

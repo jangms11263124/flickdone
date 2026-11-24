@@ -93,8 +93,7 @@ const money = moneyDialog({
   arrange: setup,
   ok: succeed,
 });
-const { triggerIn, dialog, field, posts, loaded, openDialog, fill, submit } =
-  money;
+const { triggerIn, dialog, field, posts, loaded, openDialog, fill } = money;
 
 describe('10 환불 완료 기록 버튼', () => {
   it('환불 대기 주문의 결제 카드에 안내와 함께 보인다', async () => {
@@ -211,11 +210,10 @@ describe('10 환불 완료 기록 대화상자', () => {
 describe('10 환불 완료 기록 성공', () => {
   it('본문과 Idempotency-Key로 보내고, 닫은 뒤 주문 · 결제 · 이력을 다시 받아 환불 내역을 보인다', async () => {
     const { calls } = setup();
-    await openDialog();
-
-    money.fillValid({ amount: '1,821,160', method: '  계좌이체  ' });
-    fill('메모 (선택)', '  외부 환불 확인  ');
-    submit();
+    await money.openAndSubmitValid(
+      { amount: '1,821,160', method: '  계좌이체  ' },
+      '  외부 환불 확인  ',
+    );
 
     await money.expectRecorded(calls, {
       body: {

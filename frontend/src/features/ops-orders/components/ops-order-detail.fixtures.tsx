@@ -7,7 +7,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, beforeEach, expect, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import OpsOrderDetailPage from '@/app/backoffice/(console)/ops/orders/[orderNo]/page';
 import type {
   OrderDetail,
@@ -384,9 +384,14 @@ export function moneyDialog<S extends { order: OrderDetail }>(spec: {
     submit,
     sent: () => posts(calls),
   });
-  async function openAndSubmitValid() {
+  /** 대화상자를 열어 올바른 입력(바꿀 값 · 메모 포함)을 채워 보낸다 */
+  async function openAndSubmitValid(
+    patch: { amount?: string; method?: string } = {},
+    memo?: string,
+  ) {
     await openDialog();
-    fillValid();
+    fillValid(patch);
+    if (memo !== undefined) fill('메모 (선택)', memo);
     submit();
   }
   /** 쓰기 요청을 write로 답하게 준비하고, 올바른 입력을 채워 보낸다 */
@@ -565,4 +570,20 @@ export function moneyDialog<S extends { order: OrderDetail }>(spec: {
       });
     },
   };
+}
+
+/** 입금 확인(주문 대금 · 재제작 추가 청구) 대화상자가 같은 문구로 거절하는 두 경우를 시험으로 등록한다 */
+export function itRejectsLikePaymentConfirm(money: {
+  expectClosedWhenCancelled: (message: string) => Promise<void>;
+  expectForbiddenAlert: (message: string) => Promise<void>;
+}) {
+  it('취소 · 반려된 주문(409)이면 닫고 안내하며 최신 내용을 받는다', () =>
+    money.expectClosedWhenCancelled(
+      '취소되거나 반려된 주문이라 입금을 확인할 수 없어요. 최신 내용을 불러왔어요.',
+    ));
+
+  it('권한이 없으면(403) 대화상자 안에 알리고 주문은 다시 받지 않는다', () =>
+    money.expectForbiddenAlert(
+      '입금을 확인할 권한이 없어요. 운영자 또는 관리자 계정이 필요해요.',
+    ));
 }

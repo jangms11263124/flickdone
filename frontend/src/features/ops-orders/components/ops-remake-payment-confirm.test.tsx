@@ -33,6 +33,7 @@ import {
   returnToTab,
   settle,
   waitForDialogClosed,
+  itRejectsLikePaymentConfirm,
 } from './ops-order-detail.fixtures';
 
 const navigation = vi.hoisted(() => ({ orderNo: 'ORD-261020-0003' }));
@@ -311,15 +312,7 @@ describe('72 추가 청구 입금 확인 실패', () => {
     });
   });
 
-  it('취소 · 반려된 주문(409)이면 닫고 안내하며 최신 내용을 받는다', () =>
-    money.expectClosedWhenCancelled(
-      '취소되거나 반려된 주문이라 입금을 확인할 수 없어요. 최신 내용을 불러왔어요.',
-    ));
-
-  it('권한이 없으면(403) 대화상자 안에 알리고 주문은 다시 받지 않는다', () =>
-    money.expectForbiddenAlert(
-      '입금을 확인할 권한이 없어요. 운영자 또는 관리자 계정이 필요해요.',
-    ));
+  itRejectsLikePaymentConfirm(money);
 
   it('연결이 끊기면 열어 둔 채 알리고 다시 받는다. 같은 입력은 같은 키로, 고친 입력은 새 키로 보낸다', () =>
     money.expectNetworkRetryKeys(() => fill('결제 수단', '무통장입금')));
