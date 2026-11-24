@@ -97,15 +97,14 @@ export function MuseumCollection() {
           마음에 닿는 작품을 골라 원화와 촉각 모델을 감상해보세요.
         </p>
       </div>
-      <output
+      <p
+        role="status"
         className={
-          state.status === 'loading'
-            ? 'block py-8 text-muted-foreground'
-            : 'block sr-only'
+          state.status === 'loading' ? 'py-8 text-muted-foreground' : 'sr-only'
         }
       >
         {collectionStatus(state)}
-      </output>
+      </p>
       {state.status === 'error' && (
         <div className="grid justify-items-start gap-4 py-8">
           <p role="alert" className="text-danger">

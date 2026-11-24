@@ -120,7 +120,9 @@ export function MuseumGuide({
     <div className="mx-auto grid w-full gap-6 py-8 md:py-12">
       <h1 className="text-page font-bold">작품 감상</h1>
       {/* 처음부터 있는 영역에서 글만 바꿔야 읽는다 (docs/ui-rules.md 10.4) */}
-      <output className="block sr-only">{statusText(lookup)}</output>
+      <p role="status" className="sr-only">
+        {statusText(lookup)}
+      </p>
       {playBlocked && exhibit && (
         // 화면 전체가 누를 곳: 어디를 눌러도 그 자리에서 play()를 불러야 아이폰도 허용한다
         <button

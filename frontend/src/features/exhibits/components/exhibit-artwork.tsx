@@ -14,9 +14,7 @@ const ModelViewer = dynamic(
     ),
   {
     ssr: false,
-    loading: () => (
-      <output className="block">3D 감상을 준비하고 있어요.</output>
-    ),
+    loading: () => <p role="status">3D 감상을 준비하고 있어요.</p>,
   },
 );
 

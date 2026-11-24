@@ -25,49 +25,47 @@ const unavailableMessage = {
   REVIEW_REQUIRED: '제작 가능 여부를 확인한 뒤 기부 금액을 안내할 수 있어요.',
 } as const;
 
-/** 기부 금액 상태 영역의 내용. output 안에는 글 요소만 둘 수 있어 p · div 대신 block span으로 그린다 */
+/** 기부 금액 상태 영역의 내용 (상태에 따라 금액 · 실패 · 불가 · 계산 중 안내) */
 function EstimateStatus({
   estimate,
   failed,
 }: Readonly<{ estimate: ExhibitDonationEstimate | null; failed: boolean }>) {
   if (estimate?.status === 'READY') {
     return (
-      <span className="grid gap-1">
-        <span className="block text-label text-muted-foreground">
-          기부 금액
-        </span>
-        <span className="block text-section font-bold tabular-nums">
+      <div className="grid gap-1">
+        <p className="text-label text-muted-foreground">기부 금액</p>
+        <p className="text-section font-bold tabular-nums">
           {formatMoney(estimate.amountKrw)}
-        </span>
-        <span className="block text-caption text-muted-foreground">
+        </p>
+        <p className="text-caption text-muted-foreground">
           {estimate.materialName}
           {estimate.finishNames.length > 0 &&
             ` · ${estimate.finishNames.join(', ')}`}
           {` · 적층 높이 ${estimate.layerHeightMm}mm · 1개 · 부가세 포함`}
-        </span>
-      </span>
+        </p>
+      </div>
     );
   }
   if (failed) {
     return (
-      <span className="block text-label text-danger">
+      <p className="text-label text-danger">
         기부 금액을 불러오지 못했어요. 다시 시도해주세요.
-      </span>
+      </p>
     );
   }
   if (estimate?.status === 'UNAVAILABLE') {
     return (
-      <span className="block text-label text-muted-foreground">
+      <p className="text-label text-muted-foreground">
         {unavailableMessage[estimate.reason]}
-      </span>
+      </p>
     );
   }
   return (
-    <span className="block text-label text-muted-foreground">
+    <p className="text-label text-muted-foreground">
       {estimate?.status === 'PREPARING'
         ? '작품 모델을 분석 중이에요. 잠시 후 금액을 다시 불러와주세요.'
         : '기부 금액을 계산하고 있어요.'}
-    </span>
+    </p>
   );
 }
 
@@ -133,9 +131,9 @@ export function ExhibitDonationDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-3">
-          <output className="block">
+          <div role="status">
             <EstimateStatus estimate={estimate} failed={failed} />
-          </output>
+          </div>
           {(failed || estimate?.status === 'PREPARING') && (
             <Button
               variant="soft"

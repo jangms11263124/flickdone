@@ -58,9 +58,9 @@ export function ExhibitQrCard({
             className="max-w-full justify-self-center"
           />
         ) : (
-          <output className="block text-label text-muted-foreground">
+          <p role="status" className="text-label text-muted-foreground">
             QR 코드를 준비하고 있어요.
-          </output>
+          </p>
         )}
         <div className="grid min-w-0 gap-2">
           <p className="text-label text-muted-foreground">{number}번 작품</p>

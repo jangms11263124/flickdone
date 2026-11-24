@@ -233,7 +233,9 @@ export function ExhibitGuide({
         </>
       )}
       {/* 처음부터 있는 영역에서 글만 바꿔야 읽는다 (docs/ui-rules.md 10.4) */}
-      <output className="block sr-only">{statusText(lookup)}</output>
+      <p role="status" className="sr-only">
+        {statusText(lookup)}
+      </p>
       {notice && (
         <p
           role="alert"
