@@ -69,7 +69,7 @@ const CARD_BESIDE = '(min-width: 80rem)';
 export function QuoteSheet() {
   const { quoteNo } = useParams<{ quoteNo: string }>();
   const decoded = decodeQuoteNo(quoteNo);
-  // 다른 견적으로 옮기면 처음부터 불러온다
+  // 다른 견적으로 옮기면 처음부터 불러온다. 보는 사람(로그아웃 · 계정 변경)이 바뀌면 quotes/layout.tsx의 RequireAuth가 다시 그린다
   return <QuoteSheetLoader key={decoded} quoteNo={decoded} />;
 }
 

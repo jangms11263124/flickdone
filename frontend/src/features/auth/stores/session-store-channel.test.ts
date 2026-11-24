@@ -28,7 +28,10 @@ async function signedIn() {
 }
 
 beforeEach(() => vi.resetModules());
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+});
 
 describe('탭 사이 로그아웃 알림', () => {
   it('같은 쪽(고객 · 관리자) 탭만 끝낸다. 관리자 로그아웃은 고객 창을 끝내지 않는다', async () => {
@@ -42,6 +45,26 @@ describe('탭 사이 로그아웃 알림', () => {
       other.postMessage({ type: 'signed-out', audience: 'customer' });
       await settle();
       expect(status()).toBe('guest');
+    } finally {
+      other.close();
+    }
+  });
+
+  it('다른 탭에서 로그아웃하면 이 탭 저장소의 flickdone: 기록(말로 만들기 등)도 지운다', async () => {
+    const { status } = await signedIn();
+    sessionStorage.setItem('flickdone:model-jobs:new', '{"versions":[]}');
+    sessionStorage.setItem('flickdone:model-jobs:Q-1:made', 'f_1');
+    sessionStorage.setItem('other-app:key', 'keep');
+    const other = new BroadcastChannel('auth');
+    try {
+      other.postMessage({ type: 'signed-out', audience: 'customer' });
+      await settle();
+      expect(status()).toBe('guest');
+      expect(sessionStorage.getItem('flickdone:model-jobs:new')).toBeNull();
+      expect(
+        sessionStorage.getItem('flickdone:model-jobs:Q-1:made'),
+      ).toBeNull();
+      expect(sessionStorage.getItem('other-app:key')).toBe('keep');
     } finally {
       other.close();
     }

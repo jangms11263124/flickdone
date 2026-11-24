@@ -44,6 +44,10 @@ afterEach(() => vi.unstubAllGlobals());
 function stubTabStorage() {
   const items = new Map<string, string>();
   vi.stubGlobal('sessionStorage', {
+    get length() {
+      return items.size;
+    },
+    key: (index: number) => [...items.keys()][index] ?? null,
     getItem: (key: string) => items.get(key) ?? null,
     setItem: (key: string, value: string) => items.set(key, value),
     removeItem: (key: string) => items.delete(key),
@@ -53,6 +57,14 @@ function stubTabStorage() {
 
 const PENDING_CLAIM = 'flickdone:pending-claim';
 const FAILED_CLAIM = 'flickdone:failed-claim';
+
+/** 앞 사람이 이 탭에 남긴 기록(말로 만들기 글 · 해석 · 파일 id · 이름 등)과 이 서비스 것이 아닌 키 */
+function leaveRecords(tab: Map<string, string>) {
+  tab.set('flickdone:model-jobs:new', '{"versions":[{"jobId":"job_1"}]}');
+  tab.set('flickdone:model-jobs:Q-1:model', '{"fileId":"f_1","name":"고양이"}');
+  tab.set('flickdone:login-email', 'test@example.com');
+  tab.set('other-app:key', 'keep');
+}
 
 describe('restoreSession', () => {
   it('refresh 401(비회원)이면 guest', async () => {
@@ -440,6 +452,39 @@ describe('signOut', () => {
     expect(status()).toBe('authenticated');
   });
 
+  it('로그아웃하면 이 탭 저장소의 flickdone: 기록을 모두 지우고 다른 키는 둔다', async () => {
+    const tab = stubTabStorage();
+    const { signOut } = await signedIn(() => json(204));
+    leaveRecords(tab);
+
+    await signOut();
+
+    expect([...tab.keys()]).toEqual(['other-app:key']);
+  });
+
+  it('leave를 주면 떠나기 전에 기록을 지운다', async () => {
+    const tab = stubTabStorage();
+    const { signOut } = await signedIn(() => json(204));
+    leaveRecords(tab);
+    const leave = vi.fn(() => {
+      expect([...tab.keys()]).toEqual(['other-app:key']);
+    });
+
+    await signOut(leave);
+
+    expect(leave).toHaveBeenCalledOnce();
+  });
+
+  it('서버 요청이 실패해 로그인이 남으면 기록도 둔다', async () => {
+    const tab = stubTabStorage();
+    const { signOut } = await signedIn(() => apiError(500, 'INTERNAL_ERROR'));
+    leaveRecords(tab);
+
+    await expect(signOut()).rejects.toMatchObject({ code: 'INTERNAL_ERROR' });
+
+    expect(tab.has('flickdone:model-jobs:new')).toBe(true);
+  });
+
   it('leave를 줘도 서버 요청이 실패하면 떠나지 않는다', async () => {
     const { signOut, getAccessToken } = await signedIn(() =>
       apiError(500, 'INTERNAL_ERROR'),
@@ -467,6 +512,65 @@ describe('endWithdrawnSession', () => {
     expect(calls).toHaveLength(0);
     // 비회원으로 먼저 바꾸면 내 정보 화면이 /login?next=로 보내 홈 이동과 겹친다
     expect(status()).toBe('authenticated');
+  });
+
+  it('탈퇴한 뒤에도 이 탭 저장소의 flickdone: 기록을 지운다', async () => {
+    const tab = stubTabStorage();
+    const { endWithdrawnSession } = await signedIn(() => json(204));
+    leaveRecords(tab);
+
+    endWithdrawnSession(vi.fn());
+
+    expect([...tab.keys()]).toEqual(['other-app:key']);
+  });
+});
+
+describe('쓰는 도중 로그인이 끝남', () => {
+  it('회원으로 쓰던 탭에서 로그인이 폐기되면(GET /me · refresh 401) 비회원으로 바꾸고 기록을 지운다', async () => {
+    const tab = stubTabStorage();
+    const { recheckSession, status } = await signedIn(() => json(204));
+    leaveRecords(tab);
+    fakeBackend({
+      'GET /api/v1/me': () => apiError(401, 'UNAUTHORIZED'),
+      'POST /api/v1/auth/refresh': () => apiError(401, 'UNAUTHORIZED'),
+    });
+
+    await recheckSession();
+
+    expect(status()).toBe('guest');
+    expect([...tab.keys()]).toEqual(['other-app:key']);
+  });
+
+  it('로그인했던 탭을 만료 뒤 새로고침해 되살리기가 401로 끝나도 앞 회원의 기록을 지운다', async () => {
+    const tab = stubTabStorage();
+    await signedIn(() => json(204));
+    expect(tab.get('flickdone:member:customer')).toBe('1');
+    leaveRecords(tab);
+
+    // 새로고침: 모듈을 새로 불러오고 탭 저장소는 그대로다
+    vi.resetModules();
+    fakeBackend({
+      'POST /api/v1/auth/refresh': () => apiError(401, 'UNAUTHORIZED'),
+    });
+    const { restoreSession, status } = await load();
+    await restoreSession();
+
+    expect(status()).toBe('guest');
+    expect([...tab.keys()]).toEqual(['other-app:key']);
+  });
+
+  it('앱을 열 때 로그인이 없던 비회원 탭은 비회원이 쓰던 기록(첫 화면 말로 만들기 등)을 둔다', async () => {
+    const tab = stubTabStorage();
+    leaveRecords(tab);
+    fakeBackend({
+      'POST /api/v1/auth/refresh': () => apiError(401, 'UNAUTHORIZED'),
+    });
+    const { restoreSession, status } = await load();
+
+    await restoreSession();
+
+    expect(status()).toBe('guest');
+    expect(tab.has('flickdone:model-jobs:new')).toBe(true);
   });
 });
 

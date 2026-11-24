@@ -23,7 +23,8 @@ export function AuthNotice({
   icon: LucideIcon;
   title: string;
   description: string;
-  action: { href: string; label: string };
+  /** onClick은 옮겨 가기 전에 부른다(같은 주소로 가는 링크라 화면이 저절로 바뀌지 않을 때 등) */
+  action: { href: string; label: string; onClick?: () => void };
   backToLogin?: boolean;
   /** '로그인으로 돌아가기'가 갈 로그인 창. 관리자 쪽 화면은 관리자 로그인을 준다 */
   loginPath?: string;
@@ -55,6 +56,7 @@ export function AuthNotice({
       <div className="mt-6 grid justify-items-center gap-3">
         <Link
           href={action.href}
+          onClick={action.onClick}
           className={buttonVariants({ variant: 'primary' })}
         >
           {action.label}

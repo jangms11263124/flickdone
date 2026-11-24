@@ -20,12 +20,48 @@ export const useSessionStore = create<SessionState>(() => ({
   user: null,
 }));
 
+/**
+ * 이 탭의 로그인이 끝났다(로그아웃 · 다른 탭 로그아웃 · refresh 401 · GET /me 401). 비회원으로 바꾼다.
+ * 회원으로 쓰던 탭이면 이 탭 저장소의 기록도 지운다(clearTabRecords). 로그인이 만료된 뒤 새로고침해 되살리기가 401로
+ * 끝나도 회원 표시(MEMBER_TAB_KEY)로 알아본다. 처음부터 비회원이던 탭은 비회원이 쓰던 기록(첫 화면 말로 만들기 등)이라 그대로 둔다
+ */
 function endLocalSession(): void {
+  const wasMember =
+    useSessionStore.getState().status === 'authenticated' ||
+    readTab(memberTabKey()) !== null;
   setAccessToken(null);
   // 다음에 이 탭에서 로그인하는 사람에게 앞 사람의 비회원 견적을 옮기지 않게
   setPendingClaim(null);
   setFailedClaim(null);
+  if (wasMember) clearTabRecords();
   useSessionStore.setState({ status: 'guest', user: null });
+}
+
+/** 이 서비스가 탭 저장소(sessionStorage)에 두는 키의 앞부분 */
+const TAB_RECORD_PREFIX = 'flickdone:';
+
+/**
+ * 이 탭이 회원으로 로그인했던 쪽(고객 · 관리자) 표시. 로그인하면 적고 clearTabRecords가 함께 지운다.
+ * 쪽마다 따로 두어, 로그인한 고객 탭이 관리자 로그인 전 화면으로 넘어가도 고객 기록을 지우지 않는다
+ */
+const memberTabKey = () => `${TAB_RECORD_PREFIX}member:${getAuthAudience()}`;
+
+/**
+ * 공용 PC에서 다음 사람이 앞 사람의 기록을 보지 않게 이 탭 저장소의 `flickdone:` 키를 모두 지운다
+ * (말로 만들기의 글 · 해석 · 파일 id · 이름, 가져오기 견적 번호, 넘겨받은 이메일 등). 저장소를 못 쓰면 지울 것도 없다
+ */
+function clearTabRecords(): void {
+  try {
+    const storage = globalThis.sessionStorage;
+    const keys: string[] = [];
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (key?.startsWith(TAB_RECORD_PREFIX)) keys.push(key);
+    }
+    for (const key of keys) storage.removeItem(key);
+  } catch {
+    // 위 설명대로 지울 것이 없다
+  }
 }
 
 // 가져오기 견적 번호는 이 탭에만 둔다(새로고침해도 남고 탭을 닫으면 사라짐).
@@ -238,12 +274,16 @@ export function endWithdrawnSession(leave: () => void): void {
   leaveSession(leave);
 }
 
-/** 서버에서 로그인이 끝난 뒤. 다른 탭도 함께 끝내고, leave가 있으면 토큰만 지운 채 떠난다 */
+/**
+ * 서버에서 로그인이 끝난 뒤. 다른 탭도 함께 끝내고, leave가 있으면 토큰과 이 탭 저장소 기록만 지운 채 떠난다
+ * (endLocalSession은 회원 탭에서만 기록을 지우므로, 로그아웃 · 탈퇴는 상태와 상관없이 여기서 먼저 지운다)
+ */
 function leaveSession(leave?: () => void): void {
   authChannel?.postMessage({
     type: SIGNED_OUT,
     audience: getAuthAudience(),
   } satisfies SignedOutMessage);
+  clearTabRecords();
   if (!leave) {
     endLocalSession();
     return;
@@ -314,5 +354,6 @@ async function loadUser(started = generation): Promise<void> {
     throw error;
   }
   if (isStale(started)) return;
+  writeTab(memberTabKey(), '1');
   useSessionStore.setState({ status: 'authenticated', user });
 }
