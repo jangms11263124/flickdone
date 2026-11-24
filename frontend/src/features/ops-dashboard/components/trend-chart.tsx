@@ -207,7 +207,7 @@ export function TrendChart({ data }: Readonly<{ data: StatsTimeseries }>) {
         </summary>
         {/* 스크롤되는 상자는 키보드로도 닿아야 한다(최대 366행). 운영 주문 표 상자와 같은 region · 이름 · tabIndex */}
         <section
-          tabIndex={0}
+          tabIndex={0} // NOSONAR: 스크롤되는 값 표 상자(최대 366행)는 키보드로도 포커스를 받아야 한다
           aria-label={`${GRANULARITY_LABEL[granularity]}별 ${METRIC_LABEL[metric]} 값 표`}
           className="max-h-64 overflow-auto rounded-card border border-border"
         >

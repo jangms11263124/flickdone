@@ -367,7 +367,7 @@ describe('검토 조건 수정', () => {
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
-    fireEvent.submit(dialog.querySelector('form')!);
+    fireEvent.submit(dialog.querySelector('form')!); // NOSONAR: 단언을 빼면 tsc 오류(TS2345)가 나서 유지한다(결정 D5 ①)
     expect(countOf(calls, SETTING('REVIEW'))).toBe(1);
 
     release();

@@ -265,7 +265,7 @@ describe('요청 중과 실패', () => {
     expect(submit.getAttribute('aria-busy')).toBe('true');
     expect(button('취소').disabled).toBe(true);
     // 폼을 다시 제출하거나 Esc로 닫으려 해도 요청은 하나이고 대화상자가 남는다
-    fireEvent.submit(submit.closest('form')!);
+    fireEvent.submit(submit.closest('form')!); // NOSONAR: 단언을 빼면 tsc 오류(TS2345)가 나서 유지한다(결정 D5 ①)
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(dialog()).not.toBeNull();
     expect(source.approve).toHaveBeenCalledTimes(1);

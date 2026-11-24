@@ -188,7 +188,10 @@ function RemakeForm({
               귀책 (필수)
             </legend>
             {FAULTS.map(({ value, label, hint }) => (
-              <label key={value} className="flex items-start gap-2 text-label">
+              <label // NOSONAR: 라벨 글자가 표현식 깊이 3에 있어 규칙이 못 찾는 오탐. 접근 가능한 이름은 있다
+                key={value}
+                className="flex items-start gap-2 text-label"
+              >
                 <input
                   type="radio"
                   name="fault"
@@ -229,7 +232,9 @@ function RemakeForm({
                 const warn = acknowledgedRuleText(item, 'operator');
                 return (
                   <li key={item.itemNo} className="py-2 first:pt-0 last:pb-0">
-                    <label className="flex items-start gap-2 text-label">
+                    <label // NOSONAR: 라벨 글자가 표현식 깊이 3에 있어 규칙이 못 찾는 오탐. 접근 가능한 이름은 있다
+                      className="flex items-start gap-2 text-label"
+                    >
                       <input
                         type="checkbox"
                         name="itemNo"

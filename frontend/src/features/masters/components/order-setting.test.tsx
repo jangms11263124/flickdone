@@ -301,7 +301,7 @@ describe('결제 확인 후 자동 제작 대기 수정', () => {
         ).disabled,
       ).toBe(true),
     );
-    fireEvent.submit(dialog.querySelector('form')!);
+    fireEvent.submit(dialog.querySelector('form')!); // NOSONAR: 단언을 빼면 tsc 오류(TS2345)가 나서 유지한다(결정 D5 ①)
     expect(countOf(calls, SETTING)).toBe(1);
 
     release();

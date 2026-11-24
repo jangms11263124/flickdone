@@ -268,7 +268,7 @@ export function ExhibitGuide({
           </div>
           {exhibit.audioUrl ? (
             <>
-              <audio
+              <audio // NOSONAR: 자막 파일이 없다. 같은 내용은 화면의 설명 본문으로 제공한다
                 ref={audio}
                 controls
                 src={exhibit.audioUrl}

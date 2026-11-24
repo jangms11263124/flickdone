@@ -189,7 +189,7 @@ describe('첫 페인트 스크립트', () => {
       if (saved) localStorage.setItem(THEME_STORAGE_KEY, saved);
       dark = osDark;
       const { THEME_BOOTSTRAP_SCRIPT } = await import('./theme-config');
-      Function(THEME_BOOTSTRAP_SCRIPT)();
+      Function(THEME_BOOTSTRAP_SCRIPT)(); // NOSONAR: 저장소의 부트스트랩 스크립트 문자열을 그대로 실행해 검증하는 시험(핫스팟 소명 대상)
       expect(document.documentElement.dataset.theme).toBe(expected);
       expect(createThemeController().getSnapshot().resolvedTheme).toBe(
         expected,

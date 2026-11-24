@@ -201,7 +201,7 @@ function OpsOrderResults({
       </ul>
       {/* 표가 보이는 폭에서도 표(약 990px)가 더 넓으면 이 상자 안에서 옆으로 민다. 키보드로도 밀 수 있게 포커스를 받는다 */}
       <section
-        tabIndex={0}
+        tabIndex={0} // NOSONAR: 가로로 스크롤되는 표 상자는 키보드로도 포커스를 받아 밀 수 있어야 한다
         aria-label="운영자 주문 목록 표"
         className="overflow-x-auto rounded-card border border-border bg-card max-md:hidden"
       >

@@ -300,7 +300,7 @@ describe('견적 검토 큐', () => {
     view.navigate(
       within(list)
         .getByRole('link', { name: 'Q-second' })
-        .getAttribute('href')!,
+        .getAttribute('href')!, // NOSONAR: 단언을 빼면 tsc 오류(TS2345)가 나서 유지한다(결정 D5 ①)
     );
     const panel = selected();
     await within(panel).findByRole('heading', { name: 'Q-second' });
@@ -328,7 +328,7 @@ describe('견적 검토 큐', () => {
     view.navigate(
       within(panel)
         .getByRole('link', { name: '선택 해제' })
-        .getAttribute('href')!,
+        .getAttribute('href')!, // NOSONAR: 단언을 빼면 tsc 오류(TS2345)가 나서 유지한다(결정 D5 ①)
     );
     expect(
       within(selected()).getByText('검토할 견적을 선택해주세요'),

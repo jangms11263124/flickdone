@@ -133,7 +133,7 @@ export function ShapeLoader({ className }: Readonly<{ className?: string }>) {
   }, []);
 
   return (
-    <canvas
+    <canvas // NOSONAR: canvas는 포커스를 받지 않는 장식 요소라 aria-hidden이 맞다(오탐)
       ref={ref}
       aria-hidden="true"
       data-shape-loader=""

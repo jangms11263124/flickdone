@@ -270,7 +270,7 @@ export function MaterialDialog({
           {form.layers.map((row, index) => (
             <li
               // 줄은 순서가 곧 정체라 순번을 key로 쓴다(입력 중 값이 바뀌어도 포커스가 유지된다)
-              key={index}
+              key={index} // NOSONAR: 지울 수 있는 줄에 안정적인 id가 없고, key를 바꾸면 삭제 뒤 포커스가 페이지로 빠진다
               className="grid grid-cols-[1fr_1fr_auto] items-center gap-2"
             >
               <Input
