@@ -539,3 +539,72 @@ describe('팀 AI 계약 어댑터', () => {
     expect(result.proposal.items[0]?.fields).toEqual({ quantity: 2 });
   });
 });
+
+describe('해석 재시도 흐름 (특성 시험)', () => {
+  it('의미 오류는 오류 목록을 다음 시도에 넘기고, 다음 형식 실패에도 같은 목록을 남긴다', async () => {
+    const input = intakeInput();
+    const invalid = intakeExtraction({ material: 'NOT_ALLOWED' });
+    const errors = validateExtraction(invalid, input);
+    expect(errors.length).toBeGreaterThan(0);
+    const complete = jest
+      .fn()
+      .mockResolvedValueOnce({
+        rawOutput: JSON.stringify(invalid),
+        model: 'fake',
+        latencyMs: 7,
+      })
+      .mockResolvedValueOnce({
+        rawOutput: 'not json',
+        model: 'fake-2',
+        latencyMs: 9,
+      });
+    const result = await new AiIntakeService({ complete }).parseOrderRequest(
+      input,
+    );
+    expect(complete).toHaveBeenNthCalledWith(1, input, []);
+    expect(complete).toHaveBeenNthCalledWith(2, input, errors);
+    expect(result.manualInputRequired).toBe(true);
+    expect(result.rawOutput).toBe('not json');
+    expect(result.attempts).toEqual([
+      {
+        attemptNo: 1,
+        rawOutput: JSON.stringify(invalid),
+        model: 'fake',
+        latencyMs: 7,
+        schemaValid: false,
+        error: errors.join(',').slice(0, 255),
+      },
+      {
+        attemptNo: 2,
+        rawOutput: 'not json',
+        model: 'fake-2',
+        latencyMs: 9,
+        schemaValid: false,
+        error: errors.join(',').slice(0, 255),
+      },
+    ]);
+  });
+
+  it('알 수 없는 실패는 고정 오류를 넘기고, 우리 쪽 오류 코드 뒤에는 빈 목록으로 다시 부른다', async () => {
+    const input = intakeInput();
+    const unknown = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockRejectedValueOnce(new Error('MODEL_HTTP_FAILED'));
+    const failed = await new AiIntakeService({
+      complete: unknown,
+    }).parseOrderRequest(input);
+    expect(unknown).toHaveBeenNthCalledWith(2, input, [
+      'MODEL_OUTPUT_OR_CALL_FAILED',
+    ]);
+    expect(failed.attempts.map((a) => [a.error, a.model, a.rawOutput])).toEqual(
+      [
+        ['MODEL_OUTPUT_OR_CALL_FAILED', 'unavailable', ''],
+        ['MODEL_HTTP_FAILED', 'unavailable', ''],
+      ],
+    );
+    expect(failed.rawOutput).toBe('');
+    for (const attempt of failed.attempts)
+      expect(attempt.latencyMs).toEqual(expect.any(Number));
+  });
+});

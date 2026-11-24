@@ -495,3 +495,43 @@ describe('기업 더미 100종 설계 라벨 회귀 — 실제 STL 측정·정�
     ).toEqual([72, 20, 8]);
   });
 });
+
+describe('evaluateDfm 경계 (특성 시험)', () => {
+  it('재질 오류가 장비 오류보다 먼저고, 각각 정해진 예외를 낸다', () => {
+    const noMachine = structuredClone(policy);
+    for (const machine of noMachine.machineProfiles) machine.active = false;
+    const unknown = { ...dfmInput(), materialCode: 'UNKNOWN' };
+    for (const p of [policy, noMachine])
+      expect(() => evaluateDfm(p, unknown)).toThrow(
+        expect.objectContaining({
+          status: 400,
+          code: 'VALIDATION_FAILED',
+          message: '선택할 수 없는 재질입니다',
+          details: { itemNo: 1 },
+        }) as Error,
+      );
+    expect(() => evaluateDfm(noMachine, dfmInput())).toThrow(
+      '정책에 활성 기본 장비가 없습니다.',
+    );
+  });
+
+  it('분석 없이 출처만 있으면 출처의 측정 대상은 null, 나머지는 비운 결과', () => {
+    const result = evaluateDfm(policy, dfmInput(null));
+    expect(result).toMatchObject({
+      itemNo: 1,
+      materialCode: 'STD_GREY',
+      source: { fileId: 'file-1', measuredTarget: null },
+      verdict: null,
+      complete: false,
+      canCalculate: false,
+      autoQuoteAllowed: false,
+      checks: [],
+      warnRuleCodes: [],
+      reviewReasons: ['ANALYSIS_FAILED'],
+      incompleteMeasurements: ['analysis'],
+      measurementIssues: [],
+      selectedOrientation: null,
+      geometry: null,
+    });
+  });
+});

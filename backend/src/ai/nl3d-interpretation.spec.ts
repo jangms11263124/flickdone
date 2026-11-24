@@ -878,7 +878,10 @@ describe('해석 검증 경계 (특성 시험)', () => {
         JSON.stringify(
           nl3dAnswer({
             plan: {
-              generative: { mode: 'GENERATE', promptEn: 'A small cat figurine.' },
+              generative: {
+                mode: 'GENERATE',
+                promptEn: 'A small cat figurine.',
+              },
               operations: targets.map((targetMm) => ({
                 op: 'RESIZE',
                 axis: 'Z',

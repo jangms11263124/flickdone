@@ -77,3 +77,42 @@ describe('키워드가 걸린 곳 (B-01)', () => {
     expect(remainingKeywords(hits, cleared, lists)).toEqual(['식품']);
   });
 });
+
+describe('키워드 검사 경계 (특성 시험)', () => {
+  const lists = { caution: ['식품', ' '], prohibited: ['무기'] };
+
+  it('빈 글과 공백뿐인 키워드는 건너뛰고, 같은 곳은 한 번만 남긴다', () => {
+    expect(
+      keywordHits([null, undefined, '', '식품 용기', '식품 용기'], lists),
+    ).toEqual([
+      {
+        keyword: '식품',
+        kind: 'CAUTION',
+        snippet: '식품 용기',
+        key: '식품용기',
+        standalone: true,
+      },
+    ]);
+  });
+
+  it('소문자로 바꾸면 길어지는 글자 뒤에서도 원래 위치로 주변 글을 찾는다', () => {
+    expect(
+      keywordHits(['İİ 무기', 'İ무기'], { caution: [], prohibited: ['무기'] }),
+    ).toEqual([
+      {
+        keyword: '무기',
+        kind: 'PROHIBITED',
+        snippet: 'İİ 무기',
+        key: 'i̇i̇무기',
+        standalone: true,
+      },
+      {
+        keyword: '무기',
+        kind: 'PROHIBITED',
+        snippet: 'İ무기',
+        key: 'i̇무기',
+        standalone: false,
+      },
+    ]);
+  });
+});
