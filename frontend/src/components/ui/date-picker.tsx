@@ -209,45 +209,48 @@ export function DatePicker({
               <ChevronRight aria-hidden="true" />
             </Button>
           </div>
+          {/* fieldset은 이름 묶음만 맡고 칸 배치는 안쪽 div에 둔다. WebKit은 grid를 건 fieldset 아래에 빈 공간을 남겼다(WebKit 311249, 2026-04 수정) */}
           <fieldset
             ref={grid}
             aria-label={`${month.y}년 ${month.m + 1}월`}
-            className="grid min-w-0 grid-cols-7 gap-0.5 text-center"
+            className="min-w-0"
           >
-            {WEEKDAYS.map((name) => (
-              <span
-                key={name}
-                aria-hidden="true"
-                className="py-1 text-caption text-muted-foreground"
-              >
-                {name}
-              </span>
-            ))}
-            {blanks.map((name) => (
-              <span key={`blank-${name}`} aria-hidden="true" />
-            ))}
-            {cells.map((day) => (
-              <button
-                key={day}
-                type="button"
-                data-day={day}
-                tabIndex={day === focusDay ? 0 : -1}
-                disabled={min !== undefined && day < min}
-                aria-pressed={day === value}
-                aria-label={displayDay(day)}
-                onClick={() => pick(day)}
-                onFocus={() => setFocusDay(day)}
-                onKeyDown={onGridKeyDown}
-                className={cn(
-                  'grid h-9 place-items-center rounded-button text-label tabular-nums transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:text-muted-foreground/40 disabled:hover:bg-transparent',
-                  day === todayKey && 'font-semibold text-accent-foreground',
-                  day === value &&
-                    'bg-primary font-semibold text-primary-foreground hover:bg-primary-hover',
-                )}
-              >
-                {Number(day.slice(8))}
-              </button>
-            ))}
+            <div className="grid grid-cols-7 gap-0.5 text-center">
+              {WEEKDAYS.map((name) => (
+                <span
+                  key={name}
+                  aria-hidden="true"
+                  className="py-1 text-caption text-muted-foreground"
+                >
+                  {name}
+                </span>
+              ))}
+              {blanks.map((name) => (
+                <span key={`blank-${name}`} aria-hidden="true" />
+              ))}
+              {cells.map((day) => (
+                <button
+                  key={day}
+                  type="button"
+                  data-day={day}
+                  tabIndex={day === focusDay ? 0 : -1}
+                  disabled={min !== undefined && day < min}
+                  aria-pressed={day === value}
+                  aria-label={displayDay(day)}
+                  onClick={() => pick(day)}
+                  onFocus={() => setFocusDay(day)}
+                  onKeyDown={onGridKeyDown}
+                  className={cn(
+                    'grid h-9 place-items-center rounded-button text-label tabular-nums transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:text-muted-foreground/40 disabled:hover:bg-transparent',
+                    day === todayKey && 'font-semibold text-accent-foreground',
+                    day === value &&
+                      'bg-primary font-semibold text-primary-foreground hover:bg-primary-hover',
+                  )}
+                >
+                  {Number(day.slice(8))}
+                </button>
+              ))}
+            </div>
           </fieldset>
           {clearLabel && value && (
             <div className="mt-2 flex justify-end border-t border-border pt-2">
