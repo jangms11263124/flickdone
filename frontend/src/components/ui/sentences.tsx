@@ -40,7 +40,8 @@ function splitSentences(text: string): string[] {
   return text
     .trim()
     .replace(/(\D[.?!])\s+/g, '$1\n')
-    .split(/\s*\n\s*/)
+    .split('\n')
+    .map((sentence) => sentence.trim())
     .filter(Boolean);
 }
 
