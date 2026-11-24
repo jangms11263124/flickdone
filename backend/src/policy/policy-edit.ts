@@ -101,12 +101,7 @@ export function validatePolicy(p: PolicySnapshot): void {
       path: 'settings.PRICING.default_machine_code',
       reason: '활성 장비여야 함',
     });
-  } else if (!machine.layerHeightsMm.includes(machine.defaultLayerHeightMm)) {
-    issues.push({
-      path: `machineProfiles.${machine.code}.defaultLayerHeightMm`,
-      reason: 'layerHeightsMm 안의 값이어야 함',
-    });
-  } else {
+  } else if (machine.layerHeightsMm.includes(machine.defaultLayerHeightMm)) {
     // 고를 두께가 없는 활성 재질은 모든 견적이 '지원하지 않는 두께'로 실패한다 (8.5)
     p.materials
       .filter((m) => m.active && !selectableLayerHeights(p, m).length)
@@ -116,6 +111,11 @@ export function validatePolicy(p: PolicySnapshot): void {
           reason: '기본 장비 layerHeightsMm와 겹치는 두께가 1개 이상 필요',
         }),
       );
+  } else {
+    issues.push({
+      path: `machineProfiles.${machine.code}.defaultLayerHeightMm`,
+      reason: 'layerHeightsMm 안의 값이어야 함',
+    });
   }
   // 일치 이력이 없을 때 이 값을 그대로 써서 허용 범위·경계 검토를 건너뛰므로 범위 안이어야 한다
   const rag = p.settings.RAG;

@@ -181,11 +181,17 @@ export class GpuJobsService {
     const uploads: GpuTransferUrlsResponse['uploads'] = [];
     for (const [index, { name, sizeBytes }] of command.upload.entries()) {
       const { contentType, maxBytes } = GPU_OUTPUT_FILES[name];
-      const field = names.has(name)
-        ? { path: `upload.${index}.name`, reason: `${name}이(가) 두 번 있음` }
-        : sizeBytes > maxBytes
-          ? { path: `upload.${index}.sizeBytes`, reason: `${maxBytes} 이하` }
-          : null;
+      let field: { path: string; reason: string } | null = null;
+      if (names.has(name))
+        field = {
+          path: `upload.${index}.name`,
+          reason: `${name}이(가) 두 번 있음`,
+        };
+      else if (sizeBytes > maxBytes)
+        field = {
+          path: `upload.${index}.sizeBytes`,
+          reason: `${maxBytes} 이하`,
+        };
       if (field)
         throw new ApiError(
           HttpStatus.BAD_REQUEST,

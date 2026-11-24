@@ -215,9 +215,9 @@ function partyMeta(
     : '';
   return [
     ...(line ? [['공급자', line] as [string, string]] : []),
-    ...(buyer !== undefined
-      ? [['구매자', buyer ?? '-'] as [string, string]]
-      : []),
+    ...(buyer === undefined
+      ? []
+      : [['구매자', buyer ?? '-'] as [string, string]]),
     ['받는 분', recipient ?? '-'],
   ];
 }

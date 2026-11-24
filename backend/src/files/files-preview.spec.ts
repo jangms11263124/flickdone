@@ -8,79 +8,75 @@ import type { FileActors } from './file-actor';
 import { downloadUrlResponseSchema } from './files.schema';
 import { FilesService } from './files.service';
 
-describe('파일 미리보기 좌표계', () => {
-  function setup({
-    result = true,
-    preview = false,
-    kind = 'MODEL',
-    visible = true,
-  } = {}) {
-    const file = {
-      id: 'file-id',
-      publicId: 'fil_preview',
-      kind,
-      format: 'STL',
-      originalName: 'model.stl',
-      storageKey: 'files/model.stl',
-      deletedAt: null,
-    };
-    const resultWhere = jest.fn().mockReturnValue({
-      limit: jest.fn().mockResolvedValue(result ? [{ id: 'job-id' }] : []),
-    });
-    const from = jest.fn((table: unknown) => {
-      if (table === uploadedFiles) {
-        return {
-          leftJoin: () => ({
-            where: jest.fn().mockResolvedValue(visible ? [{ file }] : []),
-          }),
-        };
-      }
-      if (table === modelJobs) return { where: resultWhere };
-      if (table === analysisJobs) {
-        return {
-          innerJoin: () => ({
-            where: () => ({
-              orderBy: () => ({
-                limit: jest.fn().mockResolvedValue(
-                  preview
-                    ? [
-                        {
-                          mesh: { previewStorageKey: 'analyses/preview.stl' },
-                        },
-                      ]
-                    : [],
-                ),
-              }),
-            }),
-          }),
-        };
-      }
-      throw new Error('Unexpected table');
-    });
-    const db = { select: () => ({ from }) } as unknown as Db;
-    const actors = {
-      resolve: jest.fn().mockResolvedValue({
-        kind: 'USER',
-        id: 'owner-id',
-        role: 'CUSTOMER',
-        tokenVersion: 0,
-      }),
-    } as unknown as FileActors;
-    const storage = {
-      presignGet: jest
+function setup({
+  result = true,
+  preview = false,
+  kind = 'MODEL',
+  visible = true,
+} = {}) {
+  const file = {
+    id: 'file-id',
+    publicId: 'fil_preview',
+    kind,
+    format: 'STL',
+    originalName: 'model.stl',
+    storageKey: 'files/model.stl',
+    deletedAt: null,
+  };
+  const resultWhere = jest.fn().mockReturnValue({
+    limit: jest.fn().mockResolvedValue(result ? [{ id: 'job-id' }] : []),
+  });
+  // 최신 분석의 미리보기 조회: innerJoin → where → orderBy → limit
+  const previewOrder = {
+    orderBy: () => ({
+      limit: jest
         .fn()
-        .mockResolvedValue('https://storage.example/model.stl'),
-    };
-    const service = new FilesService(
-      db,
-      actors,
-      storage as unknown as ObjectStorage,
-      {} as RateLimitService,
-      {} as AuthKeys,
-    );
-    return { service, storage, resultWhere };
-  }
+        .mockResolvedValue(
+          preview
+            ? [{ mesh: { previewStorageKey: 'analyses/preview.stl' } }]
+            : [],
+        ),
+    }),
+  };
+  const from = jest.fn((table: unknown) => {
+    if (table === uploadedFiles) {
+      return {
+        leftJoin: () => ({
+          where: jest.fn().mockResolvedValue(visible ? [{ file }] : []),
+        }),
+      };
+    }
+    if (table === modelJobs) return { where: resultWhere };
+    if (table === analysisJobs) {
+      return { innerJoin: () => ({ where: () => previewOrder }) };
+    }
+    throw new Error('Unexpected table');
+  });
+  const db = { select: () => ({ from }) } as unknown as Db;
+  const actors = {
+    resolve: jest.fn().mockResolvedValue({
+      kind: 'USER',
+      id: 'owner-id',
+      role: 'CUSTOMER',
+      tokenVersion: 0,
+    }),
+  } as unknown as FileActors;
+  const storage = {
+    presignGet: jest
+      .fn()
+      .mockResolvedValue('https://storage.example/model.stl'),
+  };
+  const service = new FilesService(
+    db,
+    actors,
+    storage as unknown as ObjectStorage,
+    {} as RateLimitService,
+    {} as AuthKeys,
+  );
+  return { service, storage, resultWhere };
+}
 
+describe('파일 미리보기 좌표계', () => {
   it.each([false, true])(
     '등록한 제작 결과는 분석 미리보기 유무(%s)와 관계없이 Z-up이다',
     async (preview) => {

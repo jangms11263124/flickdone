@@ -10,29 +10,33 @@ const combinations = [
   ['0.4', 'WARN'],
   ['0.6', 'PASS'],
 ] as const;
-const cases = combinations.flatMap(([wall, wallVerdict]) =>
-  (
-    [
-      ['0.2999999999999999999', 'WARN'],
-      ['0.3', 'PASS'],
-    ] as const
-  ).flatMap(([feature, featureVerdict]) =>
-    ([false, true] as const).flatMap((overhang) =>
-      ([false, true] as const).flatMap((cavity) =>
-        ([false, true] as const).map((repaired) => ({
-          name: `벽=${wallVerdict}, 피처=${featureVerdict}, 오버행=${overhang}, 공동=${cavity}, 수리=${repaired}`,
-          wall,
-          wallVerdict,
-          feature,
-          featureVerdict,
-          overhang,
-          cavity,
-          repaired,
-        })),
-      ),
-    ),
+const featureCombinations = [
+  ['0.2999999999999999999', 'WARN'],
+  ['0.3', 'PASS'],
+] as const;
+const FLAGS = [false, true] as const;
+// 오버행 · 공동 · 수리 여부의 모든 조합 (오버행이 가장 바깥)
+const flagCombinations = FLAGS.flatMap((overhang) =>
+  FLAGS.flatMap((cavity) =>
+    FLAGS.map((repaired) => ({ overhang, cavity, repaired })),
   ),
 );
+const cases = combinations.flatMap(([wall, wallVerdict]) =>
+  featureCombinations.flatMap(([feature, featureVerdict]) =>
+    flagCombinations.map(({ overhang, cavity, repaired }) => ({
+      name: `벽=${wallVerdict}, 피처=${featureVerdict}, 오버행=${overhang}, 공동=${cavity}, 수리=${repaired}`,
+      wall,
+      wallVerdict,
+      feature,
+      featureVerdict,
+      overhang,
+      cavity,
+      repaired,
+    })),
+  ),
+);
+/** UTF-16 코드 단위 순서(인수 없는 sort()와 같은 순서) */
+const byCodeUnit = (a: string, b: string) => (a < b ? -1 : Number(a > b));
 
 describe('F2-03 독립 DFM 규칙의 중첩', () => {
   it.each(cases)('$name', (c) => {
@@ -77,11 +81,11 @@ describe('F2-03 독립 DFM 규칙의 중첩', () => {
       verdict,
       reviewReasons: fail ? ['DFM_FAIL'] : [],
     });
-    expect(result.warnRuleCodes.sort()).toEqual(
+    expect(result.warnRuleCodes.toSorted(byCodeUnit)).toEqual(
       Object.entries(expected)
         .filter(([, verdict]) => verdict === 'WARN')
         .map(([code]) => code)
-        .sort(),
+        .sort(byCodeUnit),
     );
     expect(JSON.stringify(input)).toBe(before);
   });

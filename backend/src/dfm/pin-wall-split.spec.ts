@@ -6,32 +6,16 @@ import {
   type DfmAnalysisRecord,
 } from './mesh-analysis-adapter';
 import { waivesAck } from './dfm-rules';
+import {
+  workerResultRow,
+  type WorkerMeasurement,
+} from './worker-result-row.fixture-spec';
 
 // S15P31D110-265: 실제 워커(0.2.4)가 기업 더미 미세 핀 SHP-081을 분석한 결과를
 // DB 행과 같은 모양으로 옮겨 BE 판정까지 이어 본다. BE 판정 코드는 바꾸지 않았다.
 // S15P31D110-441: 같은 파일의 0.2.6 결과(미세 피처 MEASURED)도 같은 방법으로 판정한다.
-type WorkerResult = {
-  analyzerVersion: string;
-  measuredTarget: DfmAnalysisRecord['measuredTarget'];
-  repairStatus: DfmAnalysisRecord['repairStatus'];
+type WorkerResult = WorkerMeasurement & {
   outputPath: string | null;
-  bboxMm: { x: number; y: number; z: number };
-  orientations: {
-    code: string;
-    bboxMm: { x: number; y: number; z: number };
-    overhangRatio: number;
-  }[];
-  volumeMm3: number;
-  surfaceAreaMm2: number;
-  overhangRatio: number;
-  isWatertight: boolean;
-  isManifold: boolean;
-  hasSelfIntersection: boolean;
-  hasEnclosedCavity: boolean;
-  wallThicknessP01Mm: number | null;
-  wallLocalMinMm: number | null;
-  minFeatureMm: number | null;
-  measurementStatus: Record<string, unknown>;
   analysisDiagnostics: {
     pinSplit: {
       state: string | null;
@@ -40,7 +24,6 @@ type WorkerResult = {
     };
   };
 };
-const text = (value: number | null) => (value === null ? null : String(value));
 const loadSample = (name: string) => {
   const dir = join(__dirname, '../../../docs/ai/samples', name);
   const read = (file: string): unknown =>
@@ -58,29 +41,12 @@ const toRow = (
   result: WorkerResult,
   patch: Partial<DfmAnalysisRecord>,
 ): DfmAnalysisRecord => ({
-  id: 'analysis-265',
-  analysisKey: 'key-265',
-  analyzerVersion: result.analyzerVersion,
-  settingsHash: 'hash-265',
-  unit: 'MM',
-  measuredTarget: result.measuredTarget,
-  repairStatus: result.repairStatus,
-  outputStorageKey: result.outputPath,
-  bboxXMm: String(result.bboxMm.x),
-  bboxYMm: String(result.bboxMm.y),
-  bboxZMm: String(result.bboxMm.z),
-  volumeMm3: String(result.volumeMm3),
-  surfaceAreaMm2: String(result.surfaceAreaMm2),
-  orientations: result.orientations,
-  overhangRatio: String(result.overhangRatio),
-  isWatertight: result.isWatertight,
-  isManifold: result.isManifold,
-  hasSelfIntersection: result.hasSelfIntersection,
-  wallThicknessP01Mm: text(result.wallThicknessP01Mm),
-  wallLocalMinMm: text(result.wallLocalMinMm),
-  minFeatureMm: text(result.minFeatureMm),
-  hasEnclosedCavity: result.hasEnclosedCavity,
-  measurementStatus: result.measurementStatus,
+  ...workerResultRow(result, {
+    id: 'analysis-265',
+    analysisKey: 'key-265',
+    settingsHash: 'hash-265',
+    outputStorageKey: result.outputPath,
+  }),
   ...patch,
 });
 const { result, manifest, row } = loadSample('265-fine-pin');

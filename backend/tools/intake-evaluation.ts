@@ -205,7 +205,7 @@ function envConfig(maxCalls: number) {
 
 const sha256 = (path: string) =>
   createHash('sha256')
-    .update(readFileSync(path, 'utf8').replace(/\r\n/g, '\n'))
+    .update(readFileSync(path, 'utf8').replaceAll('\r\n', '\n'))
     .digest('hex');
 
 export async function runEvaluation(options: {
@@ -263,7 +263,7 @@ export async function runEvaluation(options: {
     realModelCall: options.mode === 'LIVE',
     promptVersion: PROMPT_VERSION,
     policyVersion: context.version,
-    datasetDir: options.dataset.replace(repo, '.').replace(/\\/g, '/'),
+    datasetDir: options.dataset.replace(repo, '.').replaceAll('\\', '/'),
     datasetSha256: Object.fromEntries(
       ['inputs.jsonl', 'gold.jsonl', 'meta.jsonl'].map((name) => [
         name,

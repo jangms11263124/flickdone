@@ -124,8 +124,7 @@ export class ExhibitEstimateService {
         ),
       )
       .for('share');
-    if (!file || file.status !== 'UPLOADED')
-      return unavailable('ANALYSIS_REQUIRED');
+    if (file?.status !== 'UPLOADED') return unavailable('ANALYSIS_REQUIRED');
     const { policy } = await activeQuotePolicy(tx);
     const defaults = quoteDefaults(row)!;
     const item: QuoteItem = {

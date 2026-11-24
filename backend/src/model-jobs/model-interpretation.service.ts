@@ -37,6 +37,25 @@ import { findSourceSubject } from './source-subject';
 import { MasterModeService } from './master-mode/master-mode.service';
 
 export const MODEL_INTERPRET_HOURLY_LIMIT = 30;
+type SourceCommand = {
+  sourceFileId?: string | null | undefined;
+  sourceJobId?: string | null | undefined;
+};
+
+function sourceOrigin(command: SourceCommand) {
+  if (command.sourceFileId) return { sourceOrigin: 'UPLOAD' as const };
+  if (command.sourceJobId) return { sourceOrigin: 'MODEL_JOB' as const };
+  return {};
+}
+
+/** 호출 기록의 결과: 모양이 틀림 → FAILED, 거절 분류가 있음 → REJECTED */
+function attemptOutcome(
+  attempt: Pick<InterpretationAttempt, 'schemaValid' | 'category'>,
+): 'FAILED' | 'REJECTED' | 'SUCCESS' {
+  if (!attempt.schemaValid) return 'FAILED';
+  return attempt.category ? 'REJECTED' : 'SUCCESS';
+}
+
 function unavailable() {
   return new (class extends ApiError {
     override readonly retryAfterSeconds = 5;
@@ -94,16 +113,8 @@ export class ModelInterpretationService {
     }
     const input: InterpretationInput = {
       text: modelInterpretationText(command),
-      source: command.sourceFileId
-        ? await this.source(actor, command.sourceFileId)
-        : command.sourceJobId
-          ? await this.sourceJob(actor, command.sourceJobId)
-          : null,
-      ...(command.sourceFileId
-        ? { sourceOrigin: 'UPLOAD' as const }
-        : command.sourceJobId
-          ? { sourceOrigin: 'MODEL_JOB' as const }
-          : {}),
+      source: await this.commandSource(actor, command),
+      ...sourceOrigin(command),
     };
     await this.rateLimit.consume(
       `model-interpret:${actor.id}`,
@@ -131,6 +142,13 @@ export class ModelInterpretationService {
     return { interpretationId, ...result.answer };
   }
 
+  /** 고칠 원본: 올린 파일 또는 다 만든 내 작업. 새로 만들기면 null */
+  private async commandSource(actor: AuthUser, command: SourceCommand) {
+    if (command.sourceFileId) return this.source(actor, command.sourceFileId);
+    if (command.sourceJobId) return this.sourceJob(actor, command.sourceJobId);
+    return null;
+  }
+
   private async record(
     input: InterpretationInput,
     interpretationId: string,
@@ -146,11 +164,7 @@ export class ModelInterpretationService {
         result: {
           interpretationId,
           category: attempt.category,
-          outcome: attempt.schemaValid
-            ? attempt.category
-              ? 'REJECTED'
-              : 'SUCCESS'
-            : 'FAILED',
+          outcome: attemptOutcome(attempt),
         },
         schemaValid: attempt.schemaValid,
         model: attempt.model,

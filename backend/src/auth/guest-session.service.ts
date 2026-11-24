@@ -95,7 +95,7 @@ export class GuestSessionService {
         .from(quotes)
         .where(and(eq(quotes.quoteNo, quoteNo), isNull(quotes.deletedAt)));
       // 재시도: 이미 옮긴 견적이면 세션이 닫혔어도 성공
-      if (quote && quote.customerId === user.id)
+      if (quote?.customerId === user.id)
         return { closed: false, quoteNos: [quoteNo] };
       if (!session)
         throw new ApiError(
@@ -103,7 +103,7 @@ export class GuestSessionService {
           'GUEST_SESSION_NOT_CLAIMABLE',
           '비회원 세션이 만료됐거나 닫혀 가져올 수 없습니다',
         );
-      if (!quote || quote.guestSessionId !== session)
+      if (quote?.guestSessionId !== session)
         throw new ApiError(
           HttpStatus.NOT_FOUND,
           'NOT_FOUND',

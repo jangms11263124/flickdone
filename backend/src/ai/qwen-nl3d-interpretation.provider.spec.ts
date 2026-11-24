@@ -97,7 +97,7 @@ describe('3D 해석 Qwen 공급자 (fetch 대체)', () => {
     expect(provider.attemptedModelCalls).toBe(1);
     expect(fetch).toHaveBeenCalledTimes(2);
   });
-  it.each([0, -1, 1.5, Infinity, NaN])(
+  it.each([0, -1, 1.5, Infinity, Number.NaN])(
     '사용 불가한 호출 상한은 초기화 단계에서 거절: %s',
     (maxCalls) => {
       expect(

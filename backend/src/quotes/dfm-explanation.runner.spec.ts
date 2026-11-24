@@ -55,6 +55,24 @@ describe('DFM 설명 설정 (DFM_EXPLAIN_ENABLE_MODEL)', () => {
   });
 });
 
+/** release 전까지 답하지 않는 모델. 동시에 몇 개 불렸는지 센다 */
+function gatedModel() {
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  const state = { active: 0, maxActive: 0, calls: 0 };
+  const model = {
+    complete: async (request: ExplanationRequest) => {
+      state.calls++;
+      state.active++;
+      state.maxActive = Math.max(state.maxActive, state.active);
+      await gate;
+      state.active--;
+      return { rawOutput: request.requestId, model: 'm', latencyMs: 1 };
+    },
+  };
+  return { model, state, release: () => open() };
+}
+
 describe('DFM 설명 차례 처리 (공용 AI 대기열 보호)', () => {
   const warn: DfmCheck = {
     ruleCode: 'MIN_WALL',
@@ -79,23 +97,6 @@ describe('DFM 설명 차례 처리 (공용 AI 대기열 보호)', () => {
   });
   // 저장은 시험하지 않는다 (e2e에서 확인)
   const db = { transaction: () => Promise.resolve() } as unknown as Db;
-  /** release 전까지 답하지 않는 모델. 동시에 몇 개 불렸는지 센다 */
-  function gatedModel() {
-    let open!: () => void;
-    const gate = new Promise<void>((resolve) => (open = resolve));
-    const state = { active: 0, maxActive: 0, calls: 0 };
-    const model = {
-      complete: async (request: ExplanationRequest) => {
-        state.calls++;
-        state.active++;
-        state.maxActive = Math.max(state.maxActive, state.active);
-        await gate;
-        state.active--;
-        return { rawOutput: request.requestId, model: 'm', latencyMs: 1 };
-      },
-    };
-    return { model, state, release: () => open() };
-  }
   const nextTick = () => new Promise((resolve) => setImmediate(resolve));
   beforeEach(() => {
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);

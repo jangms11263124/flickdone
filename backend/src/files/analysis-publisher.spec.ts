@@ -16,7 +16,7 @@ describe('AnalysisPublisher 켜기', () => {
   afterEach(() => jest.restoreAllMocks());
 
   it('토픽 설정이 없으면 켜지 않고 경고 1줄 (로컬은 워커 --mode local)', async () => {
-    const interval = jest.spyOn(global, 'setInterval');
+    const interval = jest.spyOn(globalThis, 'setInterval');
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
     const publisher = publisherWith(false);
     publisher.onApplicationBootstrap();
@@ -28,7 +28,7 @@ describe('AnalysisPublisher 켜기', () => {
   });
 
   it('설정이 있으면 1초마다 돈다', async () => {
-    const interval = jest.spyOn(global, 'setInterval');
+    const interval = jest.spyOn(globalThis, 'setInterval');
     const publisher = publisherWith(true);
     publisher.onApplicationBootstrap();
     expect(interval).toHaveBeenCalledWith(expect.any(Function), 1_000);

@@ -5,29 +5,19 @@ import {
   evaluateMeshAnalysis,
   type DfmAnalysisRecord,
 } from './mesh-analysis-adapter';
+import {
+  workerResultRow,
+  type WorkerMeasurement,
+} from './worker-result-row.fixture-spec';
 
 // 핀·단독 막대·얇은 판의 PASS/WARN/FAIL 경계(재질 STD_GREY: 벽 0.4 FAIL·0.6 WARN, 미세 피처 0.3 WARN).
 // 실제 통합 분석기(0.2.7)가 AI/mesh_measurement/tests/fixtures/pin_boundary를 분석한 결과를
 // DB 행과 같은 모양으로 옮겨 BE 판정까지 이어 본다(tools/pin_boundary_cases.py analyze).
 // 몸체에 붙은 가는 막대는 돌출부라 미세 피처 WARN, 몸체 없는 막대는 부품 자체라 벽으로 판정한다.
 type Verdict = 'PASS' | 'WARN' | 'FAIL';
-type WorkerResult = {
-  analyzerVersion: string;
-  measuredTarget: DfmAnalysisRecord['measuredTarget'];
-  repairStatus: DfmAnalysisRecord['repairStatus'];
-  bboxMm: { x: number; y: number; z: number };
-  orientations: DfmAnalysisRecord['orientations'];
-  volumeMm3: number;
-  surfaceAreaMm2: number;
-  overhangRatio: number;
-  isWatertight: boolean;
-  isManifold: boolean;
-  hasSelfIntersection: boolean;
-  hasEnclosedCavity: boolean;
-  wallThicknessP01Mm: number | null;
-  wallLocalMinMm: number | null;
-  minFeatureMm: number | null;
-  measurementStatus: Record<string, unknown>;
+/** UTF-16 코드 단위 순서(인수 없는 sort()와 같은 순서) */
+const byCodeUnit = (a: string, b: string) => (a < b ? -1 : Number(a > b));
+type WorkerResult = WorkerMeasurement & {
   analysisDiagnostics: {
     pinSplit: {
       state: string | null;
@@ -49,31 +39,13 @@ const sample = JSON.parse(
   ),
 ) as { analyzerVersion: string; material: string; cases: Record<string, Case> };
 
-const text = (value: number | null) => (value === null ? null : String(value));
 const toRow = (name: string, result: WorkerResult): DfmAnalysisRecord => ({
-  id: `analysis-${name}`,
-  analysisKey: `key-${name}`,
-  analyzerVersion: result.analyzerVersion,
-  settingsHash: 'hash-pin-boundary',
-  unit: 'MM',
-  measuredTarget: result.measuredTarget,
-  repairStatus: result.repairStatus,
-  outputStorageKey: null,
-  bboxXMm: String(result.bboxMm.x),
-  bboxYMm: String(result.bboxMm.y),
-  bboxZMm: String(result.bboxMm.z),
-  volumeMm3: String(result.volumeMm3),
-  surfaceAreaMm2: String(result.surfaceAreaMm2),
-  orientations: result.orientations,
-  overhangRatio: String(result.overhangRatio),
-  isWatertight: result.isWatertight,
-  isManifold: result.isManifold,
-  hasSelfIntersection: result.hasSelfIntersection,
-  wallThicknessP01Mm: text(result.wallThicknessP01Mm),
-  wallLocalMinMm: text(result.wallLocalMinMm),
-  minFeatureMm: text(result.minFeatureMm),
-  hasEnclosedCavity: result.hasEnclosedCavity,
-  measurementStatus: result.measurementStatus,
+  ...workerResultRow(result, {
+    id: `analysis-${name}`,
+    analysisKey: `key-${name}`,
+    settingsHash: 'hash-pin-boundary',
+    outputStorageKey: null,
+  }),
   pinSplit: result.analysisDiagnostics.pinSplit,
 });
 const item = {
@@ -98,7 +70,7 @@ describe('핀·단독 막대·얇은 판 경계 → BE DFM 판정 (분석기 0.2
     const overall = new Set(
       Object.values(sample.cases).map((c) => c.expected.overall),
     );
-    expect([...overall].sort()).toEqual(['FAIL', 'PASS', 'WARN']);
+    expect([...overall].sort(byCodeUnit)).toEqual(['FAIL', 'PASS', 'WARN']);
   });
 
   it.each(Object.entries(sample.cases))('%s', (name, { expected, result }) => {

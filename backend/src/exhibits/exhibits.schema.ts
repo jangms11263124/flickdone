@@ -33,7 +33,9 @@ const extensions = (asset: ExhibitAsset) =>
   Object.values(EXHIBIT_ASSETS[asset].types) as string[];
 /** upload-url이 만드는 키 모양. complete는 이 모양만 받는다 */
 export const assetKeyPattern = (asset: ExhibitAsset) =>
-  new RegExp(`^exhibits/[0-9a-f]{32}\\.(${extensions(asset).join('|')})$`);
+  new RegExp(
+    String.raw`^exhibits/[0-9a-f]{32}\.(${extensions(asset).join('|')})$`,
+  );
 
 // 앞자리 0은 허용(007 = 7), 1~9999. Number()가 받는 1e3·0x10·공백은 막는다
 const exhibitNumber = z.int().min(1).max(9999);

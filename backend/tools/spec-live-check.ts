@@ -138,6 +138,22 @@ async function transcribe(images: Awaited<ReturnType<typeof renderSpec>>) {
   return { pages: null, seconds, attempts: 2, model: null };
 }
 
+function rowStatus(
+  manualInputRequired: boolean,
+  checks: Record<string, boolean>,
+) {
+  if (manualInputRequired) return 'MANUAL_INPUT';
+  return Object.values(checks).every(Boolean) ? 'OK' : 'CHECK_FAILED';
+}
+
+// 예외 메시지에는 주소가 섞일 수 있어 코드만 남긴다
+function errorCode(error: unknown) {
+  if (error instanceof SpecReadError) return error.code;
+  if (error instanceof Error && /^[A-Z_]+$/.test(error.message))
+    return error.message;
+  return 'FAILED';
+}
+
 async function main() {
   const rows: Row[] = [];
   const selected = process.env.SPEC_LIVE_CASES?.split(',');
@@ -173,11 +189,7 @@ async function main() {
       };
       rows.push({
         name,
-        status: result.manualInputRequired
-          ? 'MANUAL_INPUT'
-          : Object.values(checks).every(Boolean)
-            ? 'OK'
-            : 'CHECK_FAILED',
+        status: rowStatus(result.manualInputRequired, checks),
         pages: read.pages.length,
         transcribeSeconds: Math.round(read.seconds * 10) / 10,
         transcribeAttempts: read.attempts,
@@ -191,14 +203,7 @@ async function main() {
         checks,
       });
     } catch (error) {
-      // 예외 메시지에는 주소가 섞일 수 있어 코드만 남긴다
-      const code =
-        error instanceof SpecReadError
-          ? error.code
-          : error instanceof Error && /^[A-Z_]+$/.test(error.message)
-            ? error.message
-            : 'FAILED';
-      rows.push({ name, status: code });
+      rows.push({ name, status: errorCode(error) });
     }
   }
   const scored = rows.filter(
@@ -236,7 +241,7 @@ async function main() {
     rows.map((row) => ({
       name: row.name,
       status: row.status,
-      ...(row.checks ?? {}),
+      ...row.checks,
       sec:
         row.transcribeSeconds === undefined
           ? ''

@@ -107,6 +107,11 @@ type AdjustmentMode = NonNullable<
     typeof reviewTaskDetailResponseSchema
   >['items'][number]['adjustmentMode']
 >;
+/** 분석 중이면 ANALYZING, 엔진이 다 계산하면 ENGINE, 아니면 운영자가 직접 정하는 MANUAL */
+function adjustmentModeOf(pending: boolean, complete: boolean): AdjustmentMode {
+  if (pending) return 'ANALYZING';
+  return complete ? 'ENGINE' : 'MANUAL';
+}
 
 /**
  * 견적 검토 큐 (docs/api.md 6장, docs/erd.md 4.14·4.15).
@@ -436,11 +441,7 @@ export class ReviewTaskService {
       const previousAnalysisId =
         item.outputMeshAnalysisId ?? item.meshAnalysisId;
       adjustments.set(item.itemNo, {
-        adjustmentMode: pending
-          ? 'ANALYZING'
-          : selected.complete
-            ? 'ENGINE'
-            : 'MANUAL',
+        adjustmentMode: adjustmentModeOf(pending, selected.complete),
         analysisUpdateAvailable:
           !pending &&
           selected.analysis !== null &&

@@ -83,8 +83,8 @@ export function demoSizeMm(bbox: { x: number; y: number; z: number }): number {
 
 /** 받침이 있으면 '을', 없으면 '를'. 한글로 끝나지 않으면 '을(를)' */
 export function objectParticle(word: string): string {
-  const last = word.trim().at(-1);
-  const code = last ? last.charCodeAt(0) - 0xac00 : -1;
+  const point = word.trim().at(-1)?.codePointAt(0);
+  const code = point === undefined ? -1 : point - 0xac00;
   if (code < 0 || code > 11171) return '을(를)';
   return code % 28 === 0 ? '를' : '을';
 }
