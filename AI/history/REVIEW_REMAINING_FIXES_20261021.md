@@ -77,4 +77,4 @@
 
 실제 Qwen 재시험·새 독립 평가·팀원 의미 검수·팀 API 어댑터·검토 키워드·NestJS/Drizzle/PostgreSQL 연결은 이번 작업에 포함하지 않았다. 이 결과를 F1-03·F1-05 운영 통합 완료나 새 모델 정확도로 해석하지 않는다.
 
-관련 코드: [서비스](ai_mvp/src/service.ts), [충돌 대안](ai_mvp/src/proposal-conflicts.ts), [평가 요약](ai_mvp/tools/score.ts), [실행 계획 집계](ai_mvp/tools/execution-summary.ts), [회귀 시험](ai_mvp/tests/remaining-review.test.ts), [계약](ai_mvp/CONTRACT.md).
+관련 코드: [서비스](../ai_mvp/src/service.ts), [충돌 대안](../ai_mvp/src/proposal-conflicts.ts), [평가 요약](../ai_mvp/tools/score.ts), [실행 계획 집계](../ai_mvp/tools/execution-summary.ts), [회귀 시험](../ai_mvp/tests/remaining-review.test.ts), [계약](../ai_mvp/CONTRACT.md).

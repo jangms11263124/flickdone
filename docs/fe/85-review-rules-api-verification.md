@@ -1,6 +1,6 @@
 # S15P31D110-85 검토 조건·DFM 기준값 저장 API 연결 검증
 
-검증일: 2026-11-09. 이슈 85(`/admin/review-rules`, 화면 13, F4-06)의 코드는 84번(`docs/84-review-rules-ui.md`)에서 `GET /admin/policy`·`PATCH /admin/settings/REVIEW`·`PATCH /admin/settings/DFM` 연결까지 함께 들어갔습니다(79번 저장 틀 재사용). 이 문서는 그 연결을 **실제 백엔드와 실제 로그인한 ADMIN·OPERATOR 계정으로 확인한 결과**입니다. 이 이슈에서 화면 코드는 바꾸지 않았습니다.
+검증일: 2026-11-09. 이슈 85(`/admin/review-rules`, 화면 13, F4-06)의 코드는 84번(`docs/fe/84-review-rules-ui.md`)에서 `GET /admin/policy`·`PATCH /admin/settings/REVIEW`·`PATCH /admin/settings/DFM` 연결까지 함께 들어갔습니다(79번 저장 틀 재사용). 이 문서는 그 연결을 **실제 백엔드와 실제 로그인한 ADMIN·OPERATOR 계정으로 확인한 결과**입니다. 이 이슈에서 화면 코드는 바꾸지 않았습니다.
 
 ## 검증 환경
 

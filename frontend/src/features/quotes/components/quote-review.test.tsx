@@ -725,7 +725,7 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
     expect(headerSection()).toBe('quote');
   });
 
-  it('05 검사 칸은 판정이 제작 어려움인데 규칙이 비면 문제 없음 대신 06과 같은 한 줄을, 막힌 내부 공간은 측정 줄 없이 보인다 (docs/ui-rules.md 5.12)', async () => {
+  it('05 제작 전 확인할 점은 판정이 제작 어려움인데 규칙이 비면 문제 없음 대신 06과 같은 한 줄을, 막힌 내부 공간은 측정 줄 없이 보인다 (docs/ui-rules.md 5.12)', async () => {
     setAccessToken('token');
     fakeBackend({
       'GET /api/v1/quotes/Q-1': () =>
@@ -747,7 +747,7 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
     render(<QuoteSheet />);
 
     const dfm = await screen.findByRole('region', {
-      name: '제작 가능 여부 검사',
+      name: '제작 전 확인할 점',
     });
     expect(dfm.textContent).toContain('제작이 어려운 부분이 있어요.');
     expect(dfm.textContent).not.toContain('확인할 문제가 없어요.');
@@ -762,10 +762,10 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
               sheetItem(1, [
                 dfmCheck({
                   ruleCode: 'ENCLOSED_CAVITY',
-                  verdict: 'PASS',
-                  measured: 0,
+                  verdict: 'WARN',
+                  measured: 1,
                   threshold: 0,
-                  explanation: '배출구 없는 내부 공간이 검출되지 않았어요.',
+                  explanation: '내부에 레진이 갇힐 수 있어요.',
                 }),
               ]),
             ],
@@ -775,7 +775,7 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
     render(<QuoteSheet />);
 
     const cavity = await screen.findByRole('region', {
-      name: '제작 가능 여부 검사',
+      name: '제작 전 확인할 점',
     });
     expect(cavity.textContent).toContain('막힌 내부 공간');
     expect(cavity.textContent).not.toContain('측정');
@@ -808,7 +808,7 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
     render(<QuoteSheet />);
 
     const warnOnly = await screen.findByRole('region', {
-      name: '제작 가능 여부 검사',
+      name: '제작 전 확인할 점',
     });
     expect(warnOnly.textContent).toContain('제작이 어려운 부분이 있어요.');
     expect(warnOnly.textContent).toContain('아래로 기울어진 면');
@@ -888,7 +888,7 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
     render(<QuoteSheet />);
 
     const checks = await screen.findByRole('region', {
-      name: '제작 가능 여부 검사',
+      name: '제작 전 확인할 점',
     });
     // 규칙 줄의 경고 하나만 있고, 제목 옆에 판정 배지를 되풀이하지 않는다
     expect(checks.querySelectorAll('[data-slot=badge]')).toHaveLength(1);

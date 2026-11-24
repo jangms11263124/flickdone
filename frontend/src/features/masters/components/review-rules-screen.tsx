@@ -20,7 +20,7 @@ import {
 /**
  * 13 검토 조건 · DFM 기준값 (F4-06, S15P31D110-84). 현재 정책(GET /admin/policy)의 검토 조건(REVIEW), 주의 · 금지 키워드(REVIEW),
  * DFM 기준값(DFM)을 보여 주고 ADMIN은 묶음마다 수정해 새 정책 버전으로 저장한다. 저장 1번 = 정책 버전 1개이며 이후 견적 판정에 바로 반영된다.
- * OPERATOR는 조회만 한다(docs/55-backoffice-auth.md). 틀은 단가 정책(S15P31D110-79)과 같다.
+ * OPERATOR는 조회만 한다(docs/fe/55-backoffice-auth.md). 틀은 단가 정책(S15P31D110-79)과 같다.
  */
 export function ReviewRulesScreen() {
   const { user } = useSession();

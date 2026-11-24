@@ -29,7 +29,7 @@
 | `MANUAL_PRICE_CHANGE` | 수동 단가 옵션 변경    | 견적서 |
 | `COMPLEX_MODEL`       | 복잡한 모델(측정 상한) | 품목   |
 
-`MIN_WALL_UNCERTAIN`은 2026-11-20부터 새로 생기지 않습니다(벽 두께 제외 관측은 고객 안내로 바뀜, [AI 문서](./ai/min-wall-excluded-notice.md)). 옛 검토 건을 보고 거르기 위해 필터 · 설명은 남겨 둡니다.
+`MIN_WALL_UNCERTAIN`은 2026-11-20부터 새로 생기지 않습니다(벽 두께 제외 관측은 고객 안내로 바뀜, [AI 문서](../ai/min-wall-excluded-notice.md)). 옛 검토 건을 보고 거르기 위해 필터 · 설명은 남겨 둡니다.
 
 나머지 11개는 `review-queue-url.ts`의 `REVIEW_REASONS`를 따릅니다. 샘플 데이터는 이 목록을 순서대로 돌려 쓰므로 코드를 추가하면 건별 사유 배치가 바뀝니다.
 
