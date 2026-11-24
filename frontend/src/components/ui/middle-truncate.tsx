@@ -12,11 +12,11 @@ export function MiddleTruncate({
   text,
   className,
   ellipsis = 'middle',
-}: {
+}: Readonly<{
   text: string;
   className?: string;
   ellipsis?: 'middle' | 'end';
-}) {
+}>) {
   // macOS가 보내는 풀어쓴(NFD) 한글 · 이모지가 두 칸에 나뉘어 깨지지 않게 모아 쓴 뒤 글자 단위로 자른다
   const full = text.normalize('NFC');
   const chars = Array.from(full);

@@ -34,6 +34,38 @@ describe('DatePicker', () => {
     ]);
   });
 
+  it('화살표 키로 날을 옮기고, 달을 넘으면 그 달로 넘겨 그날에 포커스한다', async () => {
+    render(
+      <DatePicker
+        value="2026-11-28"
+        onValueChange={vi.fn()}
+        min="2026-11-13"
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /2026\. 11\. 28\./ }));
+    const [start] = tabbableDays();
+    expect(start.dataset.day).toBe('2026-11-28');
+
+    fireEvent.keyDown(start, { key: 'ArrowDown' });
+    expect(screen.getByRole('group', { name: '2026년 12월' })).toBeTruthy();
+    expect(tabbableDays().map((day) => day.dataset.day)).toEqual([
+      '2026-12-05',
+    ]);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect((document.activeElement as HTMLElement | null)?.dataset.day).toBe(
+      '2026-12-05',
+    );
+
+    // 고를 수 있는 첫날(min)보다 앞으로는 옮기지 않는다
+    fireEvent.click(screen.getByRole('button', { name: '이전 달' }));
+    const [first] = tabbableDays();
+    expect(first.dataset.day).toBe('2026-11-13');
+    fireEvent.keyDown(first, { key: 'ArrowLeft' });
+    expect(tabbableDays().map((day) => day.dataset.day)).toEqual([
+      '2026-11-13',
+    ]);
+  });
+
   it('저장한 날이 이미 지났으면 고를 수 있는 첫날에서 시작한다', () => {
     const onValueChange = vi.fn();
     render(

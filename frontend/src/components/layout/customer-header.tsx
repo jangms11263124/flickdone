@@ -160,11 +160,7 @@ function CustomerHeaderContent() {
   };
 
   // 메뉴 안의 링크를 누르면 닫는다. 지금 화면과 같은 주소의 링크는 주소가 그대로라 위 비교로는 닫히지 않는다
-  const closeMenuOnLinkClick = (event: MouseEvent<HTMLElement>) => {
-    if (event.target instanceof Element && event.target.closest('a')) {
-      setMenuOpen(false);
-    }
-  };
+  const closeMenuOnLinkClick = () => setMenuOpen(false);
 
   // 로그인한 사람(내 계정 메뉴) · 비회원(로그인). 세션을 확인하는 동안은 둘 다 아니다
   const member = status === 'loading' ? null : user;
@@ -180,7 +176,7 @@ function CustomerHeaderContent() {
     ) : null;
 
   return (
-    <header
+    <header // NOSONAR: 안쪽 버튼 · 링크에서 올라오는 Esc · 포커스 나감을 한곳에서 받아 메뉴를 닫는다. 머리글 자체를 누르게 하는 것이 아니다
       ref={headerRef}
       className={HEADER_CLASS}
       onKeyDown={closeMenuOnEscape}
@@ -211,7 +207,6 @@ function CustomerHeaderContent() {
           id={menuId}
           hidden={!menuOpen}
           className="border-t border-border md:pointer-events-none md:absolute md:inset-x-0 md:top-full md:z-40 md:border-t-0"
-          onClick={closeMenuOnLinkClick}
         >
           <div className="md:mx-auto md:flex md:max-w-content md:justify-end md:px-8">
             <div className="py-2 md:pointer-events-auto md:mt-2 md:w-72 md:rounded-card md:border md:border-border md:bg-popover md:p-1.5 md:shadow-dialog">
@@ -221,6 +216,7 @@ function CustomerHeaderContent() {
                 navSection={navSection}
                 loggingOut={loggingOut}
                 onLogout={logout}
+                onLinkClick={closeMenuOnLinkClick}
               />
             </div>
           </div>
@@ -327,18 +323,22 @@ function AccountMenu({
   navSection,
   loggingOut,
   onLogout,
+  onLinkClick,
 }: Readonly<{
   user: SessionUser;
   pathname: string;
   navSection: CustomerNavItem['key'] | null;
   loggingOut: boolean;
   onLogout: (event: MouseEvent<HTMLButtonElement>) => void;
+  /** 메뉴 안 링크를 누르면 부른다(메뉴 닫기) */
+  onLinkClick: () => void;
 }>) {
   const [quote, history] = CUSTOMER_NAV;
   const navItem = (item: CustomerNavItem) => (
     <NavItemLink
       item={item}
       current={navAriaCurrent(item, pathname, navSection)}
+      onClick={onLinkClick}
     />
   );
   const meCurrent = pathname === MY_ACCOUNT_PATH;
@@ -366,6 +366,7 @@ function AccountMenu({
               href={MY_ACCOUNT_PATH}
               aria-current={meCurrent ? 'page' : undefined}
               className={cn(ITEM_CLASS, meCurrent && ITEM_CURRENT_CLASS)}
+              onClick={onLinkClick}
             >
               <UserRound
                 aria-hidden="true"
@@ -395,9 +396,11 @@ function AccountMenu({
 function NavItemLink({
   item,
   current,
+  onClick,
 }: Readonly<{
   item: CustomerNavItem;
   current: 'page' | 'true' | undefined;
+  onClick: () => void;
 }>) {
   const Icon = NAV_ICONS[item.key];
   return (
@@ -406,6 +409,7 @@ function NavItemLink({
         href={item.href}
         aria-current={current}
         className={cn(ITEM_CLASS, current && ITEM_CURRENT_CLASS)}
+        onClick={onClick}
       >
         <Icon
           aria-hidden="true"

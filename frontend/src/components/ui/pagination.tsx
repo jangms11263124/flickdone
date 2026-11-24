@@ -84,14 +84,14 @@ function StepLink({
   label,
   href,
   children,
-}: {
+}: Readonly<{
   label: string;
   href: string | null;
   children: ReactNode;
-}) {
+}>) {
   if (href === null) {
     return (
-      <span
+      <span // NOSONAR: 갈 곳 없는 이전 · 다음을 '누를 수 없는 링크'로 읽힌다. href 없는 <a>는 S6844가 되어 span에 role을 둔다
         role="link"
         aria-disabled="true"
         aria-label={label}

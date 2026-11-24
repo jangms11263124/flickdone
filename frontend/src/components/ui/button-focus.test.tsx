@@ -66,9 +66,9 @@ describe('Button 포커스 되돌리기', () => {
 
   it('감싼 틀(대화상자)로 빠진 포커스는 버튼으로 되돌린다', () => {
     const view = (loading: boolean) => (
-      <div role="dialog" aria-label="탈퇴" tabIndex={-1}>
+      <dialog open aria-label="탈퇴" tabIndex={-1}>
         <Button loading={loading}>탈퇴하기</Button>
-      </div>
+      </dialog>
     );
     const { rerender } = render(view(false));
     const button = screen.getByRole('button', { name: '탈퇴하기' });

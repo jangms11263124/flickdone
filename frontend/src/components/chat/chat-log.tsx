@@ -28,7 +28,7 @@ export function ChatLog({
   children,
   className,
 }: Readonly<ChatLogProps>) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (!scrollable) return;
@@ -37,11 +37,10 @@ export function ChatLog({
   }, [scrollKey, scrollable]);
 
   return (
-    <div
+    <section
       ref={ref}
-      role="region"
       aria-label={`${label} ${scrollable ? '스크롤' : '기록'}`}
-      tabIndex={scrollable ? 0 : undefined}
+      tabIndex={scrollable ? 0 : undefined} // NOSONAR: 스크롤 영역은 키보드로 들어가 내려 볼 수 있어야 한다(axe scrollable-region-focusable)
       className={cn(
         'flex flex-col',
         scrollable && 'min-h-0 overflow-y-auto',
@@ -55,6 +54,6 @@ export function ChatLog({
           {children}
         </div>
       </div>
-    </div>
+    </section>
   );
 }

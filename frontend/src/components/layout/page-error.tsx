@@ -8,7 +8,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
  * Next 기본 영어 화면 대신 한국어로 할 일을 알린다. 헤더는 레이아웃에 남고, 내부 오류 내용은 보이지 않는다.
  * '다시 시도'는 retry로 화면 데이터를 다시 받아 그린다
  */
-export function PageError({ retry }: { retry: () => void }) {
+export function PageError({ retry }: Readonly<{ retry: () => void }>) {
   return (
     <div
       role="alert"

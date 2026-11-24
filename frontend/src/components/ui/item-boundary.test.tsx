@@ -8,7 +8,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function Row({ value }: { value: { name: string } | null }) {
+function Row({ value }: Readonly<{ value: { name: string } | null }>) {
   if (!value) throw new Error('응답 칸이 빠졌어요');
   return <li>{value.name}</li>;
 }
@@ -20,9 +20,9 @@ describe('ItemBoundary', () => {
     const items = [{ name: '첫 줄' }, null, { name: '셋째 줄' }];
     render(
       <ul>
-        {items.map((item, index) => (
+        {items.map((item) => (
           <ItemBoundary
-            key={index}
+            key={item?.name ?? '빠진 줄'}
             resetKey={item}
             fallback={<li>일부 정보를 불러오지 못했어요</li>}
           >

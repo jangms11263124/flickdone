@@ -240,7 +240,9 @@ function SelectItem({
 }
 
 /** 목록이 화면보다 길 때 위 · 아래에 더 있다는 화살표. 스크롤할 것이 없으면 그리지 않는다 */
-function SelectScrollButton({ direction }: { direction: 'up' | 'down' }) {
+function SelectScrollButton({
+  direction,
+}: Readonly<{ direction: 'up' | 'down' }>) {
   const Button =
     direction === 'up'
       ? SelectPrimitive.ScrollUpButton

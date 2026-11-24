@@ -19,4 +19,18 @@ describe('BreakableName', () => {
     expect(html).not.toContain('<wbr');
     expect(html.match(/bracket/g)).toHaveLength(2); // 화면 읽기용 + 보이는 글자
   });
+
+  it.each([
+    ['a_', 'a_'],
+    ['__', '_<wbr/>_'],
+    ['.stl', '.<wbr/>stl'],
+    ['', ''],
+  ])('끝 · 처음 · 연속 구분자도 조각을 빠뜨리지 않는다(%j)', (name, shown) => {
+    const html = renderToStaticMarkup(<BreakableName name={name} />);
+
+    expect(html).toBe(
+      `<span class="sr-only select-none">${name}</span>` +
+        `<span aria-hidden="true">${shown}</span>`,
+    );
+  });
 });

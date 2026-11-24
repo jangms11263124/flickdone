@@ -84,7 +84,7 @@ export function DatePicker({
   const [focusDay, setFocusDay] = React.useState(
     formatDay(start.y, start.m, start.d),
   );
-  const grid = React.useRef<HTMLDivElement>(null);
+  const grid = React.useRef<HTMLFieldSetElement>(null);
 
   const openChange = (next: boolean) => {
     if (next) {
@@ -108,12 +108,11 @@ export function DatePicker({
   const first = new Date(month.y, month.m, 1);
   const lead = first.getDay();
   const days = new Date(month.y, month.m + 1, 0).getDate();
-  const cells: (string | null)[] = [
-    ...Array.from({ length: lead }, () => null),
-    ...Array.from({ length: days }, (_, i) =>
-      formatDay(month.y, month.m, i + 1),
-    ),
-  ];
+  // 1일 앞 빈칸은 그 칸의 요일 이름을 key로 쓴다(한 달 안에서 겹치지 않는다)
+  const blanks = WEEKDAYS.slice(0, lead);
+  const cells = Array.from({ length: days }, (_, i) =>
+    formatDay(month.y, month.m, i + 1),
+  );
   const todayKey = formatDay(
     today.getFullYear(),
     today.getMonth(),
@@ -123,7 +122,7 @@ export function DatePicker({
   const atMinMonth =
     minMonth !== null && month.y === minMonth.y && month.m === minMonth.m;
 
-  // 화살표 키로 날을 옮긴다. 달을 넘으면 그 달로 넘긴다
+  // 화살표 키로 날을 옮긴다. 달을 넘으면 그 달로 넘긴다. 달력 칸에서 포커스를 받는 것은 날 버튼뿐이라 버튼마다 단다
   const onGridKeyDown = (event: React.KeyboardEvent) => {
     const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[
       event.key
@@ -210,26 +209,26 @@ export function DatePicker({
               <ChevronRight aria-hidden="true" />
             </Button>
           </div>
-          <div
+          {/* fieldset은 이름 묶음만 맡고 칸 배치는 안쪽 div에 둔다. WebKit은 grid를 건 fieldset 아래에 빈 공간을 남겼다(WebKit 311249, 2026-04 수정) */}
+          <fieldset
             ref={grid}
-            role="group"
             aria-label={`${month.y}년 ${month.m + 1}월`}
-            onKeyDown={onGridKeyDown}
-            className="grid grid-cols-7 gap-0.5 text-center"
+            className="min-w-0"
           >
-            {WEEKDAYS.map((name) => (
-              <span
-                key={name}
-                aria-hidden="true"
-                className="py-1 text-caption text-muted-foreground"
-              >
-                {name}
-              </span>
-            ))}
-            {cells.map((day, index) =>
-              day === null ? (
-                <span key={`blank-${index}`} aria-hidden="true" />
-              ) : (
+            <div className="grid grid-cols-7 gap-0.5 text-center">
+              {WEEKDAYS.map((name) => (
+                <span
+                  key={name}
+                  aria-hidden="true"
+                  className="py-1 text-caption text-muted-foreground"
+                >
+                  {name}
+                </span>
+              ))}
+              {blanks.map((name) => (
+                <span key={`blank-${name}`} aria-hidden="true" />
+              ))}
+              {cells.map((day) => (
                 <button
                   key={day}
                   type="button"
@@ -240,6 +239,7 @@ export function DatePicker({
                   aria-label={displayDay(day)}
                   onClick={() => pick(day)}
                   onFocus={() => setFocusDay(day)}
+                  onKeyDown={onGridKeyDown}
                   className={cn(
                     'grid h-9 place-items-center rounded-button text-label tabular-nums transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:text-muted-foreground/40 disabled:hover:bg-transparent',
                     day === todayKey && 'font-semibold text-accent-foreground',
@@ -249,9 +249,9 @@ export function DatePicker({
                 >
                   {Number(day.slice(8))}
                 </button>
-              ),
-            )}
-          </div>
+              ))}
+            </div>
+          </fieldset>
           {clearLabel && value && (
             <div className="mt-2 flex justify-end border-t border-border pt-2">
               <Button

@@ -13,7 +13,7 @@ describe('axe 점검 도구', () => {
         <h3>단계를 건너뛴 제목</h3>
         <button type="button" />
         <input type="text" />
-        <a href="/x" />
+        <a href="/x" /* NOSONAR: 이름 없는 링크를 axe가 잡는지 보는 시험 재료 */ />
       </main>,
     );
     const ids = (await axeViolations()).map((violation) => violation.id);
@@ -33,7 +33,7 @@ describe('axe 점검 도구', () => {
       <main>
         <h1>제목</h1>
         <label>
-          이름
+          이름{' '}
           <input type="text" />
         </label>
         <button type="button">저장</button>

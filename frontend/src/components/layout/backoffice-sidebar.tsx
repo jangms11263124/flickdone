@@ -7,7 +7,6 @@ import {
   useState,
   useTransition,
   type KeyboardEvent,
-  type MouseEvent,
 } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -116,17 +115,16 @@ function BackofficeSidebarContent() {
   };
 
   // 메뉴 안의 링크를 누르면 닫는다. 지금 화면과 같은 주소의 링크는 주소가 그대로라 위 비교로는 닫히지 않는다
-  const closeMenuOnLinkClick = (event: MouseEvent<HTMLElement>) => {
-    if (event.target instanceof Element && event.target.closest('a')) {
-      setMenuOpen(false);
-    }
-  };
+  const closeMenuOnLinkClick = () => setMenuOpen(false);
 
   const roleLabel =
     user && user.role !== 'CUSTOMER' ? ROLE_LABEL[user.role] : null;
 
   return (
-    <aside className={ASIDE_CLASS} onKeyDown={closeMenuOnEscape}>
+    <aside // NOSONAR: 안쪽 버튼 · 링크에서 올라오는 Esc를 한곳에서 받아 메뉴를 닫는다. 사이드바 자체를 누르게 하는 것이 아니다
+      className={ASIDE_CLASS}
+      onKeyDown={closeMenuOnEscape}
+    >
       <div className={BRAND_ROW_CLASS}>
         <BrandLink />
         {/* 라이트 · 다크는 고객 머리글과 같은 해 · 달 스위치로 로고 줄 오른쪽에 둔다 (docs/ui-rules.md 3.20) */}
@@ -151,7 +149,6 @@ function BackofficeSidebarContent() {
           'flex-col border-t border-sidebar-border lg:flex lg:min-h-0 lg:flex-1 lg:border-t-0',
           menuOpen ? 'flex' : 'hidden',
         )}
-        onClick={closeMenuOnLinkClick}
       >
         <nav
           aria-label="백오피스 메뉴"
@@ -177,6 +174,7 @@ function BackofficeSidebarContent() {
                       <Link
                         href={item.href}
                         aria-current={current}
+                        onClick={closeMenuOnLinkClick}
                         className={cn(
                           'flex min-h-11 items-center gap-3 rounded-field px-3 text-label text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground',
                           current &&

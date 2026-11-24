@@ -38,10 +38,9 @@ export function ExampleChips({
 }: Readonly<ExampleChipsProps>) {
   const labelId = useId();
   return (
-    <div
-      role="group"
+    <fieldset
       aria-labelledby={labelId}
-      className={cn('flex flex-wrap items-center gap-2', className)}
+      className={cn('flex min-w-0 flex-wrap items-center gap-2', className)}
     >
       {/* 이름은 화면 읽기 프로그램에만 둔다. 보이면 칩 줄 맨 앞을 차지해 둘째 줄과 왼쪽 끝이 어긋난다 (S15P31D110-344) */}
       <span id={labelId} className="sr-only">
@@ -70,6 +69,6 @@ export function ExampleChips({
           </button>
         );
       })}
-    </div>
+    </fieldset>
   );
 }

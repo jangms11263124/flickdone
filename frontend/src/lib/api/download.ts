@@ -63,5 +63,5 @@ export function fileNameFromDisposition(header: string | null): string | null {
 
 function baseName(name: string): string | null {
   const base = name.split(/[/\\]/).pop()?.trim();
-  return base ? base : null;
+  return base || null;
 }
