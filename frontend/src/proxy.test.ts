@@ -1,3 +1,4 @@
+import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -60,27 +61,61 @@ describe('proxy CSP', () => {
       "connect-src 'self' blob: https://storage.example.com;",
     );
   });
+});
 
-  it('API · 빌드 파일 · 아이콘 · 링크 미리 받기에는 붙이지 않는다', () => {
-    const [rule] = config.matcher;
-    const pattern = new RegExp(`^${rule.source}$`);
+/** Next가 실제로 쓰는 매칭 규칙으로 이 주소에 proxy가 도는지 본다 */
+const runsOn = (url: string, headers?: Record<string, string>) =>
+  unstable_doesMiddlewareMatch({ config, url, headers });
 
-    for (const path of ['/', '/quote/new', '/backoffice/ops/reviews']) {
-      expect(pattern.test(path)).toBe(true);
+describe('proxy가 도는 주소', () => {
+  it('화면 주소(동적 경로 포함)에는 돈다', () => {
+    for (const url of [
+      '/',
+      '/login',
+      '/quote/new',
+      '/quotes/Q-261124-0001',
+      '/quotes/Q-261124-0001/edit',
+      '/quotes/Q-261124-0001/order',
+      '/orders/ORD-261124-0001',
+      '/tactilemuseum/12',
+      '/exhibits',
+      '/backoffice/ops/orders/ORD-261124-0001',
+      '/backoffice/admin/users',
+      '/dev/model-viewer',
+    ]) {
+      expect(runsOn(url), url).toBe(true);
     }
-    for (const path of [
+  });
+
+  it('API · 빌드 파일 · 앱 아이콘에는 돌지 않는다', () => {
+    for (const url of [
       '/api/v1/auth/refresh',
       '/_next/static/chunks/a.js',
-      '/_next/image',
+      '/_next/image?url=%2Fmuseum%2Ftactile-concept.png&w=828&q=75',
       '/favicon.ico',
       '/icon.svg',
       '/apple-icon.png',
     ]) {
-      expect(pattern.test(path)).toBe(false);
+      expect(runsOn(url), url).toBe(false);
     }
-    expect(rule.missing).toContainEqual({
-      type: 'header',
-      key: 'next-router-prefetch',
-    });
+  });
+
+  it('public/ 정적 파일(이미지 · 3D 샘플)에는 돌지 않는다', () => {
+    for (const url of [
+      '/landing/05-object.png',
+      '/landing/hero.webp',
+      '/landing/sample.stl',
+      '/samples/viewer/orientation-chair.glb',
+      '/samples/viewer/orientation-chair.obj',
+      '/icons/kakao.svg',
+      '/museum/tactile-concept.png',
+    ]) {
+      expect(runsOn(url), url).toBe(false);
+    }
+  });
+
+  it('링크 미리 받기(HTML 아님)에는 돌지 않는다', () => {
+    expect(runsOn('/quote/new', { 'next-router-prefetch': '1' })).toBe(false);
+    expect(runsOn('/quote/new', { purpose: 'prefetch' })).toBe(false);
   });
 });

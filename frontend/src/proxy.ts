@@ -30,10 +30,12 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      // 화면(HTML)과 화면 이동 데이터만. API(nginx가 백엔드로 바로 보냄) · 빌드 파일 · 아이콘은 뺀다.
-      // 링크 미리 받기는 HTML이 아니라 nonce가 필요 없어 뺀다(Next CSP 안내)
+      // 화면(HTML)과 화면 이동 데이터만. API(nginx가 백엔드로 바로 보냄) · 빌드 파일 · 정적 파일은 뺀다.
+      // 정적 파일은 public/(이미지 · 3D 샘플)과 앱 아이콘이다. 확장자로 가른다(화면 주소에는 확장자가 없다).
+      // 링크 미리 받기는 HTML이 아니라 nonce가 필요 없어 뺀다(Next CSP 안내).
+      // Next가 빌드 때 그대로 읽어야 해서 상수로 빼지 않는다
       source:
-        '/((?!api/|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png).*)',
+        '/((?!api/|_next/static|_next/image|.*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|stl|obj|glb|gltf|mp3|wav|mp4|webm|woff2?|txt|xml|json|webmanifest)$).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },
