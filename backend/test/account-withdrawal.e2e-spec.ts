@@ -489,7 +489,10 @@ describeIfDb('회원 탈퇴 (e2e)', () => {
         .post('/api/v1/auth/refresh')
         .set(CSRF_HEADER, 'XMLHttpRequest')
         .set('Cookie', login.refreshCookie)
-        .then((r) => ((refreshDone = true), r));
+        .then((r) => {
+          refreshDone = true;
+          return r;
+        });
       await waitForLockWaits(1); // 묶음을 잠그고 새 토큰 직전에서 멈춤
       const withdrawing = withdraw(login).then((r) => r);
       await waitForLockWaits(2); // 회원 행을 잠그고 익명화 직전에서 멈춤(고친 뒤에는 refresh의 회원 잠금 뒤에서 기다림)

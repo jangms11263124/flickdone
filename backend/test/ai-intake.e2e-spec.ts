@@ -154,6 +154,46 @@ function interpret(token: string, quoteNo: string, text = '투명 레진 2개') 
     .send({ text });
 }
 
+/** 저장소에 원본을 둔 사양서 파일 (PNG는 변환 없이 1쪽) */
+async function specFile(ownerId: string, bytes = PNG_SPEC) {
+  const id = randomUUID();
+  const publicId = `fil_${id.slice(0, 18)}`;
+  const storageKey = `files/${id}.png`;
+  await context.db.insert(s.uploadedFiles).values({
+    id,
+    publicId,
+    ownerId,
+    kind: 'SPEC_DOC',
+    format: 'PNG',
+    unit: 'MM',
+    status: 'UPLOADED',
+    uploadKey: `test/${id}`,
+    storageKey,
+    originalName: '사양서.png',
+    sizeBytes: bytes.length,
+  });
+  storage.put(storageKey, bytes.length, 'image/png', bytes);
+  return { id, publicId };
+}
+
+async function modelFile(ownerId: string, originalName: string) {
+  const id = randomUUID();
+  const publicId = `fil_${id.slice(0, 18)}`;
+  await context.db.insert(s.uploadedFiles).values({
+    id,
+    publicId,
+    ownerId,
+    kind: 'MODEL',
+    format: 'STL',
+    unit: 'MM',
+    status: 'UPLOADED',
+    uploadKey: `test/${id}`,
+    storageKey: `files/${id}`,
+    originalName,
+  });
+  return { id, publicId };
+}
+
 describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음)', () => {
   beforeAll(async () => {
     context = await createLocalTestDatabase();
@@ -1045,28 +1085,6 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .expect(400);
   });
 
-  /** 저장소에 원본을 둔 사양서 파일 (PNG는 변환 없이 1쪽) */
-  async function specFile(ownerId: string, bytes = PNG_SPEC) {
-    const id = randomUUID();
-    const publicId = `fil_${id.slice(0, 18)}`;
-    const storageKey = `files/${id}.png`;
-    await context.db.insert(s.uploadedFiles).values({
-      id,
-      publicId,
-      ownerId,
-      kind: 'SPEC_DOC',
-      format: 'PNG',
-      unit: 'MM',
-      status: 'UPLOADED',
-      uploadKey: `test/${id}`,
-      storageKey,
-      originalName: '사양서.png',
-      sizeBytes: bytes.length,
-    });
-    storage.put(storageKey, bytes.length, 'image/png', bytes);
-    return { id, publicId };
-  }
-
   it.each([
     ['용도: 의료 기기', '의료', 'KEYWORD'],
     ['용도: 총기 부품', '총기', 'PROHIBITED_KEYWORD'],
@@ -1135,23 +1153,6 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
   /** 사양서 전용 파싱(2차 QA 39)이 읽을 글자 PDF 쪽 글을 정한다 */
   const specText = (...pages: string[]) =>
     extractText.mockResolvedValue({ status: 'TEXT', format: 'PDF', pages });
-  async function modelFile(ownerId: string, originalName: string) {
-    const id = randomUUID();
-    const publicId = `fil_${id.slice(0, 18)}`;
-    await context.db.insert(s.uploadedFiles).values({
-      id,
-      publicId,
-      ownerId,
-      kind: 'MODEL',
-      format: 'STL',
-      unit: 'MM',
-      status: 'UPLOADED',
-      uploadKey: `test/${id}`,
-      storageKey: `files/${id}`,
-      originalName,
-    });
-    return { id, publicId };
-  }
   const attachSpec = async (token: string, quoteNo: string, specId: string) =>
     quoteResponseSchema.parse(
       (

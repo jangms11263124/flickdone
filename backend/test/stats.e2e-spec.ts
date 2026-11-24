@@ -27,6 +27,14 @@ const code = (res: request.Response) => (res.body as ErrorBody).error.code;
 
 type Order = AuthenticatedOrder & { totalKrw: number; vatKrw: number };
 
+/** 준비 단계의 실패 원인이 보이게 응답 본문을 함께 던진다 */
+async function created(pending: request.Test) {
+  const res = await pending;
+  if (res.status !== 201)
+    throw new Error(`${res.status} ${JSON.stringify(res.body)}`);
+  return res;
+}
+
 describeIfDb('주문 현황 통계 API (e2e)', () => {
   let harness: OrderAuthHarness;
   let operator: OrderLogin;
@@ -62,13 +70,6 @@ describeIfDb('주문 현황 통계 API (e2e)', () => {
       .where(eq(s.orders.id, f.orderId));
     if (!row) throw new Error('주문이 없습니다');
     return { ...f, totalKrw: row.totalKrw, vatKrw: row.vatKrw };
-  }
-  /** 준비 단계의 실패 원인이 보이게 응답 본문을 함께 던진다 */
-  async function created(pending: request.Test) {
-    const res = await pending;
-    if (res.status !== 201)
-      throw new Error(`${res.status} ${JSON.stringify(res.body)}`);
-    return res;
   }
   const move = (f: Order, body: object) =>
     created(

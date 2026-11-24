@@ -28,6 +28,7 @@ import {
 import { accountChangePatch } from './support/order-account-change';
 import { unresolvedMaterialCases } from './support/quote-review-cases';
 import { reviewResolutionResponseSchema } from '../src/review/review-task.schema';
+import { byCodeUnit } from './support/compare';
 
 let context: Awaited<ReturnType<typeof createOrderAuthHarness>>;
 const provider = {
@@ -982,7 +983,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     ]);
     const task = await reviewTask(f.quote.id);
     const codes = task?.reasons.map((r) => r.code) ?? [];
-    expect([...new Set(codes)].sort()).toEqual(
+    expect([...new Set(codes)].sort(byCodeUnit)).toEqual(
       [
         'DFM_FAIL',
         'QUANTITY_LIMIT',
@@ -992,7 +993,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
         'DUE_DATE_TOO_SHORT',
         'KEYWORD',
         'PROHIBITED_KEYWORD',
-      ].sort(),
+      ].sort(byCodeUnit),
     );
     expect(
       new Set(task?.reasons.map((r) => `${r.code}:${r.itemNo ?? ''}`)).size,

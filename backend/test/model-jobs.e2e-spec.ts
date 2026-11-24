@@ -400,7 +400,7 @@ describe('자연어 3D 작업 API — 실제 인증·일회용 PostgreSQL, GPU·
               sizeBytes: 84,
               sha256: 'a'.repeat(64),
               key: 'model-jobs/x/result.stl',
-              path: '/tmp/work/result.stl',
+              path: '/work/jobs/x/result.stl',
             },
           ],
           mesh: {
@@ -421,7 +421,7 @@ describe('자연어 3D 작업 API — 실제 인증·일회용 PostgreSQL, GPU·
     };
     const text = JSON.stringify(body);
     expect(text).not.toContain('model-jobs/');
-    expect(text).not.toContain('/tmp/');
+    expect(text).not.toContain('/work/');
     expect(text).not.toContain('printable');
     expect(text).not.toContain('bakedKey');
     expect(job(body).result?.files).toEqual([

@@ -17,6 +17,7 @@ import {
   createOrderAuthHarness,
   type OrderAuthHarness,
 } from './support/order-auth.fixture';
+import { byCodeUnit } from './support/compare';
 
 /**
  * -155 1단계 동작표: 분석 요청 발행기·감시기 (docs/erd.md 3.11, docs/api.md 12.1).
@@ -343,8 +344,8 @@ describeIfDb('분석 요청 발행기·감시기 (e2e)', () => {
       });
       expect(ended.finishedAt).not.toBeNull();
       // 21: 끝난 작업마다 완료 신호
-      expect([...(await received())].sort()).toEqual(
-        [never.id, waiting.id, expired.id].sort(),
+      expect([...(await received())].sort(byCodeUnit)).toEqual(
+        [never.id, waiting.id, expired.id].sort(byCodeUnit),
       );
     });
 
@@ -413,14 +414,14 @@ describeIfDb('분석 요청 발행기·감시기 (e2e)', () => {
     });
   });
 
-  describe('감시기 재발행', () => {
-    async function expectRepublished(id: string, lastError: string | null) {
-      expect(await outbox(id)).toMatchObject({ status: 'PENDING' });
-      expect(await availableIn(id)).toBeLessThanOrEqual(0);
-      expect(await publishedAgo(id)).toBeLessThan(5);
-      expect((await jobRow(id)).lastError).toBe(lastError);
-    }
+  async function expectRepublished(id: string, lastError: string | null) {
+    expect(await outbox(id)).toMatchObject({ status: 'PENDING' });
+    expect(await availableIn(id)).toBeLessThanOrEqual(0);
+    expect(await publishedAgo(id)).toBeLessThan(5);
+    expect((await jobRow(id)).lastError).toBe(lastError);
+  }
 
+  describe('감시기 재발행', () => {
     it('16: 점유 만료 + 시도 남음 + 마지막 발행 1분 넘음(또는 없음) → 재발행, 발행기가 다시 보낸다', async () => {
       const published = await job({
         status: 'RUNNING',

@@ -24,6 +24,7 @@ import { samplePricingPolicy } from './support/pricing-policy.sample';
 import { measured } from './support/quote-calculation.fixture';
 import { wallStatus } from './support/dfm-measurement-status.fixture';
 import { estimateResponseSchema } from '../src/quotes/quote.schema';
+import { byCodeUnit } from './support/compare';
 
 /** docs/api.md 15장 작품 사진·3D 모델·주문하기 (-359 동작표 1~15) */
 const describeIfDb = process.env.DATABASE_URL ? describe : describe.skip;
@@ -401,33 +402,35 @@ describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
     });
   });
 
+  async function source(modelKey: string) {
+    const [file] = await harness.db
+      .select()
+      .from(s.uploadedFiles)
+      .where(eq(s.uploadedFiles.uploadKey, `exhibit-estimate:${modelKey}`));
+    if (!file) throw new Error('작품 분석용 복사본이 없습니다');
+    return file;
+  }
+
+  async function analyzed(file: typeof s.uploadedFiles.$inferSelect) {
+    // 실제 워커가 하듯 대기 작업을 종료한 뒤 현재 버전의 측정 결과를 준비한다.
+    await harness.db
+      .update(s.analysisJobs)
+      .set({ status: 'FAILED', finishedAt: new Date() })
+      .where(
+        and(
+          eq(s.analysisJobs.fileId, file.id),
+          eq(s.analysisJobs.status, 'QUEUED'),
+        ),
+      );
+    return measured(harness, file, {
+      wallLocalMinMm: '2',
+      measurementStatus: wallStatus('PROBED'),
+    });
+  }
+
   describe('공개 기부 금액', () => {
     const estimate = (number: number) =>
       http().get(`/api/v1/exhibits/${number}/donation-estimate`);
-    async function source(modelKey: string) {
-      const [file] = await harness.db
-        .select()
-        .from(s.uploadedFiles)
-        .where(eq(s.uploadedFiles.uploadKey, `exhibit-estimate:${modelKey}`));
-      if (!file) throw new Error('작품 분석용 복사본이 없습니다');
-      return file;
-    }
-    async function analyzed(file: typeof s.uploadedFiles.$inferSelect) {
-      // 실제 워커가 하듯 대기 작업을 종료한 뒤 현재 버전의 측정 결과를 준비한다.
-      await harness.db
-        .update(s.analysisJobs)
-        .set({ status: 'FAILED', finishedAt: new Date() })
-        .where(
-          and(
-            eq(s.analysisJobs.fileId, file.id),
-            eq(s.analysisJobs.status, 'QUEUED'),
-          ),
-        );
-      return measured(harness, file, {
-        wallLocalMinMm: '2',
-        measurementStatus: wallStatus('PROBED'),
-      });
-    }
 
     it('모델이 없으면 0원 대신 금액 없음, 없는·숨긴 작품은 같은 404', async () => {
       const item = await exhibit(91);
@@ -492,7 +495,7 @@ describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
         ).body,
       );
       expect(result.amountKrw).toBe(normal.summary.totalWithVat);
-      expect(Object.keys(result).sort()).toEqual(
+      expect(Object.keys(result).sort(byCodeUnit)).toEqual(
         [
           'status',
           'amountKrw',
@@ -501,7 +504,7 @@ describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
           'materialName',
           'finishNames',
           'layerHeightMm',
-        ].sort(),
+        ].sort(byCodeUnit),
       );
       expect(result).toMatchObject({
         quantity: 1,

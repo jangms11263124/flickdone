@@ -281,7 +281,7 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
       ).body,
     );
     expect(urls.previewGlbUrl).toMatch(
-      new RegExp(`model-jobs/${created.jobId}/[^/]+/preview\\.glb`),
+      new RegExp(String.raw`model-jobs/${created.jobId}/[^/]+/preview\.glb`),
     );
     expect(urls.bakedGlbUrl).toBeNull();
 
@@ -587,7 +587,7 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
       ).body,
     );
     // 미리보기 파일이 사라져 복사가 실패하게 한다
-    for (const key of [...storage.objects.keys()])
+    for (const key of storage.objects.keys())
       if (key.endsWith('.glb')) storage.objects.delete(key);
     const errors = jest
       .spyOn(
