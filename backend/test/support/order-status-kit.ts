@@ -22,6 +22,12 @@ type OrderStatus = typeof s.orders.$inferSelect.status;
 type PaymentStatus = typeof s.orders.$inferSelect.paymentStatus;
 type AccountChange = Parameters<typeof accountChangePatch>[0];
 
+/** 오류 응답의 상태와 오류 코드를 본다 */
+function expectError(response: request.Response, status: number, code: string) {
+  expect(response.status).toBe(status);
+  expect(response.body as unknown).toMatchObject({ error: { code } });
+}
+
 /**
  * 주문 상태 전환 API(`POST /orders/{orderNo}/status-events`) 시험 도구.
  * 실제 공통 모듈·주문 모듈·일회용 PostgreSQL을 쓰고, 인증만 토큰 표로 바꾼다.
@@ -234,14 +240,6 @@ export function createOrderStatusKit(defaults: {
           ),
         )
     )[0];
-  }
-  function expectError(
-    response: request.Response,
-    status: number,
-    code: string,
-  ) {
-    expect(response.status).toBe(status);
-    expect(response.body as unknown).toMatchObject({ error: { code } });
   }
 
   /** 성공 응답을 저장한 뒤 계정이 바뀌면 같은 키의 재생도 401이고 이력이 늘지 않는다 */
