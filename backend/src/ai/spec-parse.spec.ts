@@ -8,6 +8,7 @@ import {
   specCovered,
   specFileNames,
   specOptions,
+  withoutParenGroups,
   specParseSummary,
   type SpecParsePolicy,
   type SpecRow,
@@ -237,6 +238,49 @@ describe('글에서 파일 이름 뽑기 (구분 문자로 자른 뒤 낱말마�
     expect(line).toHaveLength(MAX_SPEC_LINE_LENGTH);
     expect(parse([line]).rows[0]?.quantity?.value).toBe(3);
     expect(parse([`${line} `]).rows).toEqual([]);
+  });
+
+  it.each([
+    ['a(b)c', 'ac'],
+    ['a(b(c)d)e', 'ad)e'],
+    ['()', ''],
+    ['x(y', 'x(y'],
+    ['(a)(b', '(b'],
+    ['a)b(c)', 'a)b'],
+    ['0.05mm(고정밀)', '0.05mm'],
+    ['', ''],
+  ])(
+    '괄호 묶음 지우기 %j → %j (괄호 정규식 치환과 같은 결과)',
+    (text, want) => {
+      expect(withoutParenGroups(text)).toBe(want);
+    },
+  );
+
+  it('닫는 괄호 없는 "("가 10만 개여도 바로 끝나고, 고정밀 값은 읽지 않는다', () => {
+    const started = performance.now();
+    expect(withoutParenGroups('('.repeat(100_000))).toBe('('.repeat(100_000));
+    expect(parse([`고정밀: ${'('.repeat(1_990)}`]).rows).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+
+  it.each([
+    ['11.27', '2026-11-27'],
+    ['11.27일', '2026-11-27'],
+    ['11.27 일 까지', '2026-11-27'],
+    ['~ 11.27까지  ', '2026-11-27'],
+    ['11.27 까지', '2026-11-27'],
+  ])("점 날짜 '%s'는 그 값만 있을 때 읽는다", (text, value) => {
+    expect(parse([`희망 수령일: ${text}`]).requestedDueDate?.value).toBe(value);
+  });
+
+  it('점 날짜 뒤 공백이 길고 다른 글이 붙으면 바로 끝나고 읽지 않는다', () => {
+    const started = performance.now();
+    const result = parse([`희망 수령일: 1.1${' '.repeat(1_980)}x`]);
+    expect(performance.now() - started).toBeLessThan(100);
+    expect(result.requestedDueDate).toBeUndefined();
+    expect(result.unmatched).toEqual([
+      expect.objectContaining({ field: 'requestedDueDate', reason: 'UNKNOWN' }),
+    ]);
   });
 
   it('앞 공백이 상한 길이만큼인 줄이 많아도 줄 길이에 비례한 시간에 끝난다', () => {

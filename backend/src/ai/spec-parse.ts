@@ -344,13 +344,34 @@ function readQuantity(raw: string) {
 }
 
 /**
+ * 괄호 묶음('(…)')을 지운 글. text.replace(/\([^)]*\)/g, '')와 같은 결과를 한 번 훑어 만든다.
+ * 그 정규식은 닫는 괄호 없이 '('가 이어진 긴 낱말에서 '('마다 끝까지 읽어 길이의 제곱이 걸린다.
+ * 닫는 괄호가 없는 '('를 만나면 그 뒤에도 짝이 없으므로 나머지는 그대로 둔다
+ */
+export function withoutParenGroups(text: string): string {
+  let out = '';
+  let at = 0;
+  for (
+    let open = text.indexOf('(', at);
+    open >= 0;
+    open = text.indexOf('(', at)
+  ) {
+    const close = text.indexOf(')', open + 1);
+    if (close < 0) break;
+    out += text.slice(at, open);
+    at = close + 1;
+  }
+  return out + text.slice(at);
+}
+
+/**
  * 고정밀(0.05mm 적층) 예·아니요. '고정밀 (0.05mm)'·'0.05mm'·'예'·'아니요'를 읽는다.
  * '±0.1mm'처럼 공차로 보이는 값은 적층 두께가 아니라 읽지 않는다
  */
 function readPrecision(raw: string) {
   const text = compact(raw);
   if (/±|공차|오차|tolerance/.test(text)) return { reason: 'UNKNOWN' as const };
-  const plain = text.replace(/\([^)]*\)/g, '');
+  const plain = withoutParenGroups(text);
   const layer = /^(?:적층)?(0\.05|0\.10?)(?:mm)?(?:적층)?$/.exec(plain);
   if (layer) return { value: layer[1] === '0.05' ? 0.05 : null };
   // '고정밀 (0.05mm)'처럼 괄호 안에 두께를 적은 경우
@@ -386,7 +407,9 @@ function readDate(raw: string, today: string) {
   // 연도 없는 날: '11/27', '11월 27일'. 점('11.27')은 그 값만 있을 때만(소수와 헷갈리지 않게)
   const short =
     /^[\s~]*(\d{1,2})\s*[/월]\s*(\d{1,2})(?!\d)/.exec(text) ??
-    /^[\s~]*(\d{1,2})\.(\d{1,2})\s*(?:일)?\s*(?:까지)?\s*$/.exec(text);
+    // 꼬리 공백은 '일'·'까지' 뒤에 붙여 맞춘다. '\s*(?:일)?\s*(?:까지)?\s*$'처럼 공백 자리를 셋 두면
+    // 공백이 긴 글('1.1' + 공백 + 'x')에서 공백을 나눠 갖는 경우를 모두 되돌아 보느라 길이의 세제곱이 걸린다
+    /^[\s~]*(\d{1,2})\.(\d{1,2})\s*(?:일\s*)?(?:까지\s*)?$/.exec(text);
   if (short) {
     const year = Number(today.slice(0, 4));
     let value = make(year, Number(short[1]), Number(short[2]));
