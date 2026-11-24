@@ -1,6 +1,7 @@
 import {
   createOrderPaymentTestTools,
   expectPaymentError as expectError,
+  invalidAmountAndMethodBodies,
   orderPaymentMutationContractTests,
 } from './support/order-payment-test';
 import { randomUUID } from 'node:crypto';
@@ -38,7 +39,7 @@ const fixture = (role: 'OPERATOR' | 'ADMIN' = 'OPERATOR') =>
   authenticatedOrder(context, 'REVIEWING', role);
 
 const tools = createOrderPaymentTestTools(() => context, 'confirm');
-const { url, send, state, keyRows: keyRow } = tools;
+const { url, send, state } = tools;
 
 describe('Jira 99 수동 결제 확인 — 실제 JWT·PostgreSQL·HTTP', () => {
   beforeAll(async () => {
@@ -239,35 +240,16 @@ describe('Jira 99 수동 결제 확인 — 실제 JWT·PostgreSQL·HTTP', () => 
 
   it.each([29699, 29701, 27000])(
     '청구액과 다른 %i원을 거절한다',
-    async (amountKrw) => {
-      const f = await fixture();
-      const before = await state(f);
-      const key = randomUUID();
-      expectError(
-        await send(f, { ...body(), amountKrw }, key),
-        400,
-        'PAYMENT_AMOUNT_MISMATCH',
-      );
-      expect(await state(f)).toEqual(before);
-      expect(await keyRow(f, key)).toEqual([]);
-      // 금액 불일치는 본문 형식 오류가 아니므로 키를 다시 사용할 수 있다.
-      await send(f, body(), key).expect(201);
-    },
+    async (amountKrw) =>
+      tools.expectAmountMismatch(
+        await fixture(),
+        { ...body(), amountKrw },
+        body(),
+      ),
   );
 
   it.each([
-    [],
-    {},
-    { ...body(), amountKrw: 0 },
-    { ...body(), amountKrw: -1 },
-    { ...body(), amountKrw: 29700.5 },
-    { ...body(), amountKrw: '29700' },
-    { ...body(), amountKrw: Number.MAX_SAFE_INTEGER + 1 },
-    { ...body(), amountKrw: null },
-    { ...body(), method: '' },
-    { ...body(), method: '   ' },
-    { ...body(), method: 'X'.repeat(41) },
-    { ...body(), method: null },
+    ...invalidAmountAndMethodBodies(body()),
     { ...body(), paidAt: 'not-a-date' },
     { ...body(), paidAt: '2026-02-30T01:30:00Z' },
     { ...body(), paidAt: '2026-10-20T01:30:00' },
@@ -275,33 +257,14 @@ describe('Jira 99 수동 결제 확인 — 실제 JWT·PostgreSQL·HTTP', () => 
     { ...body(), purpose: 'OTHER' },
     { ...body(), purpose: null },
     { ...body(), memo: 123 },
-  ])(
-    '잘못된 본문 %j를 거절하고 업무 데이터를 바꾸지 않는다',
-    async (command) => {
-      const f = await fixture();
-      const before = await state(f);
-      const key = randomUUID();
-      const first = await send(f, command, key);
-      expectError(first, 400, 'VALIDATION_FAILED');
-      const replay = await send(f, command, key);
-      expect(replay.body).toEqual(first.body);
-      expect(replay.headers['idempotent-replayed']).toBe('true');
-      expect(await state(f)).toEqual(before);
-      expectError(await send(f, body(), key), 409, 'IDEMPOTENCY_KEY_REUSED');
-    },
+  ])('잘못된 본문 %j를 거절하고 업무 데이터를 바꾸지 않는다', async (command) =>
+    tools.expectInvalidBodyReplayed(await fixture(), command, body()),
   );
 
   it.each([null, false, 0, ''])(
     'JSON 파서가 거절한 원시값 %j는 결제·멱등성 기록을 남기지 않는다',
-    async (command) => {
-      const f = await fixture();
-      const before = await state(f);
-      const key = randomUUID();
-      expectError(await send(f, command, key), 400, 'VALIDATION_FAILED');
-      expect(await state(f)).toEqual(before);
-      expect(await keyRow(f, key)).toEqual([]);
-      await send(f, body(), key).expect(201);
-    },
+    async (command) =>
+      tools.expectRawJsonRejected(await fixture(), command, body()),
   );
 
   it.each(['CANCELLED', 'REJECTED'] as const)(
@@ -320,16 +283,13 @@ describe('Jira 99 수동 결제 확인 — 실제 JWT·PostgreSQL·HTTP', () => 
 
   it.each(['PAID', 'REFUND_REQUESTED', 'REFUNDED'] as const)(
     '%s 결제 상태를 덮어쓰지 않는다',
-    async (paymentStatus) => {
-      const f = await fixture();
-      await context.db
-        .update(s.orders)
-        .set({ paymentStatus })
-        .where(eq(s.orders.id, f.orderId));
-      const before = await state(f);
-      expectError(await send(f, body()), 409, 'PAYMENT_ALREADY_CONFIRMED');
-      expect(await state(f)).toEqual(before);
-    },
+    async (paymentStatus) =>
+      tools.expectPaymentStatusRejected(
+        await fixture(),
+        paymentStatus,
+        body(),
+        'PAYMENT_ALREADY_CONFIRMED',
+      ),
   );
 
   it('같은 키는 최초 응답만 재생하고 다른 내용은 거절한다', async () => {
