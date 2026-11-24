@@ -174,7 +174,24 @@ function labelOf(word: string): Label | undefined {
   return LABEL_WORDS.find((entry) => compact(entry.word) === key)?.label;
 }
 
-const FILE_NAME = /[^\s|,;:"'[\]]+\.(?:stl|obj)\b/gi;
+// 파일 이름 칸을 가르는 문자. 줄을 이 문자로 먼저 자르고, 낱말마다 시작에 고정한 정규식을 적용한다.
+// 줄 전체를 전역 정규식으로 훑으면 점이 이어진 긴 줄('a.a.a…')에서 시작 위치마다 줄 끝까지 되돌아가
+// 줄 길이의 제곱만큼 걸린다(이벤트 루프가 멈춘다). 낱말 하나에는 시작 위치가 하나뿐이라 낱말 길이에 비례한다
+const FILE_NAME_SEPARATOR = /[\s|,;:"'[\]]+/;
+const FILE_NAME = /^[^\s|,;:"'[\]]+\.(?:stl|obj)\b/i;
+
+/** 글에 나온 STL·OBJ 파일 이름을 나온 순서대로. 구분 문자 사이 낱말 하나에 하나까지다 */
+export function specFileNames(text: string): string[] {
+  const names: string[] = [];
+  for (const token of text.split(FILE_NAME_SEPARATOR)) {
+    const name = FILE_NAME.exec(token)?.[0];
+    if (name) names.push(name);
+  }
+  return names;
+}
+
+// 이보다 긴 줄은 사양서의 라벨 줄이나 표 행이 아니다. 빈 줄처럼 건너뛰어 줄마다 쓰는 정규식의 시간을 묶어 둔다
+export const MAX_SPEC_LINE_LENGTH = 2000;
 
 type Alias = { code: string; kind: 'material' | 'finish'; word: string };
 
@@ -403,7 +420,7 @@ function readTableRow(
   due?: string | undefined;
   unmatched: SpecUnmatched[];
 } | null {
-  const files = [...line.matchAll(FILE_NAME)].map((m) => m[0]);
+  const files = specFileNames(line);
   if (headers.includes('file') && files.length !== 1) return null;
   let text = line;
   for (const file of files) text = text.replace(file, ' ');
@@ -523,7 +540,7 @@ export function parseSpecText(
   for (const page of pages) {
     let headers: Label[] | null = null;
     for (const line of page.split(/\r?\n/)) {
-      if (!line.trim()) continue;
+      if (!line.trim() || line.length > MAX_SPEC_LINE_LENGTH) continue;
       const header = tableHeader(line);
       if (header) {
         flush();
@@ -545,7 +562,9 @@ export function parseSpecText(
         }
         headers = null;
       }
-      const match = LINE_LABEL.exec(line);
+      // 앞 공백을 먼저 뗀다. 정규식의 '^\s*'와 같은 결과지만, 공백이 긴 줄에서 '^\s*'와 뒤의 '\s*'가 공백을
+      // 나눠 갖는 경우를 모두 되돌아 보느라 줄 길이의 제곱만큼 걸리는 것을 막는다
+      const match = LINE_LABEL.exec(line.trimStart());
       if (!match) continue;
       const label = labelOf(match[1]!);
       const raw = match[3]!.trim();
@@ -554,7 +573,7 @@ export function parseSpecText(
       // '수량 증감은 ±10% 허용합니다'처럼 라벨 낱말로 시작하는 문장은 읽지 않는다
       if (!match[2] && (raw.length > 20 || /[다요]\.?$/.test(raw))) continue;
       if (label === 'file') {
-        const file = [...raw.matchAll(FILE_NAME)][0]?.[0];
+        const file = specFileNames(raw)[0];
         if (!file) continue;
         if (current.fileName !== null || hasValue(current)) flush();
         current.fileName = file;

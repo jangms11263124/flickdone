@@ -2,9 +2,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   fileKey,
+  MAX_SPEC_LINE_LENGTH,
   matchSpecRows,
   parseSpecText,
   specCovered,
+  specFileNames,
   specOptions,
   specParseSummary,
   type SpecParsePolicy,
@@ -171,6 +173,73 @@ describe('파일 이름 비교 키', () => {
     expect(fileKey('coverstl')).toBe(fileKey('cover.stl'));
     expect(fileKey('bracket_v2.stl')).toBe(fileKey('bracket-v2.stl'));
     expect(fileKey('a.stl')).not.toBe(fileKey('b.stl'));
+  });
+});
+
+describe('글에서 파일 이름 뽑기 (구분 문자로 자른 뒤 낱말마다)', () => {
+  it.each([
+    ['cover.stl.', ['cover.stl']],
+    ['a.stl.obj', ['a.stl.obj']],
+    ['a.stl-b.stl', ['a.stl-b.stl']],
+    ['part.stlx', []],
+    ['a.stl_b', []],
+    ['.stl', []],
+    ['부품.stl가', ['부품.stl']],
+    ['x.STL|y.Obj', ['x.STL', 'y.Obj']],
+    ['a.stl b.obj　c.stl', ['a.stl', 'b.obj', 'c.stl']],
+    ['"a.stl",[b.obj];c:d.stl', ['a.stl', 'b.obj', 'd.stl']],
+    ['model (1).stl', ['(1).stl']],
+  ])('%j → %j', (text, names) => {
+    expect(specFileNames(text)).toEqual(names);
+  });
+
+  it('점이 이어진 10만 자 낱말도 길이에 비례한 시간에 끝난다(되돌아가며 다시 훑지 않음)', () => {
+    const text = 'a.'.repeat(50_000);
+    const started = performance.now();
+    expect(specFileNames(text)).toEqual([]);
+    expect(specFileNames(`${text}stl`)).toEqual([`${text}stl`]);
+    // 줄 전체를 전역 정규식으로 훑던 방식은 2만 자에 0.2초, 10만 자면 수 초 걸렸다
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+
+  it('10만 자 줄이 든 사양서도 바로 끝나고, 상한보다 긴 줄은 빈 줄처럼 건너뛴다', () => {
+    const long = [
+      'a.'.repeat(50_000),
+      `${' '.repeat(99_999)}x`,
+      `재질${' '.repeat(99_998)}\r`,
+    ];
+    const started = performance.now();
+    const result = parse([
+      ['파일명: cover.stl', ...long, '수량: 3'].join('\n'),
+    ]);
+    expect(performance.now() - started).toBeLessThan(100);
+    expect(result.rows).toEqual([
+      expect.objectContaining({
+        fileName: 'cover.stl',
+        quantity: { value: 3, raw: '3' },
+      }),
+    ]);
+    expect(result.unmatched).toEqual([]);
+  });
+
+  it('상한 길이까지의 줄은 그대로 읽는다', () => {
+    const line = `수량: 3${' '.repeat(MAX_SPEC_LINE_LENGTH - '수량: 3'.length)}`;
+    expect(line).toHaveLength(MAX_SPEC_LINE_LENGTH);
+    expect(parse([line]).rows[0]?.quantity?.value).toBe(3);
+    expect(parse([`${line} `]).rows).toEqual([]);
+  });
+
+  it('앞 공백이 상한 길이만큼인 줄이 많아도 줄 길이에 비례한 시간에 끝난다', () => {
+    const line = `${' '.repeat(MAX_SPEC_LINE_LENGTH - 1)}x`;
+    const started = performance.now();
+    // 앞 공백을 떼지 않고 라벨 정규식에 넣으면 이 글에 수 초 걸렸다
+    expect(
+      parse([Array.from({ length: 1000 }, () => line).join('\n')]),
+    ).toEqual(
+      expect.objectContaining({ status: 'EMPTY', rows: [], unmatched: [] }),
+    );
+    expect(performance.now() - started).toBeLessThan(100);
+    expect(parse(['   -  수량: 3']).rows[0]?.quantity?.value).toBe(3);
   });
 });
 
