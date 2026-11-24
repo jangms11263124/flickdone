@@ -267,8 +267,8 @@ describe('v2 상태 JSON strict 형식', () => {
     [
       'excludedObservation 키 없음',
       (s: ReturnType<typeof probed>) => {
-        delete (s.wallLocalMinMm as Partial<typeof s.wallLocalMinMm>)
-          .excludedObservation;
+        const wall = s.wallLocalMinMm as Partial<typeof s.wallLocalMinMm>; // NOSONAR: 필수 칸이라 단언을 지우면 delete가 tsc 오류(TS2790)
+        delete wall.excludedObservation;
       },
     ],
     [
@@ -301,9 +301,8 @@ describe('v2 상태 JSON strict 형식', () => {
     [
       '제외 사유가 다름',
       (s: ReturnType<typeof probed>) => {
-        Object.assign(s.wallLocalMinMm.excludedObservation!, {
-          reasonCode: 'OTHER',
-        });
+        const excluded = s.wallLocalMinMm.excludedObservation!; // NOSONAR: 선택 칸이라 단언을 지우면 Object.assign이 tsc 오류(TS2769)
+        Object.assign(excluded, { reasonCode: 'OTHER' });
       },
     ],
     [
@@ -315,7 +314,7 @@ describe('v2 상태 JSON strict 형식', () => {
     [
       '국소 상태 누락',
       (s: ReturnType<typeof probed>) => {
-        delete (s as Partial<typeof s>).wallLocalMinMm;
+        delete (s as Partial<typeof s>).wallLocalMinMm; // NOSONAR: 필수 칸이라 단언을 지우면 delete가 tsc 오류(TS2790)
       },
     ],
   ])('%s → INVALID_STATUS_JSON', (_, mutate) => {

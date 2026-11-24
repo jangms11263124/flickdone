@@ -362,13 +362,14 @@ describe('113 DFM explanation core', () => {
       checkOverhang(new Decimal('0.29999'), new Decimal('0.3')),
       checkOverhang(new Decimal('0.30001'), new Decimal('0.3')),
     ]);
-    expect(renderExplanation(over!, [])).toContain(
+    const overText = renderExplanation(over!, []); // NOSONAR: noUncheckedIndexedAccess라 단언을 지우면 tsc 오류(TS2345)
+    expect(overText).toContain(
       '아래로 기울어진 면은 전체 표면의 약 37.3%이고, 기준은 30% 이하예요.',
     );
     // 기준 이내(PASS)는 내림, 기준 초과(WARN)는 올림이라 반올림으로 판정이 뒤집혀 보이지 않는다
-    expect(renderExplanation(under!, [])).toContain('약 29.9%이고');
-    expect(renderExplanation(exact!, [])).toContain('약 30.1%이고');
-    expect(renderExplanation(over!, [])).not.toContain('0.3727');
+    expect(renderExplanation(under!, [])).toContain('약 29.9%이고'); // NOSONAR: noUncheckedIndexedAccess라 단언을 지우면 tsc 오류(TS2345)
+    expect(renderExplanation(exact!, [])).toContain('약 30.1%이고'); // NOSONAR: noUncheckedIndexedAccess라 단언을 지우면 tsc 오류(TS2345)
+    expect(renderExplanation(over!, [])).not.toContain('0.3727'); // NOSONAR: noUncheckedIndexedAccess라 단언을 지우면 tsc 오류(TS2345)
   });
 
   it('does not claim more than the evaluator checked (only axis-aligned orientations, only the policy thresholds)', () => {
@@ -381,8 +382,8 @@ describe('113 DFM explanation core', () => {
       checkResult('BUILD_VOLUME', 'FAIL', '기본'),
       checkResult('BUILD_VOLUME', 'WARN', '기본'),
     ]);
-    expect(renderExplanation(build[0]!, [])).toContain('검사한 6가지 방향');
-    expect(renderExplanation(build[1]!, [])).toContain('원본 방향');
+    expect(renderExplanation(build[0]!, [])).toContain('검사한 6가지 방향'); // NOSONAR: noUncheckedIndexedAccess라 단언을 지우면 tsc 오류(TS2345)
+    expect(renderExplanation(build[1]!, [])).toContain('원본 방향'); // NOSONAR: noUncheckedIndexedAccess라 단언을 지우면 tsc 오류(TS2345)
   });
 
   it.each([
