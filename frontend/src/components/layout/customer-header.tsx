@@ -176,7 +176,7 @@ function CustomerHeaderContent() {
     ) : null;
 
   return (
-    <header
+    <header // NOSONAR: 안쪽 버튼 · 링크에서 올라오는 Esc · 포커스 나감을 한곳에서 받아 메뉴를 닫는다. 머리글 자체를 누르게 하는 것이 아니다
       ref={headerRef}
       className={HEADER_CLASS}
       onKeyDown={closeMenuOnEscape}

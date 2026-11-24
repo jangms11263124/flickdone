@@ -40,7 +40,7 @@ export function ChatLog({
     <section
       ref={ref}
       aria-label={`${label} ${scrollable ? '스크롤' : '기록'}`}
-      tabIndex={scrollable ? 0 : undefined}
+      tabIndex={scrollable ? 0 : undefined} // NOSONAR: 스크롤 영역은 키보드로 들어가 내려 볼 수 있어야 한다(axe scrollable-region-focusable)
       className={cn(
         'flex flex-col',
         scrollable && 'min-h-0 overflow-y-auto',

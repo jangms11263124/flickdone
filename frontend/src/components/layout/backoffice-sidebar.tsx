@@ -121,7 +121,10 @@ function BackofficeSidebarContent() {
     user && user.role !== 'CUSTOMER' ? ROLE_LABEL[user.role] : null;
 
   return (
-    <aside className={ASIDE_CLASS} onKeyDown={closeMenuOnEscape}>
+    <aside // NOSONAR: 안쪽 버튼 · 링크에서 올라오는 Esc를 한곳에서 받아 메뉴를 닫는다. 사이드바 자체를 누르게 하는 것이 아니다
+      className={ASIDE_CLASS}
+      onKeyDown={closeMenuOnEscape}
+    >
       <div className={BRAND_ROW_CLASS}>
         <BrandLink />
         {/* 라이트 · 다크는 고객 머리글과 같은 해 · 달 스위치로 로고 줄 오른쪽에 둔다 (docs/ui-rules.md 3.20) */}
