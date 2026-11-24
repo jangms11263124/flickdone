@@ -43,7 +43,7 @@ describe('useRevalidateOnFocus', () => {
 
     vi.advanceTimersByTime(REVALIDATE_MIN_INTERVAL_MS);
     act(() => {
-      window.dispatchEvent(new Event('focus'));
+      globalThis.dispatchEvent(new Event('focus'));
     });
 
     expect(result.current).toBe(1);
@@ -57,7 +57,7 @@ describe('useRevalidateOnFocus', () => {
     vi.advanceTimersByTime(REVALIDATE_MIN_INTERVAL_MS - 1);
     show();
     act(() => {
-      window.dispatchEvent(new Event('focus'));
+      globalThis.dispatchEvent(new Event('focus'));
     });
 
     expect(result.current).toBe(1);

@@ -8,10 +8,10 @@ import { Sentences } from '@/components/ui/sentences';
 export function RefreshFailedNotice({
   message,
   onRefresh,
-}: {
+}: Readonly<{
   message: string;
   onRefresh: () => void;
-}) {
+}>) {
   return (
     <div
       role="alert"

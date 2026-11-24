@@ -79,7 +79,7 @@ export function loadKakaoPostcode(): Promise<void> {
     script.src = KAKAO_POSTCODE_SCRIPT;
     script.async = true;
     script.onload = () => {
-      if (window.kakao?.Postcode) resolve();
+      if (globalThis.window.kakao?.Postcode) resolve();
       else reject(new Error('kakao postcode unavailable'));
     };
     script.onerror = () => reject(new Error('kakao postcode script failed'));
@@ -99,7 +99,7 @@ export function embedKakaoPostcode(
   element: HTMLElement,
   options: KakaoPostcodeOptions,
 ): void {
-  const Postcode = window.kakao?.Postcode;
+  const Postcode = globalThis.window?.kakao?.Postcode;
   if (!Postcode) throw new Error('kakao postcode not loaded');
   new Postcode({ width: '100%', height: '100%', ...options }).embed(element);
 }

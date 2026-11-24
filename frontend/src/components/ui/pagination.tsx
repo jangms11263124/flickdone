@@ -84,11 +84,11 @@ function StepLink({
   label,
   href,
   children,
-}: {
+}: Readonly<{
   label: string;
   href: string | null;
   children: ReactNode;
-}) {
+}>) {
   if (href === null) {
     return (
       <span

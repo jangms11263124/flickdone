@@ -33,7 +33,7 @@ describe('axe 점검 도구', () => {
       <main>
         <h1>제목</h1>
         <label>
-          이름
+          이름{' '}
           <input type="text" />
         </label>
         <button type="button">저장</button>

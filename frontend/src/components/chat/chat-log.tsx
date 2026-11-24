@@ -28,7 +28,7 @@ export function ChatLog({
   children,
   className,
 }: Readonly<ChatLogProps>) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (!scrollable) return;
@@ -37,9 +37,8 @@ export function ChatLog({
   }, [scrollKey, scrollable]);
 
   return (
-    <div
+    <section
       ref={ref}
-      role="region"
       aria-label={`${label} ${scrollable ? '스크롤' : '기록'}`}
       tabIndex={scrollable ? 0 : undefined}
       className={cn(
@@ -55,6 +54,6 @@ export function ChatLog({
           {children}
         </div>
       </div>
-    </div>
+    </section>
   );
 }

@@ -16,10 +16,10 @@ import { isApiError } from '@/lib/api';
 export default function BackofficeError({
   error,
   reset,
-}: {
+}: Readonly<{
   error: Error & { digest?: string };
   reset: () => void;
-}) {
+}>) {
   const router = useRouter();
   const { status, user } = useSession();
   const unauthorized = isApiError(error) && error.status === 401;
@@ -36,18 +36,15 @@ export default function BackofficeError({
   }, [toLogin, router]);
 
   if (toLogin || (unauthorized && status === 'loading')) return null;
+  let title = '화면을 불러오지 못했어요';
+  if (forbidden) title = '접근 권한이 없어요';
+  else if (unauthorized) title = '로그인 상태를 확인하지 못했어요';
   return (
     <div
       role="alert"
       className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center"
     >
-      <p className="text-title font-bold">
-        {forbidden
-          ? '접근 권한이 없어요'
-          : unauthorized
-            ? '로그인 상태를 확인하지 못했어요'
-            : '화면을 불러오지 못했어요'}
-      </p>
+      <p className="text-title font-bold">{title}</p>
       <p className="text-body text-muted-foreground">
         {forbidden
           ? '이 작업에 필요한 권한을 관리자에게 확인해주세요'

@@ -103,12 +103,13 @@ describe('백오피스 직접 주소 접근', () => {
   it.each(routes)(
     '%s: 비회원은 원래 주소를 보존해 로그인으로 보낸다',
     (path) => {
+      const requested = `${path}?page=2&status=OPEN`;
       subject.useSessionStore.setState({ status: 'guest', user: null });
-      open(`${path}?page=2&status=OPEN`);
+      open(requested);
       expect(screen.queryByText('보호된 본문')).toBeNull();
       expect(screen.queryByRole('navigation')).toBeNull();
       expect(nav.replace).toHaveBeenCalledExactlyOnceWith(
-        `/backoffice/login?next=${encodeURIComponent(`${path}?page=2&status=OPEN`)}`,
+        `/backoffice/login?next=${encodeURIComponent(requested)}`,
       );
     },
   );

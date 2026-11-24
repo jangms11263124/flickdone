@@ -22,7 +22,10 @@ function Counter() {
 }
 
 /** cacheComponents가 떠난 화면을 숨기듯 Activity로 숨겼다 다시 보인다 */
-function Screen({ shown, fresh }: { shown: boolean; fresh: boolean }) {
+function Screen({
+  shown,
+  fresh,
+}: Readonly<{ shown: boolean; fresh: boolean }>) {
   return (
     <Activity mode={shown ? 'visible' : 'hidden'}>
       {fresh ? (

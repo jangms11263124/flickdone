@@ -25,7 +25,7 @@ const describeViolation = (violation: Result) =>
     `${violation.id} (${violation.impact ?? 'n/a'}): ${violation.help}`,
     ...violation.nodes.map(
       (node) =>
-        `  - ${node.target.join(' ')}\n    ${node.html.slice(0, 160)}\n    ${node.failureSummary?.replace(/\n/g, ' ') ?? ''}`,
+        `  - ${node.target.join(' ')}\n    ${node.html.slice(0, 160)}\n    ${node.failureSummary?.replaceAll('\n', ' ') ?? ''}`,
     ),
   ].join('\n');
 

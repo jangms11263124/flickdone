@@ -22,7 +22,9 @@ beforeEach(() => {
         this.options = options;
         observers.push(this);
       }
-      observe() {}
+      observe() {
+        // 관찰 시작은 시험에서 할 일이 없다. 보임 여부는 callback을 직접 불러 바꾼다
+      }
       disconnect = vi.fn();
     },
   );
@@ -32,7 +34,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function Probe({ show = true }: { show?: boolean }) {
+function Probe({ show = true }: Readonly<{ show?: boolean }>) {
   const [ref, seen] = useInView<HTMLDivElement>('0px 0px -120px 0px');
   return (
     <>

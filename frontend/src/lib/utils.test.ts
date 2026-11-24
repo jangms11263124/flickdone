@@ -45,24 +45,16 @@ describe('cn: 디자인 토큰 클래스', () => {
     },
   );
 
-  it.each(themeNames('radius'))(
-    'rounded-%s는 다른 모서리와 합쳐진다',
-    (name) => {
-      expect(cn('rounded-none', `rounded-${name}`)).toBe(`rounded-${name}`);
-    },
+  // 모서리(radius) · 그림자(shadow) · 최대 폭(container) 토큰은 같은 종류의 다른 값(-none)과 합쳐진다
+  const sameKind = [
+    ['radius', 'rounded'],
+    ['shadow', 'shadow'],
+    ['container', 'max-w'],
+  ].flatMap(([token, prefix]) =>
+    themeNames(token).map((name) => [`${prefix}-${name}`, `${prefix}-none`]),
   );
 
-  it.each(themeNames('shadow'))(
-    'shadow-%s는 다른 그림자와 합쳐진다',
-    (name) => {
-      expect(cn('shadow-none', `shadow-${name}`)).toBe(`shadow-${name}`);
-    },
-  );
-
-  it.each(themeNames('container'))(
-    'max-w-%s는 다른 최대 폭과 합쳐진다',
-    (name) => {
-      expect(cn('max-w-none', `max-w-${name}`)).toBe(`max-w-${name}`);
-    },
-  );
+  it.each(sameKind)('%s는 %s와 합쳐져 자기만 남는다', (token, none) => {
+    expect(cn(none, token)).toBe(token);
+  });
 });

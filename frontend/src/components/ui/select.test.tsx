@@ -30,10 +30,10 @@ const ALL = 'ALL';
 function StatusSelect({
   onValueChange,
   error,
-}: {
+}: Readonly<{
   onValueChange?: (value: string) => void;
   error?: string;
-}) {
+}>) {
   const [value, setValue] = React.useState(ALL);
   return (
     <Field label="상태" description="고르면 바로 보여요" error={error}>

@@ -7,7 +7,6 @@ import {
   useState,
   useTransition,
   type KeyboardEvent,
-  type MouseEvent,
 } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -116,11 +115,7 @@ function BackofficeSidebarContent() {
   };
 
   // 메뉴 안의 링크를 누르면 닫는다. 지금 화면과 같은 주소의 링크는 주소가 그대로라 위 비교로는 닫히지 않는다
-  const closeMenuOnLinkClick = (event: MouseEvent<HTMLElement>) => {
-    if (event.target instanceof Element && event.target.closest('a')) {
-      setMenuOpen(false);
-    }
-  };
+  const closeMenuOnLinkClick = () => setMenuOpen(false);
 
   const roleLabel =
     user && user.role !== 'CUSTOMER' ? ROLE_LABEL[user.role] : null;
@@ -151,7 +146,6 @@ function BackofficeSidebarContent() {
           'flex-col border-t border-sidebar-border lg:flex lg:min-h-0 lg:flex-1 lg:border-t-0',
           menuOpen ? 'flex' : 'hidden',
         )}
-        onClick={closeMenuOnLinkClick}
       >
         <nav
           aria-label="백오피스 메뉴"
@@ -177,6 +171,7 @@ function BackofficeSidebarContent() {
                       <Link
                         href={item.href}
                         aria-current={current}
+                        onClick={closeMenuOnLinkClick}
                         className={cn(
                           'flex min-h-11 items-center gap-3 rounded-field px-3 text-label text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground',
                           current &&

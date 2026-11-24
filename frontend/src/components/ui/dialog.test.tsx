@@ -28,7 +28,9 @@ import { Textarea } from './textarea';
 afterEach(cleanup);
 
 /** 확인용: 연 버튼은 DialogTrigger, 취소는 DialogClose */
-function ConfirmExample({ onConfirm }: { onConfirm: () => void }) {
+function ConfirmExample({
+  onConfirm,
+}: Readonly<{ onConfirm: () => void }>) {
   return (
     <>
       <Button>뒤 화면 버튼</Button>
@@ -58,9 +60,9 @@ function ConfirmExample({ onConfirm }: { onConfirm: () => void }) {
 /** 입력용: 상태(open)로 열고, 제출 버튼은 form 속성으로 본문의 폼에 잇는다 */
 function FormExample({
   onSubmit,
-}: {
+}: Readonly<{
   onSubmit: (reason: string) => Promise<void>;
-}) {
+}>) {
   const [open, setOpen] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string>();
@@ -68,7 +70,8 @@ function FormExample({
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const reason = String(new FormData(event.currentTarget).get('reason'));
+    const entry = new FormData(event.currentTarget).get('reason');
+    const reason = typeof entry === 'string' ? entry : '';
     if (!reason.trim()) {
       setError('반려 사유를 입력해주세요');
       return;
@@ -169,7 +172,7 @@ describe('Dialog', () => {
       screen.getByText('취소하면 되돌릴 수 없어요.').id,
     );
     expect(
-      screen.getByRole('button', { name: '닫기' }).getAttribute('data-slot'),
+      screen.getByRole('button', { name: '닫기' }).dataset.slot,
     ).toBe('dialog-close-button');
   });
 
@@ -180,9 +183,9 @@ describe('Dialog', () => {
     await waitFor(() =>
       expect(document.activeElement?.textContent).toBe('돌아가기'),
     );
-    expect(document.activeElement?.getAttribute('data-slot')).not.toBe(
-      'dialog-close-button',
-    );
+    expect(
+      (document.activeElement as HTMLElement | null)?.dataset.slot,
+    ).not.toBe('dialog-close-button');
   });
 
   it('Esc로 닫히고 연 버튼(DialogTrigger)으로 포커스가 돌아온다', async () => {
@@ -229,7 +232,7 @@ describe('Dialog', () => {
       expect(dialog.contains(document.activeElement)).toBe(true),
     );
 
-    expect(document.body.hasAttribute('data-scroll-locked')).toBe(true);
+    expect(document.body.dataset.scrollLocked).toBeDefined();
     expect(container.getAttribute('aria-hidden')).toBe('true');
 
     screen.getByRole('button', { name: '뒤 화면 버튼', hidden: true }).focus();
@@ -278,7 +281,7 @@ describe('Dialog', () => {
   });
 
   it('라디오 묶음은 선택된 항목으로, 입력란은 값을 전체 선택해 포커스한다', async () => {
-    function Choices({ withAmount }: { withAmount: boolean }) {
+    function Choices({ withAmount }: Readonly<{ withAmount: boolean }>) {
       return (
         <Dialog open>
           <DialogContent>
@@ -371,7 +374,7 @@ describe('Dialog', () => {
     );
 
     expect(screen.getByRole('dialog', { name: '재질 바꾸기' })).toBeTruthy();
-    expect(document.body.hasAttribute('data-scroll-locked')).toBe(true);
+    expect(document.body.dataset.scrollLocked).toBeDefined();
   });
 
   it('처리 중에는 Esc · 바깥 누름으로 닫히지 않는다', async () => {

@@ -14,7 +14,7 @@ import { BackofficeSidebar } from './backoffice-sidebar';
 
 const nav = vi.hoisted(() => ({ pathname: '/backoffice/ops/reviews' }));
 // 테마 저장소는 처음 쓸 때 주소를 읽는다. 랜딩('/')은 늘 다크라 백오피스 주소에서 시작한다
-window.history.replaceState(null, '', '/backoffice/ops/reviews');
+globalThis.history.replaceState(null, '', '/backoffice/ops/reviews');
 vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }));
 vi.mock('@/features/auth/stores/session-store', async (importOriginal) => ({
   ...(await importOriginal<
