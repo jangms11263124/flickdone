@@ -2,7 +2,7 @@
 
 > 후속 80번에서 같은 화면에 정책 버전 이력과 읽기 전용 스냅샷 조회를 추가했습니다. 현재 범위는 [80-pricing-policy-history.md](./80-pricing-policy-history.md)를 봅니다.
 
-검증일: 2026-11-05. 작업 범위는 이슈 79(`/admin/pricing-policies`, F4-02)이며 정책 버전 이력 조회(80), 장비 프로필 관리(77), 검토 조건·DFM 기준값(84·85)은 포함하지 않습니다. 결제 확인 후 자동 제작 대기(`ORDER`)는 79번 시점에는 다루지 않았고 후속 89번에서 이 화면에 카드로 더했습니다(`docs/89-auto-queue-setting.md`). 재질·후공정은 [76-masters-ui.md](./76-masters-ui.md)를 봅니다.
+검증일: 2026-11-05. 작업 범위는 이슈 79(`/admin/pricing-policies`, F4-02)이며 정책 버전 이력 조회(80), 장비 프로필 관리(77), 검토 조건·DFM 기준값(84·85)은 포함하지 않습니다. 결제 확인 후 자동 제작 대기(`ORDER`)는 79번 시점에는 다루지 않았고 후속 89번에서 이 화면에 카드로 더했습니다(`docs/fe/89-auto-queue-setting.md`). 재질·후공정은 [76-masters-ui.md](./76-masters-ui.md)를 봅니다.
 
 ## 연결 내용
 
@@ -38,7 +38,7 @@
 
 ## 권한
 
-- 조회는 OPERATOR·ADMIN, 수정은 ADMIN만입니다(`docs/55-backoffice-auth.md`). OPERATOR에게는 `수정` 버튼을 그리지 않고 조회 전용 안내를 보여줍니다. 서버의 수정 API도 403으로 막습니다.
+- 조회는 OPERATOR·ADMIN, 수정은 ADMIN만입니다(`docs/fe/55-backoffice-auth.md`). OPERATOR에게는 `수정` 버튼을 그리지 않고 조회 전용 안내를 보여줍니다. 서버의 수정 API도 403으로 막습니다.
 - 목록 조회의 401·403은 화면에서 삼키지 않고 백오피스 `error.tsx`로 넘깁니다. 저장 중 403·401은 대화상자에 안내만 보입니다.
 
 ## 입력 범위와 오류 표시

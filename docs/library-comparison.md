@@ -17,7 +17,7 @@
 | visx(@visx/xychart 4.0.0) | 저수준 SVG 구성요소라 작고 세밀                                                   | `@react-spring/web` 등 의존성이 따라붙고 조립 코드가 직접 SVG와 비슷해 이점이 작아 제외             | MIT       |
 
 - 패키지 추가 없음. Recharts·visx 버전·라이선스는 npm 패키지 메타데이터로 확인했다(2026-11-10).
-- 구현·검증 범위는 [83번 문서](./83-ops-dashboard-trend.md). 차트가 둘 이상으로 늘거나 줌·브러시·여러 계열이 필요해지면 Recharts를 다시 비교한다.
+- 구현·검증 범위는 [83번 문서](./fe/83-ops-dashboard-trend.md). 차트가 둘 이상으로 늘거나 줌·브러시·여러 계열이 필요해지면 Recharts를 다시 비교한다.
 
 ## CI 설정 회귀 검사 — 기존 YAML·glob 도구 직접 선언 (2026-11-06, Infra, S15P31D110-275)
 
@@ -41,7 +41,7 @@
 - 참조: [오리누 카메라 테스트 페이지](https://orinu-camera-lab-1019.inchihyeong.chatgpt.site/quote/). 공개 배포 번들에서 Fiber `Canvas`, `OrbitControls`, `frameloop="demand"`, DPR 1~1.5, STL·OBJ 파싱 및 최대 길이 3 정규화를 확인했다. 기존과 같은 조명·회색 레진 재질·카메라 방향을 적용하며, 초기 거리는 화면 비율과 모델 반경으로 계산한다.
 - [공식 설치 문서](https://r3f.docs.pmnd.rs/getting-started/installation), [필요할 때만 렌더링](https://r3f.docs.pmnd.rs/advanced/scaling-performance). `OrbitControls`는 Three.js addon을 직접 써 추가 controls 패키지는 들이지 않는다. 실제 형식의 로더와 Canvas는 동적으로 불러온다.
 - 형상은 표시용으로만 중심 이동·크기 정규화한다. 화면 치수는 전달받은 `bboxMm`를 그대로 표시한다. MTL·텍스처·OBJ에 적힌 외부 경로는 요청하지 않는다.
-- 구현·사용 예시·검증 범위는 [48번 인계 문서](./48-model-viewer.md). API·인증 연결은 -56, 대용량 미리보기 및 첫 표시 3초 검증은 -57 범위다.
+- 구현·사용 예시·검증 범위는 [48번 인계 문서](./fe/48-model-viewer.md). API·인증 연결은 -56, 대용량 미리보기 및 첫 표시 3초 검증은 -57 범위다.
 
 ## DB 접근 (ORM) — Drizzle 선정 (2026-10-19, BE)
 

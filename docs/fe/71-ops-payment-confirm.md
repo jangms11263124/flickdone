@@ -71,7 +71,7 @@
 
 - 실제 `apiRequest`를 가짜 백엔드(전역 `fetch` 대체)에 태워 확인했습니다(`ops-payment-confirm.test.tsx`): 버튼 노출 조건(UNPAID·PAID·환불·취소·반려·기존 결제 기록·최신 아님), 대화상자 기본값, 입력 검증과 포커스, 요청 본문·`Idempotency-Key`, 성공 후 세 조회 재호출과 버튼 사라짐, 요청 중 잠금, 400·409(두 가지)·403·연결 실패·5xx의 안내와 키 재사용/새 키, 다시 열 때 오류 초기화.
 - 유틸(`payment-confirm-form` · `payment-confirm-error`) 단위 테스트를 더했고, 키 재사용 로직과 `purpose` 값을 일부러 바꿔 해당 테스트가 실패하는 것을 확인했습니다.
-- **미확인**: 실제 백엔드·실제 OPERATOR/ADMIN 계정으로 보낸 요청과 성공·업무 오류·권한 오류 응답, 브라우저에서 본 대화상자 모양(휴대폰 폭 포함), 알림 실제 발송. `auto_queue_on_paid`가 켜진 환경의 상태 변화는 89번에서 실제 백엔드로 확인했습니다(`docs/89-auto-queue-setting.md`).
+- **미확인**: 실제 백엔드·실제 OPERATOR/ADMIN 계정으로 보낸 요청과 성공·업무 오류·권한 오류 응답, 브라우저에서 본 대화상자 모양(휴대폰 폭 포함), 알림 실제 발송. `auto_queue_on_paid`가 켜진 환경의 상태 변화는 89번에서 실제 백엔드로 확인했습니다(`docs/fe/89-auto-queue-setting.md`).
 
 ### 실행 결과
 

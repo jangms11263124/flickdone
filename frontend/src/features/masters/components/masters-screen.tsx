@@ -43,7 +43,7 @@ const note = (changeNote: string | undefined) =>
 
 /**
  * 11 재질 · 후공정 관리 (F4-02, S15P31D110-76). 현재 정책(GET /admin/policy)을 보여 주고,
- * ADMIN은 추가·편집·비활성화로 새 정책 버전을 저장한다. OPERATOR는 조회만 한다(docs/55-backoffice-auth.md).
+ * ADMIN은 추가·편집·비활성화로 새 정책 버전을 저장한다. OPERATOR는 조회만 한다(docs/fe/55-backoffice-auth.md).
  * 저장 1번 = 정책 버전 1개이며 저장하면 바로 견적 엔진에 반영된다.
  */
 export function MastersScreen() {
