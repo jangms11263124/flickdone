@@ -283,6 +283,40 @@ describe('글에서 파일 이름 뽑기 (구분 문자로 자른 뒤 낱말마�
     ]);
   });
 
+  // 짝 없는 CR, U+2028(줄 구분), U+2029(문단 구분). 정규식의 '.'이 넘지 못하는 줄 끝 글자다
+  const LINE_ENDS = [0x0d, 0x2028, 0x2029].map((code) => [
+    code.toString(16),
+    String.fromCharCode(code),
+  ]);
+
+  it.each(LINE_ENDS)(
+    '라벨 뒤 긴 공백 다음에 줄 끝 글자(%s)가 있어도 바로 끝난다',
+    (_, end) => {
+      const started = performance.now();
+      const result = parse([`재질${' '.repeat(1_990)}x${end}y`]);
+      expect(performance.now() - started).toBeLessThan(100);
+      // 줄 끝 글자 앞까지가 '재질   x' 한 줄이다(모르는 재질)
+      expect(result).toEqual(
+        expect.objectContaining({
+          status: 'EMPTY',
+          rows: [],
+          unmatched: [{ field: 'materialCode', raw: 'x', reason: 'UNKNOWN' }],
+        }),
+      );
+    },
+  );
+
+  it.each(LINE_ENDS)('줄 끝 글자(%s)에서도 줄을 나눠 읽는다', (_, end) => {
+    const result = parse([`파일명: a.stl${end}재질: 투명${end}수량: 3`]);
+    expect(result.rows).toEqual([
+      expect.objectContaining({
+        fileName: 'a.stl',
+        materialCode: expect.objectContaining({ value: 'CLEAR' }) as unknown,
+        quantity: { value: 3, raw: '3' },
+      }),
+    ]);
+  });
+
   it('앞 공백이 상한 길이만큼인 줄이 많아도 줄 길이에 비례한 시간에 끝난다', () => {
     const line = `${' '.repeat(MAX_SPEC_LINE_LENGTH - 1)}x`;
     const started = performance.now();

@@ -624,7 +624,9 @@ class SpecTextReader {
 
   readPage(page: string) {
     let headers: Label[] | null = null;
-    for (const line of page.split(/\r?\n/)) {
+    // 정규식의 '.'이 넘지 못하는 줄 끝 글자(짝 없는 \r, U+2028·U+2029)에서도 줄을 나눈다. 줄 안에 남으면
+    // 라벨 정규식의 '(.*)$'가 실패해, 라벨 뒤 공백을 '\s*'들이 나눠 갖는 경우를 모두 되돌아 보느라 매우 오래 걸린다
+    for (const line of page.split(/\r\n|[\n\r\u2028\u2029]/)) {
       if (!line.trim() || line.length > MAX_SPEC_LINE_LENGTH) continue;
       headers = this.readLine(line, headers);
     }
