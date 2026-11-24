@@ -192,7 +192,7 @@ export function StoryExperience() {
       const ys = stops();
       if (!ys) return null;
       const first = ys[0],
-        last = ys.at(-1)!; // NOSONAR: stopsY 설명 참고
+        last = ys.at(-1)!;
       if (dir > 0)
         return y < first - 2 || y >= last - 2
           ? null
@@ -357,7 +357,7 @@ export function StoryExperience() {
       stepped = false;
       const ys = stops();
       // 여정 아래에서 시작한 손짓은 브라우저 스크롤에 맡기되, 여정에 들어오면 06에서 멈춘다(holdAtLast).
-      touchFree = !ys || window.scrollY > ys.at(-1)! + 2; // NOSONAR
+      touchFree = !ys || window.scrollY > ys.at(-1)! + 2;
       fromBelow = !!ys && touchFree;
     };
     const onTouchMove = (e: TouchEvent) => {
@@ -400,7 +400,7 @@ export function StoryExperience() {
       if (!fromBelow) return;
       const ys = stops();
       if (!ys) return;
-      const last = ys.at(-1)!; // NOSONAR: stopsY 설명 참고
+      const last = ys.at(-1)!;
       if (window.scrollY >= last - 2) return;
       stepped = true;
       window.scrollTo({ top: last, behavior: 'instant' });
@@ -413,7 +413,7 @@ export function StoryExperience() {
       const ys = stops();
       if (!ys || touchY !== null) return;
       const y = window.scrollY;
-      if (y <= ys[0] + 2 || y >= ys.at(-1)! - 2) return; // NOSONAR
+      if (y <= ys[0] + 2 || y >= ys.at(-1)! - 2) return;
       const near = ys.reduce(
         (a, b) => (Math.abs(b - y) < Math.abs(a - y) ? b : a),
         ys[0],
