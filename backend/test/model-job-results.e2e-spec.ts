@@ -177,7 +177,7 @@ describe('자연어 3D 결과 등록·미리보기 (e2e)', () => {
     });
     // 작업 결과 키를 그대로 가리키지 않는다(파일을 지워도 작업 결과는 남는다)
     expect(file!.storageKey).toMatch(/^files\/[0-9a-f]{32}\.stl$/);
-    expect(storage.objects.get(file!.storageKey!)?.sizeBytes).toBe(PRINT_BYTES);
+    expect(storage.objects.get(file!.storageKey!)?.sizeBytes).toBe(PRINT_BYTES); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
     expect(storage.objects.has(resultKey)).toBe(true);
 
     const [analysis] = await context.db
@@ -324,7 +324,7 @@ describe('자연어 3D 결과 등록·미리보기 (e2e)', () => {
           .update(s.uploadedFiles)
           .set({ originalName: source })
           .where(
-            eq(s.uploadedFiles.id, (await jobRow(job.jobId)).sourceFileId!),
+            eq(s.uploadedFiles.id, (await jobRow(job.jobId)).sourceFileId!), // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
           );
         const longEdit = modelJobAcceptedSchema.parse(
           (await accept(owner, job.jobId).expect(200)).body,

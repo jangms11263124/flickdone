@@ -174,7 +174,7 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
     );
 
     // 워커가 재분석 결과를 저장한 상태를 만든다.
-    const { analysis } = await measured(context, f.files[0]!);
+    const { analysis } = await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const after = await detail();
     expect(after.reasons).toEqual(before.reasons);
     expect(after.revision).toEqual(before.revision);
@@ -221,7 +221,7 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
       status: 'ADJUSTED',
       quote: { quoteNo: f.quoteNo, status: 'QUOTED' },
     });
-    const expires = new Date(body.quote.expiresAt!).getTime();
+    const expires = new Date(body.quote.expiresAt!).getTime(); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
     expect(Math.abs(expires - (Date.now() + 14 * DAY))).toBeLessThan(60_000);
 
     const [revision] = await context.db
@@ -266,7 +266,7 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
       itemsTotalKrw: itemsTotal,
       totalKrw: total,
       vatKrw: Math.round(total * 0.1),
-      leadTimeBusinessDays: Math.max(engine!.leadTimeBusinessDays!, 7),
+      leadTimeBusinessDays: Math.max(engine!.leadTimeBusinessDays!, 7), // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
     });
 
     expect(await quoteOf(f.quote.id)).toMatchObject({
@@ -290,7 +290,7 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
     });
     const mail = await context.app
       .get(NotificationSender)
-      .render(notification!);
+      .render(notification!); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
     expect(mail?.text).toContain(`사유: ${reason}`);
     expect(mail?.text).toContain(
       `${(total + Math.round(total * 0.1)).toLocaleString('ko-KR')}원`,
@@ -421,9 +421,9 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
       adjust(f.taskId, { items: [], reason }),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
-    expect(code(results.find((r) => r.status === 409)!)).toBe(
-      'REVIEW_ALREADY_RESOLVED',
-    );
+    expect(
+      code(results.find((r) => r.status === 409)! /* NOSONAR 빼면 tsc 오류 */),
+    ).toBe('REVIEW_ALREADY_RESOLVED');
     expect(await revisionCount(f.quote.id)).toBe(2);
     // 수량 100이어도(QUANTITY_LIMIT) 검토 사유를 다시 보지 않고 엔진 가격으로 확정
     expect((await revisionItems(f.quote.id, 2))[0]).toMatchObject({
@@ -588,13 +588,17 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
     expect((await taskOf(f.taskId)).status).toBe('OPEN');
 
     // 수리에 실패했지만 mm 출력 파일을 만든 결과 → 그 결과가 출력 파일을 정한다 (ERD 4.10)
-    const { analysis } = await measured(context, second!, {
-      unit: 'INCH',
-      repairStatus: 'FAILED',
-      measuredTarget: 'ORIGINAL',
-      isWatertight: false,
-      outputStorageKey: `out/${second!.id}.stl`,
-    });
+    const { analysis } = await measured(
+      context,
+      second! /* NOSONAR 빼면 tsc 오류 */,
+      {
+        unit: 'INCH',
+        repairStatus: 'FAILED',
+        measuredTarget: 'ORIGINAL',
+        isWatertight: false,
+        outputStorageKey: `out/${second!.id}.stl`,
+      },
+    );
     await adjust(f.taskId, body).expect(200);
     const [, item] = await revisionItems(f.quote.id, 2);
     expect(item).toMatchObject({

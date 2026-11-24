@@ -3,13 +3,10 @@ import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { quoteResponseSchema } from '../src/ai/quote-intake.schema';
 import * as s from '../src/db/schema';
-import { writePolicySnapshot } from '../src/db/seed/import-policy';
-import { ShapeEmbeddingProvider } from '../src/quotes/quote-rag.service';
 import {
   createOrderAuthHarness,
   registerAndLogin,
 } from './support/order-auth.fixture';
-import { samplePricingPolicy } from './support/pricing-policy.sample';
 import {
   measured,
   quoteFixture,
@@ -17,6 +14,10 @@ import {
   quoteResult,
   type QuoteFixture,
 } from './support/quote-calculation.fixture';
+import {
+  createPricedHarness,
+  withFixedEmbedding,
+} from './support/priced-harness';
 
 /** S15P31D110-276 접수 응답의 붙은 사양서 (specFile). interpreted는 견적 받기의 키워드 검토 판정과 같다 */
 let context: Awaited<ReturnType<typeof createOrderAuthHarness>>;
@@ -74,19 +75,7 @@ const interpretLog = (
 
 describe('276 접수 응답의 붙은 사양서', () => {
   beforeAll(async () => {
-    context = await createOrderAuthHarness((builder) =>
-      builder.overrideProvider(ShapeEmbeddingProvider).useValue({
-        embeddingVersion: 'quote-test-v1',
-        embedShape: () =>
-          Promise.resolve({
-            vector: [1, 0],
-            embeddingVersion: 'quote-test-v1',
-          }),
-      }),
-    );
-    await context.db.transaction((tx) =>
-      writePolicySnapshot(tx, samplePricingPolicy, {}),
-    );
+    context = await createPricedHarness(withFixedEmbedding);
   }, 30000);
   afterAll(async () => {
     await context?.close();
@@ -169,7 +158,7 @@ describe('276 접수 응답의 붙은 사양서', () => {
 
   it('사양서를 읽지 못해도 견적 받기는 사양서 때문에 운영자 확인으로 가지 않는다 (2차 QA 39)', async () => {
     const f = await quoteFixture(context, 1, { quantity: 1 });
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const spec = await specDoc(f);
     // 저장소에 원본이 없어 전용 파싱은 UNREADABLE이다
     const attached = intake(

@@ -333,9 +333,7 @@ describeIfDb('MES 상태 보고 (e2e)', () => {
       201,
     );
     // 재제작 안내 알림에 새 예상 납기가 들어간다
-    const [rollbackEvent] = (await events(f.orderId)).filter(
-      (e) => e.isRollback,
-    );
+    const rollbackEvent = (await events(f.orderId)).find((e) => e.isRollback);
     const dueDate = rollbackEvent!.remakeDueDate!.toISOString().slice(0, 10);
     const [notice] = await context.db
       .select()
@@ -346,9 +344,9 @@ describeIfDb('MES 상태 보고 (e2e)', () => {
           eq(s.notifications.template, 'ORDER_REMAKE_CHARGE'),
         ),
       );
-    expect((await renderMail(context.db, notice!))?.text).toContain(
-      `새 예상 납기: ${dueDate}`,
-    );
+    expect(
+      (await renderMail(context.db, notice! /* NOSONAR 빼면 tsc 오류 */))?.text,
+    ).toContain(`새 예상 납기: ${dueDate}`);
     const unpaid = await report(f.orderNo, {
       toStatus: 'PRINTING',
       occurredAt: at(1),

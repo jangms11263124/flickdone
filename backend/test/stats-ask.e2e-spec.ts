@@ -56,7 +56,7 @@ const error = (body: unknown, code: string, details?: object) =>
   });
 /** 시험 DB에 같은 계정으로 접속하는 주소 (계정만 바꿈) */
 const asUser = (user: string, secret: string) => {
-  const url = new URL(process.env.DATABASE_URL!);
+  const url = new URL(process.env.DATABASE_URL!); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
   url.username = user;
   url.password = secret;
   return url.toString();

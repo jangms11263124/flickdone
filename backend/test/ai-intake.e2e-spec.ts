@@ -154,6 +154,111 @@ function interpret(token: string, quoteNo: string, text = '투명 레진 2개') 
     .send({ text });
 }
 
+/** 견적에 사양서를 붙인다 (고객 PATCH, 200) */
+function patchSpec(token: string, quoteNo: string, specId: string) {
+  return request(app.getHttpServer())
+    .patch(`/api/v1/quotes/${quoteNo}`)
+    .auth(token, { type: 'bearer' })
+    .send({ specFileId: specId })
+    .expect(200);
+}
+
+/** 사양서 전사(가짜 VLM) 결과를 정한다 */
+function transcribeAs(rawOutput: string) {
+  transcribe.mockResolvedValue({ rawOutput, model: 'fake-vlm', latencyMs: 4 });
+}
+
+/** 다음 해석의 모델 응답을 붙잡는다. began은 모델이 불린 뒤, release()는 응답을 돌려준다 */
+function holdNextCompletion() {
+  let release: () => void = () => {};
+  let started: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const began = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  complete.mockImplementationOnce(async (input) => {
+    started();
+    await gate;
+    return output(extract(input));
+  });
+  return { began, release: () => release() };
+}
+
+/** 견적의 운영자 검토 작업 */
+async function reviewTasksOf(quoteNo: string) {
+  const [quote] = await context.db
+    .select()
+    .from(s.quotes)
+    .where(eq(s.quotes.quoteNo, quoteNo));
+  return context.db
+    .select()
+    .from(s.reviewTasks)
+    .where(eq(s.reviewTasks.quoteId, fixtureValue(quote).id));
+}
+
+/** 첫 모델 파일을 저장소에 두고 측정한 뒤, 검토 확인과 함께 견적을 받는다 (201) */
+async function finalizeWithStoredModel(f: Awaited<ReturnType<typeof fixture>>) {
+  const [file] = await context.db
+    .select()
+    .from(s.uploadedFiles)
+    .where(eq(s.uploadedFiles.id, fixtureValue(f.files[0]).id));
+  if (!file) throw new Error('시험 파일 누락');
+  const modelKey = `files/${file.id}.stl`;
+  await context.db
+    .update(s.uploadedFiles)
+    .set({ storageKey: modelKey, sizeBytes: 84 })
+    .where(eq(s.uploadedFiles.id, file.id));
+  storage.put(modelKey, 84, 'model/stl', Buffer.alloc(84));
+  await measured(context, file);
+  return request(app.getHttpServer())
+    .post(`/api/v1/quotes/${f.quote.quoteNo}/finalize`)
+    .auth(f.token, { type: 'bearer' })
+    .send({ acceptReview: true })
+    .expect(201);
+}
+
+/** 저장소에 원본을 둔 사양서 파일 (PNG는 변환 없이 1쪽) */
+async function specFile(ownerId: string, bytes = PNG_SPEC) {
+  const id = randomUUID();
+  const publicId = `fil_${id.slice(0, 18)}`;
+  const storageKey = `files/${id}.png`;
+  await context.db.insert(s.uploadedFiles).values({
+    id,
+    publicId,
+    ownerId,
+    kind: 'SPEC_DOC',
+    format: 'PNG',
+    unit: 'MM',
+    status: 'UPLOADED',
+    uploadKey: `test/${id}`,
+    storageKey,
+    originalName: '사양서.png',
+    sizeBytes: bytes.length,
+  });
+  storage.put(storageKey, bytes.length, 'image/png', bytes);
+  return { id, publicId };
+}
+
+async function modelFile(ownerId: string, originalName: string) {
+  const id = randomUUID();
+  const publicId = `fil_${id.slice(0, 18)}`;
+  await context.db.insert(s.uploadedFiles).values({
+    id,
+    publicId,
+    ownerId,
+    kind: 'MODEL',
+    format: 'STL',
+    unit: 'MM',
+    status: 'UPLOADED',
+    uploadKey: `test/${id}`,
+    storageKey: `files/${id}`,
+    originalName,
+  });
+  return { id, publicId };
+}
+
 describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음)', () => {
   beforeAll(async () => {
     context = await createLocalTestDatabase();
@@ -660,17 +765,9 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       bboxZMm: '10.000',
     });
     const spec = await specFile(f.id);
-    await request(app.getHttpServer())
-      .patch(`/api/v1/quotes/${f.quote.quoteNo}`)
-      .auth(f.token, { type: 'bearer' })
-      .send({ specFileId: spec.publicId })
-      .expect(200);
+    await patchSpec(f.token, f.quote.quoteNo, spec.publicId);
     // 41번 전이라면 다른 크기(축마다 ±10% 밖)로 운영자 확인에 갔을 값
-    transcribe.mockResolvedValue({
-      rawOutput: '크기 X 300mm Y 10mm Z 10mm',
-      model: 'fake-vlm',
-      latencyMs: 4,
-    });
+    transcribeAs('크기 X 300mm Y 10mm Z 10mm');
     const reply = interpretResponseSchema.parse(
       (await interpret(f.token, f.quote.quoteNo).expect(200)).body,
     );
@@ -722,19 +819,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
 
   it('동일 견적의 중복 해석은 막고, 모델 대기 중 고객 수정은 잠금 없이 저장한다', async () => {
     const f = await fixture();
-    let release: () => void = () => {};
-    let started: () => void = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const began = new Promise<void>((resolve) => {
-      started = resolve;
-    });
-    complete.mockImplementationOnce(async (input) => {
-      started();
-      await gate;
-      return output(extract(input));
-    });
+    const { began, release } = holdNextCompletion();
     const pending = interpret(f.token, f.quote.quoteNo).then(
       (response) => response,
     );
@@ -783,19 +868,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
 
   it('진행 중 판정 시간을 넘긴 회차는 다음 해석이 포기로 닫고, 늦게 끝난 첫 결과는 그 기록을 덮지 않는다 (MR !148 P3)', async () => {
     const f = await fixture();
-    let release: () => void = () => {};
-    let started: () => void = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const began = new Promise<void>((resolve) => {
-      started = resolve;
-    });
-    complete.mockImplementationOnce(async (input) => {
-      started();
-      await gate;
-      return output(extract(input));
-    });
+    const { began, release } = holdNextCompletion();
     const first = interpret(f.token, f.quote.quoteNo).then((r) => r);
     await began;
     const [quote] = await context.db
@@ -1045,28 +1118,6 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .expect(400);
   });
 
-  /** 저장소에 원본을 둔 사양서 파일 (PNG는 변환 없이 1쪽) */
-  async function specFile(ownerId: string, bytes = PNG_SPEC) {
-    const id = randomUUID();
-    const publicId = `fil_${id.slice(0, 18)}`;
-    const storageKey = `files/${id}.png`;
-    await context.db.insert(s.uploadedFiles).values({
-      id,
-      publicId,
-      ownerId,
-      kind: 'SPEC_DOC',
-      format: 'PNG',
-      unit: 'MM',
-      status: 'UPLOADED',
-      uploadKey: `test/${id}`,
-      storageKey,
-      originalName: '사양서.png',
-      sizeBytes: bytes.length,
-    });
-    storage.put(storageKey, bytes.length, 'image/png', bytes);
-    return { id, publicId };
-  }
-
   it.each([
     ['용도: 의료 기기', '의료', 'KEYWORD'],
     ['용도: 총기 부품', '총기', 'PROHIBITED_KEYWORD'],
@@ -1077,11 +1128,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
         current: { materialCode: 'CLEAR', quantity: 2, finishCodes: [] },
       });
       const spec = await specFile(f.id);
-      await request(app.getHttpServer())
-        .patch(`/api/v1/quotes/${f.quote.quoteNo}`)
-        .auth(f.token, { type: 'bearer' })
-        .send({ specFileId: spec.publicId })
-        .expect(200);
+      await patchSpec(f.token, f.quote.quoteNo, spec.publicId);
       transcribe.mockResolvedValue({
         rawOutput: text,
         model: 'fake-vlm',
@@ -1100,32 +1147,9 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       expect(reply.needsReview).toBe(true);
       expect(reply.specUnreviewed).toBe(false);
       expect(reply.manualInputRequired).toBe(false);
-      const [file] = await context.db
-        .select()
-        .from(s.uploadedFiles)
-        .where(eq(s.uploadedFiles.id, f.files[0]!.id));
-      if (!file) throw new Error('시험 파일 누락');
-      const modelKey = `files/${file.id}.stl`;
-      await context.db
-        .update(s.uploadedFiles)
-        .set({ storageKey: modelKey, sizeBytes: 84 })
-        .where(eq(s.uploadedFiles.id, file.id));
-      storage.put(modelKey, 84, 'model/stl', Buffer.alloc(84));
-      await measured(context, file);
-      const response = await request(app.getHttpServer())
-        .post(`/api/v1/quotes/${f.quote.quoteNo}/finalize`)
-        .auth(f.token, { type: 'bearer' })
-        .send({ acceptReview: true })
-        .expect(201);
+      const response = await finalizeWithStoredModel(f);
       expect(response.body).toMatchObject({ status: 'IN_REVIEW' });
-      const [quote] = await context.db
-        .select()
-        .from(s.quotes)
-        .where(eq(s.quotes.quoteNo, f.quote.quoteNo));
-      const [task] = await context.db
-        .select()
-        .from(s.reviewTasks)
-        .where(eq(s.reviewTasks.quoteId, quote!.id));
+      const [task] = await reviewTasksOf(f.quote.quoteNo);
       expect(task?.reasons).toEqual(
         expect.arrayContaining([expect.objectContaining({ code: reason })]),
       );
@@ -1135,33 +1159,8 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
   /** 사양서 전용 파싱(2차 QA 39)이 읽을 글자 PDF 쪽 글을 정한다 */
   const specText = (...pages: string[]) =>
     extractText.mockResolvedValue({ status: 'TEXT', format: 'PDF', pages });
-  async function modelFile(ownerId: string, originalName: string) {
-    const id = randomUUID();
-    const publicId = `fil_${id.slice(0, 18)}`;
-    await context.db.insert(s.uploadedFiles).values({
-      id,
-      publicId,
-      ownerId,
-      kind: 'MODEL',
-      format: 'STL',
-      unit: 'MM',
-      status: 'UPLOADED',
-      uploadKey: `test/${id}`,
-      storageKey: `files/${id}`,
-      originalName,
-    });
-    return { id, publicId };
-  }
   const attachSpec = async (token: string, quoteNo: string, specId: string) =>
-    quoteResponseSchema.parse(
-      (
-        await request(app.getHttpServer())
-          .patch(`/api/v1/quotes/${quoteNo}`)
-          .auth(token, { type: 'bearer' })
-          .send({ specFileId: specId })
-          .expect(200)
-      ).body,
-    );
+    quoteResponseSchema.parse((await patchSpec(token, quoteNo, specId)).body);
 
   it('글자 PDF 사양서를 붙이면 파일 이름별로 조건 · 희망 수령일을 덮어쓰고, 뒤에 넣은 품목 · 바꾼 파일에도 그 이름의 값을 넣는다 (2차 QA 39)', async () => {
     const f = await fixture({
@@ -1303,31 +1302,8 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       });
       expect(attached.specFile?.interpreted).toBe(true);
       expect(attached.needsReview).toBe(false);
-      const [file] = await context.db
-        .select()
-        .from(s.uploadedFiles)
-        .where(eq(s.uploadedFiles.id, f.files[0]!.id));
-      if (!file) throw new Error('시험 파일 누락');
-      const modelKey = `files/${file.id}.stl`;
-      await context.db
-        .update(s.uploadedFiles)
-        .set({ storageKey: modelKey, sizeBytes: 84 })
-        .where(eq(s.uploadedFiles.id, file.id));
-      storage.put(modelKey, 84, 'model/stl', Buffer.alloc(84));
-      await measured(context, file);
-      await request(app.getHttpServer())
-        .post(`/api/v1/quotes/${f.quote.quoteNo}/finalize`)
-        .auth(f.token, { type: 'bearer' })
-        .send({ acceptReview: true })
-        .expect(201);
-      const [quote] = await context.db
-        .select()
-        .from(s.quotes)
-        .where(eq(s.quotes.quoteNo, f.quote.quoteNo));
-      const tasks = await context.db
-        .select()
-        .from(s.reviewTasks)
-        .where(eq(s.reviewTasks.quoteId, quote!.id));
+      await finalizeWithStoredModel(f);
+      const tasks = await reviewTasksOf(f.quote.quoteNo);
       const codes = tasks.flatMap((task) =>
         (task.reasons as { code: string }[]).map((reason) => reason.code),
       );
@@ -1394,23 +1370,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
           result: { ...log!.result, questions: ['장식품의 크기를 알려주세요'] },
         })
         .where(eq(s.aiCallLogs.id, log!.id));
-      const [file] = await context.db
-        .select()
-        .from(s.uploadedFiles)
-        .where(eq(s.uploadedFiles.id, f.files[0]!.id));
-      if (!file) throw new Error('시험 파일 누락');
-      const modelKey = `files/${file.id}.stl`;
-      await context.db
-        .update(s.uploadedFiles)
-        .set({ storageKey: modelKey, sizeBytes: 84 })
-        .where(eq(s.uploadedFiles.id, file.id));
-      storage.put(modelKey, 84, 'model/stl', Buffer.alloc(84));
-      await measured(context, file);
-      await request(app.getHttpServer())
-        .post(`/api/v1/quotes/${f.quote.quoteNo}/finalize`)
-        .auth(f.token, { type: 'bearer' })
-        .send({ acceptReview: true })
-        .expect(201);
+      await finalizeWithStoredModel(f);
       // 견적 받기는 Qwen을 다시 부르지 않고 해석 기록의 판정을 읽는다
       expect(judge).toHaveBeenCalledTimes(1);
       const [task] = await context.db
@@ -1441,11 +1401,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       current: { materialCode: 'CLEAR', quantity: 2, finishCodes: [] },
     });
     const spec = await specFile(f.id);
-    await request(app.getHttpServer())
-      .patch(`/api/v1/quotes/${f.quote.quoteNo}`)
-      .auth(f.token, { type: 'bearer' })
-      .send({ specFileId: spec.publicId })
-      .expect(200);
+    await patchSpec(f.token, f.quote.quoteNo, spec.publicId);
     transcribe.mockResolvedValue({
       rawOutput: '용도: 식품과 직접 닿는 용기로 사용합니다',
       model: 'fake-vlm',
@@ -1465,31 +1421,8 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
     expect(judge.mock.calls[0]![0]).toHaveLength(2);
     // 해석 회차는 사양서의 식품을 남긴다(정상). 구멍은 견적 받기에 있었다
     expect(reply.flaggedKeywords).toEqual(['식품']);
-    const [file] = await context.db
-      .select()
-      .from(s.uploadedFiles)
-      .where(eq(s.uploadedFiles.id, f.files[0]!.id));
-    if (!file) throw new Error('시험 파일 누락');
-    const modelKey = `files/${file.id}.stl`;
-    await context.db
-      .update(s.uploadedFiles)
-      .set({ storageKey: modelKey, sizeBytes: 84 })
-      .where(eq(s.uploadedFiles.id, file.id));
-    storage.put(modelKey, 84, 'model/stl', Buffer.alloc(84));
-    await measured(context, file);
-    await request(app.getHttpServer())
-      .post(`/api/v1/quotes/${f.quote.quoteNo}/finalize`)
-      .auth(f.token, { type: 'bearer' })
-      .send({ acceptReview: true })
-      .expect(201);
-    const [quote] = await context.db
-      .select()
-      .from(s.quotes)
-      .where(eq(s.quotes.quoteNo, f.quote.quoteNo));
-    const [task] = await context.db
-      .select()
-      .from(s.reviewTasks)
-      .where(eq(s.reviewTasks.quoteId, quote!.id));
+    await finalizeWithStoredModel(f);
+    const [task] = await reviewTasksOf(f.quote.quoteNo);
     // needsReview로 AI_UNRESOLVED는 붙을 수 있다. 사유 KEYWORD가 있는지를 본다
     const reasons = (task?.reasons ?? []) as { code: string }[];
     expect(reasons.map((r) => r.code)).toContain('KEYWORD');
@@ -1502,11 +1435,7 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
       .update(s.uploadedFiles)
       .set({ sizeBytes: 60 * 1024 * 1024 })
       .where(eq(s.uploadedFiles.id, spec.id));
-    await request(app.getHttpServer())
-      .patch(`/api/v1/quotes/${f.quote.quoteNo}`)
-      .auth(f.token, { type: 'bearer' })
-      .send({ specFileId: spec.publicId })
-      .expect(200);
+    await patchSpec(f.token, f.quote.quoteNo, spec.publicId);
     const read = jest.spyOn(storage, 'read');
     try {
       const reply = interpretResponseSchema.parse(
@@ -1523,16 +1452,8 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
   it('사양서를 읽어 해석에 넘기고 사양서에만 있는 근거에 쪽 번호를 붙이며 다음 회차에는 다시 읽지 않는다', async () => {
     const f = await fixture();
     const spec = await specFile(f.id);
-    await request(app.getHttpServer())
-      .patch(`/api/v1/quotes/${f.quote.quoteNo}`)
-      .auth(f.token, { type: 'bearer' })
-      .send({ specFileId: spec.publicId })
-      .expect(200);
-    transcribe.mockResolvedValue({
-      rawOutput: '재질: 투명 레진\n수량: 3개\n담당 연락처 010-1234-5678',
-      model: 'fake-vlm',
-      latencyMs: 4,
-    });
+    await patchSpec(f.token, f.quote.quoteNo, spec.publicId);
+    transcribeAs('재질: 투명 레진\n수량: 3개\n담당 연락처 010-1234-5678');
     complete.mockImplementation((input) => {
       calls.push(structuredClone(input));
       const raw = extract(input);
@@ -1606,16 +1527,8 @@ describe('AI 접수 → 고객 PATCH → PostgreSQL (실제 모델 호출 없음
   it('전사가 쪽 구분과 맞지 않으면 한 번 다시 시도하고, 그래도 안 되면 읽지 못함으로 검토한다', async () => {
     const f = await fixture();
     const spec = await specFile(f.id);
-    await request(app.getHttpServer())
-      .patch(`/api/v1/quotes/${f.quote.quoteNo}`)
-      .auth(f.token, { type: 'bearer' })
-      .send({ specFileId: spec.publicId })
-      .expect(200);
-    transcribe.mockResolvedValue({
-      rawOutput: '===PAGE_2===\n엉뚱한 쪽',
-      model: 'fake-vlm',
-      latencyMs: 4,
-    });
+    await patchSpec(f.token, f.quote.quoteNo, spec.publicId);
+    transcribeAs('===PAGE_2===\n엉뚱한 쪽');
     const reply = interpretResponseSchema.parse(
       (await interpret(f.token, f.quote.quoteNo).expect(200)).body,
     );

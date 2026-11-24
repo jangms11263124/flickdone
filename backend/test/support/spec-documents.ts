@@ -2,17 +2,16 @@
 
 /** 글자 한 줄이 있는 n쪽짜리 최소 PDF (xref 위치를 직접 계산한다) */
 export function samplePdf(pages: string[]): Buffer {
-  const objects: string[] = [];
   const kids = pages.map((_, index) => `${4 + index * 2} 0 R`).join(' ');
-  objects.push('<< /Type /Catalog /Pages 2 0 R >>');
-  objects.push(`<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
-  objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  const objects: string[] = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
   for (const [index, text] of pages.entries()) {
     const stream = `BT /F1 24 Tf 72 720 Td (${text}) Tj ET`;
     objects.push(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + index * 2} 0 R >>`,
-    );
-    objects.push(
       `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
     );
   }

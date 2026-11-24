@@ -28,6 +28,18 @@ import {
  */
 const describeIfDb = process.env.DATABASE_URL ? describe : describe.skip;
 
+function expectPdf(res: request.Response, fileName: string) {
+  expect(res.status).toBe(200);
+  expect(res.headers['content-type']).toBe('application/pdf');
+  expect(res.headers['content-disposition']).toBe(
+    `attachment; filename="${fileName}"`,
+  );
+  expect(res.headers['cache-control']).toBe('no-store');
+  const text = (res.body as Buffer).toString('latin1');
+  expect(text.startsWith('%PDF-')).toBe(true);
+  expect(text).toMatch(/\/BaseFont \/[A-Z]{6}\+NanumGothic\b/);
+}
+
 describeIfDb('견적서·주문서 PDF (e2e)', () => {
   let harness: OrderAuthHarness;
   let customer: OrderLogin;
@@ -73,21 +85,10 @@ describeIfDb('견적서·주문서 PDF (e2e)', () => {
   };
   const error = (res: request.Response) =>
     (JSON.parse((res.body as Buffer).toString('utf8')) as ErrorBody).error;
-  function expectPdf(res: request.Response, fileName: string) {
-    expect(res.status).toBe(200);
-    expect(res.headers['content-type']).toBe('application/pdf');
-    expect(res.headers['content-disposition']).toBe(
-      `attachment; filename="${fileName}"`,
-    );
-    expect(res.headers['cache-control']).toBe('no-store');
-    const text = (res.body as Buffer).toString('latin1');
-    expect(text.startsWith('%PDF-')).toBe(true);
-    expect(text).toMatch(/\/BaseFont \/[A-Z]{6}\+NanumGothic\b/);
-  }
   /** 수량 100 이상은 운영자 검토(IN_REVIEW)로 간다 (quote-calculation e2e) */
   async function finalized(quantity = 50) {
     const f = await quoteFixture(harness, 1, { quantity });
-    await measured(harness, f.files[0]!);
+    await measured(harness, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const { status } = quoteResult(
       (
         await quoteRequest(

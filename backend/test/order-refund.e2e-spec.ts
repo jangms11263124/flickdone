@@ -1,6 +1,7 @@
 import {
   createOrderPaymentTestTools,
   expectPaymentError as expectError,
+  invalidAmountAndMethodBodies,
   orderPaymentMutationContractTests,
 } from './support/order-payment-test';
 import { randomUUID } from 'node:crypto';
@@ -171,34 +172,16 @@ describe('Jira 148 전액 수동 환불 — 실제 JWT·결제·취소·PostgreS
 
   it.each([29699, 29701, 27000])(
     '시나리오 10: 실제 결제액과 다른 %i원은 거절하고 같은 키로 수정할 수 있다',
-    async (amountKrw) => {
-      const f = await fixture();
-      const before = await state(f);
-      const key = randomUUID();
-      expectError(
-        await send(f, { ...body(), amountKrw }, key),
-        400,
-        'PAYMENT_AMOUNT_MISMATCH',
-      );
-      expect(await state(f)).toEqual(before);
-      expect(await keyRows(f, key)).toEqual([]);
-      await send(f, body(), key).expect(201);
-    },
+    async (amountKrw) =>
+      tools.expectAmountMismatch(
+        await fixture(),
+        { ...body(), amountKrw },
+        body(),
+      ),
   );
 
   it.each([
-    [],
-    {},
-    { ...body(), amountKrw: 0 },
-    { ...body(), amountKrw: -1 },
-    { ...body(), amountKrw: 29700.5 },
-    { ...body(), amountKrw: '29700' },
-    { ...body(), amountKrw: Number.MAX_SAFE_INTEGER + 1 },
-    { ...body(), amountKrw: null },
-    { ...body(), method: '' },
-    { ...body(), method: '   ' },
-    { ...body(), method: 'X'.repeat(41) },
-    { ...body(), method: null },
+    ...invalidAmountAndMethodBodies(body()),
     { ...body(), refundedAt: 'not-a-date' },
     { ...body(), refundedAt: '2026-02-30T01:30:00Z' },
     { ...body(), refundedAt: '2026-10-23T02:30:00' },
@@ -206,45 +189,25 @@ describe('Jira 148 전액 수동 환불 — 실제 JWT·결제·취소·PostgreS
     { ...body(), memo: 123 },
   ])(
     '잘못된 본문 %j는 환불을 저장하지 않고 형식 오류만 재생한다',
-    async (command) => {
-      const f = await fixture();
-      const before = await state(f);
-      const key = randomUUID();
-      const first = await send(f, command, key);
-      expectError(first, 400, 'VALIDATION_FAILED');
-      const replay = await send(f, command, key);
-      expect(replay.body).toEqual(first.body);
-      expect(replay.headers['idempotent-replayed']).toBe('true');
-      expect(await state(f)).toEqual(before);
-      expectError(await send(f, body(), key), 409, 'IDEMPOTENCY_KEY_REUSED');
-    },
+    async (command) =>
+      tools.expectInvalidBodyReplayed(await fixture(), command, body()),
   );
 
   it.each([null, false, 0, ''])(
     'JSON 원시값 %j는 멱등성 기록도 남기지 않는다',
-    async (command) => {
-      const f = await fixture();
-      const before = await state(f);
-      const key = randomUUID();
-      expectError(await send(f, command, key), 400, 'VALIDATION_FAILED');
-      expect(await state(f)).toEqual(before);
-      expect(await keyRows(f, key)).toEqual([]);
-      await send(f, body(), key).expect(201);
-    },
+    async (command) =>
+      tools.expectRawJsonRejected(await fixture(), command, body()),
   );
 
   it.each(['UNPAID', 'PAID', 'REFUNDED'] as const)(
     '%s 주문은 환불 대기가 아니므로 거절한다',
-    async (paymentStatus) => {
-      const f = await fixture();
-      await context.db
-        .update(s.orders)
-        .set({ paymentStatus })
-        .where(eq(s.orders.id, f.orderId));
-      const before = await state(f);
-      expectError(await send(f, body()), 409, 'REFUND_NOT_PENDING');
-      expect(await state(f)).toEqual(before);
-    },
+    async (paymentStatus) =>
+      tools.expectPaymentStatusRejected(
+        await fixture(),
+        paymentStatus,
+        body(),
+        'REFUND_NOT_PENDING',
+      ),
   );
 
   it('같은 키는 재생, 다른 본문은 충돌, 다른 키·키 생략도 재환불할 수 없다', async () => {

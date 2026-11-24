@@ -7,14 +7,12 @@ import { GUEST_COOKIE } from '../src/auth/guest-session';
 import type { ErrorBody } from '../src/common/api-error';
 import { uuidv7 } from '../src/common/uuid';
 import * as s from '../src/db/schema';
-import { writePolicySnapshot } from '../src/db/seed/import-policy';
 import { quoteListResponseSchema } from '../src/quotes/quote.schema';
 import {
-  createOrderAuthHarness,
   registerAndLogin,
   type OrderAuthHarness,
 } from './support/order-auth.fixture';
-import { samplePricingPolicy } from './support/pricing-policy.sample';
+import { createPricedHarness, activePolicyId } from './support/priced-harness';
 
 const describeIfDb = process.env.DATABASE_URL ? describe : describe.skip;
 
@@ -35,15 +33,8 @@ describeIfDb('견적 목록 API (e2e)', () => {
   let sequence = 0;
 
   beforeAll(async () => {
-    harness = await createOrderAuthHarness();
-    await harness.db.transaction((tx) =>
-      writePolicySnapshot(tx, samplePricingPolicy, {}),
-    );
-    const [policy] = await harness.db
-      .select({ id: s.pricingPolicies.id })
-      .from(s.pricingPolicies)
-      .where(eq(s.pricingPolicies.status, 'ACTIVE'));
-    policyId = policy!.id;
+    harness = await createPricedHarness();
+    policyId = await activePolicyId(harness);
   }, 60_000);
   afterAll(() => harness?.close());
   beforeEach(() => harness.db.execute(sql`DELETE FROM rate_limit_counters`));

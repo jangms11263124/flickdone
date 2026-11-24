@@ -68,7 +68,7 @@ describeWorker('173 GPU Pull → 212 CPU → 고객 결과 (모델만 대역)', 
 
   function run(args: string[]): Promise<void> {
     return new Promise((accept, reject) => {
-      const child = spawn(python!, args, {
+      const child = spawn(python! /* NOSONAR 빼면 tsc 오류 */, args, {
         cwd: resolve(__dirname, '../worker'),
         env: {
           ...process.env,

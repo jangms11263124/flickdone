@@ -35,6 +35,18 @@ const python = process.env.WORKER_TEST_PYTHON;
 const describeWorker =
   python && process.env.DATABASE_URL ? describe : describe.skip;
 
+/** 스크립트가 있으면 그것을, nl3d_worker는 RSS 관찰 래퍼를, 나머지는 모듈을 한 번 실행한다 */
+function workerArgs(
+  module: string,
+  script: string | undefined,
+  observed: string,
+) {
+  if (script) return ['-c', script];
+  if (module === 'nl3d_worker')
+    return ['-c', observed, '--mode', 'local', '--once'];
+  return ['-m', module, '--mode', 'local', '--once'];
+}
+
 describeWorker('212 CPU 발행·실제 Python 워커·고객 조회', () => {
   jest.setTimeout(120_000);
   let context: OrderAuthHarness;
@@ -73,12 +85,8 @@ describeWorker('212 CPU 발행·실제 Python 워커·고객 조회', () => {
     return new Promise<number>((accept, reject) => {
       let peakRss = 0;
       let stdout = '';
-      const args = script
-        ? ['-c', script]
-        : module === 'nl3d_worker'
-          ? ['-c', observed, '--mode', 'local', '--once']
-          : ['-m', module, '--mode', 'local', '--once'];
-      const child = spawn(python!, args, {
+      const args = workerArgs(module, script, observed);
+      const child = spawn(python! /* NOSONAR 빼면 tsc 오류 */, args, {
         cwd: resolve(__dirname, '../worker'),
         env: {
           ...process.env,

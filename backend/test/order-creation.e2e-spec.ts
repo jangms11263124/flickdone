@@ -952,7 +952,7 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
     for (const response of responses.filter((r) => r.status !== 201))
       expectError(response, 409, 'IDEMPOTENCY_KEY_IN_PROGRESS');
     const created = responses.filter((r) => r.status === 201);
-    const [first] = created.filter(
+    const first = created.find(
       (r) => r.headers['idempotent-replayed'] === undefined,
     );
     expect(first).toBeDefined();

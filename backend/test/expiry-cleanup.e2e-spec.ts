@@ -1,7 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { eq, sql, type SQL } from 'drizzle-orm';
 import type { PoolClient } from 'pg';
-import { sha256Hex } from '../src/auth/auth-crypto';
 import { RateLimitService } from '../src/auth/rate-limit.service';
 import { RecordCleanup } from '../src/auth/record-cleanup';
 import type { ApiError } from '../src/common/api-error';
@@ -18,6 +17,8 @@ import {
   createOrderAuthHarness,
   type OrderAuthHarness,
 } from './support/order-auth.fixture';
+import { createGuestSession, listenTo } from './support/db-events';
+import { byCodeUnit } from './support/compare';
 
 /**
  * -188 동작표: 견적 만료 작업 (docs/erd.md 4.17)·기한 지난 기록 정리 (1.6·5.6·7.3).
@@ -41,21 +42,10 @@ describeIfDb('견적 만료·기록 정리 작업 (e2e)', () => {
     harness = await createOrderAuthHarness();
     expiry = harness.app.get(QuoteExpiry);
     cleanup = harness.app.get(RecordCleanup);
-    const [session] = await harness.db
-      .insert(s.guestSessions)
-      .values({
-        id: uuidv7(),
-        tokenHash: sha256Hex(randomBytes(32).toString('base64url')),
-        expiresAt: new Date(Date.now() + 86_400_000),
-      })
-      .returning();
-    guestSessionId = session!.id;
-    listener = await harness.db.$client.connect();
-    listener.on('notification', (message) => {
-      if (message.channel === 'quote_events')
-        notified.push(message.payload ?? '');
-    });
-    await listener.query('LISTEN quote_events');
+    guestSessionId = await createGuestSession(harness);
+    listener = await listenTo(harness, 'quote_events', (payload) =>
+      notified.push(payload),
+    );
   }, 60_000);
   afterAll(async () => {
     listener?.release();
@@ -69,7 +59,7 @@ describeIfDb('견적 만료·기록 정리 작업 (e2e)', () => {
   /** 이 문장 전에 커밋된 알림은 이 왕복이 끝나기 전에 도착한다 */
   async function received(): Promise<string[]> {
     await listener.query('SELECT 1');
-    return [...notified].sort();
+    return [...notified].sort(byCodeUnit);
   }
 
   /** 견적 행만 만든다 (만료 작업은 상태·기한만 본다) */
@@ -115,10 +105,14 @@ describeIfDb('견적 만료·기록 정리 작업 (e2e)', () => {
       }
       for (const q of [future, ...others])
         expect(await quoteRow(q.id)).toEqual(q);
-      expect(await received()).toEqual([past.quoteNo, none.quoteNo].sort());
+      expect(await received()).toEqual(
+        [past.quoteNo, none.quoteNo].sort(byCodeUnit),
+      );
 
       expect(await expiry.runOnce()).toBe(0);
-      expect(await received()).toEqual([past.quoteNo, none.quoteNo].sort());
+      expect(await received()).toEqual(
+        [past.quoteNo, none.quoteNo].sort(byCodeUnit),
+      );
     });
 
     it('5: 다른 요청이 잠근 견적은 건너뛰고 다음 회차에 만료한다', async () => {

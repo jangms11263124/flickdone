@@ -149,7 +149,7 @@ describeDb('173 서비스 토큰 발급·폐기와 실제 인증', () => {
         child.on('close', (code) => accept({ code, stdout }));
       });
     }
-    const database = new URL(process.env.DATABASE_URL!).pathname.slice(1);
+    const database = new URL(process.env.DATABASE_URL!).pathname.slice(1); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
     const result = await run([
       'issue',
       '--name',

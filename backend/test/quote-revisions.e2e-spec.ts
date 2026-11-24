@@ -3,7 +3,6 @@ import { and, count, eq, isNull } from 'drizzle-orm';
 import request from 'supertest';
 import { sha256Hex } from '../src/auth/auth-crypto';
 import * as s from '../src/db/schema';
-import { writePolicySnapshot } from '../src/db/seed/import-policy';
 import { ShapeEmbeddingProvider } from '../src/quotes/quote-rag.service';
 import {
   revisionDetailSchema,
@@ -13,7 +12,6 @@ import {
   createOrderAuthHarness,
   registerAndLogin,
 } from './support/order-auth.fixture';
-import { samplePricingPolicy } from './support/pricing-policy.sample';
 import {
   measured,
   quoteFixture,
@@ -21,6 +19,7 @@ import {
   quoteResult,
   type QuoteFixture,
 } from './support/quote-calculation.fixture';
+import { createPricedHarness } from './support/priced-harness';
 
 /** S15P31D110-202 옵션 변경(POST /quotes/{quoteNo}/revisions)·리비전 조회 (docs/api.md 5장, ERD 4.16) */
 let context: Awaited<ReturnType<typeof createOrderAuthHarness>>;
@@ -152,11 +151,8 @@ async function asGuest(f: QuoteFixture) {
 
 describe('202 옵션 변경·리비전 조회', () => {
   beforeAll(async () => {
-    context = await createOrderAuthHarness((builder) =>
+    context = await createPricedHarness((builder) =>
       builder.overrideProvider(ShapeEmbeddingProvider).useValue(provider),
-    );
-    await context.db.transaction((tx) =>
-      writePolicySnapshot(tx, samplePricingPolicy, {}),
     );
   }, 30000);
   afterAll(async () => {
@@ -192,9 +188,9 @@ describe('202 옵션 변경·리비전 조회', () => {
     );
     expect(result).toMatchObject({ status: 'QUOTED', revisionNo: 2 });
     expect(result.items.map((i) => i.options.quantity)).toEqual([2, 1]);
-    expect(new Date(result.expiresAt!).getTime()).toBeGreaterThan(
-      soon.getTime() + 13 * 86400000,
-    );
+    expect(
+      new Date(result.expiresAt! /* NOSONAR 빼면 tsc 오류 */).getTime(),
+    ).toBeGreaterThan(soon.getTime() + 13 * 86400000);
     expect(await revisionCount(f.quote.id)).toBe(2);
     const old = await context.db
       .select()

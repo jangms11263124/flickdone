@@ -30,7 +30,7 @@ const send = (customer: OrderLogin, body: unknown, key?: string) => {
   const pending = request(context.app.getHttpServer())
     .post('/api/v1/model-jobs')
     .set('Authorization', customer.authorization)
-    .send(body as object);
+    .send(body as object); // NOSONAR 단언을 빼면 tsc 오류(unknown은 send 인자가 될 수 없음)
   return key ? pending.set('Idempotency-Key', key) : pending;
 };
 /** 생성형 계획은 /interpret를 거친 것처럼 해석 ID를 붙여 보낸다 */
@@ -400,7 +400,7 @@ describe('자연어 3D 작업 API — 실제 인증·일회용 PostgreSQL, GPU·
               sizeBytes: 84,
               sha256: 'a'.repeat(64),
               key: 'model-jobs/x/result.stl',
-              path: '/tmp/work/result.stl',
+              path: '/work/jobs/x/result.stl',
             },
           ],
           mesh: {
@@ -421,7 +421,7 @@ describe('자연어 3D 작업 API — 실제 인증·일회용 PostgreSQL, GPU·
     };
     const text = JSON.stringify(body);
     expect(text).not.toContain('model-jobs/');
-    expect(text).not.toContain('/tmp/');
+    expect(text).not.toContain('/work/');
     expect(text).not.toContain('printable');
     expect(text).not.toContain('bakedKey');
     expect(job(body).result?.files).toEqual([

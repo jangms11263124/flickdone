@@ -36,6 +36,11 @@ import { binaryStl, cubeTriangles } from './support/stl-fixture';
 const describeIfDb = process.env.DATABASE_URL ? describe : describe.skip;
 const code = (res: { body: unknown }) => (res.body as ErrorBody).error.code;
 
+/** 작업 시작 1분 뒤 시각 */
+function minuteAfterStart(created: { startedAt: string | null }) {
+  return new Date(new Date(created.startedAt!).getTime() + 60_000); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
+}
+
 describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
   const storage = new FakeObjectStorage();
   const complete = jest.fn<
@@ -88,6 +93,28 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
       .post('/api/v1/model-jobs/interpret')
       .set('Authorization', who.authorization)
       .send({ text, sourceFileId: null });
+  /** 해석 응답의 계획을 크기 조정 없이(화면처럼) 그대로 접수한다 */
+  const submitPlan = (interpreted: request.Response, maxDimensionMm = 40) => {
+    const body = interpreted.body as {
+      interpretationId: string;
+      plan: { generative: unknown };
+    };
+    return http()
+      .post('/api/v1/model-jobs')
+      .set('Authorization', customer.authorization)
+      .send({
+        plan: { generative: body.plan.generative, operations: [] },
+        output: { maxDimensionMm },
+        interpretationId: body.interpretationId,
+      });
+  };
+  /** 고객 해석을 받아 바로 접수하고 202 응답의 작업을 돌려준다 */
+  async function interpretAndCreate() {
+    const interpreted = await interpret(customer).expect(200);
+    return modelJobResponseSchema.parse(
+      (await submitPlan(interpreted).expect(202)).body,
+    );
+  }
 
   /** model-url → 브라우저 PUT 흉내 → complete. 40×20×10mm 상자 */
   async function uploadModel() {
@@ -206,22 +233,8 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
     expect(complete).toHaveBeenCalledTimes(1);
 
     // 접수: 화면처럼 RESIZE를 빼고 크기를 고쳐 보내도 결과 크기는 모델 크기
-    const body = interpreted.body as {
-      interpretationId: string;
-      plan: { generative: unknown };
-    };
     const created = modelJobResponseSchema.parse(
-      (
-        await http()
-          .post('/api/v1/model-jobs')
-          .set('Authorization', customer.authorization)
-          .send({
-            plan: { generative: body.plan.generative, operations: [] },
-            output: { maxDimensionMm: 70 },
-            interpretationId: body.interpretationId,
-          })
-          .expect(202)
-      ).body,
+      (await submitPlan(interpreted, 70).expect(202)).body,
     );
     expect(created).toMatchObject({
       status: 'GPU_RUNNING',
@@ -240,7 +253,7 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
             .expect(200)
         ).body,
       );
-    const startedAt = new Date(created.startedAt!).getTime();
+    const startedAt = new Date(created.startedAt!).getTime(); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
     await demo.runOnce(new Date(startedAt + 5_000));
     expect(await job()).toMatchObject({
       status: 'GPU_RUNNING',
@@ -281,7 +294,7 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
       ).body,
     );
     expect(urls.previewGlbUrl).toMatch(
-      new RegExp(`model-jobs/${created.jobId}/[^/]+/preview\\.glb`),
+      new RegExp(String.raw`model-jobs/${created.jobId}/[^/]+/preview\.glb`),
     );
     expect(urls.bakedGlbUrl).toBeNull();
 
@@ -363,27 +376,8 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
     // 벽이 재질 최소 두께보다 얇아 MIN_WALL이 FAIL인 모델 (평소면 DFM_FAIL로 운영자 확인)
     await analyzeSource({ wallThicknessP01Mm: '0.2', wallLocalMinMm: '0.2' });
     await settings({ enabled: true }).expect(200);
-    const interpreted = await interpret(customer).expect(200);
-    const body = interpreted.body as {
-      interpretationId: string;
-      plan: { generative: unknown };
-    };
-    const created = modelJobResponseSchema.parse(
-      (
-        await http()
-          .post('/api/v1/model-jobs')
-          .set('Authorization', customer.authorization)
-          .send({
-            plan: { generative: body.plan.generative, operations: [] },
-            output: { maxDimensionMm: 40 },
-            interpretationId: body.interpretationId,
-          })
-          .expect(202)
-      ).body,
-    );
-    await demo.runOnce(
-      new Date(new Date(created.startedAt!).getTime() + 60_000),
-    );
+    const created = await interpretAndCreate();
+    await demo.runOnce(minuteAfterStart(created));
     const { fileId } = modelJobAcceptedSchema.parse(
       (
         await http()
@@ -458,19 +452,7 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
     await settings({ enabled: true }).expect(200);
     const interpreted = await interpret(customer).expect(200);
     await settings({ enabled: false }).expect(200);
-    const body = interpreted.body as {
-      interpretationId: string;
-      plan: { generative: unknown };
-    };
-    const res = await http()
-      .post('/api/v1/model-jobs')
-      .set('Authorization', customer.authorization)
-      .send({
-        plan: { generative: body.plan.generative, operations: [] },
-        output: { maxDimensionMm: 40 },
-        interpretationId: body.interpretationId,
-      })
-      .expect(400);
+    const res = await submitPlan(interpreted).expect(400);
     expect(code(res)).toBe('VALIDATION_FAILED');
     const waiting = await harness.db
       .select()
@@ -481,24 +463,7 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
 
   it('그만 만들기한 시연 작업은 시간이 지나도 결과로 바뀌지 않는다', async () => {
     await settings({ enabled: true }).expect(200);
-    const interpreted = await interpret(customer).expect(200);
-    const body = interpreted.body as {
-      interpretationId: string;
-      plan: { generative: unknown };
-    };
-    const created = modelJobResponseSchema.parse(
-      (
-        await http()
-          .post('/api/v1/model-jobs')
-          .set('Authorization', customer.authorization)
-          .send({
-            plan: { generative: body.plan.generative, operations: [] },
-            output: { maxDimensionMm: 40 },
-            interpretationId: body.interpretationId,
-          })
-          .expect(202)
-      ).body,
-    );
+    const created = await interpretAndCreate();
     await http()
       .post(`/api/v1/model-jobs/${created.jobId}/cancel`)
       .set('Authorization', customer.authorization)
@@ -556,7 +521,7 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
       .from(s.analysisJobs)
       .where(
         and(
-          eq(s.analysisJobs.fileId, row!.sourceFileId!),
+          eq(s.analysisJobs.fileId, row!.sourceFileId!), // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
           eq(s.analysisJobs.status, 'QUEUED'),
         ),
       );
@@ -568,26 +533,9 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
     await uploadModel();
     await analyzeSource();
     await settings({ enabled: true }).expect(200);
-    const interpreted = await interpret(customer).expect(200);
-    const body = interpreted.body as {
-      interpretationId: string;
-      plan: { generative: unknown };
-    };
-    const created = modelJobResponseSchema.parse(
-      (
-        await http()
-          .post('/api/v1/model-jobs')
-          .set('Authorization', customer.authorization)
-          .send({
-            plan: { generative: body.plan.generative, operations: [] },
-            output: { maxDimensionMm: 40 },
-            interpretationId: body.interpretationId,
-          })
-          .expect(202)
-      ).body,
-    );
+    const created = await interpretAndCreate();
     // 미리보기 파일이 사라져 복사가 실패하게 한다
-    for (const key of [...storage.objects.keys()])
+    for (const key of storage.objects.keys())
       if (key.endsWith('.glb')) storage.objects.delete(key);
     const errors = jest
       .spyOn(
@@ -595,7 +543,7 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
         'error',
       )
       .mockImplementation(() => undefined);
-    const later = new Date(new Date(created.startedAt!).getTime() + 60_000);
+    const later = minuteAfterStart(created);
     await demo.runOnce(later);
     await demo.runOnce(later);
     await demo.runOnce(later);

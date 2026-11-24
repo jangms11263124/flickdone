@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { and, count, eq } from 'drizzle-orm';
 import request from 'supertest';
 import * as s from '../src/db/schema';
-import { writePolicySnapshot } from '../src/db/seed/import-policy';
 import { sha256Hex } from '../src/auth/auth-crypto';
 import { PG_POOL } from '../src/db/drizzle.module';
 import { Client, type Pool } from 'pg';
@@ -28,6 +27,8 @@ import {
 import { accountChangePatch } from './support/order-account-change';
 import { unresolvedMaterialCases } from './support/quote-review-cases';
 import { reviewResolutionResponseSchema } from '../src/review/review-task.schema';
+import { byCodeUnit } from './support/compare';
+import { createPricedHarness } from './support/priced-harness';
 
 let context: Awaited<ReturnType<typeof createOrderAuthHarness>>;
 const provider = {
@@ -77,11 +78,8 @@ async function reviewTask(quoteId: string) {
 
 describe('156 자동 견적 HTTP·DB 통합', () => {
   beforeAll(async () => {
-    context = await createOrderAuthHarness((builder) =>
+    context = await createPricedHarness((builder) =>
       builder.overrideProvider(ShapeEmbeddingProvider).useValue(provider),
-    );
-    await context.db.transaction((tx) =>
-      writePolicySnapshot(tx, samplePricingPolicy, {}),
     );
   }, 30000);
   afterAll(async () => {
@@ -105,7 +103,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     '수량 %i의 미리보기 안내와 확정 후 검토 중 안내를 구분한다',
     async (quantity) => {
       const f = await quoteFixture(context, 1, { quantity });
-      await measured(context, f.files[0]!);
+      await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       const preview = estimateResult(
         (await quoteRequest(context, f, 'estimate').expect(200)).body,
       );
@@ -153,7 +151,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('검토로 가는 견적 받기는 확인(acceptReview) 없이 409이고 아무것도 저장하지 않는다 (S15P31D110-286)', async () => {
     const f = await quoteFixture(context, 1, { quantity: 100 });
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const refused = await quoteRequest(context, f, 'finalize', {}).expect(409);
     expect(refused.body).toMatchObject({
       error: {
@@ -207,7 +205,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
     // 검토가 필요 없는 견적은 확인 없이 그대로 받는다
     const plain = await quoteFixture(context, 1, { quantity: 1 });
-    await measured(context, plain.files[0]!);
+    await measured(context, plain.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     expect(
       quoteResult(
         (await quoteRequest(context, plain, 'finalize').expect(201)).body,
@@ -220,7 +218,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('반려된 견적 조회에 고객용 반려 사유·회신 시각과 단계별 시각을 준다 (S15P31D110-286)', async () => {
     const f = await quoteFixture(context, 1, { quantity: 100 });
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const before = new Date(Date.now() - 60_000);
     const later = new Date(Date.now() + 3_600_000);
     // 이 차수 전 성공한 해석만 센다 (진행 중·실패·이후 기록은 빼고)
@@ -286,7 +284,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('받은 견적(QUOTED)의 미리보기는 조건 바꾸기 기준 안내를 준다', async () => {
     const f = await quoteFixture(context, 1, { quantity: 1 });
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const quoted = quoteResult(
       (await quoteRequest(context, f, 'finalize').expect(201)).body,
     );
@@ -313,7 +311,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('미리보기 품목에서 레이어 두께를 빼거나 null이면 저장값이 아니라 기본 두께로 계산한다', async () => {
     const f = await quoteFixture(context, 1, { quantity: 1 });
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     await context.db
       .update(s.quoteItems)
       .set({ layerHeightMm: '0.05' })
@@ -362,7 +360,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
         .where(eq(s.quotes.id, f.quote.id));
       await measured(
         context,
-        f.files[0]!,
+        f.files[0]!, // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
         complete ? {} : { wallThicknessP01Mm: null },
       );
       const result = quoteResult(
@@ -503,7 +501,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     '비정상 DB 측정 %s=%s도 500 대신 안전하게 검토한다',
     async (field, value) => {
       const f = await quoteFixture(context);
-      await measured(context, f.files[0]!, { [field]: value });
+      await measured(context, f.files[0]!, { [field]: value }); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       const result = quoteResult(
         (await quoteRequest(context, f, 'finalize').expect(201)).body,
       );
@@ -539,7 +537,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     '%s 벽 %s는 %s이며 반올림 전 근거를 DB에 보존한다',
     async (materialCode, wall, verdict, threshold) => {
       const f = await quoteFixture(context, 1, { materialCode });
-      await measured(context, f.files[0]!, { wallThicknessP01Mm: wall });
+      await measured(context, f.files[0]!, { wallThicknessP01Mm: wall }); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       const result = quoteResult(
         (await quoteRequest(context, f, 'finalize').expect(201)).body,
       );
@@ -574,7 +572,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     [0.0031415926535897933, 'PASS'],
   ] as const)('오버행 %s의 API·DB 판정은 %s', async (ratio, verdict) => {
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!, geometryMeasurement(undefined, ratio));
+    await measured(context, f.files[0]!, geometryMeasurement(undefined, ratio)); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const result = quoteResult(
       (await quoteRequest(context, f, 'finalize').expect(201)).body,
     );
@@ -598,7 +596,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     [{ x: 150, y: 150, z: 100 }, 'WARN'],
   ] as const)('빌드 치수 %j의 실제 6방향 결과는 %s', async (bbox, verdict) => {
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!, geometryMeasurement(bbox));
+    await measured(context, f.files[0]!, geometryMeasurement(bbox)); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const result = quoteResult(
       (await quoteRequest(context, f, 'finalize').expect(201)).body,
     );
@@ -658,7 +656,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     '$name 은 자동 견적을 막고 확인된 판정을 보존한다',
     async ({ patch, rule, verdict, priced = false }) => {
       const f = await quoteFixture(context);
-      await measured(context, f.files[0]!, patch);
+      await measured(context, f.files[0]!, patch); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       const result = quoteResult(
         (await quoteRequest(context, f, 'finalize').expect(201)).body,
       );
@@ -679,7 +677,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
         .update(s.uploadedFiles)
         .set({ unit })
         .where(eq(s.uploadedFiles.id, f.files[0]!.id));
-      await measured(context, f.files[0]!, {
+      await measured(context, f.files[0]! /* NOSONAR 빼면 tsc 오류 */, {
         ...geometryMeasurement(undefined, 0.31),
         unit,
         repairStatus: 'SUCCEEDED',
@@ -737,11 +735,11 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     async ({ state, prior }) => {
       const f = await quoteFixture(context);
       const old = prior
-        ? await measured(context, f.files[0]!, {}, new Date(Date.now() - 10000))
+        ? await measured(context, f.files[0]!, {}, new Date(Date.now() - 10000)) // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
         : null;
       const recent = await measured(
         context,
-        f.files[0]!,
+        f.files[0]!, // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
         state === 'PARTIAL' ? { minFeatureMm: null } : {},
       );
       const patch: Partial<typeof s.analysisJobs.$inferInsert> = {};
@@ -797,7 +795,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     '수량 %s의 할인율 %s와 수량 검토 %s는 독립적이다',
     async (quantity, discount, review) => {
       const f = await quoteFixture(context, 1, { quantity });
-      await measured(context, f.files[0]!);
+      await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       const result = quoteResult(
         (await quoteRequest(context, f, 'finalize').expect(201)).body,
       );
@@ -821,7 +819,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
         .set({ snapshot: policy })
         .where(eq(s.pricingPolicies.status, 'ACTIVE'));
       const f = await quoteFixture(context);
-      await measured(context, f.files[0]!);
+      await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       const result = quoteResult(
         (await quoteRequest(context, f, 'finalize').expect(201)).body,
       );
@@ -838,7 +836,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     '공급가 대비 금액 기준 %s원의 포함 경계를 적용한다',
     async (offset) => {
       const f = await quoteFixture(context);
-      await measured(context, f.files[0]!);
+      await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       const preview = estimateResult(
         (await quoteRequest(context, f, 'estimate').expect(200)).body,
       );
@@ -871,7 +869,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     '희망 납기와 예상 납기의 차이 %s일을 비교한다',
     async (days) => {
       const f = await quoteFixture(context);
-      await measured(context, f.files[0]!);
+      await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       const preview = estimateResult(
         (await quoteRequest(context, f, 'estimate').expect(200)).body,
       );
@@ -909,7 +907,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
         actualMaterialMm3: kind === 'material' ? String(actual) : '100000',
       });
       const f = await quoteFixture(context);
-      await measured(context, f.files[0]!);
+      await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       const result = quoteResult(
         (await quoteRequest(context, f, 'finalize').expect(201)).body,
       );
@@ -948,13 +946,13 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       .where(
         and(eq(s.quoteItems.quoteId, f.quote.id), eq(s.quoteItems.itemNo, 3)),
       );
-    await measured(context, f.files[0]!, { wallThicknessP01Mm: '0.3999' });
-    await measured(context, f.files[1]!, {
+    await measured(context, f.files[0]!, { wallThicknessP01Mm: '0.3999' }); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
+    await measured(context, f.files[1]! /* NOSONAR 빼면 tsc 오류 */, {
       wallThicknessP01Mm: null,
       minFeatureMm: null,
       measurementStatus: featureStatus('FAILED'),
     });
-    await measured(context, f.files[2]!, { hasEnclosedCavity: true });
+    await measured(context, f.files[2]!, { hasEnclosedCavity: true }); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const key = randomUUID();
     const body = { requestedDueDate: '2000-01-01', acceptReview: true };
     const response = await quoteRequest(
@@ -982,7 +980,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     ]);
     const task = await reviewTask(f.quote.id);
     const codes = task?.reasons.map((r) => r.code) ?? [];
-    expect([...new Set(codes)].sort()).toEqual(
+    expect([...new Set(codes)].sort(byCodeUnit)).toEqual(
       [
         'DFM_FAIL',
         'QUANTITY_LIMIT',
@@ -992,7 +990,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
         'DUE_DATE_TOO_SHORT',
         'KEYWORD',
         'PROHIBITED_KEYWORD',
-      ].sort(),
+      ].sort(byCodeUnit),
     );
     expect(
       new Set(task?.reasons.map((r) => `${r.code}:${r.itemNo ?? ''}`)).size,
@@ -1026,13 +1024,17 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     const f = await quoteFixture(context);
     const old = await measured(
       context,
-      f.files[0]!,
+      f.files[0]!, // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       {},
       new Date(Date.now() - 10000),
     );
-    const bad = await measured(context, f.files[0]!, {
-      wallThicknessP01Mm: '-1',
-    });
+    const bad = await measured(
+      context,
+      f.files[0]! /* NOSONAR 빼면 tsc 오류 */,
+      {
+        wallThicknessP01Mm: '-1',
+      },
+    );
     const result = quoteResult(
       (await quoteRequest(context, f, 'finalize').expect(201)).body,
     );
@@ -1051,7 +1053,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('오버행이 비정상이어도 이미 측정한 벽 FAIL과 공동 WARN을 보존한다', async () => {
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!, {
+    await measured(context, f.files[0]! /* NOSONAR 빼면 tsc 오류 */, {
       overhangRatio: '-1',
       wallThicknessP01Mm: '0.3999',
       hasEnclosedCavity: true,
@@ -1090,7 +1092,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     '확정 후 계정 %s 변경 시 같은 키로 저장된 응답도 노출하지 않는다',
     async (change) => {
       const f = await quoteFixture(context);
-      await measured(context, f.files[0]!);
+      await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       const key = randomUUID();
       await quoteRequest(context, f, 'finalize', {}, key).expect(201);
       await context.db
@@ -1129,7 +1131,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     '$status 견적의 $action 은 상태를 되돌리거나 새 리비전을 만들지 않는다',
     async ({ status, action }) => {
       const f = await quoteFixture(context);
-      await measured(context, f.files[0]!);
+      await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       await context.db
         .update(s.quotes)
         .set({ status })
@@ -1211,7 +1213,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     '$name 입력을 거절하며 원래 주문 옵션을 보존한다',
     async ({ items, code }) => {
       const f = await quoteFixture(context);
-      await measured(context, f.files[0]!);
+      await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       error(
         (await quoteRequest(context, f, 'estimate', { items }).expect(400))
           .body,
@@ -1239,7 +1241,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     '%s 쓰기 실패는 복합 검토·계산 결과를 전부 롤백하고 같은 키 재시도를 허용한다',
     async (table) => {
       const f = await quoteFixture(context, 1, { quantity: 100 });
-      await measured(context, f.files[0]!, { wallThicknessP01Mm: '0.3999' });
+      await measured(context, f.files[0]!, { wallThicknessP01Mm: '0.3999' }); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       await history();
       const pool = context.app.get<Pool>(PG_POOL);
       const key = randomUUID();
@@ -1334,7 +1336,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('미리보기는 저장하지 않고 확정·조회·주문 생성으로 이어진다', async () => {
     const f = await quoteFixture(context);
-    const selected = await measured(context, f.files[0]!);
+    const selected = await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const preview = estimateResult(
       (await quoteRequest(context, f, 'estimate').expect(200)).body,
     );
@@ -1386,11 +1388,15 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     '미리보기는 분석 %s 품목만 금액 미정으로 두고 준비된 품목을 계산한다',
     async (_, jobStatus, shown) => {
       const f = await quoteFixture(context, 2);
-      await measured(context, f.files[0]!);
+      await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       if (jobStatus) {
-        const { job } = await measured(context, f.files[1]!, {
-          wallThicknessP01Mm: '0.1',
-        });
+        const { job } = await measured(
+          context,
+          f.files[1]! /* NOSONAR 빼면 tsc 오류 */,
+          {
+            wallThicknessP01Mm: '0.1',
+          },
+        );
         await context.db
           .update(s.analysisJobs)
           .set({ status: jobStatus })
@@ -1497,7 +1503,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     ['minFeatureMm', null, 'IN_REVIEW', null],
   ] as const)('%s=%s 경계·누락 → %s', async (field, value, status, verdict) => {
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!, { [field]: value });
+    await measured(context, f.files[0]!, { [field]: value }); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const result = quoteResult(
       (await quoteRequest(context, f, 'finalize').expect(201)).body,
     );
@@ -1517,11 +1523,11 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     const f = await quoteFixture(context);
     const old = await measured(
       context,
-      f.files[0]!,
+      f.files[0]!, // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       {},
       new Date(Date.now() - 2000),
     );
-    await measured(context, f.files[0]!, { minFeatureMm: null });
+    await measured(context, f.files[0]!, { minFeatureMm: null }); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const result = quoteResult(
       (await quoteRequest(context, f, 'finalize').expect(201)).body,
     );
@@ -1543,13 +1549,17 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       const f = await quoteFixture(context);
       await measured(
         context,
-        f.files[0]!,
+        f.files[0]!, // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
         { analyzerVersion: 'old-v1' },
         new Date(Date.now() - 2000),
       );
-      const current = await measured(context, f.files[0]!, {
-        measurementStatus: wallStatus('NOT_RUN'),
-      });
+      const current = await measured(
+        context,
+        f.files[0]! /* NOSONAR 빼면 tsc 오류 */,
+        {
+          measurementStatus: wallStatus('NOT_RUN'),
+        },
+      );
       const result = await finalize(f);
       expect(result.status).toBe('IN_REVIEW');
       // 제작 검사 측정만 빠지면 가격은 먼저 내고 운영자 확인으로 보낸다 (2026-11-17)
@@ -1587,7 +1597,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       '분석 작업이 %s로 끝나면 %s로 운영자 검토에 보낸다 (복잡한 모델)',
       async (lastError, code) => {
         const f = await quoteFixture(context);
-        const recent = await measured(context, f.files[0]!);
+        const recent = await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
         await context.db
           .update(s.analysisJobs)
           .set({ status: 'FAILED', failureReason: 'WORKER_ERROR', lastError })
@@ -1606,7 +1616,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
     it('측정 90초를 다 써 국소 벽을 못 잰 결과는 가격을 내고 COMPLEX_MODEL로 검토한다', async () => {
       const f = await quoteFixture(context);
-      await measured(context, f.files[0]!, {
+      await measured(context, f.files[0]! /* NOSONAR 빼면 tsc 오류 */, {
         measurementStatus: wallStatus('NOT_RUN', null, 'LOCAL_WALL_TIME_LIMIT'),
       });
       const result = await finalize(f);
@@ -1620,7 +1630,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
     it('옛 버전 결과뿐이면 계산하지 않고 검토로 보낸다', async () => {
       const f = await quoteFixture(context);
-      await measured(context, f.files[0]!, { analyzerVersion: 'old-v1' });
+      await measured(context, f.files[0]!, { analyzerVersion: 'old-v1' }); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       const result = await finalize(f);
       expect(result.status).toBe('IN_REVIEW');
       expect(result.items[0]?.price).toBeNull();
@@ -1628,7 +1638,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
     it('v2 국소값으로 MIN_WALL을 판정하고 numeric을 그대로 보존한다', async () => {
       const f = await quoteFixture(context);
-      await measured(context, f.files[0]!, {
+      await measured(context, f.files[0]! /* NOSONAR 빼면 tsc 오류 */, {
         measurementStatus: wallStatus('PROBED'),
         wallLocalMinMm: '0.3999999999999999999',
       });
@@ -1656,7 +1666,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
     it('제외 관측이 짧아도 검토하지 않고 MIN_WALL 안내(동의 없는 WARN)로 견적을 낸다', async () => {
       const f = await quoteFixture(context);
-      await measured(context, f.files[0]!, {
+      await measured(context, f.files[0]! /* NOSONAR 빼면 tsc 오류 */, {
         measurementStatus: wallStatus('PROBED', 0.3),
         wallLocalMinMm: '1',
       });
@@ -1724,10 +1734,10 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     const f = await quoteFixture(context, 2);
     await measured(
       context,
-      f.files[0]!,
+      f.files[0]!, // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       geometryMeasurement({ x: 150, y: 150, z: 100 }),
     );
-    await measured(context, f.files[1]!);
+    await measured(context, f.files[1]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const quote = quoteResult(
       (await quoteRequest(context, f, 'finalize').expect(201)).body,
     );
@@ -1768,8 +1778,8 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('2개 품목 중 1개 실패면 전체 검토, 정상 품목 가격은 보존한다', async () => {
     const f = await quoteFixture(context, 2);
-    await measured(context, f.files[0]!);
-    await measured(context, f.files[1]!, { wallThicknessP01Mm: null });
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
+    await measured(context, f.files[1]!, { wallThicknessP01Mm: null }); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const result = quoteResult(
       (await quoteRequest(context, f, 'finalize').expect(201)).body,
     );
@@ -1789,7 +1799,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('같은 키는 재생, 다른 본문은 거절하며 다른 키로도 이중 확정하지 않는다', async () => {
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const key = randomUUID();
     const first = await quoteRequest(context, f, 'finalize', {}, key).expect(
       201,
@@ -1821,7 +1831,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('다른 키로 동시 확정해도 리비전은 한 개만 만든다', async () => {
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const results = await Promise.all([
       quoteRequest(context, f, 'finalize', {}, randomUUID()),
       quoteRequest(context, f, 'finalize', {}, randomUUID()),
@@ -1848,7 +1858,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it.each([0, 10001, 1.5])('수량 %s는 400으로 거절한다', async (quantity) => {
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     error(
       (
         await quoteRequest(context, f, 'estimate', {
@@ -1863,7 +1873,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('옵션 미리보기는 원래 옵션을 바꾸지 않는다', async () => {
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const result = estimateResult(
       (
         await quoteRequest(context, f, 'estimate', {
@@ -1888,13 +1898,13 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('수량 100개는 검토하고 최소 주문 미달은 견적은 제공한다', async () => {
     const f = await quoteFixture(context, 1, { quantity: 100 });
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     expect(
       quoteResult((await quoteRequest(context, f, 'finalize').expect(201)).body)
         .status,
     ).toBe('IN_REVIEW');
     const small = await quoteFixture(context, 1, { quantity: 1 });
-    await measured(context, small.files[0]!);
+    await measured(context, small.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const result = quoteResult(
       (await quoteRequest(context, small, 'finalize').expect(201)).body,
     );
@@ -1907,7 +1917,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     const defect = await history({ defect: true, actualPrintSeconds: 900 });
     await history({ materialCode: 'CLEAR', actualPrintSeconds: 9999 });
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const result = quoteResult(
       (await quoteRequest(context, f, 'finalize').expect(201)).body,
     );
@@ -1949,7 +1959,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     async (actualPrintSeconds) => {
       await history({ actualPrintSeconds });
       const f = await quoteFixture(context);
-      await measured(context, f.files[0]!);
+      await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
       const result = quoteResult(
         (await quoteRequest(context, f, 'finalize').expect(201)).body,
       );
@@ -1962,7 +1972,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     await history({ embeddingVersion: 'old-version' });
     await history({ embedding: [1, 0, 0] });
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const result = quoteResult(
       (await quoteRequest(context, f, 'finalize').expect(201)).body,
     );
@@ -1973,7 +1983,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
   it('누락 임베딩은 잠금 밖에서 생성하고 버전이 맞는 결과만 쓴다', async () => {
     await history();
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!, {
+    await measured(context, f.files[0]! /* NOSONAR 빼면 tsc 오류 */, {
       embedding: null,
       embeddingVersion: null,
     });
@@ -1987,7 +1997,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
   it('임베딩 생성 실패는 검토 없이 계수 1.0으로 견적하고 경고 로그를 남긴다 (2026-11-19)', async () => {
     await history();
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!, {
+    await measured(context, f.files[0]! /* NOSONAR 빼면 tsc 오류 */, {
       embedding: null,
       embeddingVersion: null,
     });
@@ -2016,7 +2026,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('잘못된 회전 방향도 500 대신 검토로 보낸다', async () => {
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!, {
+    await measured(context, f.files[0]! /* NOSONAR 빼면 tsc 오류 */, {
       orientations: [
         {
           code: 'UNKNOWN',
@@ -2034,7 +2044,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('부분 측정 결과로 임베딩을 생성하지 않는다', async () => {
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!, {
+    await measured(context, f.files[0]! /* NOSONAR 빼면 tsc 오류 */, {
       wallThicknessP01Mm: null,
       embedding: null,
       embeddingVersion: null,
@@ -2052,7 +2062,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       (await quoteRequest(context, f, 'finalize').expect(409)).body,
       'QUOTE_NOT_READY',
     );
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     error(
       (await quoteRequest(context, f, 'finalize').expect(400)).body,
       'VALIDATION_FAILED',
@@ -2095,7 +2105,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('운영자 수동 가격은 미계산 상태여도 표시하고 금액 미정으로 분류하지 않는다', async () => {
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const initial = quoteResult(
       (await quoteRequest(context, f, 'finalize').expect(201)).body,
     );
@@ -2132,7 +2142,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('승인된 견적의 미리보기에서는 이전 AI 검토 표시를 다시 적용하지 않는다', async () => {
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     await quoteRequest(context, f, 'finalize').expect(201);
     await context.db
       .update(s.quotes)
@@ -2146,7 +2156,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('RAG SQL 실패도 업무 트랜잭션을 중단시키지 않고 계수 1.0으로 저장한다', async () => {
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const pool = context.app.get<Pool>(PG_POOL);
     await pool.query(
       'ALTER TABLE print_history RENAME TO quote_test_hidden_history',
@@ -2166,10 +2176,14 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('미세 피처 NOT_RUN은 경고로 자동 견적하고 구매 시 그 경고에 동의받는다 (S15P31D110-243)', async () => {
     const f = await quoteFixture(context);
-    const { analysis } = await measured(context, f.files[0]!, {
-      minFeatureMm: null,
-      measurementStatus: featureStatus('NOT_RUN'),
-    });
+    const { analysis } = await measured(
+      context,
+      f.files[0]! /* NOSONAR 빼면 tsc 오류 */,
+      {
+        minFeatureMm: null,
+        measurementStatus: featureStatus('NOT_RUN'),
+      },
+    );
     const result = quoteResult(
       (await quoteRequest(context, f, 'finalize').expect(201)).body,
     );
@@ -2226,7 +2240,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     '미세 피처 NOT_RUN + 핀 분리 %s (S15P31D110-331)',
     async (_name, pinSplit, ack, text) => {
       const f = await quoteFixture(context);
-      await measured(context, f.files[0]!, {
+      await measured(context, f.files[0]! /* NOSONAR 빼면 tsc 오류 */, {
         minFeatureMm: null,
         measurementStatus: featureStatus('NOT_RUN'),
         pinSplit,
@@ -2280,18 +2294,22 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
     '검증되지 않은 %s는 자동 견적으로 통과시키지 않는다',
     async (state) => {
       const f = await quoteFixture(context);
-      const { analysis } = await measured(context, f.files[0]!, {
-        minFeatureMm: null,
-        measurementStatus: {
-          schemaVersion: 1,
-          minFeatureMm: {
-            state,
-            method: null,
-            reasonCode: 'NOT_VERIFIED',
-            evidence: null,
+      const { analysis } = await measured(
+        context,
+        f.files[0]! /* NOSONAR 빼면 tsc 오류 */,
+        {
+          minFeatureMm: null,
+          measurementStatus: {
+            schemaVersion: 1,
+            minFeatureMm: {
+              state,
+              method: null,
+              reasonCode: 'NOT_VERIFIED',
+              evidence: null,
+            },
           },
         },
-      });
+      );
       const result = quoteResult(
         (await quoteRequest(context, f, 'finalize').expect(201)).body,
       );
@@ -2316,7 +2334,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
       .update(s.quotes)
       .set({ requestText: '총기 부품 제작' })
       .where(eq(s.quotes.id, f.quote.id));
-    await measured(context, f.files[0]!, {
+    await measured(context, f.files[0]! /* NOSONAR 빼면 tsc 오류 */, {
       repairStatus: 'FAILED',
       volumeMm3: null,
     });
@@ -2344,7 +2362,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('되물음 미확정은 옵션 미완성 상태로 검토에 저장한다', async () => {
     const f = await quoteFixture(context, 1, { quantity: null });
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     await context.db
       .update(s.quotes)
       .set({ needsReview: true })
@@ -2358,7 +2376,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('비회원 검토는 로그인 요구 후 아무 리비전도 남기지 않는다', async () => {
     const f = await quoteFixture(context, 1, { quantity: 100 });
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const guestId = randomUUID();
     const token = randomUUID();
     await context.db.insert(s.guestSessions).values({
@@ -2392,7 +2410,7 @@ describe('156 자동 견적 HTTP·DB 통합', () => {
 
   it('리비전 품목 저장 실패 시 전체 롤백하고 같은 키 재시도로 복구한다', async () => {
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const pool = context.app.get<Pool>(PG_POOL);
     await pool.query(
       "CREATE FUNCTION quote_test_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.quote_id::text = TG_ARGV[0] THEN RAISE EXCEPTION 'fixture write failure'; END IF; RETURN NEW; END $$",

@@ -28,7 +28,7 @@ const send = (body: unknown, authorization = customer.authorization) =>
   request(context.app.getHttpServer())
     .post(endpoint)
     .set('Authorization', authorization)
-    .send(body as object);
+    .send(body as object); // NOSONAR 단언을 빼면 tsc 오류(unknown은 send 인자가 될 수 없음)
 async function file(
   patch: Partial<typeof s.uploadedFiles.$inferInsert> = {},
   measured = true,

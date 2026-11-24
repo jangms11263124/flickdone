@@ -2,13 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import * as s from '../src/db/schema';
-import { writePolicySnapshot } from '../src/db/seed/import-policy';
-import { ShapeEmbeddingProvider } from '../src/quotes/quote-rag.service';
 import {
   createOrderAuthHarness,
   registerAndLogin,
 } from './support/order-auth.fixture';
-import { samplePricingPolicy } from './support/pricing-policy.sample';
 import {
   measured,
   quoteFixture,
@@ -16,6 +13,10 @@ import {
   quoteResult,
   type QuoteFixture,
 } from './support/quote-calculation.fixture';
+import {
+  createPricedHarness,
+  withFixedEmbedding,
+} from './support/priced-harness';
 
 /**
  * S15P31D110-274 파일 오류 판정 순서 (ERD 1.9): 여러 파일의 오류가 겹치면 삭제 410 → 업로드 중 409 → 해석 불가 422,
@@ -65,8 +66,8 @@ const setFile = (file: FileRow, patch: Partial<FileRow>) =>
     .where(eq(s.uploadedFiles.id, file.id));
 /** 1번 품목은 해석 불가, 2번 품목은 삭제(또는 업로드 중) → 앞 품목이 아니라 2번 */
 async function breakFiles(f: QuoteFixture, second: Partial<FileRow> = DELETED) {
-  await setFile(f.files[0]!, INVALID);
-  await setFile(f.files[1]!, second);
+  await setFile(f.files[0]!, INVALID); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
+  await setFile(f.files[1]!, second); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
 }
 async function quoted(quantity: number) {
   const f = await quoteFixture(context, 2, { quantity });
@@ -79,19 +80,7 @@ async function quoted(quantity: number) {
 
 describe('274 파일 오류 판정 순서·견적 생성 품목 위치', () => {
   beforeAll(async () => {
-    context = await createOrderAuthHarness((builder) =>
-      builder.overrideProvider(ShapeEmbeddingProvider).useValue({
-        embeddingVersion: 'quote-test-v1',
-        embedShape: () =>
-          Promise.resolve({
-            vector: [1, 0],
-            embeddingVersion: 'quote-test-v1',
-          }),
-      }),
-    );
-    await context.db.transaction((tx) =>
-      writePolicySnapshot(tx, samplePricingPolicy, {}),
-    );
+    context = await createPricedHarness(withFixedEmbedding);
   }, 30000);
   afterAll(async () => {
     await context?.close();

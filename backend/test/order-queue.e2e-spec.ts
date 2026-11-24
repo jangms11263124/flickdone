@@ -1,225 +1,30 @@
 import { randomUUID } from 'node:crypto';
-import { Global, HttpStatus, Module } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import request from 'supertest';
-import type { Request } from 'express';
 import type { App } from 'supertest/types';
-import { ApiError } from '../src/common/api-error';
-import { CommonModule } from '../src/common/common.module';
-import { IdempotencyService } from '../src/common/idempotency.service';
-import { DRIZZLE } from '../src/db/drizzle.module';
+import type { IdempotencyService } from '../src/common/idempotency.service';
 import * as s from '../src/db/schema';
-import { OrderAuthentication } from '../src/orders/order-authentication';
-import type { OrderActor } from '../src/orders/order-authentication';
-import { OrdersModule } from '../src/orders/orders.module';
-import { createLocalTestDatabase } from './support/local-test-database';
-import { accountChangePatch } from './support/order-account-change';
+import type { createLocalTestDatabase } from './support/local-test-database';
+import { createOrderStatusKit } from './support/order-status-kit';
 
-type Database = Awaited<ReturnType<typeof createLocalTestDatabase>>;
-type Fixture = Awaited<ReturnType<typeof fixture>>;
-let context: Database;
-let app: INestApplication<App>;
+const kit = createOrderStatusKit({
+  status: 'REVIEWING',
+  payment: 'PAID',
+  toStatus: 'QUEUED',
+  recordStatusEvent: true,
+});
+const { fixture, url, send, current, events, keyRow, expectError } = kit;
+let context: Awaited<ReturnType<typeof createLocalTestDatabase>>;
 let closedApp: INestApplication<App>;
 let idempotency: IdempotencyService;
-let index = 0;
-const sessions = new Map<string, OrderActor>();
-
-@Global()
-@Module({
-  providers: [{ provide: DRIZZLE, useFactory: () => context.db }],
-  exports: [DRIZZLE],
-})
-class TestDatabaseModule {}
-
-async function actor(role: OrderActor['role'] = 'OPERATOR') {
-  const id = randomUUID();
-  await context.db.insert(s.users).values({
-    id,
-    publicId: `usr_${id.slice(0, 18)}`,
-    email: `${id}@example.invalid`,
-    role,
-    status: 'ACTIVE',
-  });
-  const identity: OrderActor = { userId: id, role, tokenVersion: 0 };
-  const token = `test_${randomUUID()}`;
-  sessions.set(`Bearer ${token}`, identity);
-  return { ...identity, token };
-}
-
-async function fixture(
-  options: {
-    status?: typeof s.orders.$inferSelect.status;
-    payment?: typeof s.orders.$inferSelect.paymentStatus;
-    role?: 'OPERATOR' | 'ADMIN';
-  } = {},
-) {
-  const customer = await actor('CUSTOMER');
-  const operator = await actor(options.role ?? 'OPERATOR');
-  const policyId = randomUUID();
-  await context.db.insert(s.pricingPolicies).values({
-    id: policyId,
-    version: randomUUID(),
-    status: 'RETIRED',
-    snapshot: {},
-  });
-  const quoteId = randomUUID();
-  await context.db.insert(s.quotes).values({
-    id: quoteId,
-    quoteNo: `Q-261020-${String(++index).padStart(4, '0')}`,
-    customerId: customer.userId,
-    status: 'ACCEPTED',
-    currentRevisionNo: 1,
-  });
-  const revisionId = randomUUID();
-  await context.db.insert(s.quoteRevisions).values({
-    id: revisionId,
-    quoteId,
-    revisionNo: 1,
-    pricingPolicyId: policyId,
-    machineProfileCode: 'SLA_F4',
-    createdByType: 'CUSTOMER',
-    vatRate: '0.1000',
-    itemsTotalKrw: 22000,
-    totalKrw: 22000,
-    vatKrw: 2200,
-  });
-  const [order] = await context.db
-    .insert(s.orders)
-    .values({
-      id: randomUUID(),
-      orderNo: `ORD-261020-${String(index).padStart(4, '0')}`,
-      customerId: customer.userId,
-      quoteId,
-      quoteRevisionId: revisionId,
-      status: options.status ?? 'REVIEWING',
-      paymentStatus: options.payment ?? 'PAID',
-      itemsTotalKrw: 22000,
-      totalKrw: 22000,
-      vatKrw: 2200,
-      vatRate: '0.1000',
-      statusOccurredAt: new Date('2026-10-01T01:00:00Z'),
-      updatedAt: new Date('2026-10-01T01:00:00Z'),
-    })
-    .returning();
-  if (!order) throw new Error('fixture 주문 생성 실패');
-  await context.db.insert(s.orderStatusEvents).values({
-    id: randomUUID(),
-    orderId: order.id,
-    seq: 1,
-    fromStatus: null,
-    toStatus: 'RECEIVED',
-    applied: true,
-    actorType: 'CUSTOMER',
-    actorUserId: customer.userId,
-    source: 'WEB',
-    occurredAt: order.createdAt,
-  });
-  if (order.status !== 'RECEIVED') {
-    await context.db.insert(s.orderStatusEvents).values({
-      id: randomUUID(),
-      orderId: order.id,
-      seq: 2,
-      fromStatus: 'RECEIVED',
-      toStatus: order.status,
-      applied: true,
-      actorType: 'OPERATOR',
-      actorUserId: operator.userId,
-      source: 'WEB',
-      occurredAt: order.statusOccurredAt,
-    });
-  }
-  return { customer, operator, order };
-}
-
-const url = (f: Fixture) => `/api/v1/orders/${f.order.orderNo}/status-events`;
-function send(
-  f: Fixture,
-  body?: unknown,
-  key?: string,
-  token = f.operator.token,
-) {
-  const requestBody = body === undefined ? { toStatus: 'QUEUED' } : body;
-  const pending = request(app.getHttpServer())
-    .post(url(f))
-    .set('Authorization', `Bearer ${token}`)
-    .set('Content-Type', 'application/json')
-    .send(JSON.stringify(requestBody) ?? '');
-  return key === undefined ? pending : pending.set('Idempotency-Key', key);
-}
-async function current(f: Fixture) {
-  const [order] = await context.db
-    .select()
-    .from(s.orders)
-    .where(eq(s.orders.id, f.order.id));
-  if (!order) throw new Error('fixture 주문 없음');
-  return order;
-}
-async function events(f: Fixture) {
-  return context.db
-    .select()
-    .from(s.orderStatusEvents)
-    .where(eq(s.orderStatusEvents.orderId, f.order.id))
-    .orderBy(s.orderStatusEvents.seq);
-}
-async function keyRow(f: Fixture, key: string) {
-  return (
-    await context.db
-      .select()
-      .from(s.idempotencyKeys)
-      .where(
-        and(
-          eq(s.idempotencyKeys.scopeId, f.operator.userId),
-          eq(s.idempotencyKeys.key, key),
-        ),
-      )
-  )[0];
-}
-function expectError(response: request.Response, status: number, code: string) {
-  expect(response.status).toBe(status);
-  expect(response.body as unknown).toMatchObject({ error: { code } });
-}
 
 describe('Jira 31 제작 대기 — 실제 공통 모듈·PostgreSQL·HTTP', () => {
   beforeAll(async () => {
-    context = await createLocalTestDatabase();
-    const imports = [TestDatabaseModule, CommonModule, OrdersModule];
-    const module = await Test.createTestingModule({ imports })
-      .overrideProvider(OrderAuthentication)
-      .useValue({
-        authenticate: (req: Request) => {
-          const identity = sessions.get(req.get('Authorization') ?? '');
-          return identity
-            ? Promise.resolve(identity)
-            : Promise.reject(
-                new ApiError(
-                  HttpStatus.UNAUTHORIZED,
-                  'UNAUTHORIZED',
-                  '테스트 인증 실패',
-                ),
-              );
-        },
-      })
-      .compile();
-    app = module.createNestApplication();
-    idempotency = module.get(IdempotencyService);
-    app.setGlobalPrefix('api/v1');
-    app.useLogger(false);
-    await app.init();
-    const closedModule = await Test.createTestingModule({ imports }).compile();
-    closedApp = closedModule.createNestApplication();
-    closedApp.setGlobalPrefix('api/v1');
-    closedApp.useLogger(false);
-    await closedApp.init();
+    ({ context, closedApp, idempotency } = await kit.start());
   }, 30000);
 
-  afterAll(async () => {
-    await app?.close();
-    await closedApp?.close();
-    await context?.dispose();
-    sessions.clear();
-  });
+  afterAll(() => kit.stop());
 
   it.each(['OPERATOR', 'ADMIN'] as const)(
     '%s가 결제된 검토 주문을 제작 대기로 전환한다',
@@ -523,22 +328,7 @@ describe('Jira 31 제작 대기 — 실제 공통 모듈·PostgreSQL·HTTP', () 
 
   it.each(['DISABLED', 'ROLE_CHANGED', 'TOKEN_CHANGED'] as const)(
     '%s 사용자는 성공 응답도 재생할 수 없다',
-    async (change) => {
-      const f = await fixture();
-      const key = randomUUID();
-      await send(f, { toStatus: 'QUEUED' }, key).expect(201);
-      const patch = accountChangePatch(change, 'CUSTOMER');
-      await context.db
-        .update(s.users)
-        .set(patch)
-        .where(eq(s.users.id, f.operator.userId));
-      expectError(
-        await send(f, { toStatus: 'QUEUED' }, key),
-        401,
-        'UNAUTHORIZED',
-      );
-      expect(await events(f)).toHaveLength(3);
-    },
+    (change) => kit.expectNoReplayAfterAccountChange(change, 3),
   );
 
   it('형식 오류는 보관·재생하고 같은 키로 본문을 고치면 거부한다', async () => {
@@ -563,17 +353,7 @@ describe('Jira 31 제작 대기 — 실제 공통 모듈·PostgreSQL·HTTP', () 
 
   it('새 키 동시 요청은 전환 1회·중복 4회로 최초 시각과 순번을 보장한다', async () => {
     const f = await fixture();
-    const responses = await Promise.all(
-      Array.from({ length: 5 }, () =>
-        send(f, { toStatus: 'QUEUED' }, randomUUID()),
-      ),
-    );
-    expect(
-      responses.filter((response) => response.status === 201),
-    ).toHaveLength(1);
-    expect(
-      responses.filter((response) => response.status === 200),
-    ).toHaveLength(4);
+    await kit.sendConcurrently(f);
     const history = await events(f);
     expect(history.map((event) => event.seq)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     const applied = history.filter(

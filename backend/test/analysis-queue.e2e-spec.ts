@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import { eq, sql, type SQL } from 'drizzle-orm';
 import type { PoolClient } from 'pg';
-import { sha256Hex } from '../src/auth/auth-crypto';
 import { uuidv7 } from '../src/common/uuid';
 import * as s from '../src/db/schema';
 import { AnalysisPublisher } from '../src/files/analysis-publisher';
@@ -17,6 +16,8 @@ import {
   createOrderAuthHarness,
   type OrderAuthHarness,
 } from './support/order-auth.fixture';
+import { createGuestSession, listenTo } from './support/db-events';
+import { byCodeUnit } from './support/compare';
 
 /**
  * -155 1단계 동작표: 분석 요청 발행기·감시기 (docs/erd.md 3.11, docs/api.md 12.1).
@@ -64,21 +65,10 @@ describeIfDb('분석 요청 발행기·감시기 (e2e)', () => {
     );
     publisher = harness.app.get(AnalysisPublisher);
     watcher = harness.app.get(AnalysisWatcher);
-    const [session] = await harness.db
-      .insert(s.guestSessions)
-      .values({
-        id: uuidv7(),
-        tokenHash: sha256Hex(randomBytes(32).toString('base64url')),
-        expiresAt: new Date(Date.now() + 86_400_000),
-      })
-      .returning();
-    guestSessionId = session!.id;
-    listener = await harness.db.$client.connect();
-    listener.on('notification', (message) => {
-      if (message.channel === 'analysis_events')
-        notified.push(message.payload ?? '');
-    });
-    await listener.query('LISTEN analysis_events');
+    guestSessionId = await createGuestSession(harness);
+    listener = await listenTo(harness, 'analysis_events', (payload) =>
+      notified.push(payload),
+    );
   }, 60_000);
   afterAll(async () => {
     listener?.release();
@@ -343,8 +333,8 @@ describeIfDb('분석 요청 발행기·감시기 (e2e)', () => {
       });
       expect(ended.finishedAt).not.toBeNull();
       // 21: 끝난 작업마다 완료 신호
-      expect([...(await received())].sort()).toEqual(
-        [never.id, waiting.id, expired.id].sort(),
+      expect([...(await received())].sort(byCodeUnit)).toEqual(
+        [never.id, waiting.id, expired.id].sort(byCodeUnit),
       );
     });
 
@@ -413,14 +403,14 @@ describeIfDb('분석 요청 발행기·감시기 (e2e)', () => {
     });
   });
 
-  describe('감시기 재발행', () => {
-    async function expectRepublished(id: string, lastError: string | null) {
-      expect(await outbox(id)).toMatchObject({ status: 'PENDING' });
-      expect(await availableIn(id)).toBeLessThanOrEqual(0);
-      expect(await publishedAgo(id)).toBeLessThan(5);
-      expect((await jobRow(id)).lastError).toBe(lastError);
-    }
+  async function expectRepublished(id: string, lastError: string | null) {
+    expect(await outbox(id)).toMatchObject({ status: 'PENDING' });
+    expect(await availableIn(id)).toBeLessThanOrEqual(0);
+    expect(await publishedAgo(id)).toBeLessThan(5);
+    expect((await jobRow(id)).lastError).toBe(lastError);
+  }
 
+  describe('감시기 재발행', () => {
     it('16: 점유 만료 + 시도 남음 + 마지막 발행 1분 넘음(또는 없음) → 재발행, 발행기가 다시 보낸다', async () => {
       const published = await job({
         status: 'RUNNING',
