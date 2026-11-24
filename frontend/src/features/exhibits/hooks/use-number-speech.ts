@@ -19,7 +19,7 @@ type Recognition = {
 type RecognitionConstructor = new () => Recognition;
 
 function recognitionConstructor(): RecognitionConstructor | null {
-  if (typeof globalThis.window === 'undefined') return null;
+  if (globalThis.window === undefined) return null;
   const scope = globalThis as unknown as Record<
     string,
     RecognitionConstructor | undefined
