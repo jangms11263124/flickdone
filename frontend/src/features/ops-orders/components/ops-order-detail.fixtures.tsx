@@ -424,6 +424,19 @@ export function moneyDialog<S extends { order: OrderDetail }>(spec: {
       expect(document.activeElement).toBe(field(spec.labels.amount));
       expect(posts(calls)).toHaveLength(0);
     },
+    /** 연 대화상자가 안내 문구와 칸 기본값을 보이고, 첫 입력(금액)에 포커스가 있다 */
+    expectOpened(
+      texts: string[],
+      values: [label: string, value: string | RegExp][],
+    ) {
+      const box = dialog();
+      for (const text of texts) expect(box.textContent).toContain(text);
+      for (const [label, value] of values) {
+        if (typeof value === 'string') expect(field(label).value).toBe(value);
+        else expect(field(label).value).toMatch(value);
+      }
+      expect(document.activeElement).toBe(field(spec.labels.amount));
+    },
     /** 취소하면 닫히고, 다시 열면 입력이 비워진다 */
     async expectCancelResets() {
       fill(spec.labels.amount, '123');

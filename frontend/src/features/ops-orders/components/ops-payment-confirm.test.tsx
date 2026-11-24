@@ -92,8 +92,7 @@ const money = moneyDialog({
   arrange: setup,
   ok: succeed,
 });
-const { triggerIn, dialog, field, posts, loaded, openDialog, fill, submit } =
-  money;
+const { triggerIn, dialog, posts, loaded, openDialog, fill, submit } = money;
 
 describe('10 입금 확인 버튼', () => {
   it('결제 전(UNPAID)이고 취소 · 반려되지 않은 주문의 결제 카드에 보인다', async () => {
@@ -143,18 +142,20 @@ describe('10 입금 확인 대화상자', () => {
     setup();
     await openDialog();
 
-    const box = dialog();
-    expect(box.textContent).toContain(ORDER_NO);
-    expect(box.textContent).toContain('고객에게 결제 확인 알림이 가요');
-    expect(box.textContent).toContain(
-      '청구 금액(부가세 포함) 1,821,160원과 같아야 해요.',
-    );
-    expect(field('입금액 (원)').value).toBe('');
-    expect(field('결제 수단').value).toBe('계좌이체');
-    expect(field('입금 시각').value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
-    expect(field('메모 (선택)').value).toBe('');
     // 입금액이 첫 입력이라 바로 적을 수 있다
-    expect(document.activeElement).toBe(field('입금액 (원)'));
+    money.expectOpened(
+      [
+        ORDER_NO,
+        '고객에게 결제 확인 알림이 가요',
+        '청구 금액(부가세 포함) 1,821,160원과 같아야 해요.',
+      ],
+      [
+        ['입금액 (원)', ''],
+        ['결제 수단', '계좌이체'],
+        ['입금 시각', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/],
+        ['메모 (선택)', ''],
+      ],
+    );
   });
 
   it('입력이 틀리면 요청 없이 칸마다 알려 주고 첫 오류 칸으로 포커스를 옮긴다', async () => {

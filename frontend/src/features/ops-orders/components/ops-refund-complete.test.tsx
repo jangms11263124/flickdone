@@ -154,19 +154,21 @@ describe('10 환불 완료 기록 대화상자', () => {
     setup();
     await openDialog();
 
-    const box = dialog();
-    expect(box.textContent).toContain(ORDER_NO);
-    expect(box.textContent).toContain('이 화면은 환불을 실행하지 않아요');
-    expect(box.textContent).toContain('고객에게 환불 완료 알림이 가요');
-    expect(box.textContent).toContain(
-      '결제한 금액(부가세 포함) 1,821,160원 전액과 같아야 해요.',
-    );
-    expect(field('환불액 (원)').value).toBe('');
-    expect(field('환불 수단').value).toBe('계좌이체');
-    expect(field('환불 시각').value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
-    expect(field('메모 (선택)').value).toBe('');
     // 환불액이 첫 입력이라 바로 적을 수 있다
-    expect(document.activeElement).toBe(field('환불액 (원)'));
+    money.expectOpened(
+      [
+        ORDER_NO,
+        '이 화면은 환불을 실행하지 않아요',
+        '고객에게 환불 완료 알림이 가요',
+        '결제한 금액(부가세 포함) 1,821,160원 전액과 같아야 해요.',
+      ],
+      [
+        ['환불액 (원)', ''],
+        ['환불 수단', '계좌이체'],
+        ['환불 시각', /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/],
+        ['메모 (선택)', ''],
+      ],
+    );
   });
 
   it('결제 내역에서 결제 금액을 하나로 정할 수 없으면 금액 없이 안내한다', async () => {
