@@ -1,28 +1,26 @@
 // @vitest-environment jsdom
 import {
-  cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import OpsOrderDetailPage from '@/app/backoffice/(console)/ops/orders/[orderNo]/page';
 import type {
   OrderDetail,
   OrderPayment,
 } from '@/features/orders/api/order-detail-api';
 import type { OrderSummary } from '@/features/orders/api/order-list-api';
-import {
-  CATALOG,
-  orderDetail,
-  orderPayment,
-} from '@/features/orders/utils/test-order';
-import { statusEvent } from '@/features/order-timeline/utils/test-status-events';
-import { setAccessToken } from '@/lib/api';
+import { orderDetail, orderPayment } from '@/features/orders/utils/test-order';
 import { fakeBackend, json } from '@/lib/api/test-backend';
 import { expectNoAxeViolations } from '@/lib/test-axe';
+import {
+  customer,
+  detailBackend,
+  resetBetweenTests,
+} from './ops-order-detail.fixtures';
 import { OpsOrderList } from './ops-order-list';
 
 const navigation = vi.hoisted(() => ({
@@ -35,28 +33,14 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 
-const ORDER_NO = 'ORD-261020-0003';
-const PATH = `/api/v1/orders/${ORDER_NO}`;
-const customer = {
-  publicId: 'c0ffee00-0000-4000-8000-000000000001',
-  name: '김고객',
-  email: 'kim@example.com',
-  phone: '010-1234-5678',
-};
-const pageBody = <T,>(items: T[]) =>
-  json(200, { items, page: 1, size: 100, total: items.length });
-
 /** 운영 주문 상세를 주어진 주문 · 결제 내역으로 그린다 (쓰기 요청은 쓰지 않는다) */
 async function renderDetail(
   patch: Partial<OrderDetail>,
   payments: OrderPayment[] = [],
 ) {
-  fakeBackend({
-    [`GET ${PATH}`]: () => json(200, orderDetail({ customer, ...patch })),
-    [`GET ${PATH}/status-events`]: () => pageBody([statusEvent(1)]),
-    [`GET ${PATH}/payments`]: () => pageBody(payments),
-    'GET /api/v1/materials': () => json(200, CATALOG.materials),
-    'GET /api/v1/finishes': () => json(200, CATALOG.finishes),
+  detailBackend({
+    order: () => orderDetail({ customer, ...patch }),
+    payments: () => payments,
   });
   render(<OpsOrderDetailPage />);
   await screen.findByRole('region', { name: '주문 요약' });
@@ -78,15 +62,9 @@ const REMAKE_PENDING = {
   dueDate: '2026-11-20',
 };
 
+resetBetweenTests(navigation);
 beforeEach(() => {
-  setAccessToken('test-token');
-  navigation.orderNo = ORDER_NO;
   navigation.search = '';
-});
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
 });
 
 describe('운영 주문 상세 접근성 (axe)', () => {
@@ -141,11 +119,11 @@ describe('운영 주문 상세 대화상자 접근성 (axe)', () => {
     dialogName: string,
   ) => {
     await renderDetail(patch, payments);
-    fireEvent.click(
-      screen
-        .getAllByRole('button', { name: trigger })
-        .find((button) => !button.closest('[role="dialog"]'))!,
-    );
+    const button = screen
+      .getAllByRole('button', { name: trigger })
+      .find((candidate) => !candidate.closest('[role="dialog"]'));
+    if (!button) throw new Error(`${trigger} 버튼이 없어요`);
+    fireEvent.click(button);
     return screen.findByRole('dialog', { name: dialogName });
   };
 

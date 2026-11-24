@@ -131,7 +131,10 @@ describe('OpsProductionFileDownload', () => {
   it('누를 때마다 서명 URL을 새로 받는다(5분 안에 다시 눌러도 이전 주소를 쓰지 않는다)', async () => {
     let call = 0;
     const calls = fakeBackend({
-      [FILE_ROUTE]: () => signed({ url: `${SIGNED_URL}&n=${(call += 1)}` }),
+      [FILE_ROUTE]: () => {
+        call += 1;
+        return signed({ url: `${SIGNED_URL}&n=${call}` });
+      },
     });
     renderButton();
 

@@ -7,7 +7,9 @@ import { formatKstDateTime } from '@/lib/format';
  * 검토 정보: 견적 번호(리비전), 검토 표시, DFM 경고 동의 시각, 제작 시작 · 출력 시작 시각.
  * 검토 시작 · 제작 대기 전환 버튼은 이 카드 위의 "주문 처리" 카드(ops-order-transition)에 있다.
  */
-export function OpsOrderReviewCard({ order }: { order: OrderDetail }) {
+export function OpsOrderReviewCard({
+  order,
+}: Readonly<{ order: OrderDetail }>) {
   const titleId = useId();
   return (
     <section
@@ -52,7 +54,10 @@ export function OpsOrderReviewCard({ order }: { order: OrderDetail }) {
   );
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+function Row({
+  label,
+  children,
+}: Readonly<{ label: string; children: ReactNode }>) {
   return (
     <div className="flex min-w-0 items-baseline justify-between gap-3 text-right [&>dt]:text-left">
       <dt className="shrink-0 text-muted-foreground">{label}</dt>

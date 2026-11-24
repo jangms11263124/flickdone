@@ -1,12 +1,10 @@
 'use client';
 
-import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type {
   OrderDetail,
   OrderPayment,
 } from '@/features/orders/api/order-detail-api';
-import { focusOutcomeOnClose } from '@/lib/focus';
 import { formatMoney } from '@/lib/format';
 import type { AsyncResource } from '@/shared/hooks/use-async-resource';
 import { useCompleteOrderRefund } from '../hooks/use-complete-order-refund';
@@ -14,9 +12,11 @@ import {
   paidOrderAmount,
   shouldRecordRefund,
 } from '../utils/refund-complete-state';
+import {
+  OpsOutcomeNotice,
+  useMoneyRecordOutcome,
+} from './ops-money-record-outcome';
 import { OpsRefundCompleteDialog } from './ops-refund-complete-dialog';
-
-type Outcome = { tone: 'success' | 'info'; text: string };
 
 /**
  * 결제 카드의 환불 완료 기록 (F4-03, POST /orders/{orderNo}/payments/refund-complete).
@@ -29,17 +29,24 @@ export function OpsRefundComplete({
   payments,
   detailStale,
   onChanged,
-}: {
+}: Readonly<{
   order: Pick<OrderDetail, 'orderNo' | 'paymentStatus'>;
   payments: AsyncResource<OrderPayment[]>;
   /** 주문 상세를 다시 받다 실패해 order가 최신이 아닐 수 있다 */
   detailStale: boolean;
   onChanged: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
-  // 기록에 성공하면 연 버튼이 사라지므로, 대화상자가 닫힐 때 포커스를 이 결과 안내로 옮긴다 (ui-rules 10.2)
-  const outcomeRef = useRef<HTMLParagraphElement>(null);
+}>) {
+  // 기록에 성공하면 연 버튼이 사라지므로, 대화상자가 닫힐 때 포커스를 결과 안내로 옮긴다 (ui-rules 10.2)
+  const {
+    open,
+    setOpen,
+    outcome,
+    setOutcome,
+    outcomeRef,
+    succeed,
+    fail,
+    focusOutcome,
+  } = useMoneyRecordOutcome(onChanged);
   const { complete, pending, failure, clearFailure } = useCompleteOrderRefund(
     order.orderNo,
   );
@@ -52,33 +59,17 @@ export function OpsRefundComplete({
     const result = await complete(body);
     if (!result) return;
     if (result.ok) {
-      setOutcome({
-        tone: 'success',
-        text: `${formatMoney(result.refund.amountKrw)} 환불 완료를 기록했어요.`,
-      });
-      setOpen(false);
-      onChanged();
+      succeed(
+        `${formatMoney(result.refund.amountKrw)} 환불 완료를 기록했어요.`,
+      );
       return;
     }
-    if (result.failure.outdated) onChanged();
-    if (result.failure.closeDialog) {
-      setOutcome({ tone: 'info', text: result.failure.message });
-      setOpen(false);
-    }
+    fail(result.failure);
   };
 
   return (
     <>
-      {outcome && (
-        <p
-          ref={outcomeRef}
-          tabIndex={-1}
-          role="status"
-          className="rounded-card bg-secondary px-3 py-2.5 text-label"
-        >
-          {outcome.text}
-        </p>
-      )}
+      <OpsOutcomeNotice outcome={outcome} outcomeRef={outcomeRef} />
       {canRecord && (
         <div className="grid justify-items-start gap-3">
           <p className="text-label text-muted-foreground">
@@ -103,9 +94,7 @@ export function OpsRefundComplete({
         pending={pending}
         failure={failure}
         onOpenChange={setOpen}
-        onCloseAutoFocus={(event) =>
-          focusOutcomeOnClose(event, outcomeRef.current)
-        }
+        onCloseAutoFocus={focusOutcome}
         onSubmit={(body) => void submit(body)}
       />
     </>

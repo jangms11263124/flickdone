@@ -1,31 +1,13 @@
 'use client';
 
-import { useId, useState, type FormEvent } from 'react';
 import { Money } from '@/components/ui/amount';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import type { CompleteOrderRefundRequest } from '../api/order-payment-api';
-import { nowAsKstInput } from '../utils/payment-confirm-form';
 import type { RefundCompleteFailure } from '../utils/refund-complete-error';
-import {
-  validateRefundComplete,
-  type RefundCompleteErrors,
-} from '../utils/refund-complete-form';
+import { validateRefundComplete } from '../utils/refund-complete-form';
+import { MoneyRecordDialog, MoneyRecordForm } from './ops-money-record-dialog';
 
-/** 환불 시각 기본값은 지금이지만, 실제 환불 시각이 따로 있으면 고친다. 환불 수단은 MVP의 수동 환불 기준 기본값이다 */
-const DEFAULT_METHOD = '계좌이체';
+/** 환불 시각 기본값은 지금이지만, 실제 환불 시각이 따로 있으면 고친다. 환불 수단은 MVP의 수동 환불 기준 기본값(계좌이체)이다 */
+const LABELS = { amount: '환불액 (원)', method: '환불 수단', at: '환불 시각' };
 
 type Props = {
   open: boolean;
@@ -54,16 +36,14 @@ export function OpsRefundCompleteDialog({
   ...form
 }: Readonly<Props>) {
   return (
-    <Dialog
+    <MoneyRecordDialog
       open={open}
-      onOpenChange={(next) => {
-        if (!pending) onOpenChange(next);
-      }}
+      pending={pending}
+      onOpenChange={onOpenChange}
+      onCloseAutoFocus={onCloseAutoFocus}
     >
-      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
-        {open && <RefundForm pending={pending} {...form} />}
-      </DialogContent>
-    </Dialog>
+      <RefundForm pending={pending} {...form} />
+    </MoneyRecordDialog>
   );
 }
 
@@ -74,137 +54,37 @@ function RefundForm({
   failure,
   onSubmit,
 }: Readonly<Omit<Props, 'open' | 'onOpenChange' | 'onCloseAutoFocus'>>) {
-  const formId = useId();
-  const [amount, setAmount] = useState('');
-  const [method, setMethod] = useState(DEFAULT_METHOD);
-  const [refundedAt, setRefundedAt] = useState(() => nowAsKstInput());
-  const [memo, setMemo] = useState('');
-  const [errors, setErrors] = useState<RefundCompleteErrors>({});
-
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (pending) return;
-    const result = validateRefundComplete({
-      amount,
-      method,
-      refundedAt,
-      memo,
-    });
-    if (!result.ok) {
-      setErrors(result.errors);
-      // 첫 오류 입력으로 포커스를 옮긴다 (Field 계약)
-      const first = (['amount', 'method', 'refundedAt'] as const).find(
-        (name) => result.errors[name],
-      );
-      event.currentTarget
-        .querySelector<HTMLInputElement>(`[name="${first}"]`)
-        ?.focus();
-      return;
-    }
-    setErrors({});
-    onSubmit(result.body);
-  };
-
-  const amountError =
-    errors.amount ??
-    (failure?.field === 'amount' ? failure.message : undefined);
-  const generalError = failure && failure.field === undefined ? failure : null;
-
   return (
-    <>
-      <DialogHeader showCloseButton={false}>
-        <DialogTitle>환불 완료를 기록할까요?</DialogTitle>
-        <DialogDescription>
+    <MoneyRecordForm
+      title="환불 완료를 기록할까요?"
+      description={
+        <>
           주문 <span className="font-mono">{orderNo}</span> · 고객에게 실제로
           환불한 뒤에 기록해주세요. 이 화면은 환불을 실행하지 않아요. 기록하면
           결제 상태가 환불 완료로 바뀌고 고객에게 환불 완료 알림이 가요. 기록한
           뒤에는 이 화면에서 되돌릴 수 없어요.
-        </DialogDescription>
-      </DialogHeader>
-      <DialogBody>
-        <form
-          id={formId}
-          onSubmit={submit}
-          noValidate
-          className="grid gap-4 py-3"
-        >
-          <Field
-            label="환불액 (원)"
-            error={amountError}
-            description={
-              paidAmount === null ? (
-                '결제한 금액(부가세 포함) 전액과 같아야 해요.'
-              ) : (
-                <>
-                  결제한 금액(부가세 포함) <Money amount={paidAmount} /> 전액과
-                  같아야 해요. 일부만 환불하는 것은 지원하지 않아요.
-                </>
-              )
-            }
-          >
-            <Input
-              name="amount"
-              inputMode="numeric"
-              autoComplete="off"
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-              disabled={pending}
-            />
-          </Field>
-          <Field label="환불 수단" error={errors.method}>
-            <Input
-              name="method"
-              autoComplete="off"
-              value={method}
-              onChange={(event) => setMethod(event.target.value)}
-              disabled={pending}
-            />
-          </Field>
-          <Field
-            label="환불 시각"
-            error={errors.refundedAt}
-            description="한국 시간 기준이에요."
-          >
-            <Input
-              name="refundedAt"
-              type="datetime-local"
-              value={refundedAt}
-              onChange={(event) => setRefundedAt(event.target.value)}
-              disabled={pending}
-            />
-          </Field>
-          <Field
-            label="메모 (선택)"
-            description="운영자만 보는 메모예요. 고객에게는 보이지 않아요."
-          >
-            <Textarea
-              name="memo"
-              value={memo}
-              onChange={(event) => setMemo(event.target.value)}
-              disabled={pending}
-            />
-          </Field>
-          {generalError && (
-            <p role="alert" className="text-label text-danger">
-              {generalError.message}
-            </p>
-          )}
-        </form>
-      </DialogBody>
-      <DialogFooter>
-        <DialogClose asChild>
-          <Button disabled={pending}>취소</Button>
-        </DialogClose>
-        <Button
-          type="submit"
-          form={formId}
-          variant="primary"
-          loading={pending}
-          loadingText="기록하는 중"
-        >
-          환불 완료 기록하기
-        </Button>
-      </DialogFooter>
-    </>
+        </>
+      }
+      labels={LABELS}
+      atName="refundedAt"
+      amountDescription={
+        paidAmount === null ? (
+          '결제한 금액(부가세 포함) 전액과 같아야 해요.'
+        ) : (
+          <>
+            결제한 금액(부가세 포함) <Money amount={paidAmount} /> 전액과 같아야
+            해요. 일부만 환불하는 것은 지원하지 않아요.
+          </>
+        )
+      }
+      submitText="환불 완료 기록하기"
+      loadingText="기록하는 중"
+      pending={pending}
+      failure={failure}
+      validate={({ amount, method, at, memo }) =>
+        validateRefundComplete({ amount, method, refundedAt: at, memo })
+      }
+      onSubmit={onSubmit}
+    />
   );
 }

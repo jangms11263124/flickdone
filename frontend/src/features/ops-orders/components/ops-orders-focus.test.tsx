@@ -1,31 +1,31 @@
 // @vitest-environment jsdom
 import {
-  cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import OpsOrderDetailPage from '@/app/backoffice/(console)/ops/orders/[orderNo]/page';
 import type {
   OrderDetail,
   OrderPayment,
 } from '@/features/orders/api/order-detail-api';
+import { orderDetail, orderPayment } from '@/features/orders/utils/test-order';
+import { apiError, json } from '@/lib/api/test-backend';
 import {
-  CATALOG,
-  orderDetail,
-  orderPayment,
-} from '@/features/orders/utils/test-order';
-import { statusEvent } from '@/features/order-timeline/utils/test-status-events';
-import { setAccessToken } from '@/lib/api';
-import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
+  ORDER_NO,
+  PATH,
+  customer,
+  detailBackend,
+  resetBetweenTests,
+} from './ops-order-detail.fixtures';
 
 /**
  * 키보드 · 화면 읽기 프로그램 사용자가 처리 뒤에 길을 잃지 않는지 (ui-rules 10.2).
  * 처리에 성공하면 눌렀던 버튼이 사라지는 곳이 많아서, 대화상자가 닫힐 때 포커스가 body로 빠지면 안 된다.
- * 지금 어디인지 알리는 결과 안내(role="status")로 옮겨야 하고, 그냥 취소하면 눌렀던 버튼으로 돌아와야 한다.
+ * 지금 어디인지 알리는 결과 안내(status 역할)로 옮겨야 하고, 그냥 취소하면 눌렀던 버튼으로 돌아와야 한다.
  */
 
 const navigation = vi.hoisted(() => ({ orderNo: 'ORD-261020-0003' }));
@@ -35,16 +35,6 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 
-const ORDER_NO = 'ORD-261020-0003';
-const PATH = `/api/v1/orders/${ORDER_NO}`;
-const customer = {
-  publicId: 'c0ffee00-0000-4000-8000-000000000001',
-  name: '김고객',
-  email: 'kim@example.com',
-  phone: '010-1234-5678',
-};
-const pageBody = <T,>(items: T[]) =>
-  json(200, { items, page: 1, size: 100, total: items.length });
 const charged = (patch: Partial<OrderDetail['remakeCharge']> = {}) => ({
   totalKrw: 30_000,
   vatKrw: 3_000,
@@ -67,31 +57,19 @@ function setup(
     order: orderDetail({ customer, ...initial }),
     payments,
   };
-  fakeBackend({
-    [`GET ${PATH}`]: () => json(200, state.order),
-    [`GET ${PATH}/status-events`]: () => pageBody([statusEvent(1)]),
-    [`GET ${PATH}/payments`]: () => pageBody(state.payments),
-    'GET /api/v1/materials': () => json(200, CATALOG.materials),
-    'GET /api/v1/finishes': () => json(200, CATALOG.finishes),
-    ...Object.fromEntries(
+  detailBackend(
+    { order: () => state.order, payments: () => state.payments },
+    Object.fromEntries(
       Object.entries(posts).map(([route, post]) => [
         `POST ${PATH}${route}`,
         () => post(state),
       ]),
     ),
-  });
+  );
   return state;
 }
 
-beforeEach(() => {
-  setAccessToken('test-token');
-  navigation.orderNo = ORDER_NO;
-});
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+resetBetweenTests(navigation);
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 async function loaded() {
@@ -111,12 +89,12 @@ const fill = (box: HTMLElement, label: string | RegExp, value: string) =>
   fireEvent.change(within(box).getByLabelText(label), { target: { value } });
 const press = (box: HTMLElement, name: string) =>
   fireEvent.click(within(box).getByRole('button', { name }));
-/** 포커스가 결과 안내(role="status") 위에 있다 */
+/** 포커스가 결과 안내(status 역할, `<output>`) 위에 있다 */
 async function expectFocusOnStatus(text: string | RegExp) {
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   const status = await screen.findByText(text);
   await waitFor(() => expect(document.activeElement).toBe(status));
-  expect(status.getAttribute('role')).toBe('status');
+  expect(screen.getAllByRole('status')).toContain(status);
 }
 
 const PAID_AMOUNT = '1821160';

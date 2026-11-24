@@ -1,33 +1,39 @@
 // @vitest-environment jsdom
 import {
-  act,
-  cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import OpsOrderDetailPage from '@/app/backoffice/(console)/ops/orders/[orderNo]/page';
 import type {
   OrderDetail,
   OrderPayment,
 } from '@/features/orders/api/order-detail-api';
-import {
-  CATALOG,
-  orderDetail,
-  orderPayment,
-} from '@/features/orders/utils/test-order';
-import { statusEvent } from '@/features/order-timeline/utils/test-status-events';
-import { setAccessToken } from '@/lib/api';
+import { orderDetail, orderPayment } from '@/features/orders/utils/test-order';
 import {
   apiError,
   countCalls,
-  fakeBackend,
   json,
   type BackendCall,
 } from '@/lib/api/test-backend';
+import {
+  ORDER_NO,
+  PATH,
+  customer,
+  detailBackend,
+  expectClosedWithNotice,
+  expectHiddenWhenDetailStale,
+  idempotencyKeys,
+  moneyDialog,
+  paymentCard,
+  resetBetweenTests,
+  returnToTab,
+  settle,
+  waitForDialogClosed,
+} from './ops-order-detail.fixtures';
 
 const navigation = vi.hoisted(() => ({ orderNo: 'ORD-261020-0003' }));
 vi.mock('next/navigation', () => ({
@@ -36,17 +42,9 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 
-const ORDER_NO = 'ORD-261020-0003';
-const PATH = `/api/v1/orders/${ORDER_NO}`;
 const CONFIRM = `POST ${PATH}/payments/confirm`;
 /** 공급가 30,000 + 부가세 3,000 */
 const UNPAID = 33_000;
-const customer = {
-  publicId: 'c0ffee00-0000-4000-8000-000000000001',
-  name: '김고객',
-  email: 'kim@example.com',
-  phone: '010-1234-5678',
-};
 const charged = (patch: Partial<OrderDetail['remakeCharge']> = {}) => ({
   totalKrw: 30_000,
   vatKrw: 3_000,
@@ -75,8 +73,6 @@ const confirmed = {
   paidAt: '2026-10-21T02:10:00.000Z',
   confirmedAt: '2026-10-21T02:12:30.000Z',
 };
-const pageBody = <T,>(items: T[]) =>
-  json(200, { items, page: 1, size: 100, total: items.length });
 
 type State = { order: OrderDetail; payments: OrderPayment[] };
 type Confirm = (
@@ -109,82 +105,42 @@ function setup(
   payments: OrderPayment[] = [orderPayment()],
 ) {
   const state: State = { order: awaiting(initial), payments };
-  const calls = fakeBackend({
-    [`GET ${PATH}`]: () => json(200, state.order),
-    [`GET ${PATH}/status-events`]: () => pageBody([statusEvent(1)]),
-    [`GET ${PATH}/payments`]: () => pageBody(state.payments),
-    'GET /api/v1/materials': () => json(200, CATALOG.materials),
-    'GET /api/v1/finishes': () => json(200, CATALOG.finishes),
-    [CONFIRM]: (call) => confirm(call, state),
-  });
+  const calls = detailBackend(
+    { order: () => state.order, payments: () => state.payments },
+    { [CONFIRM]: (call) => confirm(call, state) },
+  );
   return { calls, state };
 }
 
-beforeEach(() => {
-  setAccessToken('test-token');
-  navigation.orderNo = ORDER_NO;
-});
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+resetBetweenTests(navigation);
 
-const TRIGGER = '추가 청구 입금 확인';
 const DIALOG = '추가 청구 입금을 확인할까요?';
-const paymentCard = () => screen.getByRole('region', { name: '결제' });
-const triggerIn = () =>
-  within(paymentCard()).queryByRole('button', { name: TRIGGER });
+const money = moneyDialog({
+  trigger: '추가 청구 입금 확인',
+  title: DIALOG,
+  submit: '입금 확인하기',
+  route: CONFIRM,
+  labels: { amount: '입금액 (원)', method: '결제 수단', at: '입금 시각' },
+  valid: { amount: String(UNPAID), at: '2026-10-21T11:10' },
+  loadedText: '주문 대금 결제',
+  arrange: setup,
+  ok: succeed,
+});
+const { triggerIn, dialog, field, posts, loaded, openDialog, fill, submit } =
+  money;
 const orderTrigger = () =>
+  within(paymentCard()).getByRole('button', { name: '입금 확인' });
+const orderTriggerIn = () =>
   within(paymentCard()).queryByRole('button', { name: '입금 확인' });
 const printButton = () => screen.queryByRole('button', { name: '출력 시작' });
-const dialog = () => screen.getByRole('dialog', { name: DIALOG });
-const field = (label: string) => within(dialog()).getByLabelText(label);
-const posts = (calls: BackendCall[]) =>
-  calls.filter((call) => `${call.method} ${call.path}` === CONFIRM);
 const BLOCKED = '재제작 추가 청구의 입금이 확인된 뒤 출력할 수 있어요.';
-
-async function loaded() {
-  render(<OpsOrderDetailPage />);
-  await screen.findByRole('region', { name: '주문 요약' });
-  await screen.findByText('주문 대금 결제');
-}
-async function openDialog() {
-  await loaded();
-  fireEvent.click(triggerIn()!);
-  await screen.findByRole('dialog', { name: DIALOG });
-}
-const fill = (label: string, value: string) =>
-  fireEvent.change(field(label), { target: { value } });
-const submit = () =>
-  fireEvent.click(
-    within(dialog()).getByRole('button', { name: '입금 확인하기' }),
-  );
-/** 올바른 입력을 채운다 (입금 시각은 고정) */
-function fillValid(patch: { amount?: string; method?: string } = {}) {
-  fill('입금액 (원)', patch.amount ?? String(UNPAID));
-  fill('결제 수단', patch.method ?? '계좌이체');
-  fill('입금 시각', '2026-10-21T11:10');
-}
-const settle = () =>
-  act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 30));
-  });
-/** 다른 탭에 갔다가 5초 넘게 지난 뒤 돌아온다 (조용한 재조회) */
-const returnToTab = async () => {
-  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6_000);
-  act(() => {
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
-  await settle();
-};
 
 describe('72 추가 청구 입금 확인 버튼', () => {
   it('미납 재제작 추가 청구가 있으면 결제 카드에 보이고, 주문 대금 입금 확인은 없다', async () => {
     setup();
     await loaded();
     expect(triggerIn()).not.toBeNull();
-    expect(orderTrigger()).toBeNull();
+    expect(orderTriggerIn()).toBeNull();
   });
 
   it.each([
@@ -217,19 +173,11 @@ describe('72 추가 청구 입금 확인 버튼', () => {
   it('주문 상세를 다시 받다 실패해 최신이 아니면 숨긴다', async () => {
     const { state } = setup();
     await loaded();
-    expect(triggerIn()).not.toBeNull();
-
     // 다음 조회부터 주문 상세만 실패
-    vi.stubGlobal('fetch', async (input: string) => {
-      const { pathname } = new URL(input, 'http://localhost');
-      if (pathname === PATH) return apiError(500, 'INTERNAL_ERROR');
-      if (pathname.endsWith('/payments')) return pageBody(state.payments);
-      if (pathname.endsWith('/status-events')) return pageBody([]);
-      return json(200, state.order);
+    await expectHiddenWhenDetailStale(triggerIn, {
+      order: () => state.order,
+      payments: () => state.payments,
     });
-    await returnToTab();
-    await screen.findByText(/최신 주문 정보를 확인하지 못했어요/);
-    expect(triggerIn()).toBeNull();
   });
 
   it('미납이어도 출력 시작은 막혀 있다(입금을 확인할 때까지)', async () => {
@@ -251,8 +199,8 @@ describe('72 추가 청구 입금 확인 대화상자', () => {
     expect(box.textContent).toContain(
       '미납 추가 청구(부가세 포함) 33,000원과 같아야 해요.',
     );
-    expect((field('입금액 (원)') as HTMLInputElement).value).toBe('');
-    expect((field('결제 수단') as HTMLInputElement).value).toBe('계좌이체');
+    expect(field('입금액 (원)').value).toBe('');
+    expect(field('결제 수단').value).toBe('계좌이체');
     expect(document.activeElement).toBe(field('입금액 (원)'));
   });
 
@@ -273,28 +221,20 @@ describe('72 추가 청구 입금 확인 대화상자', () => {
   it('입력이 틀리면 요청 없이 알려 주고 첫 오류 칸으로 포커스를 옮긴다', async () => {
     const { calls } = setup();
     await openDialog();
-
-    fill('입금액 (원)', '삼만원');
-    fill('결제 수단', '   ');
-    submit();
-
-    const box = dialog();
-    expect(box.textContent).toContain('입금액은 숫자만 입력해주세요.');
-    expect(box.textContent).toContain('결제 수단을 입력해주세요.');
-    expect(document.activeElement).toBe(field('입금액 (원)'));
-    expect(posts(calls)).toHaveLength(0);
+    money.expectRejectedLocally(
+      calls,
+      [
+        ['입금액 (원)', '삼만원'],
+        ['결제 수단', '   '],
+      ],
+      ['입금액은 숫자만 입력해주세요.', '결제 수단을 입력해주세요.'],
+    );
   });
 
   it('취소하면 닫히고, 다시 열면 입력이 비워진다', async () => {
     setup();
     await openDialog();
-    fill('입금액 (원)', '123');
-    fireEvent.click(within(dialog()).getByRole('button', { name: '취소' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-
-    fireEvent.click(triggerIn()!);
-    await screen.findByRole('dialog');
-    expect((field('입금액 (원)') as HTMLInputElement).value).toBe('');
+    await money.expectCancelResets();
   });
 });
 
@@ -303,72 +243,34 @@ describe('72 추가 청구 입금 확인 성공', () => {
     const { calls } = setup();
     await openDialog();
 
-    fillValid({ amount: '33,000' });
+    money.fillValid({ amount: '33,000' });
     fill('메모 (선택)', '  입금자명 확인  ');
     submit();
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const [post] = posts(calls);
-    expect(post?.body).toEqual({
-      amountKrw: UNPAID,
-      method: '계좌이체',
-      paidAt: '2026-10-21T02:10:00.000Z',
-      purpose: 'REMAKE',
-      memo: '입금자명 확인',
+    await money.expectRecorded(calls, {
+      body: {
+        amountKrw: UNPAID,
+        method: '계좌이체',
+        paidAt: '2026-10-21T02:10:00.000Z',
+        purpose: 'REMAKE',
+        memo: '입금자명 확인',
+      },
+      successText: '33,000원 추가 청구 입금을 확인했어요.',
+      newRow: '재제작 추가 결제',
     });
-    expect(post?.headers.get('Idempotency-Key')).toBeTruthy();
-    expect(posts(calls)).toHaveLength(1);
-
-    expect(
-      screen.getByText('33,000원 추가 청구 입금을 확인했어요.'),
-    ).toBeTruthy();
-    await waitFor(() => {
-      expect(countCalls(calls, `GET ${PATH}`)).toBe(2);
-      expect(countCalls(calls, `GET ${PATH}/payments`)).toBe(2);
-      expect(countCalls(calls, `GET ${PATH}/status-events`)).toBe(2);
-    });
-    // 새 결제 내역이 보이고 버튼은 없다
-    await screen.findByText('재제작 추가 결제');
-    expect(triggerIn()).toBeNull();
   });
 
   it('입금이 확인되면 출력 시작 안내가 풀려 출력 시작 버튼이 나온다', async () => {
     setup();
-    await openDialog();
-    fillValid();
-    submit();
+    await money.openAndSubmitValid();
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitForDialogClosed();
     await waitFor(() => expect(printButton()).not.toBeNull());
     expect(screen.queryByText(BLOCKED)).toBeNull();
   });
 
-  it('요청 중에는 버튼이 잠기고 중복 요청 · 닫기가 막힌다', async () => {
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const { calls } = setup({}, async (call, state) => {
-      await gate;
-      return succeed(call, state);
-    });
-    await openDialog();
-    fillValid();
-    submit();
-
-    const button = await within(dialog()).findByRole('button', {
-      name: '확인하는 중',
-    });
-    expect(button.hasAttribute('disabled')).toBe(true);
-    fireEvent.submit(dialog().querySelector('form')!);
-    fireEvent.keyDown(dialog(), { key: 'Escape' });
-    expect(screen.queryByRole('dialog')).not.toBeNull();
-    expect(posts(calls)).toHaveLength(1);
-
-    release();
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(posts(calls)).toHaveLength(1);
-  });
+  it('요청 중에는 버튼이 잠기고 중복 요청 · 닫기가 막힌다', () =>
+    money.expectLockedWhilePending('확인하는 중', false));
 });
 
 describe('72 추가 청구 입금 확인 실패', () => {
@@ -378,28 +280,13 @@ describe('72 추가 청구 입금 확인 실패', () => {
         ? succeed(call, state)
         : apiError(400, 'PAYMENT_AMOUNT_MISMATCH'),
     );
-    await openDialog();
-    fillValid({ amount: '30000' });
-    submit();
-
-    await within(dialog()).findByText(
-      '입금액이 미납 추가 청구(부가세 포함)와 달라요. 입금 내역을 다시 확인해주세요.',
-    );
-    expect(posts(calls)[0]?.body).toMatchObject({
-      amountKrw: 30_000,
-      purpose: 'REMAKE',
+    await money.expectMismatchThenNewKey(calls, {
+      wrong: '30000',
+      sentBody: { amountKrw: 30_000, purpose: 'REMAKE' },
+      message:
+        '입금액이 미납 추가 청구(부가세 포함)와 달라요. 입금 내역을 다시 확인해주세요.',
+      right: String(UNPAID),
     });
-    expect((field('입금액 (원)') as HTMLInputElement).value).toBe('30000');
-    expect(countCalls(calls, `GET ${PATH}`)).toBe(1);
-
-    fill('입금액 (원)', String(UNPAID));
-    submit();
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const keys = posts(calls).map((call) =>
-      call.headers.get('Idempotency-Key'),
-    );
-    expect(keys).toHaveLength(2);
-    expect(keys[0]).not.toBe(keys[1]);
   });
 
   it('다른 운영자가 먼저 확인했으면(409) 닫고 안내하며 최신 내용을 받는다', async () => {
@@ -414,103 +301,31 @@ describe('72 추가 청구 입금 확인 실패', () => {
       ];
       return apiError(409, 'PAYMENT_ALREADY_CONFIRMED');
     });
-    await openDialog();
-    fillValid();
-    submit();
+    await money.openAndSubmitValid();
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(
-      screen.getByText(
+    await expectClosedWithNotice(calls, {
+      message:
         '미납 추가 청구가 없어요. 이미 입금이 확인됐을 수 있어요. 최신 내용을 불러왔어요.',
-      ),
-    ).toBeTruthy();
-    await waitFor(() => expect(countCalls(calls, `GET ${PATH}`)).toBe(2));
-    await screen.findByText('재제작 추가 결제');
-    expect(triggerIn()).toBeNull();
-  });
-
-  it('취소 · 반려된 주문(409)이면 닫고 안내하며 최신 내용을 받는다', async () => {
-    const { calls } = setup({}, (_call, state) => {
-      state.order = { ...state.order, status: 'CANCELLED' };
-      return apiError(409, 'INVALID_STATUS_TRANSITION');
+      trigger: triggerIn,
+      newRow: '재제작 추가 결제',
     });
-    await openDialog();
-    fillValid();
-    submit();
-
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(
-      screen.getByText(
-        '취소되거나 반려된 주문이라 입금을 확인할 수 없어요. 최신 내용을 불러왔어요.',
-      ),
-    ).toBeTruthy();
-    await waitFor(() => expect(countCalls(calls, `GET ${PATH}`)).toBe(2));
-    await waitFor(() => expect(triggerIn()).toBeNull());
   });
 
-  it('권한이 없으면(403) 대화상자 안에 알리고 주문은 다시 받지 않는다', async () => {
-    const { calls } = setup({}, () => apiError(403, 'FORBIDDEN'));
-    await openDialog();
-    fillValid();
-    submit();
+  it('취소 · 반려된 주문(409)이면 닫고 안내하며 최신 내용을 받는다', () =>
+    money.expectClosedWhenCancelled(
+      '취소되거나 반려된 주문이라 입금을 확인할 수 없어요. 최신 내용을 불러왔어요.',
+    ));
 
-    const alert = await within(dialog()).findByRole('alert');
-    expect(alert.textContent).toBe(
+  it('권한이 없으면(403) 대화상자 안에 알리고 주문은 다시 받지 않는다', () =>
+    money.expectForbiddenAlert(
       '입금을 확인할 권한이 없어요. 운영자 또는 관리자 계정이 필요해요.',
-    );
-    expect(countCalls(calls, `GET ${PATH}`)).toBe(1);
-  });
+    ));
 
-  it('연결이 끊기면 열어 둔 채 알리고 다시 받는다. 같은 입력은 같은 키로, 고친 입력은 새 키로 보낸다', async () => {
-    let connected = false;
-    const { calls } = setup({}, (call, state) => {
-      if (!connected) throw new TypeError('Failed to fetch');
-      return succeed(call, state);
-    });
-    await openDialog();
-    fillValid();
-    submit();
+  it('연결이 끊기면 열어 둔 채 알리고 다시 받는다. 같은 입력은 같은 키로, 고친 입력은 새 키로 보낸다', () =>
+    money.expectNetworkRetryKeys(() => fill('결제 수단', '무통장입금')));
 
-    const alert = await within(dialog()).findByRole('alert');
-    expect(alert.textContent).toContain('서버에 연결할 수 없어요.');
-    await waitFor(() => expect(countCalls(calls, `GET ${PATH}`)).toBe(2));
-
-    submit();
-    await within(dialog()).findByRole('alert');
-    await waitFor(() => expect(posts(calls)).toHaveLength(2));
-    fill('결제 수단', '무통장입금');
-    connected = true;
-    submit();
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-
-    const keys = posts(calls).map((call) =>
-      call.headers.get('Idempotency-Key'),
-    );
-    expect(keys).toHaveLength(3);
-    expect(keys[1]).toBe(keys[0]);
-    expect(keys[2]).not.toBe(keys[0]);
-  });
-
-  it('서버 오류(5xx)는 같은 키로 다시 보낸다', async () => {
-    let failing = true;
-    const { calls } = setup({}, (call, state) =>
-      failing ? apiError(500, 'INTERNAL_ERROR') : succeed(call, state),
-    );
-    await openDialog();
-    fillValid();
-    submit();
-
-    await within(dialog()).findByRole('alert');
-    failing = false;
-    submit();
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-
-    const keys = posts(calls).map((call) =>
-      call.headers.get('Idempotency-Key'),
-    );
-    expect(keys).toHaveLength(2);
-    expect(keys[1]).toBe(keys[0]);
-  });
+  it('서버 오류(5xx)는 같은 키로 다시 보낸다', () =>
+    money.expectServerErrorSameKey());
 });
 
 describe('72 주문 대금 입금 확인과 섞이지 않는다', () => {
@@ -533,7 +348,7 @@ describe('72 주문 대금 입금 확인과 섞이지 않는다', () => {
     await screen.findByText('결제 내역이 아직 없어요');
     expect(triggerIn()).toBeNull();
 
-    fireEvent.click(orderTrigger()!);
+    fireEvent.click(orderTrigger());
     const box = await screen.findByRole('dialog', {
       name: '입금을 확인할까요?',
     });
@@ -550,10 +365,8 @@ describe('72 주문 대금 입금 확인과 섞이지 않는다', () => {
 describe('72 연속 재제작', () => {
   it('입금을 확인한 뒤 같은 주문에 새 재제작 청구가 생겨 다시 받으면 버튼이 다시 나오고, 남은 금액을 새 키로 확인한다', async () => {
     const { calls, state } = setup();
-    await openDialog();
-    fillValid();
-    submit();
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await money.openAndSubmitValid();
+    await waitForDialogClosed();
     await screen.findByText('재제작 추가 결제');
     expect(triggerIn()).toBeNull();
 
@@ -570,35 +383,32 @@ describe('72 연속 재제작', () => {
     await returnToTab();
     await waitFor(() => expect(triggerIn()).not.toBeNull());
 
-    fireEvent.click(triggerIn()!);
+    fireEvent.click(money.trigger());
     await screen.findByRole('dialog', { name: DIALOG });
     expect(dialog().textContent).toContain(
       '미납 추가 청구(부가세 포함) 44,000원과 같아야 해요.',
     );
-    fillValid({ amount: '44000' });
+    money.fillValid({ amount: '44000' });
     submit();
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitForDialogClosed();
     const sent = posts(calls);
     expect(sent).toHaveLength(2);
     expect(sent[1]?.body).toMatchObject({
       amountKrw: 44_000,
       purpose: 'REMAKE',
     });
-    expect(sent[1]?.headers.get('Idempotency-Key')).not.toBe(
-      sent[0]?.headers.get('Idempotency-Key'),
-    );
+    const [firstKey, secondKey] = idempotencyKeys(sent);
+    expect(secondKey).not.toBe(firstKey);
     await waitFor(() => expect(triggerIn()).toBeNull());
   });
 
   it('성공했어도 다시 받은 상세가 아직 이전 상태이면 버튼은 숨겨 둔다(중복 확인 방지)', async () => {
     // 응답은 성공이지만 조회에는 아직 반영되지 않은 상태
     const { calls } = setup({}, () => json(201, confirmed));
-    await openDialog();
-    fillValid();
-    submit();
+    await money.openAndSubmitValid();
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitForDialogClosed();
     await waitFor(() => expect(countCalls(calls, `GET ${PATH}`)).toBe(2));
     await settle();
     expect(

@@ -1,32 +1,13 @@
 'use client';
 
-import { useId, useState, type FormEvent } from 'react';
 import { Money } from '@/components/ui/amount';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import type { ConfirmOrderPaymentRequest } from '../api/order-payment-api';
 import type { PaymentConfirmFailure } from '../utils/payment-confirm-error';
 import {
-  nowAsKstInput,
   validatePaymentConfirm,
-  type PaymentConfirmErrors,
   type PaymentPurpose,
 } from '../utils/payment-confirm-form';
-
-/** 입금 시각 기본값은 지금이지만, 입금 시각이 따로 있으면 고친다. 결제 수단은 MVP의 수동 입금 기준 기본값이다 */
-const DEFAULT_METHOD = '계좌이체';
+import { MoneyRecordDialog, MoneyRecordForm } from './ops-money-record-dialog';
 
 /** 목적별 문구. 재제작 입금은 결제 상태를 바꾸지 않고 다음 출력만 가능하게 한다 (docs/api.md 8장) */
 const COPY: Record<
@@ -46,6 +27,9 @@ const COPY: Record<
     amountLabel: '미납 추가 청구(부가세 포함)',
   },
 };
+
+/** 입금 시각 기본값은 지금이지만, 입금 시각이 따로 있으면 고친다. 결제 수단은 MVP의 수동 입금 기준 기본값(계좌이체)이다 */
+const LABELS = { amount: '입금액 (원)', method: '결제 수단', at: '입금 시각' };
 
 type Props = {
   open: boolean;
@@ -76,16 +60,14 @@ export function OpsPaymentConfirmDialog({
   ...form
 }: Readonly<Props>) {
   return (
-    <Dialog
+    <MoneyRecordDialog
       open={open}
-      onOpenChange={(next) => {
-        if (!pending) onOpenChange(next);
-      }}
+      pending={pending}
+      onOpenChange={onOpenChange}
+      onCloseAutoFocus={onCloseAutoFocus}
     >
-      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
-        {open && <ConfirmForm pending={pending} {...form} />}
-      </DialogContent>
-    </Dialog>
+      <ConfirmForm pending={pending} {...form} />
+    </MoneyRecordDialog>
   );
 }
 
@@ -97,135 +79,31 @@ function ConfirmForm({
   failure,
   onSubmit,
 }: Readonly<Omit<Props, 'open' | 'onOpenChange' | 'onCloseAutoFocus'>>) {
-  const formId = useId();
-  const [amount, setAmount] = useState('');
-  const [method, setMethod] = useState(DEFAULT_METHOD);
-  const [paidAt, setPaidAt] = useState(() => nowAsKstInput());
-  const [memo, setMemo] = useState('');
-  const [errors, setErrors] = useState<PaymentConfirmErrors>({});
-
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (pending) return;
-    const result = validatePaymentConfirm(
-      {
-        amount,
-        method,
-        paidAt,
-        memo,
-      },
-      purpose,
-    );
-    if (!result.ok) {
-      setErrors(result.errors);
-      // 첫 오류 입력으로 포커스를 옮긴다 (Field 계약)
-      const first = (['amount', 'method', 'paidAt'] as const).find(
-        (name) => result.errors[name],
-      );
-      event.currentTarget
-        .querySelector<HTMLInputElement>(`[name="${first}"]`)
-        ?.focus();
-      return;
-    }
-    setErrors({});
-    onSubmit(result.body);
-  };
-
-  const amountError =
-    errors.amount ??
-    (failure?.field === 'amount' ? failure.message : undefined);
-  const generalError = failure && failure.field === undefined ? failure : null;
-
+  const copy = COPY[purpose];
   return (
-    <>
-      <DialogHeader showCloseButton={false}>
-        <DialogTitle>{COPY[purpose].title}</DialogTitle>
-        <DialogDescription>
-          주문 <span className="font-mono">{orderNo}</span> ·{' '}
-          {COPY[purpose].description} 확인한 뒤에는 이 화면에서 되돌릴 수
-          없어요.
-        </DialogDescription>
-      </DialogHeader>
-      <DialogBody>
-        <form
-          id={formId}
-          onSubmit={submit}
-          noValidate
-          className="grid gap-4 py-3"
-        >
-          <Field
-            label="입금액 (원)"
-            error={amountError}
-            description={
-              <>
-                {COPY[purpose].amountLabel} <Money amount={expectedAmount} />과
-                같아야 해요.
-              </>
-            }
-          >
-            <Input
-              name="amount"
-              inputMode="numeric"
-              autoComplete="off"
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-              disabled={pending}
-            />
-          </Field>
-          <Field label="결제 수단" error={errors.method}>
-            <Input
-              name="method"
-              autoComplete="off"
-              value={method}
-              onChange={(event) => setMethod(event.target.value)}
-              disabled={pending}
-            />
-          </Field>
-          <Field
-            label="입금 시각"
-            error={errors.paidAt}
-            description="한국 시간 기준이에요."
-          >
-            <Input
-              name="paidAt"
-              type="datetime-local"
-              value={paidAt}
-              onChange={(event) => setPaidAt(event.target.value)}
-              disabled={pending}
-            />
-          </Field>
-          <Field
-            label="메모 (선택)"
-            description="운영자만 보는 메모예요. 고객에게는 보이지 않아요."
-          >
-            <Textarea
-              name="memo"
-              value={memo}
-              onChange={(event) => setMemo(event.target.value)}
-              disabled={pending}
-            />
-          </Field>
-          {generalError && (
-            <p role="alert" className="text-label text-danger">
-              {generalError.message}
-            </p>
-          )}
-        </form>
-      </DialogBody>
-      <DialogFooter>
-        <DialogClose asChild>
-          <Button disabled={pending}>취소</Button>
-        </DialogClose>
-        <Button
-          type="submit"
-          form={formId}
-          variant="primary"
-          loading={pending}
-          loadingText="확인하는 중"
-        >
-          입금 확인하기
-        </Button>
-      </DialogFooter>
-    </>
+    <MoneyRecordForm
+      title={copy.title}
+      description={
+        <>
+          주문 <span className="font-mono">{orderNo}</span> · {copy.description}{' '}
+          확인한 뒤에는 이 화면에서 되돌릴 수 없어요.
+        </>
+      }
+      labels={LABELS}
+      atName="paidAt"
+      amountDescription={
+        <>
+          {copy.amountLabel} <Money amount={expectedAmount} />과 같아야 해요.
+        </>
+      }
+      submitText="입금 확인하기"
+      loadingText="확인하는 중"
+      pending={pending}
+      failure={failure}
+      validate={({ amount, method, at, memo }) =>
+        validatePaymentConfirm({ amount, method, paidAt: at, memo }, purpose)
+      }
+      onSubmit={onSubmit}
+    />
   );
 }

@@ -22,11 +22,11 @@ export function OpsProductionFileDownload({
   order,
   item,
   onChanged,
-}: {
+}: Readonly<{
   order: Pick<OrderDetail, 'orderNo' | 'status'>;
   item: Pick<OrderItem, 'itemNo'>;
   onChanged: () => void;
-}) {
+}>) {
   const { downloading, failure, download } = useProductionFile(
     order.orderNo,
     item.itemNo,
@@ -42,7 +42,9 @@ export function OpsProductionFileDownload({
             loading={downloading}
             loadingText="받는 중"
             aria-label={`${item.itemNo} 출력용 파일 받기`}
-            onClick={() => void download()}
+            onClick={() => {
+              download();
+            }}
           >
             출력용 파일 받기
           </Button>

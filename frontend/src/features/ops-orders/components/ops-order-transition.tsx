@@ -18,6 +18,7 @@ import type { OrderDetail } from '@/features/orders/api/order-detail-api';
 import { focusOutcomeOnClose } from '@/lib/focus';
 import type { OpsRemake, OpsStatusChange } from '../api/order-status-api';
 import { useChangeOrderStatus } from '../hooks/use-change-order-status';
+import { OpsOutcomeNotice } from './ops-money-record-outcome';
 import { OpsOrderRemakeDialog } from './ops-order-remake-dialog';
 import { canRemake, remakeDoneText } from '../utils/remake-form';
 import {
@@ -40,7 +41,7 @@ export function OpsOrderTransition({
   order,
   detailStale,
   onChanged,
-}: {
+}: Readonly<{
   order: Pick<
     OrderDetail,
     | 'orderNo'
@@ -53,7 +54,7 @@ export function OpsOrderTransition({
   /** 주문 상세를 다시 받다 실패해 order가 최신이 아닐 수 있다 */
   detailStale: boolean;
   onChanged: () => void;
-}) {
+}>) {
   const titleId = useId();
   const [selected, setSelected] = useState<{
     copy: TransitionCopy;
@@ -64,7 +65,7 @@ export function OpsOrderTransition({
     null,
   );
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const outcomeRef = useRef<HTMLParagraphElement>(null);
+  const outcomeRef = useRef<HTMLOutputElement>(null);
   // 성공한 직후에는 새 상세가 오기 전에도 같은 상태에서 다시 누르지 못하게 한다
   const [doneFrom, setDoneFrom] = useState<OrderDetail['status'] | null>(null);
   const { change, pending, failure, clearFailure } = useChangeOrderStatus(
@@ -150,16 +151,7 @@ export function OpsOrderTransition({
       <h2 id={titleId} className="text-title font-semibold">
         주문 처리
       </h2>
-      {outcome && (
-        <p
-          ref={outcomeRef}
-          tabIndex={-1}
-          role="status"
-          className="rounded-card bg-secondary px-3 py-2.5 text-label"
-        >
-          {outcome.text}
-        </p>
-      )}
+      <OpsOutcomeNotice outcome={outcome} outcomeRef={outcomeRef} />
       {offer?.kind === 'blocked' && (
         <p className="text-label text-muted-foreground">{offer.reason}</p>
       )}
@@ -245,7 +237,7 @@ function ConfirmBody({
   pending,
   error,
   onConfirm,
-}: {
+}: Readonly<{
   copy: TransitionCopy;
   description: string;
   orderNo: string;
@@ -255,7 +247,7 @@ function ConfirmBody({
   pending: boolean;
   error: string | null;
   onConfirm: (body: OpsStatusChange) => void;
-}) {
+}>) {
   const [reason, setReason] = useState('');
   const { to } = copy;
   const trimmedReason = reason.trim();

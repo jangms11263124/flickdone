@@ -28,12 +28,12 @@ export function OpsOrderFilterForm({
   error,
   onChange,
   onSubmit,
-}: {
+}: Readonly<{
   filters: OpsOrderFilters;
   error?: string;
   onChange: (values: Partial<OpsOrderFilters>, immediate?: boolean) => void;
   onSubmit: () => void;
-}) {
+}>) {
   return (
     <form
       role="search"

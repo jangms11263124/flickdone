@@ -1,9 +1,5 @@
 import type { CompleteOrderRefundRequest } from '../api/order-payment-api';
-import {
-  PAYMENT_METHOD_MAX,
-  kstInputToIso,
-  parseAmount,
-} from './payment-confirm-form';
+import { checkMoneyFields } from './payment-confirm-form';
 
 /** 환불 완료 폼의 입력 (화면에 적힌 그대로) */
 export type RefundCompleteInput = {
@@ -27,28 +23,16 @@ type Validated =
  * 화면은 그 응답을 환불액 칸에 보인다. 메모는 비어 있으면 보내지 않는다. 입력 형식은 입금 확인과 같다.
  */
 export function validateRefundComplete(input: RefundCompleteInput): Validated {
-  const errors: RefundCompleteErrors = {};
-
-  const amount = parseAmount(input.amount);
-  if (input.amount.trim() === '') {
-    errors.amount = '환불액을 입력해주세요.';
-  } else if (amount === null) {
-    errors.amount = '환불액은 숫자만 입력해주세요.';
-  } else if (amount <= 0) {
-    errors.amount = '환불액은 0보다 커야 해요.';
-  }
-
-  const method = input.method.trim();
-  if (method === '') {
-    errors.method = '환불 수단을 입력해주세요.';
-  } else if (method.length > PAYMENT_METHOD_MAX) {
-    errors.method = `환불 수단은 ${PAYMENT_METHOD_MAX}자 이하로 적어주세요.`;
-  }
-
-  const refundedAt = kstInputToIso(input.refundedAt);
-  if (input.refundedAt.trim() === '' || refundedAt === null) {
-    errors.refundedAt = '환불 시각을 입력해주세요.';
-  }
+  const {
+    amount,
+    method,
+    at: refundedAt,
+    errors,
+  } = checkMoneyFields(
+    { amount: input.amount, method: input.method, at: input.refundedAt },
+    'refundedAt',
+    { amount: '환불액', method: '환불 수단', at: '환불 시각' },
+  );
 
   if (
     amount === null ||

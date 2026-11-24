@@ -218,11 +218,11 @@ function RemakeForm({
             aria-describedby={itemsError ? itemsErrorId : undefined}
           >
             <legend className="mb-2 text-label font-semibold">
-              재제작할 품목 (
+              {'재제작할 품목 ('}
               <span className="tabular-nums">
                 {selected.length}/{allItemNos.length}
               </span>
-              )
+              {')'}
             </legend>
             <ul className="grid divide-y divide-border">
               {order.items.map((item) => {
