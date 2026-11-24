@@ -33,6 +33,13 @@ type UploadChipsProps = {
   className?: string;
 };
 
+/** 칩 상태 글 (화면 읽기용): 실패 · 올리는 중 · 올림, 고르기만 했으면 없음 */
+function chipStatusText(problem: boolean, uploading: boolean, done: boolean) {
+  if (problem) return '올리지 못함';
+  if (uploading) return '올리는 중';
+  return done ? '올림' : '';
+}
+
 /**
  * 올린 파일 칩 줄 (S15P31D110-344). 파일마다 한 줄 카드를 쌓지 않고 칩으로 두어, 파일이 늘어도 미리보기 칸이 줄지 않는다.
  * 고른 칩의 모델을 위 미리보기 칸에 그린다(제작 조건 화면의 파일 칩과 같은 생김새).
@@ -42,13 +49,6 @@ type UploadChipsProps = {
  * 칩을 빼면 포커스를 옆 칩(뒤 → 앞)으로 옮긴다. 마지막 칩이면 이 줄이 사라져 미리보기 칸이 '파일 선택'으로 옮긴다.
  * 올리지 못한 파일이 생기면 그 칩을 보이게 민다(흐린 끝에 숨지 않게) (S15P31D110-344)
  */
-/** 칩 상태 글 (화면 읽기용): 실패 · 올리는 중 · 올림, 고르기만 했으면 없음 */
-function chipStatusText(problem: boolean, uploading: boolean, done: boolean) {
-  if (problem) return '올리지 못함';
-  if (uploading) return '올리는 중';
-  return done ? '올림' : '';
-}
-
 export function UploadChips({
   items,
   selectedKey,

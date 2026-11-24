@@ -515,7 +515,8 @@ const BROKEN_TEXT = '일부 정보를 불러오지 못했어요';
  */
 function QuoteItems({ quote }: Readonly<{ quote: QuoteListItem }>) {
   const names = quote.fileNames ?? [];
-  if (names.length === 0 && quote.itemsCount <= 0) return <NoValue />;
+  const hasItems = quote.itemsCount > 0;
+  if (names.length === 0 && !hasItems) return <NoValue />;
   return (
     <ItemsSummaryText
       firstFileName={names.length ? names[0] || '이름 없는 파일' : null}

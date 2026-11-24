@@ -17,8 +17,7 @@ export const SIGNUP_PATH = '/signup';
 /** 비밀번호 재설정. 재설정 메일 링크는 `/password-reset?token=…` (docs/screens.md 4장 메일 링크 주소) */
 export const PASSWORD_RESET_PATH = '/password-reset';
 /** 비밀번호를 바꾼 뒤 로그인 화면으로 보낼 때의 reason. 로그인 화면이 바꿨다는 안내를 보인다 (login-notice) */
-// 비밀번호 값이 아니라 로그인 화면 안내를 고르는 reason 코드다(S2068 오탐)
-export const PASSWORD_CHANGED_REASON = 'password-changed'; // NOSONAR
+export const PASSWORD_CHANGED_REASON = 'password-changed'; // NOSONAR: 비밀번호 값이 아니라 로그인 화면 안내를 고르는 reason 코드(S2068 오탐)
 /** 초대를 수락한 뒤 로그인 화면으로 보낼 때의 reason. 로그인 화면이 활성화했다는 안내를 보인다 (login-notice) */
 export const INVITE_ACCEPTED_REASON = 'invite-accepted';
 

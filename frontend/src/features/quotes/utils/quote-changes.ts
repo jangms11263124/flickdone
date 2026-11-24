@@ -21,9 +21,11 @@ function comparableOptions(options: RevisionOptions) {
   ];
 }
 
-/** 금액. 아직 정하지 못했으면(price 없음) '금액 확인 중' */
-function moneyOrPending(amount: number | undefined) {
-  return amount === undefined ? '금액 확인 중' : formatMoney(amount);
+type RevisionPrice = QuoteRevision['items'][number]['price'];
+
+/** 품목 금액 칸. 아직 정하지 못했으면(price 없음) '금액 확인 중' */
+function priceText(price: RevisionPrice, field: 'unitPrice' | 'lineTotal') {
+  return price ? formatMoney(price[field]) : '금액 확인 중';
 }
 
 export function quoteChanges(
@@ -65,13 +67,13 @@ export function quoteChanges(
     });
     add(
       `${label} · 단가`,
-      moneyOrPending(old.price?.unitPrice),
-      moneyOrPending(item.price?.unitPrice),
+      priceText(old.price, 'unitPrice'),
+      priceText(item.price, 'unitPrice'),
     );
     add(
       `${label} · 품목 금액 (부가세 전)`,
-      moneyOrPending(old.price?.lineTotal),
-      moneyOrPending(item.price?.lineTotal),
+      priceText(old.price, 'lineTotal'),
+      priceText(item.price, 'lineTotal'),
     );
   }
   for (const item of previousItems.values()) {

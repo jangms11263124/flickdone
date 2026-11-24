@@ -665,6 +665,23 @@ describe('DiscardQuoteDialog 다시 열기 (S15P31D110-300)', () => {
   });
 });
 
+it('파일 이름이 없고 품목 수(itemsCount)가 빠져 오면 품목 칸에 —를 보인다 (S15P31D110-310)', async () => {
+  const broken: QuoteListItem = quote('Q-NOCOUNT');
+  Reflect.deleteProperty(broken, 'itemsCount');
+  backend([broken]);
+  render(<QuoteHistory />);
+  const table = await screen.findByRole('table', { name: '견적 목록' });
+  const row = rowOf(table, 'Q-NOCOUNT');
+  const card = within(
+    screen.getByRole('list', { name: '견적 목록' }),
+  ).getAllByRole('listitem')[0];
+  // 표 줄에는 칸 이름이 없어 '품목' 글이 나오면 품목 칸이 '—' 대신 품목 요약으로 그려진 것이다
+  expect(row.textContent).toContain('—');
+  expect(row.textContent).not.toContain('품목');
+  // 휴대폰 카드는 칸 이름 '품목' 바로 뒤에 값이 온다
+  expect(card.textContent).toContain('품목 —없음');
+});
+
 it('여러 파일이면 표 · 휴대폰 카드 모두 첫 파일 이름 외 N건 한 줄로 보인다 (QA 113)', async () => {
   backend([
     quote('Q-FILES', { fileNames: ['bracket.stl', 'housing.obj', null] }),
