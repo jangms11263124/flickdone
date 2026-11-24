@@ -17,10 +17,10 @@ import tokens from '@/styles/tokens.json';
 export function MuseumShell({
   children,
   kiosk = false,
-}: {
+}: Readonly<{
   children: ReactNode;
   kiosk?: boolean;
-}) {
+}>) {
   const [contrast, setContrast] = useState(false);
   const theme = contrast ? 'museum-contrast' : 'museum';
   return (

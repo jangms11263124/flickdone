@@ -53,7 +53,7 @@ export function PolicyHistory() {
         </Button>
       </div>
       {state.status === 'loading' && (
-        <p role="status">정책 버전 이력을 불러오는 중이에요.</p>
+        <output className="block">정책 버전 이력을 불러오는 중이에요.</output>
       )}
       {state.status === 'error' && (
         <div role="alert" className="grid justify-items-start gap-3">
@@ -148,7 +148,7 @@ function PolicyVersionDetail({ version }: Readonly<{ version: string }>) {
     >
       <h3 className="break-all text-body font-bold">버전 {version}</h3>
       {state.status === 'loading' && (
-        <p role="status">선택한 정책 버전을 불러오는 중이에요.</p>
+        <output className="block">선택한 정책 버전을 불러오는 중이에요.</output>
       )}
       {state.status === 'error' && (
         <div role="alert" className="grid justify-items-start gap-3">

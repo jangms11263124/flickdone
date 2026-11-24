@@ -49,14 +49,12 @@ describe('PreciseValues', () => {
     expect(screen.queryByRole('spinbutton', { name: '구멍 깊이' })).toBeNull();
     expect(screen.getByText('끝까지')).toBeTruthy();
     expect(screen.getByText('비율 유지')).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: '이대로 고치기' }),
-    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: '이대로 고치기' })).toBeTruthy();
   });
 
   it('키링 구멍 줄은 칸 없이 자리를 서버가 정한다고만 쓰고, 그대로 다시 보낸다 (S15P31D110-371)', () => {
     const { onConfirm } = renderCard({
-      operations: [ops[0]!, { op: 'KEYRING_HOLE' }],
+      operations: [ops[0], { op: 'KEYRING_HOLE' }],
       failure: {
         code: 'OPERATION_FAILED',
         message: '',

@@ -141,11 +141,11 @@ export function OpsOrderList() {
             reload();
           }}
         />
-        <p role="status" className="sr-only">
+        <output className="sr-only block">
           {!error && state.status === 'loading'
             ? '주문 목록을 불러오는 중이에요.'
             : ''}
-        </p>
+        </output>
         {!error && state.status === 'loading' && (
           <p className="py-10 text-center text-muted-foreground">
             주문 목록을 불러오는 중이에요.
@@ -168,10 +168,10 @@ export function OpsOrderList() {
 function OpsOrderResults({
   data,
   filters,
-}: {
+}: Readonly<{
   data: OrderListPage;
   filters: OpsOrderFilters;
-}) {
+}>) {
   if (data.items.length === 0)
     return (
       <div className="grid justify-items-center gap-4 py-10">
@@ -200,9 +200,8 @@ function OpsOrderResults({
         ))}
       </ul>
       {/* 표가 보이는 폭에서도 표(약 990px)가 더 넓으면 이 상자 안에서 옆으로 민다. 키보드로도 밀 수 있게 포커스를 받는다 */}
-      <div
-        tabIndex={0}
-        role="region"
+      <section
+        tabIndex={0} // NOSONAR: 가로로 스크롤되는 표 상자는 키보드로도 포커스를 받아 밀 수 있어야 한다
         aria-label="운영자 주문 목록 표"
         className="overflow-x-auto rounded-card border border-border bg-card max-md:hidden"
       >
@@ -272,7 +271,7 @@ function OpsOrderResults({
             ))}
           </tbody>
         </table>
-      </div>
+      </section>
       <p
         id="ops-order-table-note"
         className="text-caption text-muted-foreground"
@@ -293,10 +292,10 @@ function OpsOrderResults({
 function OpsOrderCard({
   order,
   filters,
-}: {
+}: Readonly<{
   order: OrderSummary;
   filters: OpsOrderFilters;
-}) {
+}>) {
   return (
     <li className={cn(CARD, 'relative transition-colors hover:bg-secondary')}>
       <div className="flex items-start justify-between gap-3">

@@ -8,10 +8,10 @@ import type { OrderDetail } from '@/features/orders/api/order-detail-api';
 export function OpsOrderCustomerCard({
   customer,
   shipping,
-}: {
+}: Readonly<{
   customer: NonNullable<OrderDetail['customer']>;
   shipping: OrderDetail['shipping'];
-}) {
+}>) {
   const titleId = useId();
   return (
     <section
@@ -50,7 +50,10 @@ function formatPhone(phone: string | null) {
   );
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+function Row({
+  label,
+  children,
+}: Readonly<{ label: string; children: ReactNode }>) {
   return (
     <div className="flex min-w-0 items-baseline justify-between gap-3 text-right [&>dt]:text-left">
       <dt className="shrink-0 text-muted-foreground">{label}</dt>

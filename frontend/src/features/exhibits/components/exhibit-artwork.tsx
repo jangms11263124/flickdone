@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { fetchExhibit, type PublicExhibit } from '../api/exhibits-api';
 import { ExhibitImage } from './exhibit-image';
@@ -14,7 +14,13 @@ const ModelViewer = dynamic(
     ),
   {
     ssr: false,
-    loading: () => <p role="status">3D 감상을 준비하고 있어요.</p>,
+    loading: () => (
+      <p // NOSONAR: 시각장애 관람객용 VoiceOver(iOS Safari)에서 <output>이 role=status와 다르게 읽힐 수 있어 검증된 role=status 유지
+        role="status"
+      >
+        3D 감상을 준비하고 있어요.
+      </p>
+    ),
   },
 );
 
@@ -34,7 +40,9 @@ function modelCacheKey(number: number, url: string): string | undefined {
  * 원화와 출력용 촉각 모델을 같은 자리에서 감상한다. 모델은 선택한 뒤에만 불러오고, 한 번 받은 모델은 탭이 열린 동안 다시 받지 않는다.
  * 감상 방식은 늘 원화 보기에서 시작한다(다른 화면에 갔다 와도, 5차 QA)
  */
-export function ExhibitArtwork({ exhibit }: { exhibit: PublicExhibit }) {
+export function ExhibitArtwork({
+  exhibit,
+}: Readonly<{ exhibit: PublicExhibit }>) {
   const [view, setView] = useState<'original' | 'model'>('original');
   // 화면 이동 때 Next가 이 화면을 숨겨 두었다가 되살려도 원화 보기로 돌아오게, 숨겨질 때 되돌린다
   useEffect(() => () => setView('original'), []);
@@ -82,12 +90,54 @@ export function ExhibitArtwork({ exhibit }: { exhibit: PublicExhibit }) {
     }
   }
 
+  let stage: ReactNode;
+  if (view === 'original') {
+    stage = (
+      <ExhibitImage
+        key={`image:${revision}`}
+        url={current.imageUrl}
+        title={current.title}
+        onError={() => void refresh('image')}
+      />
+    );
+  } else if (current.modelUrl && current.modelFormat) {
+    stage = (
+      <div className="min-w-0">
+        <ModelViewer
+          key={`model:${revision}`}
+          model={{
+            key: `exhibit:${current.number}:${revision}`,
+            url: current.modelUrl,
+            format: current.modelFormat === 'OBJ' ? 'obj' : 'stl',
+            label: `${current.title} 촉각 모델`,
+            cacheKey: modelCacheKey(current.number, current.modelUrl),
+          }}
+          showDimensions={false}
+          sourceUnitMm={1}
+          onLoadError={(_, reason) => {
+            if (reason === 'URL_REJECTED') void refresh('model');
+          }}
+          onRetry={() => void refresh()}
+        />
+        <p className="mt-3 text-caption text-muted-foreground">
+          모델을 회전하거나 확대해 표면의 높낮이를 살펴보세요. 실제 촉감과
+          색상은 화면과 다를 수 있어요.
+        </p>
+      </div>
+    );
+  } else {
+    stage = (
+      <p className="grid aspect-[4/3] place-content-center rounded-stage bg-stage px-6 text-center text-muted-foreground">
+        공개된 촉각 모델이 아직 없어요. 원화와 설명을 감상해주세요.
+      </p>
+    );
+  }
+
   return (
     <div className="grid min-w-0 gap-4">
-      <div
-        role="group"
+      <fieldset
         aria-label="작품 감상 방식"
-        className="flex flex-wrap gap-2"
+        className="flex min-w-0 flex-wrap gap-2"
       >
         <Button
           aria-pressed={view === 'original'}
@@ -103,42 +153,8 @@ export function ExhibitArtwork({ exhibit }: { exhibit: PublicExhibit }) {
         >
           촉각 모델 보기
         </Button>
-      </div>
-      {view === 'original' ? (
-        <ExhibitImage
-          key={`image:${revision}`}
-          url={current.imageUrl}
-          title={current.title}
-          onError={() => void refresh('image')}
-        />
-      ) : current.modelUrl && current.modelFormat ? (
-        <div className="min-w-0">
-          <ModelViewer
-            key={`model:${revision}`}
-            model={{
-              key: `exhibit:${current.number}:${revision}`,
-              url: current.modelUrl,
-              format: current.modelFormat === 'OBJ' ? 'obj' : 'stl',
-              label: `${current.title} 촉각 모델`,
-              cacheKey: modelCacheKey(current.number, current.modelUrl),
-            }}
-            showDimensions={false}
-            sourceUnitMm={1}
-            onLoadError={(_, reason) => {
-              if (reason === 'URL_REJECTED') void refresh('model');
-            }}
-            onRetry={() => void refresh()}
-          />
-          <p className="mt-3 text-caption text-muted-foreground">
-            모델을 회전하거나 확대해 표면의 높낮이를 살펴보세요. 실제 촉감과
-            색상은 화면과 다를 수 있어요.
-          </p>
-        </div>
-      ) : (
-        <p className="grid aspect-[4/3] place-content-center rounded-stage bg-stage px-6 text-center text-muted-foreground">
-          공개된 촉각 모델이 아직 없어요. 원화와 설명을 감상해주세요.
-        </p>
-      )}
+      </fieldset>
+      {stage}
       {error && (
         <p role="alert" className="text-label text-danger">
           {error}

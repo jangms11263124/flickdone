@@ -12,6 +12,7 @@ import {
   niceTicks,
   tickIndexes,
   trendFigures,
+  type TrendGranularity,
 } from '../utils/stats-trend';
 
 const HEIGHT = 260;
@@ -19,6 +20,25 @@ const MARGIN = { top: 12, right: 12, bottom: 28, left: 52 };
 /** 폭을 잴 수 없을 때(처음 그릴 때 · 시험 환경) 쓰는 폭 */
 const FALLBACK_WIDTH = 640;
 const LABEL_SPACE = 64;
+/** 값 표의 첫 열 제목 */
+const DATE_COLUMN_LABEL: Record<TrendGranularity, string> = {
+  DAY: '날짜',
+  WEEK: '주 시작일',
+  MONTH: '월',
+};
+
+/** 막대 색. 음수는 빨강, 마우스를 올린 구간은 진하게 */
+function barClassName(value: number, hovered: boolean) {
+  if (value < 0) return 'fill-danger';
+  return hovered ? 'fill-primary-hover' : 'fill-primary';
+}
+
+/** 가로축 날짜 글자 정렬. 막대가 둘 이상이면 처음은 왼쪽, 끝은 오른쪽에 맞춰 차트 밖으로 넘치지 않게 한다 */
+function labelAnchor(index: number, count: number) {
+  if (count > 1 && index === 0) return 'start';
+  if (count > 1 && index === count - 1) return 'end';
+  return 'middle';
+}
 
 /** 요소의 가로 폭. 처음에는 FALLBACK_WIDTH이고 ResizeObserver가 있으면 실제 폭을 따른다 */
 function useElementWidth() {
@@ -57,7 +77,8 @@ export function TrendChart({ data }: Readonly<{ data: StatsTimeseries }>) {
   const innerHeight = HEIGHT - MARGIN.top - MARGIN.bottom;
   const ticks = niceTicks(figures.min, figures.max);
   const low = ticks[0];
-  const high = ticks[ticks.length - 1];
+  // niceTicks는 눈금을 늘 두 개 이상 돌려준다
+  const high = ticks.at(-1) ?? low;
   const y = (value: number) =>
     MARGIN.top + innerHeight - ((value - low) / (high - low)) * innerHeight;
   const band = innerWidth / points.length;
@@ -120,13 +141,7 @@ export function TrendChart({ data }: Readonly<{ data: StatsTimeseries }>) {
                 y={top}
                 width={barWidth}
                 height={Math.max(bottom - top, point.value === 0 ? 0 : 1)}
-                className={
-                  point.value < 0
-                    ? 'fill-danger'
-                    : index === hover
-                      ? 'fill-primary-hover'
-                      : 'fill-primary'
-                }
+                className={barClassName(point.value, index === hover)}
               />
             );
           })}
@@ -136,13 +151,7 @@ export function TrendChart({ data }: Readonly<{ data: StatsTimeseries }>) {
                 key={point.start}
                 x={MARGIN.left + band * index + band / 2}
                 y={HEIGHT - 8}
-                textAnchor={
-                  index === 0 && points.length > 1
-                    ? 'start'
-                    : index === points.length - 1 && points.length > 1
-                      ? 'end'
-                      : 'middle'
-                }
+                textAnchor={labelAnchor(index, points.length)}
                 className="fill-muted-foreground text-caption tabular-nums"
               >
                 {formatAxisDate(point.start, granularity, withYear)}
@@ -170,7 +179,6 @@ export function TrendChart({ data }: Readonly<{ data: StatsTimeseries }>) {
         </svg>
         {hovered && hover !== null && (
           <div
-            role="presentation"
             data-testid="trend-tooltip"
             className="pointer-events-none absolute top-0 rounded-field border border-border bg-card px-3 py-2 text-caption shadow-sm"
             style={{
@@ -198,9 +206,8 @@ export function TrendChart({ data }: Readonly<{ data: StatsTimeseries }>) {
           값 표로 보기
         </summary>
         {/* 스크롤되는 상자는 키보드로도 닿아야 한다(최대 366행). 운영 주문 표 상자와 같은 region · 이름 · tabIndex */}
-        <div
-          tabIndex={0}
-          role="region"
+        <section
+          tabIndex={0} // NOSONAR: 스크롤되는 값 표 상자(최대 366행)는 키보드로도 포커스를 받아야 한다
           aria-label={`${GRANULARITY_LABEL[granularity]}별 ${METRIC_LABEL[metric]} 값 표`}
           className="max-h-64 overflow-auto rounded-card border border-border"
         >
@@ -209,11 +216,7 @@ export function TrendChart({ data }: Readonly<{ data: StatsTimeseries }>) {
             <thead className="sticky top-0 border-b border-border bg-secondary text-muted-foreground">
               <tr>
                 <th scope="col" className="px-4 py-2 font-medium">
-                  {granularity === 'WEEK'
-                    ? '주 시작일'
-                    : granularity === 'MONTH'
-                      ? '월'
-                      : '날짜'}
+                  {DATE_COLUMN_LABEL[granularity]}
                 </th>
                 <th scope="col" className="px-4 py-2 text-right font-medium">
                   {METRIC_LABEL[metric]}
@@ -236,7 +239,7 @@ export function TrendChart({ data }: Readonly<{ data: StatsTimeseries }>) {
               ))}
             </tbody>
           </table>
-        </div>
+        </section>
       </details>
     </div>
   );

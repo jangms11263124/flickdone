@@ -1,10 +1,10 @@
 import type { Finish, Material, MaterialPatch } from '../api/masters-api';
+import { compareUtf16 } from './compare-text';
 import {
-  codeError,
+  checkCodeAndName,
   POLICY_LIMITS,
-  nameError,
-  normalizeCode,
   numberError,
+  numberReader,
   type NumberRule,
 } from './number-input';
 
@@ -110,19 +110,8 @@ export function validateMaterialForm(
   { mode, takenCodes, finishes }: ValidationContext,
 ): MaterialValidation {
   const errors: MaterialErrors = {};
-  const read = (field: MaterialField, text: string, rule: NumberRule) => {
-    const result = numberError(text, rule);
-    if (typeof result === 'string') errors[field] = result;
-    return typeof result === 'number' ? result : 0;
-  };
-
-  const code = mode === 'create' ? normalizeCode(form.code) : form.code;
-  if (mode === 'create') {
-    const message = codeError(code, takenCodes);
-    if (message) errors.code = message;
-  }
-  const nameMessage = nameError(form.name);
-  if (nameMessage) errors.name = nameMessage;
+  const read = numberReader(errors);
+  const code = checkCodeAndName(form, mode, takenCodes, errors);
 
   const pricePerCm3Krw = read('pricePerCm3Krw', form.pricePerCm3Krw, PRICE);
   const densityGCm3 = read('densityGCm3', form.densityGCm3, DENSITY);
@@ -189,12 +178,12 @@ function collectLayers(
 
 const sameList = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length &&
-  [...a].sort().join('\0') === [...b].sort().join('\0');
+  [...a].sort(compareUtf16).join('\0') === [...b].sort(compareUtf16).join('\0');
 
 const layerSignature = (layers: Material['secPerLayer']) =>
   Object.entries(layers)
     .map(([height, seconds]) => `${layerKey(Number(height))}:${seconds}`)
-    .sort()
+    .sort(compareUtf16)
     .join('|');
 
 /** 입력 중인 폼이 처음 값과 달라진 항목(저장 전 "바꾼 항목" 표시용) */

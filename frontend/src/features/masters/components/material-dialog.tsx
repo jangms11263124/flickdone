@@ -4,21 +4,13 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { focusField } from '@/features/auth/utils/focus-field';
 import {
   addMaterial,
   patchMaterials,
+  saveMeta,
   type Material,
   type Policy,
 } from '../api/masters-api';
@@ -35,19 +27,10 @@ import {
   type MaterialField,
   type MaterialForm,
 } from '../utils/material-form';
-import {
-  CODE_HINT,
-  krwHint,
-  noteError,
-  POLICY_LIMITS,
-} from '../utils/number-input';
+import { krwHint, noteError, POLICY_LIMITS } from '../utils/number-input';
 import { MATERIAL_SERVER_FIELDS, mapServerIssues } from '../utils/save-error';
-import {
-  ChangeNoteField,
-  ChangeSummary,
-  GroupFieldset,
-  SaveFailureAlert,
-} from './form-parts';
+import { CodeNameFields, EditorDialog } from './editor-dialog';
+import { GroupFieldset } from './form-parts';
 
 type MaterialDialogProps = {
   policy: Policy;
@@ -136,10 +119,7 @@ export function MaterialDialog({
       return;
     }
 
-    const meta = {
-      baseVersion: policy.version,
-      ...(note.trim() ? { changeNote: note.trim() } : {}),
-    };
+    const meta = saveMeta(policy.version, note);
     const saved = await run(() =>
       material
         ? patchMaterials(meta, [materialPatch(material, result.value)])
@@ -187,266 +167,208 @@ export function MaterialDialog({
     );
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
-      <DialogContent size="wide" aria-busy={pending || undefined}>
-        <DialogHeader>
-          <DialogTitle>{material ? '재질 편집' : '재질 추가'}</DialogTitle>
-          <DialogDescription>
-            저장하면 새 정책 버전이 만들어지고 바로 견적에 반영돼요.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          ref={formRef}
-          noValidate
-          onSubmit={submit}
-          className="flex min-h-0 flex-1 flex-col"
+    <EditorDialog
+      title={material ? '재질 편집' : '재질 추가'}
+      description="저장하면 새 정책 버전이 만들어지고 바로 견적에 반영돼요."
+      pending={pending}
+      formRef={formRef}
+      onSubmit={submit}
+      onClose={onClose}
+      note={note}
+      noteMessage={noteMessage}
+      onNoteChange={(value) => {
+        setNote(value);
+        setNoteMessage(undefined);
+      }}
+      summaryLabels={
+        mode === 'edit'
+          ? changed.map((field) => MATERIAL_FIELD_LABEL[field])
+          : undefined
+      }
+      failure={failure}
+      general={general}
+      showLocalGeneral
+      onConflict={onConflict}
+      submitLabel={material ? '저장' : '추가'}
+      submitDisabled={noChange}
+    >
+      {/* items-start: 칸마다 설명·오류 줄 수가 달라도 라벨 높이가 어긋나지 않게 위에서부터 놓는다 */}
+      <div className="grid items-start gap-5 sm:grid-cols-2">
+        <CodeNameFields
+          mode={mode}
+          code={form.code}
+          name={form.name}
+          errors={errors}
+          onCodeChange={(code) => update({ code }, ['code'])}
+          onNameChange={(name) => update({ name }, ['name'])}
+        />
+        <Field
+          label="cm³당 단가 (원)"
+          description={krwHint(POLICY_LIMITS.materialPricePerCm3Krw)}
+          error={errors.pricePerCm3Krw}
         >
-          <DialogBody className="grid gap-5 py-4">
-            {/* items-start: 칸마다 설명·오류 줄 수가 달라도 라벨 높이가 어긋나지 않게 위에서부터 놓는다 */}
-            <div className="grid items-start gap-5 sm:grid-cols-2">
-              <Field
-                label="코드"
-                description={
-                  mode === 'create'
-                    ? `${CODE_HINT}. 저장한 뒤에는 바꿀 수 없어요.`
-                    : '코드는 바꿀 수 없어요.'
-                }
-                error={errors.code}
-              >
-                <Input
-                  name="code"
-                  value={form.code}
-                  readOnly={mode === 'edit'}
-                  autoComplete="off"
-                  onChange={(event) =>
-                    update({ code: event.target.value }, ['code'])
-                  }
-                />
-              </Field>
-              <Field label="이름" error={errors.name}>
-                <Input
-                  name="name"
-                  value={form.name}
-                  autoComplete="off"
-                  onChange={(event) =>
-                    update({ name: event.target.value }, ['name'])
-                  }
-                />
-              </Field>
-              <Field
-                label="cm³당 단가 (원)"
-                description={krwHint(POLICY_LIMITS.materialPricePerCm3Krw)}
-                error={errors.pricePerCm3Krw}
-              >
-                <Input
-                  name="pricePerCm3Krw"
-                  inputMode="numeric"
-                  value={form.pricePerCm3Krw}
-                  onChange={(event) =>
-                    update({ pricePerCm3Krw: event.target.value }, [
-                      'pricePerCm3Krw',
-                    ])
-                  }
-                />
-              </Field>
-              <Field
-                label="밀도 (g/cm³)"
-                description="0보다 크고 999.999 이하"
-                error={errors.densityGCm3}
-              >
-                <Input
-                  name="densityGCm3"
-                  inputMode="decimal"
-                  value={form.densityGCm3}
-                  onChange={(event) =>
-                    update({ densityGCm3: event.target.value }, ['densityGCm3'])
-                  }
-                />
-              </Field>
-              <Field
-                label="서포트 계수"
-                description="0 이상 99.999 이하. 서포트 때문에 늘어나는 재료 비율이에요."
-                error={errors.supportFactor}
-              >
-                <Input
-                  name="supportFactor"
-                  inputMode="decimal"
-                  value={form.supportFactor}
-                  onChange={(event) =>
-                    update({ supportFactor: event.target.value }, [
-                      'supportFactor',
-                    ])
-                  }
-                />
-              </Field>
-              <Field
-                label="최소 벽 두께 (mm)"
-                description="이보다 얇으면 제작 경고가 나와요. 0보다 크고 99.99 이하"
-                error={errors.minWallMm}
-              >
-                <Input
-                  name="minWallMm"
-                  inputMode="decimal"
-                  value={form.minWallMm}
-                  onChange={(event) =>
-                    update({ minWallMm: event.target.value }, ['minWallMm'])
-                  }
-                />
-              </Field>
-            </div>
+          <Input
+            name="pricePerCm3Krw"
+            inputMode="numeric"
+            value={form.pricePerCm3Krw}
+            onChange={(event) =>
+              update({ pricePerCm3Krw: event.target.value }, ['pricePerCm3Krw'])
+            }
+          />
+        </Field>
+        <Field
+          label="밀도 (g/cm³)"
+          description="0보다 크고 999.999 이하"
+          error={errors.densityGCm3}
+        >
+          <Input
+            name="densityGCm3"
+            inputMode="decimal"
+            value={form.densityGCm3}
+            onChange={(event) =>
+              update({ densityGCm3: event.target.value }, ['densityGCm3'])
+            }
+          />
+        </Field>
+        <Field
+          label="서포트 계수"
+          description="0 이상 99.999 이하. 서포트 때문에 늘어나는 재료 비율이에요."
+          error={errors.supportFactor}
+        >
+          <Input
+            name="supportFactor"
+            inputMode="decimal"
+            value={form.supportFactor}
+            onChange={(event) =>
+              update({ supportFactor: event.target.value }, ['supportFactor'])
+            }
+          />
+        </Field>
+        <Field
+          label="최소 벽 두께 (mm)"
+          description="이보다 얇으면 제작 경고가 나와요. 0보다 크고 99.99 이하"
+          error={errors.minWallMm}
+        >
+          <Input
+            name="minWallMm"
+            inputMode="decimal"
+            value={form.minWallMm}
+            onChange={(event) =>
+              update({ minWallMm: event.target.value }, ['minWallMm'])
+            }
+          />
+        </Field>
+      </div>
 
-            <GroupFieldset
-              legend="레이어 두께별 출력 시간"
-              description="고객이 고를 수 있는 레이어 두께(mm)와, 그 두께로 한 층을 출력하는 데 걸리는 시간(초)이에요. 두께는 소수 둘째 자리까지 쓸 수 있어요."
-              error={errors.layers}
-              errorId={`${idBase}-layers-error`}
+      <GroupFieldset
+        legend="레이어 두께별 출력 시간"
+        description="고객이 고를 수 있는 레이어 두께(mm)와, 그 두께로 한 층을 출력하는 데 걸리는 시간(초)이에요. 두께는 소수 둘째 자리까지 쓸 수 있어요."
+        error={errors.layers}
+        errorId={`${idBase}-layers-error`}
+      >
+        <ul className="grid gap-2">
+          {form.layers.map((row, index) => (
+            <li
+              // 줄은 순서가 곧 정체라 순번을 key로 쓴다(입력 중 값이 바뀌어도 포커스가 유지된다)
+              key={index} // NOSONAR: 지울 수 있는 줄에 안정적인 id가 없고, key를 바꾸면 삭제 뒤 포커스가 페이지로 빠진다
+              className="grid grid-cols-[1fr_1fr_auto] items-center gap-2"
             >
-              <ul className="grid gap-2">
-                {form.layers.map((row, index) => (
-                  <li
-                    // 줄은 순서가 곧 정체라 순번을 key로 쓴다(입력 중 값이 바뀌어도 포커스가 유지된다)
-                    key={index}
-                    className="grid grid-cols-[1fr_1fr_auto] items-center gap-2"
-                  >
-                    <Input
-                      name={index === 0 ? 'layers' : `layers-${index}`}
-                      inputMode="decimal"
-                      placeholder="두께 (mm) 예: 0.10"
-                      aria-label={`${index + 1}번째 줄 레이어 두께 (mm)`}
-                      aria-invalid={errors.layers ? true : undefined}
-                      value={row.height}
-                      onChange={(event) =>
-                        updateLayer(index, 'height', event.target.value)
-                      }
-                    />
-                    <Input
-                      name={`layers-seconds-${index}`}
-                      inputMode="decimal"
-                      placeholder="출력 시간 (초)"
-                      aria-label={`${index + 1}번째 줄 레이어당 출력 시간 (초)`}
-                      aria-invalid={errors.layers ? true : undefined}
-                      value={row.seconds}
-                      onChange={(event) =>
-                        updateLayer(index, 'seconds', event.target.value)
-                      }
-                    />
-                    <Button
-                      size="icon"
-                      variant="quiet"
-                      aria-label={`${index + 1}번째 줄 삭제`}
-                      disabled={form.layers.length === 1}
-                      onClick={() =>
-                        update(
-                          {
-                            layers: form.layers.filter((_, i) => i !== index),
-                          },
-                          ['layers'],
-                        )
-                      }
-                    >
-                      <Trash2 aria-hidden="true" />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
+              <Input
+                name={index === 0 ? 'layers' : `layers-${index}`}
+                inputMode="decimal"
+                placeholder="두께 (mm) 예: 0.10"
+                aria-label={`${index + 1}번째 줄 레이어 두께 (mm)`}
+                aria-invalid={errors.layers ? true : undefined}
+                value={row.height}
+                onChange={(event) =>
+                  updateLayer(index, 'height', event.target.value)
+                }
+              />
+              <Input
+                name={`layers-seconds-${index}`}
+                inputMode="decimal"
+                placeholder="출력 시간 (초)"
+                aria-label={`${index + 1}번째 줄 레이어당 출력 시간 (초)`}
+                aria-invalid={errors.layers ? true : undefined}
+                value={row.seconds}
+                onChange={(event) =>
+                  updateLayer(index, 'seconds', event.target.value)
+                }
+              />
               <Button
-                size="sm"
-                variant="soft"
-                className="w-fit"
+                size="icon"
+                variant="quiet"
+                aria-label={`${index + 1}번째 줄 삭제`}
+                disabled={form.layers.length === 1}
                 onClick={() =>
                   update(
-                    { layers: [...form.layers, { height: '', seconds: '' }] },
-                    [],
+                    {
+                      layers: form.layers.filter((_, i) => i !== index),
+                    },
+                    ['layers'],
                   )
                 }
               >
-                <Plus aria-hidden="true" />줄 추가
+                <Trash2 aria-hidden="true" />
               </Button>
-            </GroupFieldset>
+            </li>
+          ))}
+        </ul>
+        <Button
+          size="sm"
+          variant="soft"
+          className="w-fit"
+          onClick={() =>
+            update(
+              { layers: [...form.layers, { height: '', seconds: '' }] },
+              [],
+            )
+          }
+        >
+          <Plus aria-hidden="true" />줄 추가
+        </Button>
+      </GroupFieldset>
 
-            <GroupFieldset
-              legend="허용 후공정"
-              description="이 재질을 고른 고객이 선택할 수 있는 후공정이에요. 사용 중인 재질은 필수 후공정을 모두 허용해야 해요."
-              error={errors.finishesAllowed}
-              errorId={`${idBase}-finishes-error`}
-            >
-              {policy.finishes.length === 0 ? (
-                <p className="text-label text-muted-foreground">
-                  등록된 후공정이 없어요.
-                </p>
-              ) : (
-                <ul className="grid gap-2 sm:grid-cols-2">
-                  {policy.finishes.map((finish, index) => (
-                    <li key={finish.code}>
-                      <label className="flex min-h-11 items-center gap-3 rounded-field border border-input px-3.5 py-2 text-label">
-                        <input
-                          type="checkbox"
-                          name={
-                            index === 0
-                              ? 'finishesAllowed'
-                              : `finishesAllowed-${finish.code}`
-                          }
-                          className="size-4 shrink-0 accent-primary"
-                          checked={form.finishesAllowed.includes(finish.code)}
-                          // 사용 중인 재질에서 필수 후공정은 뺄 수 없다
-                          disabled={finish.required && form.active}
-                          aria-invalid={
-                            errors.finishesAllowed ? true : undefined
-                          }
-                          onChange={(event) =>
-                            toggleFinish(finish.code, event.target.checked)
-                          }
-                        />
-                        <span className="min-w-0 flex-1">{finish.name}</span>
-                        {finish.required && <Badge tone="info">필수</Badge>}
-                        {!finish.active && <Badge>비활성</Badge>}
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </GroupFieldset>
-
-            <ChangeNoteField
-              value={note}
-              error={noteMessage}
-              onChange={(value) => {
-                setNote(value);
-                setNoteMessage(undefined);
-              }}
-            />
-            {mode === 'edit' && (
-              <ChangeSummary
-                labels={changed.map((field) => MATERIAL_FIELD_LABEL[field])}
-              />
-            )}
-            <SaveFailureAlert
-              failure={failure}
-              general={general}
-              onReload={onConflict}
-            />
-            {failure === null && general.length > 0 && (
-              <p role="alert" className="text-label text-danger">
-                {general.join(' ')}
-              </p>
-            )}
-          </DialogBody>
-          <DialogFooter divider>
-            <Button disabled={pending} onClick={onClose}>
-              취소
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              loading={pending}
-              loadingText="저장 중"
-              disabled={noChange}
-            >
-              {material ? '저장' : '추가'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <GroupFieldset
+        legend="허용 후공정"
+        description="이 재질을 고른 고객이 선택할 수 있는 후공정이에요. 사용 중인 재질은 필수 후공정을 모두 허용해야 해요."
+        error={errors.finishesAllowed}
+        errorId={`${idBase}-finishes-error`}
+      >
+        {policy.finishes.length === 0 ? (
+          <p className="text-label text-muted-foreground">
+            등록된 후공정이 없어요.
+          </p>
+        ) : (
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {policy.finishes.map((finish, index) => (
+              <li key={finish.code}>
+                <label className="flex min-h-11 items-center gap-3 rounded-field border border-input px-3.5 py-2 text-label">
+                  <input
+                    type="checkbox"
+                    name={
+                      index === 0
+                        ? 'finishesAllowed'
+                        : `finishesAllowed-${finish.code}`
+                    }
+                    className="size-4 shrink-0 accent-primary"
+                    checked={form.finishesAllowed.includes(finish.code)}
+                    // 사용 중인 재질에서 필수 후공정은 뺄 수 없다
+                    disabled={finish.required && form.active}
+                    aria-invalid={errors.finishesAllowed ? true : undefined}
+                    onChange={(event) =>
+                      toggleFinish(finish.code, event.target.checked)
+                    }
+                  />
+                  <span className="min-w-0 flex-1">{finish.name}</span>
+                  {finish.required && <Badge tone="info">필수</Badge>}
+                  {!finish.active && <Badge>비활성</Badge>}
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+      </GroupFieldset>
+    </EditorDialog>
   );
 }

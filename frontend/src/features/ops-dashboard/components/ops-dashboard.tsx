@@ -29,10 +29,17 @@ import {
   trendRangeError,
   type TrendOptions,
 } from '../utils/stats-trend';
+import { StatsLoadError } from './stats-load-error';
 import { StatsPeriodForm } from './stats-period-form';
 import { StatsTrend } from './stats-trend';
 
 const CARD = 'rounded-card border border-border bg-card p-4';
+
+const SUMMARY_ERROR_COPY = {
+  forbidden: '주문 현황은 운영자와 관리자만 볼 수 있어요.',
+  invalid: '조회 기간을 확인해주세요.',
+  failed: '주문 현황을 불러오지 못했어요.',
+};
 
 /**
  * 주문 현황판 (12, F4-05, GET /admin/stats/summary). 상태별 주문 수(지금 상태)와 기간의 접수 건수·매출(부가세 제외)을 보인다.
@@ -84,11 +91,11 @@ export function OpsDashboard() {
             else router.push(statsHref(next, trend), { scroll: false });
           }}
         />
-        <p role="status" className="sr-only">
+        <output className="sr-only">
           {!rangeError && state.status === 'loading'
             ? '주문 현황을 불러오는 중이에요.'
             : ''}
-        </p>
+        </output>
         {rangeError && (
           <p role="alert" className="py-10 text-center">
             {rangeError}
@@ -101,18 +108,15 @@ export function OpsDashboard() {
         )}
         {!rangeError && state.status === 'error' && (
           <div role="alert" className="grid justify-items-center gap-4 py-10">
-            {state.forbidden ? (
-              <p>주문 현황은 운영자와 관리자만 볼 수 있어요.</p>
-            ) : state.invalid ? (
-              <p>조회 기간을 확인해주세요.</p>
-            ) : (
-              <>
-                <p>주문 현황을 불러오지 못했어요.</p>
+            <StatsLoadError
+              error={state}
+              copy={SUMMARY_ERROR_COPY}
+              retry={
                 <Button variant="primary" onClick={reloadSummary}>
                   다시 시도
                 </Button>
-              </>
-            )}
+              }
+            />
           </div>
         )}
         {!rangeError && state.status === 'ready' && (

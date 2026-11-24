@@ -1,24 +1,26 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type {
   OrderDetail,
   OrderPayment,
 } from '@/features/orders/api/order-detail-api';
 import { shouldAskPayment } from '@/features/orders/utils/order-detail';
-import { focusOutcomeOnClose } from '@/lib/focus';
 import { formatMoney } from '@/lib/format';
 import type { AsyncResource } from '@/shared/hooks/use-async-resource';
+import type { ConfirmedOrderPayment } from '../api/order-payment-api';
 import { useConfirmOrderPayment } from '../hooks/use-confirm-order-payment';
 import type { PaymentPurpose } from '../utils/payment-confirm-form';
 import {
   shouldAskRemakePayment,
   unpaidRemakeKrw,
 } from '../utils/remake-payment';
+import {
+  OpsOutcomeNotice,
+  useMoneyRecordOutcome,
+} from './ops-money-record-outcome';
 import { OpsPaymentConfirmDialog } from './ops-payment-confirm-dialog';
-
-type Outcome = { tone: 'success' | 'info'; text: string };
 
 type Order = Pick<
   OrderDetail,
@@ -35,6 +37,21 @@ const confirmStateKey = (order: Order) => {
 };
 
 /**
+ * 입금 확인 성공 알림. 응답의 주문 상태는 화면 상태로 쓰지 않고(상태는 다시 받아 서버 값을 보인다) 이 문장에만 쓴다.
+ * 주문 대금 입금 확인의 응답이 QUEUED면 ORDER.auto_queue_on_paid가 켜져 시스템이 같은 요청에서 넘긴 것이다(S15P31D110-89).
+ * 재제작 추가 청구 입금은 이미 QUEUED인 주문에도 하므로 그 문장은 주문 대금 알림에만 붙인다
+ */
+function confirmedText(remake: boolean, payment: ConfirmedOrderPayment) {
+  const amount = formatMoney(payment.amountKrw);
+  if (remake) return `${amount} 추가 청구 입금을 확인했어요.`;
+  const autoQueued = payment.status === 'QUEUED';
+  const queuedNote = autoQueued
+    ? ' 자동 제작 대기 설정에 따라 제작 대기로 넘어갔어요.'
+    : '';
+  return `${amount} 입금을 확인했어요.${queuedNote}`;
+}
+
+/**
  * 결제 카드의 입금 확인 (F3-04, POST /orders/{orderNo}/payments/confirm). purpose로 두 가지를 확인한다.
  * - ORDER(주문 대금, 기본): 결제 전(UNPAID)이고 취소 · 반려되지 않았고, 주문 상세가 최신이며,
  *   결제 내역에 성공한 주문 대금 기록이 없을 때만 버튼이 보인다(고객 화면의 결제 안내와 같은 판단, shouldAskPayment).
@@ -48,19 +65,26 @@ export function OpsPaymentConfirm({
   detailStale,
   onChanged,
   purpose = 'ORDER',
-}: {
+}: Readonly<{
   order: Order;
   payments: AsyncResource<OrderPayment[]>;
   /** 주문 상세를 다시 받다 실패해 order가 최신이 아닐 수 있다 */
   detailStale: boolean;
   onChanged: () => void;
   purpose?: PaymentPurpose;
-}) {
+}>) {
   const remake = purpose === 'REMAKE';
-  const [open, setOpen] = useState(false);
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
-  // 확인에 성공하면 연 버튼이 사라지므로, 대화상자가 닫힐 때 포커스를 이 결과 안내로 옮긴다 (ui-rules 10.2)
-  const outcomeRef = useRef<HTMLParagraphElement>(null);
+  // 확인에 성공하면 연 버튼이 사라지므로, 대화상자가 닫힐 때 포커스를 결과 안내로 옮긴다 (ui-rules 10.2)
+  const {
+    open,
+    setOpen,
+    outcome,
+    setOutcome,
+    outcomeRef,
+    succeed,
+    fail,
+    focusOutcome,
+  } = useMoneyRecordOutcome(onChanged);
   // 성공한 확인을 보낸 시점의 주문 상태. 지금 상세가 아직 그 상태이면 새 상세가 오지 않은 것이다
   const [confirmedFrom, setConfirmedFrom] = useState<string | null>(null);
   const { confirm, pending, failure, clearFailure } = useConfirmOrderPayment(
@@ -79,43 +103,15 @@ export function OpsPaymentConfirm({
     if (!result) return;
     if (result.ok) {
       setConfirmedFrom(sentFrom);
-      // 응답의 주문 상태는 화면 상태로 쓰지 않는다(상태는 다시 받아 서버 값을 보인다). 알림 문장에만 쓴다.
-      // 주문 대금 입금 확인의 응답이 QUEUED면 ORDER.auto_queue_on_paid가 켜져 시스템이 같은 요청에서 넘긴 것이다(S15P31D110-89).
-      // 재제작 추가 청구 입금은 이미 QUEUED인 주문에도 하므로 이 문장은 아래에서 주문 대금 알림에만 붙인다
-      const autoQueued = result.payment.status === 'QUEUED';
-      setOutcome({
-        tone: 'success',
-        text: remake
-          ? `${formatMoney(result.payment.amountKrw)} 추가 청구 입금을 확인했어요.`
-          : `${formatMoney(result.payment.amountKrw)} 입금을 확인했어요.${
-              autoQueued
-                ? ' 자동 제작 대기 설정에 따라 제작 대기로 넘어갔어요.'
-                : ''
-            }`,
-      });
-      setOpen(false);
-      onChanged();
+      succeed(confirmedText(remake, result.payment));
       return;
     }
-    if (result.failure.outdated) onChanged();
-    if (result.failure.closeDialog) {
-      setOutcome({ tone: 'info', text: result.failure.message });
-      setOpen(false);
-    }
+    fail(result.failure);
   };
 
   return (
     <>
-      {outcome && (
-        <p
-          ref={outcomeRef}
-          tabIndex={-1}
-          role="status"
-          className="rounded-card bg-secondary px-3 py-2.5 text-label"
-        >
-          {outcome.text}
-        </p>
-      )}
+      <OpsOutcomeNotice outcome={outcome} outcomeRef={outcomeRef} />
       {canConfirm && (
         <div>
           <Button
@@ -138,9 +134,7 @@ export function OpsPaymentConfirm({
         pending={pending}
         failure={failure}
         onOpenChange={setOpen}
-        onCloseAutoFocus={(event) =>
-          focusOutcomeOnClose(event, outcomeRef.current)
-        }
+        onCloseAutoFocus={focusOutcome}
         onSubmit={(body) => void submit(body)}
       />
     </>

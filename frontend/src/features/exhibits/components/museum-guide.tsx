@@ -110,7 +110,7 @@ export function MuseumGuide({
   }, [playBlocked]);
   const playNow = () => {
     // 덮개는 성공해도 실패해도 사라지므로 포커스를 플레이어로 옮긴다 (docs/ui-rules.md 포커스)
-    void audio.current
+    audio.current
       ?.play()
       .catch(showPlayFailure)
       .finally(() => audio.current?.focus());
@@ -120,7 +120,10 @@ export function MuseumGuide({
     <div className="mx-auto grid w-full gap-6 py-8 md:py-12">
       <h1 className="text-page font-bold">작품 감상</h1>
       {/* 처음부터 있는 영역에서 글만 바꿔야 읽는다 (docs/ui-rules.md 10.4) */}
-      <p role="status" className="sr-only">
+      <p // NOSONAR: 시각장애 관람객용 VoiceOver(iOS Safari)에서 <output>이 role=status와 다르게 읽힐 수 있어 검증된 role=status 유지
+        role="status"
+        className="sr-only"
+      >
         {statusText(lookup)}
       </p>
       {playBlocked && exhibit && (
@@ -146,7 +149,11 @@ export function MuseumGuide({
           >
             {lookup.message}
           </p>
-          <Button onClick={() => void load(initialNumber)}>
+          <Button
+            onClick={() => {
+              load(initialNumber);
+            }}
+          >
             다시 불러오기
           </Button>
         </div>
@@ -170,7 +177,7 @@ export function MuseumGuide({
           <ExhibitArtwork key={exhibit.number} exhibit={exhibit} />
           {exhibit.audioUrl ? (
             <>
-              <audio
+              <audio // NOSONAR: 자막 파일이 없다. 같은 내용은 화면의 설명 본문으로 제공한다
                 ref={audio}
                 controls
                 src={exhibit.audioUrl}
@@ -179,7 +186,7 @@ export function MuseumGuide({
                 onPlay={() => setPlayBlocked(false)}
                 onError={() => {
                   if (refreshed.current) showPlayFailure();
-                  else void load(exhibit.number, true);
+                  else load(exhibit.number, true);
                 }}
               />
               {playFailed && (

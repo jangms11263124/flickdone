@@ -49,7 +49,7 @@ export function withObject(word: string): string {
   const trimmed = word.trim();
   if (!trimmed) return '';
   const last = trimmed.slice(-1);
-  const code = last.charCodeAt(0);
+  const code = last.codePointAt(0) ?? 0;
   let final: boolean;
   if (code >= 0xac00 && code <= 0xd7a3) final = (code - 0xac00) % 28 !== 0;
   else if (/\d/.test(last)) final = !NO_FINAL.has(last);

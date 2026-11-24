@@ -67,6 +67,14 @@ export type FinishPatch = ApiRequestBody<
 /** 모든 수정 요청에 붙는 공통 값 (docs/api.md 9장). 저장 1번 = 정책 버전 1개 */
 export type SaveMeta = { baseVersion: string; changeNote?: string };
 
+/** 저장 공통 값. 변경 사유는 앞뒤 공백을 빼고, 비어 있으면 보내지 않는다 */
+export function saveMeta(baseVersion: string, note: string): SaveMeta {
+  return {
+    baseVersion,
+    ...(note.trim() ? { changeNote: note.trim() } : {}),
+  };
+}
+
 export function fetchPolicy(signal?: AbortSignal): Promise<Policy> {
   return apiRequest<Policy>('/admin/policy', { signal });
 }

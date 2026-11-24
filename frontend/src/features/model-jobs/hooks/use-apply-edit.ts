@@ -40,8 +40,8 @@ export function useApplyEdit({
       ({ fileId } = await acceptModelJob(jobId));
       step = 'replace';
       await replaceQuoteItemFile(quoteNo, itemNo, { fileId });
-    } catch (caught) {
-      setError(acceptErrorMessage(caught, step));
+    } catch (error_) {
+      setError(acceptErrorMessage(error_, step));
       fileId = null;
     } finally {
       busy.current = false;

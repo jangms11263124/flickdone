@@ -45,7 +45,9 @@ export function ReviewSpecFile({
       if (!signal.aborted && Date.parse(signed.expiresAt) <= Date.now())
         signed = await fetchFileDownloadUrl(fileId, signal);
       if (signal.aborted) return;
-      if (!(Date.parse(signed.expiresAt) > Date.now()))
+      // 해석할 수 없는 만료 시각(NaN)도 만료로 본다
+      const expiresAt = Date.parse(signed.expiresAt);
+      if (Number.isNaN(expiresAt) || expiresAt <= Date.now())
         throw new Error('사양서 다운로드 주소가 만료됐습니다.');
 
       const response = await fetch(signed.url, { signal, credentials: 'omit' });

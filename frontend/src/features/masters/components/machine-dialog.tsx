@@ -1,32 +1,24 @@
 'use client';
 
 import { useRef, useState, type FormEvent } from 'react';
-import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { focusField } from '@/features/auth/utils/focus-field';
 import {
   addMachine,
   patchMachine,
+  saveMeta,
   type MachineProfile,
-  type MachinePatch,
   type Policy,
+  type SaveMeta,
 } from '../api/masters-api';
 import { useSaveRequest } from '../hooks/use-save-request';
 import {
   MACHINE_FIELDS,
   MACHINE_LABELS,
-  machineIssueField,
+  machinePatch,
   machineToForm,
+  mapMachineIssues,
   validateMachineForm,
   type MachineErrors,
   type MachineField,
@@ -38,7 +30,26 @@ import {
   noteError,
   POLICY_LIMITS,
 } from '../utils/number-input';
-import { ChangeNoteField, ChangeSummary, SaveFailureAlert } from './form-parts';
+import { EditorDialog } from './editor-dialog';
+
+/** 칸에 맞는 모바일 키보드: 코드·이름은 글자, 레이어 두께는 소수, 나머지는 정수 */
+function machineInputMode(key: MachineField): 'text' | 'decimal' | 'numeric' {
+  if (key === 'code' || key === 'name') return 'text';
+  if (key.includes('Layer') || key === 'layerHeightsMm') return 'decimal';
+  return 'numeric';
+}
+
+/** 편집이면 바뀐 칸만 PATCH로, 추가면 장비 전체를 보낸다 */
+function saveMachine(
+  meta: SaveMeta,
+  machine: MachineProfile | undefined,
+  changed: readonly MachineField[],
+  value: MachineProfile,
+): Promise<Policy> {
+  return machine
+    ? patchMachine(meta, machine.code, machinePatch(changed, value))
+    : addMachine(meta, value);
+}
 
 export function MachineDialog({
   policy,
@@ -62,6 +73,7 @@ export function MachineDialog({
   const { pending, failure, run } = useSaveRequest();
   const formRef = useRef<HTMLFormElement>(null);
   const changed = MACHINE_FIELDS.filter((key) => form[key] !== initial[key]);
+  const savedVerb = machine ? '수정' : '추가';
   const showErrors = (next: MachineErrors) => {
     setErrors(next);
     const first = MACHINE_FIELDS.find((key) => next[key]);
@@ -80,36 +92,24 @@ export function MachineDialog({
       return;
     }
     if (machine && !changed.length) return;
-    const meta = {
-      baseVersion: policy.version,
-      ...(note.trim() ? { changeNote: note.trim() } : {}),
-    };
     // PATCH는 경로에 코드를 넣고, 바뀐 필드만 보낸다. 상태 변경은 별도 확인 절차를 거친다.
-    const patch: MachinePatch = Object.fromEntries(
-      changed
-        .filter((key) => key !== 'code')
-        .map((key) => [key, result.value[key]]),
-    );
+    const meta = saveMeta(policy.version, note);
     const saved = await run(() =>
-      machine
-        ? patchMachine(meta, machine.code, patch)
-        : addMachine(meta, result.value),
+      saveMachine(meta, machine, changed, result.value),
     );
     if (saved.ok)
       onSaved(
         saved.policy,
-        `‘${result.value.name}’ 장비를 ${machine ? '수정' : '추가'}했어요.`,
+        `‘${result.value.name}’ 장비를 ${savedVerb}했어요.`,
       );
     else if (saved.failure?.kind === 'validation') {
-      const fields: MachineErrors = {};
-      const messages: string[] = [];
-      for (const issue of saved.failure.issues) {
-        const key = machineIssueField(issue.path, result.value.code, !machine);
-        if (key) fields[key] = issue.reason;
-        else messages.push(issue.reason);
-      }
-      setGeneral(messages);
-      showErrors(fields);
+      const mapped = mapMachineIssues(
+        saved.failure.issues,
+        result.value.code,
+        !machine,
+      );
+      setGeneral(mapped.general);
+      showErrors(mapped.fields);
     }
   };
   const buildHint = `1~${formatLimit(POLICY_LIMITS.machineBuildMm)} 정수`;
@@ -125,94 +125,59 @@ export function MachineDialog({
     defaultLayerHeightMm: '지원 레이어 두께 중 하나를 입력해주세요.',
   };
   return (
-    <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
-      <DialogContent size="wide" aria-busy={pending || undefined}>
-        <DialogHeader>
-          <DialogTitle>{machine ? '장비 편집' : '장비 추가'}</DialogTitle>
-          <DialogDescription>
-            저장하면 새 정책 버전이 만들어져요. 기본 장비 선택은 단가 정책에서
-            바꿀 수 있어요.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          ref={formRef}
-          noValidate
-          onSubmit={submit}
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          <DialogBody className="grid gap-5 py-4">
-            <fieldset
-              disabled={pending}
-              className="grid items-start gap-5 sm:grid-cols-2"
-            >
-              <legend className="sr-only">장비 프로필</legend>
-              {MACHINE_FIELDS.map((key) => (
-                <Field
-                  key={key}
-                  label={MACHINE_LABELS[key]}
-                  description={hints[key]}
-                  error={errors[key]}
-                >
-                  <Input
-                    name={key}
-                    value={form[key]}
-                    readOnly={key === 'code' && !!machine}
-                    inputMode={
-                      key === 'code' || key === 'name'
-                        ? 'text'
-                        : key.includes('Layer') || key === 'layerHeightsMm'
-                          ? 'decimal'
-                          : 'numeric'
-                    }
-                    onChange={(event) => {
-                      setForm((current) => ({
-                        ...current,
-                        [key]: event.target.value,
-                      }));
-                      setErrors((current) => ({
-                        ...current,
-                        [key]: undefined,
-                      }));
-                    }}
-                  />
-                </Field>
-              ))}
-            </fieldset>
-            <ChangeNoteField
-              value={note}
-              error={noteMessage}
-              onChange={(value) => {
-                setNote(value);
-                setNoteMessage(undefined);
+    <EditorDialog
+      title={machine ? '장비 편집' : '장비 추가'}
+      description="저장하면 새 정책 버전이 만들어져요. 기본 장비 선택은 단가 정책에서 바꿀 수 있어요."
+      pending={pending}
+      formRef={formRef}
+      onSubmit={submit}
+      onClose={onClose}
+      note={note}
+      noteMessage={noteMessage}
+      onNoteChange={(value) => {
+        setNote(value);
+        setNoteMessage(undefined);
+      }}
+      summaryLabels={
+        machine ? changed.map((key) => MACHINE_LABELS[key]) : undefined
+      }
+      failure={failure}
+      general={general}
+      onConflict={onConflict}
+      submitLabel={machine ? '저장' : '추가'}
+      submitDisabled={!!machine && !changed.length}
+    >
+      <fieldset
+        disabled={pending}
+        className="grid items-start gap-5 sm:grid-cols-2"
+      >
+        <legend className="sr-only">장비 프로필</legend>
+        {MACHINE_FIELDS.map((key) => (
+          <Field
+            key={key}
+            label={MACHINE_LABELS[key]}
+            description={hints[key]}
+            error={errors[key]}
+          >
+            <Input
+              name={key}
+              value={form[key]}
+              readOnly={key === 'code' && !!machine}
+              inputMode={machineInputMode(key)}
+              onChange={(event) => {
+                setForm((current) => ({
+                  ...current,
+                  [key]: event.target.value,
+                }));
+                setErrors((current) => ({
+                  ...current,
+                  [key]: undefined,
+                }));
               }}
             />
-            {machine && (
-              <ChangeSummary
-                labels={changed.map((key) => MACHINE_LABELS[key])}
-              />
-            )}
-            <SaveFailureAlert
-              failure={failure}
-              general={general}
-              onReload={onConflict}
-            />
-          </DialogBody>
-          <DialogFooter divider>
-            <Button disabled={pending} onClick={onClose}>
-              취소
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              loading={pending}
-              loadingText="저장 중"
-              disabled={!!machine && !changed.length}
-            >
-              {machine ? '저장' : '추가'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          </Field>
+        ))}
+      </fieldset>
+    </EditorDialog>
   );
 }

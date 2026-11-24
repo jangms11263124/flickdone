@@ -74,7 +74,7 @@ export function OpsOrderDetail() {
         </Link>
         <h2 className="font-mono text-section font-bold">{orderNo}</h2>
         {detail.state.status === 'loading' && (
-          <p role="status">주문을 불러오는 중이에요.</p>
+          <output className="block">주문을 불러오는 중이에요.</output>
         )}
         {detail.state.status === 'error' &&
           (isApiError(detail.state.error) &&
@@ -104,6 +104,31 @@ export function OpsOrderDetail() {
   );
 }
 
+/**
+ * 품목 카드의 품목마다 붙는 3D 모델 보기 · 출력용 파일 받기 (OrderItemsCard itemAction).
+ * 화면 컴포넌트 밖에서 만들어, 렌더할 때마다 새 컴포넌트를 정의하지 않는다
+ */
+const opsItemActions = (order: OrderDetail, onChanged: () => void) =>
+  function itemActions(item: OrderDetail['items'][number]) {
+    return (
+      <div className="flex flex-wrap items-start gap-x-3">
+        <div className="pt-1">
+          <ModelPreviewDialog
+            fileId={item.fileId}
+            name={item.fileName ?? item.itemNo}
+            title={`${item.itemNo} 3D 모델`}
+            ariaLabel={`${item.itemNo} 3D 모델 보기`}
+          />
+        </div>
+        <OpsProductionFileDownload
+          order={order}
+          item={item}
+          onChanged={onChanged}
+        />
+      </div>
+    );
+  };
+
 function OpsOrderView({
   order,
   stale,
@@ -114,7 +139,7 @@ function OpsOrderView({
   onRefreshPayments,
   onChanged,
   refreshToken,
-}: {
+}: Readonly<{
   order: OrderDetail;
   /** 주문 상세를 다시 받다 실패해 이 주문 정보가 최신이 아닐 수 있다 */
   stale: boolean;
@@ -126,7 +151,7 @@ function OpsOrderView({
   /** 입금 확인 · 상태 전환처럼 이 화면에서 주문을 바꿨을 때 주문 · 결제 · 이력을 다시 받는다 */
   onChanged: () => void;
   refreshToken: number;
-}) {
+}>) {
   return (
     <div className="grid gap-6">
       <section
@@ -174,23 +199,7 @@ function OpsOrderView({
             audience="operator"
             // 이름 옆 아이콘으로 고객 원본을 받는다. 아래 출력용 파일(제작용 mm)과 다르다 (5차 QA 24번)
             downloadable
-            itemAction={(item) => (
-              <div className="flex flex-wrap items-start gap-x-3">
-                <div className="pt-1">
-                  <ModelPreviewDialog
-                    fileId={item.fileId}
-                    name={item.fileName ?? item.itemNo}
-                    title={`${item.itemNo} 3D 모델`}
-                    ariaLabel={`${item.itemNo} 3D 모델 보기`}
-                  />
-                </div>
-                <OpsProductionFileDownload
-                  order={order}
-                  item={item}
-                  onChanged={onChanged}
-                />
-              </div>
-            )}
+            itemAction={opsItemActions(order, onChanged)}
           />
         </div>
         <div className="grid min-w-0 grid-cols-1 content-start gap-6">

@@ -10,9 +10,9 @@ type AiCall = ReviewTaskDetail['aiCalls'][number];
 /** 이 견적의 AI 호출 기록(운영자용). 응답 원문은 접어 두고, 텍스트로만 보여 HTML이 실행되지 않게 한다 */
 export function ReviewAiCalls({
   calls,
-}: {
+}: Readonly<{
   calls: ReviewTaskDetail['aiCalls'];
-}) {
+}>) {
   if (calls.length === 0)
     return (
       <section
@@ -48,7 +48,7 @@ export function ReviewAiCalls({
   );
 }
 
-function AiCallRow({ call }: { call: AiCall }) {
+function AiCallRow({ call }: Readonly<{ call: AiCall }>) {
   return (
     <li className="grid gap-2 rounded-field border border-border p-3 text-label">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -101,7 +101,7 @@ function AiCallRow({ call }: { call: AiCall }) {
   );
 }
 
-function SchemaBadge({ valid }: { valid: boolean | null }) {
+function SchemaBadge({ valid }: Readonly<{ valid: boolean | null }>) {
   if (valid === null) return <Badge icon={null}>형식 검사 없음</Badge>;
   return valid ? (
     <Badge tone="success">형식 통과</Badge>

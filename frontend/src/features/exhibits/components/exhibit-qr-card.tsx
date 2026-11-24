@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import styles from './exhibit-qr-card.module.css';
 
 const subscribeNever = () => () => {};
-const browserOrigin = () => window.location.origin;
+const browserOrigin = () => globalThis.location.origin;
 const serverOrigin = () => '';
 
 /** 공개 작품 주소만 담는다. 검색 조건·해시·파일의 서명 URL은 QR에 포함하지 않는다. */
@@ -35,7 +35,7 @@ export function ExhibitQrCard({
         <Button
           variant="secondary"
           disabled={!url}
-          onClick={() => window.print()}
+          onClick={() => globalThis.print()}
         >
           <Printer aria-hidden="true" className="size-4" />
           출력하기
@@ -58,7 +58,10 @@ export function ExhibitQrCard({
             className="max-w-full justify-self-center"
           />
         ) : (
-          <p role="status" className="text-label text-muted-foreground">
+          <p // NOSONAR: 시각장애 관람객용 VoiceOver(iOS Safari)에서 <output>이 role=status와 다르게 읽힐 수 있어 검증된 role=status 유지
+            role="status"
+            className="text-label text-muted-foreground"
+          >
             QR 코드를 준비하고 있어요.
           </p>
         )}

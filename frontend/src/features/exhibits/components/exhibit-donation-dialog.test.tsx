@@ -84,7 +84,7 @@ describe('기부 안내 시안', () => {
       const opener = screen.getByRole('button', { name: '기부하기' });
       opener.focus();
       fireEvent.click(opener);
-      expect(screen.getByRole('dialog').getAttribute('data-theme')).toBe(theme);
+      expect(screen.getByRole('dialog').dataset.theme).toBe(theme);
       fireEvent.click(screen.getByRole('button', { name: '취소' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(document.activeElement).toBe(opener);

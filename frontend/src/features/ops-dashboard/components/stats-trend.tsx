@@ -18,7 +18,14 @@ import {
   type TrendMetric,
   type TrendOptions,
 } from '../utils/stats-trend';
+import { StatsLoadError } from './stats-load-error';
 import { formatTrendValue, TrendChart } from './trend-chart';
+
+const TREND_ERROR_COPY = {
+  forbidden: '추이는 운영자와 관리자만 볼 수 있어요.',
+  invalid: '조회 기간과 단위를 확인해주세요.',
+  failed: '추이를 불러오지 못했어요.',
+};
 
 type Props = {
   options: TrendOptions;
@@ -88,9 +95,9 @@ export function StatsTrend({
             </NativeSelect>
           </Field>
         </div>
-        <p role="status" className="sr-only">
+        <output className="sr-only">
           {loading ? '추이를 불러오는 중이에요.' : ''}
-        </p>
+        </output>
         {rangeError && (
           <p role="alert" className="text-label text-danger">
             {rangeError}
@@ -103,18 +110,15 @@ export function StatsTrend({
         )}
         {!rangeError && state.status === 'error' && (
           <div role="alert" className="grid justify-items-center gap-4 py-10">
-            {state.forbidden ? (
-              <p>추이는 운영자와 관리자만 볼 수 있어요.</p>
-            ) : state.invalid ? (
-              <p>조회 기간과 단위를 확인해주세요.</p>
-            ) : (
-              <>
-                <p>추이를 불러오지 못했어요.</p>
+            <StatsLoadError
+              error={state}
+              copy={TREND_ERROR_COPY}
+              retry={
                 <Button variant="soft" size="sm" onClick={onRetry}>
                   다시 시도
                 </Button>
-              </>
-            )}
+              }
+            />
           </div>
         )}
         {!rangeError && state.status === 'ready' && (

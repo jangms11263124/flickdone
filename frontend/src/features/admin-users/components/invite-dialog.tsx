@@ -45,7 +45,11 @@ type Props = {
  * 운영자 초대 폼 (POST /admin/users/invite). 요청 중에는 닫히지 않고 다시 제출되지 않는다.
  * 닫으면 입력은 사라진다. 응답이 201이어도 메일 발송 실패는 알 수 없어, 안내는 목록의 다시 보내기로 이어 준다
  */
-export function InviteDialog({ onClose, onInvited, onUncertain }: Props) {
+export function InviteDialog({
+  onClose,
+  onInvited,
+  onUncertain,
+}: Readonly<Props>) {
   const [form, setForm] = useState<InviteForm>(EMPTY_INVITE_FORM);
   const [errors, setErrors] = useState<InviteFormErrors>({});
   const [failure, setFailure] = useState<InviteFailure | null>(null);

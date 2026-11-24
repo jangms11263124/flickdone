@@ -300,7 +300,7 @@ describe('견적 검토 큐', () => {
     view.navigate(
       within(list)
         .getByRole('link', { name: 'Q-second' })
-        .getAttribute('href')!,
+        .getAttribute('href')!, // NOSONAR: 단언을 빼면 tsc 오류(TS2345)가 나서 유지한다(결정 D5 ①)
     );
     const panel = selected();
     await within(panel).findByRole('heading', { name: 'Q-second' });
@@ -328,7 +328,7 @@ describe('견적 검토 큐', () => {
     view.navigate(
       within(panel)
         .getByRole('link', { name: '선택 해제' })
-        .getAttribute('href')!,
+        .getAttribute('href')!, // NOSONAR: 단언을 빼면 tsc 오류(TS2345)가 나서 유지한다(결정 D5 ①)
     );
     expect(
       within(selected()).getByText('검토할 견적을 선택해주세요'),
@@ -738,10 +738,11 @@ describe('품목 조정 후 갱신', () => {
       ...patch,
     });
 
-  it('조정하면 바꾼 품목을 보내고 목록과 상세를 다시 조회해 결과를 보인다', async () => {
-    navigation.search = '?taskId=first';
-    const source = sourceFor();
-    source.detail.mockImplementation(async (id) => adjustable(id));
+  /** 첫 건 상세의 품목 조정을 열고 수량을 25로, 조정 사유를 reason으로 적는다 */
+  const openAdjustWithQuantity = async (
+    source: ReviewQueueSource,
+    reason: string,
+  ) => {
     open(source);
     await within(selected()).findByRole('heading', { name: 'Q-first' });
     fireEvent.click(await screen.findByRole('button', { name: '품목 조정' }));
@@ -750,8 +751,15 @@ describe('품목 조정 후 갱신', () => {
       target: { value: '25' },
     });
     fireEvent.change(screen.getByLabelText(/조정 사유/), {
-      target: { value: '수량을 맞췄어요' },
+      target: { value: reason },
     });
+  };
+
+  it('조정하면 바꾼 품목을 보내고 목록과 상세를 다시 조회해 결과를 보인다', async () => {
+    navigation.search = '?taskId=first';
+    const source = sourceFor();
+    source.detail.mockImplementation(async (id) => adjustable(id));
+    await openAdjustWithQuantity(source, '수량을 맞췄어요');
     source.detail.mockResolvedValue(
       adjustable('first', {
         status: 'ADJUSTED',
@@ -797,16 +805,7 @@ describe('품목 조정 후 갱신', () => {
     source.adjust.mockRejectedValue(
       new ApiError(409, 'REVIEW_ALREADY_RESOLVED', '이미 처리됨'),
     );
-    open(source);
-    await within(selected()).findByRole('heading', { name: 'Q-first' });
-    fireEvent.click(await screen.findByRole('button', { name: '품목 조정' }));
-    await screen.findByRole('list', { name: '조정할 품목' });
-    fireEvent.change(screen.getByLabelText(/^수량/), {
-      target: { value: '25' },
-    });
-    fireEvent.change(screen.getByLabelText(/조정 사유/), {
-      target: { value: '사유' },
-    });
+    await openAdjustWithQuantity(source, '사유');
     source.detail.mockResolvedValue(
       adjustable('first', { status: 'ADJUSTED' }),
     );
@@ -920,14 +919,14 @@ describe('다른 운영자의 처리 반영 (다시 조회)', () => {
 
     vi.setSystemTime(Date.now() + REVIEW_REVALIDATE_AFTER_MS - 1);
     await act(async () => {
-      window.dispatchEvent(new Event('focus'));
+      globalThis.dispatchEvent(new Event('focus'));
     });
     expect(source.list).toHaveBeenCalledTimes(1);
     expect(source.detail).toHaveBeenCalledTimes(1);
 
     vi.setSystemTime(Date.now() + 1);
     await act(async () => {
-      window.dispatchEvent(new Event('focus'));
+      globalThis.dispatchEvent(new Event('focus'));
     });
     expect(source.list).toHaveBeenCalledTimes(2);
     expect(source.detail).toHaveBeenCalledTimes(2);
@@ -936,7 +935,7 @@ describe('다른 운영자의 처리 반영 (다시 조회)', () => {
 
     // 방금 갱신했으니 바로 다시 돌아와도 더 부르지 않는다
     await act(async () => {
-      window.dispatchEvent(new Event('focus'));
+      globalThis.dispatchEvent(new Event('focus'));
     });
     expect(source.list).toHaveBeenCalledTimes(2);
   });

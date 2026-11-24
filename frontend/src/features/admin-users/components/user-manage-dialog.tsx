@@ -62,7 +62,7 @@ export function UserManageDialog({
   onUpdated,
   onOutdated,
   onUncertain,
-}: Props) {
+}: Readonly<Props>) {
   const [form, setForm] = useState<UserUpdateForm>(() =>
     initialUpdateForm(user),
   );

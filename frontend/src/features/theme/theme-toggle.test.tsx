@@ -10,7 +10,7 @@ afterEach(() => {
 
 describe('머리글 테마 스위치', () => {
   it('누를 때마다 반대 테마로 바꾸고 저장하며, 다크인지 스위치 상태로 알린다', () => {
-    window.history.replaceState(null, '', '/quote/new');
+    globalThis.history.replaceState(null, '', '/quote/new');
     render(<ThemeToggle />);
     const toggle = screen.getByRole('switch', { name: '다크 모드' });
     // jsdom에는 시스템 다크 설정이 없어 라이트에서 시작한다

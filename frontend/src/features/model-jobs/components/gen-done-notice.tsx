@@ -95,9 +95,7 @@ export function GenDoneNotice({
   }
   return (
     <>
-      <p role="status" className="sr-only">
-        {message}
-      </p>
+      <output className="block sr-only">{message}</output>
       {card}
     </>
   );

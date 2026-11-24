@@ -19,10 +19,10 @@ export const SERVER_THEME: ThemeSnapshot = {
 /** 창마다 하나. 저장 실패 시에도 현재 탭의 선택은 메모리에 유지한다. */
 export function createThemeController() {
   const listeners = new Set<() => void>();
-  let pathname = window.location.pathname;
+  let pathname = globalThis.location.pathname;
   let media: MediaQueryList | undefined;
   try {
-    media = window.matchMedia('(prefers-color-scheme: dark)');
+    media = globalThis.matchMedia('(prefers-color-scheme: dark)');
   } catch {
     // matchMedia가 없으면 시스템의 라이트 값을 기본으로 사용한다.
   }
@@ -30,7 +30,7 @@ export function createThemeController() {
   const readPreference = () => {
     try {
       preference = parseThemePreference(
-        window.localStorage.getItem(THEME_STORAGE_KEY),
+        globalThis.localStorage.getItem(THEME_STORAGE_KEY),
       );
     } catch {
       // 저장소가 차단된 창에서는 현재 메모리 값을 보존한다.
@@ -56,7 +56,7 @@ export function createThemeController() {
   const onStorage = (event: StorageEvent) => {
     if (event.key !== null && event.key !== THEME_STORAGE_KEY) return;
     try {
-      if (event.storageArea && event.storageArea !== window.localStorage)
+      if (event.storageArea && event.storageArea !== globalThis.localStorage)
         return;
     } catch {
       return;
@@ -73,7 +73,7 @@ export function createThemeController() {
       if (listeners.size === 0) {
         readPreference();
         media?.addEventListener('change', onSystemChange);
-        window.addEventListener('storage', onStorage);
+        globalThis.addEventListener('storage', onStorage);
         publish();
       }
       listeners.add(listener);
@@ -81,14 +81,14 @@ export function createThemeController() {
         listeners.delete(listener);
         if (listeners.size === 0) {
           media?.removeEventListener('change', onSystemChange);
-          window.removeEventListener('storage', onStorage);
+          globalThis.removeEventListener('storage', onStorage);
         }
       };
     },
     setPreference(next: ThemePreference) {
       preference = next;
       try {
-        window.localStorage.setItem(THEME_STORAGE_KEY, next);
+        globalThis.localStorage.setItem(THEME_STORAGE_KEY, next);
       } catch {
         // 브라우저 저장소를 사용할 수 없어도 현재 탭에서는 전환한다.
       }

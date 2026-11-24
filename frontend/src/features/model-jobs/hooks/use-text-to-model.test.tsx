@@ -3,7 +3,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/lib/api';
 import { apiError, countCalls, json } from '@/lib/api/test-backend';
-import type { ModelJobCreate } from '../api/model-jobs-api';
+import type { ModelJob, ModelJobCreate } from '../api/model-jobs-api';
 import { createBody, initialDraft } from '../utils/plan-draft';
 import {
   holeInterpretation,
@@ -43,6 +43,37 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
+
+/** 처음 글을 해석해 확인 카드 값 그대로 접수하고, 처음 모양을 다 만들 때까지 기다린다 */
+async function makeFirstShape() {
+  const { result } = renderHook(() => useTextToModel());
+  await act(async () => {
+    await result.current.interpret('아기 고양이 키링');
+  });
+  await act(async () => {
+    await result.current.confirm(body());
+  });
+  await waitFor(() => expect(result.current.versions).toHaveLength(1));
+  return result;
+}
+
+/** 접수가 진행 중인 작업(409)에 막히고 그 작업을 돌려주는 서버를 두고, 처음 글을 해석해 확인한다 */
+async function confirmIntoActive(active: ModelJob) {
+  const server = sseBackend({
+    [INTERPRET]: () => json(200, interpretation()),
+    [CREATE]: () => apiError(409, 'MODEL_JOB_IN_PROGRESS'),
+    'GET /api/v1/model-jobs/active': () => json(200, active),
+    [`GET /api/v1/model-jobs/${active.jobId}`]: () => json(200, active),
+  });
+  const { result } = renderHook(() => useTextToModel());
+  await act(async () => {
+    await result.current.interpret('아기 고양이 키링');
+  });
+  await act(async () => {
+    await result.current.confirm(body());
+  });
+  return { server, result };
+}
 
 describe('useTextToModel', () => {
   it('글을 해석해 확인 카드로, 올린 파일이 있으면 함께 보낸다', async () => {
@@ -404,20 +435,7 @@ describe('useTextToModel', () => {
 
   it('이미 진행 중인 작업이 있으면 그 작업으로 가고, 같은 문장일 때만 글 · 해석을 이어 붙인다', async () => {
     const active = modelJob({ jobId: 'mjb_9', status: 'GPU_RUNNING' });
-    const server = sseBackend({
-      [INTERPRET]: () => json(200, interpretation()),
-      [CREATE]: () => apiError(409, 'MODEL_JOB_IN_PROGRESS'),
-      'GET /api/v1/model-jobs/active': () => json(200, active),
-      'GET /api/v1/model-jobs/mjb_9': () => json(200, active),
-    });
-    const { result } = renderHook(() => useTextToModel());
-    await act(async () => {
-      await result.current.interpret('아기 고양이 키링');
-    });
-
-    await act(async () => {
-      await result.current.confirm(body());
-    });
+    const { server, result } = await confirmIntoActive(active);
 
     expect(result.current.state).toMatchObject({ step: 'job', jobId: 'mjb_9' });
     expect(result.current.createError).toBeNull();
@@ -435,19 +453,7 @@ describe('useTextToModel', () => {
         operations: [],
       },
     });
-    sseBackend({
-      [INTERPRET]: () => json(200, interpretation()),
-      [CREATE]: () => apiError(409, 'MODEL_JOB_IN_PROGRESS'),
-      'GET /api/v1/model-jobs/active': () => json(200, active),
-      'GET /api/v1/model-jobs/mjb_8': () => json(200, active),
-    });
-    const { result } = renderHook(() => useTextToModel());
-    await act(async () => {
-      await result.current.interpret('아기 고양이 키링');
-    });
-    await act(async () => {
-      await result.current.confirm(body());
-    });
+    const { result } = await confirmIntoActive(active);
     expect(result.current.state).toEqual({ step: 'job', jobId: 'mjb_8' });
     expect(result.current.createError).toBeNull();
   });
@@ -720,6 +726,18 @@ describe('useTextToModel 결과 · 말로 고치기', () => {
       warnings: [],
     });
 
+  /** 고른 모양을 '꼬리를 위로'로 고치고 확인 카드 값 그대로 접수한다 */
+  async function editShape(result: Awaited<ReturnType<typeof makeFirstShape>>) {
+    await act(async () => {
+      await result.current.edit('꼬리를 위로');
+    });
+    await act(async () => {
+      await result.current.confirm(
+        createBody(shapeEdit(), initialDraft(shapeEdit())),
+      );
+    });
+  }
+
   function editServer() {
     let created = 0;
     return sseBackend({
@@ -829,22 +847,8 @@ describe('useTextToModel 결과 · 말로 고치기', () => {
 
   it('처음 모양을 고르면 다음 고치기는 처음 모양을 원본으로 한다', async () => {
     const server = editServer();
-    const { result } = renderHook(() => useTextToModel());
-    await act(async () => {
-      await result.current.interpret('아기 고양이 키링');
-    });
-    await act(async () => {
-      await result.current.confirm(body());
-    });
-    await waitFor(() => expect(result.current.versions).toHaveLength(1));
-    await act(async () => {
-      await result.current.edit('꼬리를 위로');
-    });
-    await act(async () => {
-      await result.current.confirm(
-        createBody(shapeEdit(), initialDraft(shapeEdit())),
-      );
-    });
+    const result = await makeFirstShape();
+    await editShape(result);
     await waitFor(() => expect(result.current.versions).toHaveLength(2));
 
     act(() => result.current.select(0));
@@ -937,22 +941,8 @@ describe('useTextToModel 결과 · 말로 고치기', () => {
           }),
         ),
     });
-    const { result } = renderHook(() => useTextToModel());
-    await act(async () => {
-      await result.current.interpret('아기 고양이 키링');
-    });
-    await act(async () => {
-      await result.current.confirm(body());
-    });
-    await waitFor(() => expect(result.current.versions).toHaveLength(1));
-    await act(async () => {
-      await result.current.edit('꼬리를 위로');
-    });
-    await act(async () => {
-      await result.current.confirm(
-        createBody(shapeEdit(), initialDraft(shapeEdit())),
-      );
-    });
+    const result = await makeFirstShape();
+    await editShape(result);
     await waitFor(() =>
       expect(result.current.tracked.job?.status).toBe('FAILED'),
     );
@@ -979,14 +969,7 @@ describe('useTextToModel 결과 · 말로 고치기', () => {
       'GET /api/v1/model-jobs/mjb_2': () =>
         json(200, succeededJob({ jobId: 'mjb_2' })),
     });
-    const { result } = renderHook(() => useTextToModel());
-    await act(async () => {
-      await result.current.interpret('아기 고양이 키링');
-    });
-    await act(async () => {
-      await result.current.confirm(body());
-    });
-    await waitFor(() => expect(result.current.versions).toHaveLength(1));
+    const result = await makeFirstShape();
     await act(async () => {
       await result.current.edit('로봇 피규어로 새로 만들어줘');
     });
@@ -1010,14 +993,7 @@ describe('useTextToModel 결과 · 말로 고치기', () => {
       'GET /api/v1/model-jobs/mjb_1': () => json(200, succeededJob()),
       'GET /api/v1/model-jobs/mjb_7': () => json(200, editing),
     });
-    const { result } = renderHook(() => useTextToModel());
-    await act(async () => {
-      await result.current.interpret('아기 고양이 키링');
-    });
-    await act(async () => {
-      await result.current.confirm(body());
-    });
-    await waitFor(() => expect(result.current.versions).toHaveLength(1));
+    const result = await makeFirstShape();
 
     act(() => result.current.resume(editing));
     expect(result.current.state).toEqual({
@@ -1043,23 +1019,9 @@ describe('useTextToModel 결과 · 말로 고치기', () => {
       },
       'GET /api/v1/model-jobs/mjb_1': () => json(200, succeededJob()),
     });
-    const { result } = renderHook(() => useTextToModel());
-    await act(async () => {
-      await result.current.interpret('아기 고양이 키링');
-    });
-    await act(async () => {
-      await result.current.confirm(body());
-    });
-    await waitFor(() => expect(result.current.versions).toHaveLength(1));
-    await act(async () => {
-      await result.current.edit('꼬리를 위로');
-    });
+    const result = await makeFirstShape();
 
-    await act(async () => {
-      await result.current.confirm(
-        createBody(shapeEdit(), initialDraft(shapeEdit())),
-      );
-    });
+    await editShape(result);
 
     expect(result.current.state).toEqual({ step: 'idle' });
     expect(result.current.interpretError).toBe('글을 다시 보내주세요.');

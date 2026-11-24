@@ -61,13 +61,15 @@ export function ModelViewerSlot({
   }
 >) {
   return (
-    <div
+    <fieldset
       data-slot="model-viewer"
       aria-label={`${props.model.label} 3D 미리보기`}
-      role="group"
-      className={cn('flex min-h-64 items-stretch md:min-h-80', className)}
+      className={cn(
+        'flex min-h-64 min-w-0 items-stretch md:min-h-80',
+        className,
+      )}
     >
       {renderViewer ? renderViewer(props) : <ModelViewerPlaceholder />}
-    </div>
+    </fieldset>
   );
 }

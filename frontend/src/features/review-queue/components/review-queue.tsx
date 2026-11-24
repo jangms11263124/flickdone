@@ -47,9 +47,9 @@ import { ReviewTaskStatusBadge } from './review-task-status';
 
 export function ReviewQueue({
   source = reviewQueueApi,
-}: {
+}: Readonly<{
   source?: ReviewQueueSource;
-}) {
+}>) {
   const params = useSearchParams();
   const router = useRouter();
   const query = parseReviewQuery(params);
@@ -213,13 +213,13 @@ function ReviewListResults({
   refresh,
   query,
   taskId,
-}: {
+}: Readonly<{
   state: ReviewResourceState<ReviewTaskPage>;
   retry: () => void;
   refresh: () => void;
   query: ReviewTaskQuery;
   taskId: string | null;
-}) {
+}>) {
   if (state.status === 'loading')
     return <ReviewLoading label="검토 목록을 불러오는 중이에요" />;
   if (state.status === 'error')
@@ -233,7 +233,7 @@ function ReviewListResults({
   if (state.status !== 'ready') return null;
   const { items, page, size, total } = state.data;
   const { loadedAt } = state;
-  const outOfRange = items.length === 0 && total > 0 && query.page > 1;
+  const empty = emptyListCopy(query, items.length, total);
   return (
     <>
       {state.stale && (
@@ -241,31 +241,9 @@ function ReviewListResults({
       )}
       {items.length === 0 ? (
         <div className="rounded-card border border-border bg-card text-center">
-          <ReviewEmpty
-            title={
-              outOfRange
-                ? '이 페이지에는 검토 건이 없어요'
-                : query.reason
-                  ? '조건에 맞는 검토 건이 없어요'
-                  : query.status === 'OPEN'
-                    ? '검토 대기 건이 없어요'
-                    : '해당 상태의 검토 건이 없어요'
-            }
-            description={
-              outOfRange
-                ? '첫 페이지에서 다시 확인해주세요.'
-                : '다른 상태나 사유로 조회해보세요.'
-            }
-          />
-          <Link
-            href={
-              outOfRange
-                ? reviewQueueHref({ ...query, page: 1 })
-                : '/backoffice/ops/reviews'
-            }
-            className={cn(buttonVariants(), 'mb-6')}
-          >
-            {outOfRange ? '첫 페이지로' : '필터 초기화'}
+          <ReviewEmpty title={empty.title} description={empty.description} />
+          <Link href={empty.href} className={cn(buttonVariants(), 'mb-6')}>
+            {empty.linkText}
           </Link>
         </div>
       ) : (
@@ -291,18 +269,46 @@ function ReviewListResults({
   );
 }
 
+/** 목록이 비었을 때의 안내. 건수는 있는데 페이지가 넘친 경우(outOfRange)는 첫 페이지로 이끈다 */
+function emptyListCopy(
+  query: ReviewTaskQuery,
+  itemCount: number,
+  total: number,
+) {
+  const outOfRange = itemCount === 0 && total > 0 && query.page > 1;
+  if (outOfRange)
+    return {
+      title: '이 페이지에는 검토 건이 없어요',
+      description: '첫 페이지에서 다시 확인해주세요.',
+      href: reviewQueueHref({ ...query, page: 1 }),
+      linkText: '첫 페이지로',
+    };
+  return {
+    title: emptyFilterTitle(query),
+    description: '다른 상태나 사유로 조회해보세요.',
+    href: '/backoffice/ops/reviews',
+    linkText: '필터 초기화',
+  };
+}
+
+function emptyFilterTitle(query: ReviewTaskQuery) {
+  if (query.reason) return '조건에 맞는 검토 건이 없어요';
+  if (query.status === 'OPEN') return '검토 대기 건이 없어요';
+  return '해당 상태의 검토 건이 없어요';
+}
+
 /** 검토 건 하나. 카드 어디를 눌러도 상세가 선택된다 */
 function ReviewTaskCard({
   task,
   href,
   selected,
   now,
-}: {
+}: Readonly<{
   task: ReviewTask;
   href: string;
   selected: boolean;
   now: number;
-}) {
+}>) {
   const wait =
     task.status === 'OPEN' ? formatWaitTime(task.createdAt, now) : null;
   return (

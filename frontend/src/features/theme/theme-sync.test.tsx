@@ -18,7 +18,7 @@ afterEach(() => {
 
 describe('클라이언트 이동 및 hydration', () => {
   it('루트의 경로 변경을 반영하여 랜딩 왕복 시 저장한 테마를 복원한다', () => {
-    window.history.replaceState(null, '', '/login');
+    globalThis.history.replaceState(null, '', '/login');
     localStorage.setItem('flickdone.theme', 'light');
     const view = render(<ThemeSync />);
     expect(document.documentElement.dataset.theme).toBe('light');
@@ -32,7 +32,7 @@ describe('클라이언트 이동 및 hydration', () => {
   });
 
   it('서버의 기본 선택과 저장된 선택이 달라도 hydration 불일치가 없다', async () => {
-    window.history.replaceState(null, '', '/login');
+    globalThis.history.replaceState(null, '', '/login');
     localStorage.setItem('flickdone.theme', 'light');
     document.documentElement.dataset.theme = 'light';
     const container = document.createElement('div');

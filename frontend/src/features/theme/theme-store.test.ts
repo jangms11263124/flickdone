@@ -8,7 +8,7 @@ let dark: boolean;
 const cleanups: Array<() => void> = [];
 
 beforeEach(() => {
-  window.history.replaceState(null, '', '/orders');
+  globalThis.history.replaceState(null, '', '/orders');
   localStorage.clear();
   dark = false;
   media = new EventTarget() as MediaQueryList;
@@ -83,7 +83,7 @@ describe('전역 테마', () => {
 
   it('다른 탭의 선택 변경과 전체 저장소 삭제를 반영한다', () => {
     const controller = start();
-    window.dispatchEvent(
+    globalThis.dispatchEvent(
       new StorageEvent('storage', {
         key: THEME_STORAGE_KEY,
         newValue: 'dark',
@@ -91,7 +91,7 @@ describe('전역 테마', () => {
       }),
     );
     expect(controller.getSnapshot().resolvedTheme).toBe('dark');
-    window.dispatchEvent(
+    globalThis.dispatchEvent(
       new StorageEvent('storage', { key: null, storageArea: localStorage }),
     );
     expect(controller.getSnapshot()).toEqual({
@@ -103,10 +103,10 @@ describe('전역 테마', () => {
   it('관련 없는 저장소 이벤트와 sessionStorage 변경을 무시한다', () => {
     const controller = start();
     const snapshot = controller.getSnapshot();
-    window.dispatchEvent(
+    globalThis.dispatchEvent(
       new StorageEvent('storage', { key: 'other', newValue: 'dark' }),
     );
-    window.dispatchEvent(
+    globalThis.dispatchEvent(
       new StorageEvent('storage', {
         key: THEME_STORAGE_KEY,
         newValue: 'dark',
@@ -141,7 +141,7 @@ describe('전역 테마', () => {
     const unsubscribe = controller.subscribe(listener);
     unsubscribe();
     systemChange(true);
-    window.dispatchEvent(
+    globalThis.dispatchEvent(
       new StorageEvent('storage', { key: THEME_STORAGE_KEY, newValue: 'dark' }),
     );
     expect(listener).not.toHaveBeenCalled();
@@ -185,13 +185,15 @@ describe('첫 페인트 스크립트', () => {
     '초기 정책과 런타임 정책이 일치한다: $path / $saved',
     async ({ path, saved, osDark, expected }) => {
       vi.resetModules();
-      window.history.replaceState(null, '', path);
+      globalThis.history.replaceState(null, '', path);
       if (saved) localStorage.setItem(THEME_STORAGE_KEY, saved);
       dark = osDark;
       const { THEME_BOOTSTRAP_SCRIPT } = await import('./theme-config');
-      Function(THEME_BOOTSTRAP_SCRIPT)();
+      Function(THEME_BOOTSTRAP_SCRIPT)(); // NOSONAR: 저장소의 부트스트랩 스크립트 문자열을 그대로 실행해 검증하는 시험(핫스팟 소명 대상)
       expect(document.documentElement.dataset.theme).toBe(expected);
-      expect(createThemeController().getSnapshot().resolvedTheme).toBe(expected);
+      expect(createThemeController().getSnapshot().resolvedTheme).toBe(
+        expected,
+      );
     },
   );
 });

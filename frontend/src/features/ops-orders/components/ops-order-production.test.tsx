@@ -1,26 +1,33 @@
 // @vitest-environment jsdom
 import {
   act,
-  cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import OpsOrderDetailPage from '@/app/backoffice/(console)/ops/orders/[orderNo]/page';
+import { describe, expect, it, vi } from 'vitest';
 import type { OrderDetail } from '@/features/orders/api/order-detail-api';
-import { CATALOG, orderDetail } from '@/features/orders/utils/test-order';
-import { statusEvent } from '@/features/order-timeline/utils/test-status-events';
-import { setAccessToken } from '@/lib/api';
+import { orderDetail } from '@/features/orders/utils/test-order';
 import {
   apiError,
   countCalls,
-  fakeBackend,
   json,
   type BackendCall,
 } from '@/lib/api/test-backend';
+import {
+  ORDER_NO,
+  PATH,
+  actionCard,
+  customer,
+  detailBackend,
+  expectRefetchedAll,
+  getActionCard,
+  inActionCard,
+  renderDetailPage,
+  resetBetweenTests,
+  waitForDialogClosed,
+} from './ops-order-detail.fixtures';
 
 const navigation = vi.hoisted(() => ({ orderNo: 'ORD-261020-0003' }));
 vi.mock('next/navigation', () => ({
@@ -29,15 +36,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 
-const ORDER_NO = 'ORD-261020-0003';
-const PATH = `/api/v1/orders/${ORDER_NO}`;
 const CHANGE = `POST ${PATH}/status-events`;
-const customer = {
-  publicId: 'c0ffee00-0000-4000-8000-000000000001',
-  name: '김고객',
-  email: 'kim@example.com',
-  phone: '010-1234-5678',
-};
 const PENDING_REMAKE: OrderDetail['remakeCharge'] = {
   totalKrw: 100_000,
   vatKrw: 10_000,
@@ -45,8 +44,6 @@ const PENDING_REMAKE: OrderDetail['remakeCharge'] = {
   pending: true,
   dueDate: '2026-11-20',
 };
-const pageBody = <T,>(items: T[]) =>
-  json(200, { items, page: 1, size: 100, total: items.length });
 
 type State = { order: OrderDetail };
 type Change = (call: BackendCall, state: State) => Response | Promise<Response>;
@@ -69,30 +66,20 @@ function setup(initial: Partial<OrderDetail>, change: Change = apply) {
   const state: State = {
     order: orderDetail({ customer, paymentStatus: 'PAID', ...initial }),
   };
-  const calls = fakeBackend({
-    [`GET ${PATH}`]: () => json(200, state.order),
-    [`GET ${PATH}/status-events`]: () => pageBody([statusEvent(1)]),
-    [`GET ${PATH}/payments`]: () => pageBody([]),
-    'GET /api/v1/materials': () => json(200, CATALOG.materials),
-    'GET /api/v1/finishes': () => json(200, CATALOG.finishes),
-    [CHANGE]: (call) => change(call, state),
-  });
+  const calls = detailBackend(
+    { order: () => state.order },
+    { [CHANGE]: (call) => change(call, state) },
+  );
   return { calls, state };
 }
 
-beforeEach(() => {
-  setAccessToken('test-token');
-  navigation.orderNo = ORDER_NO;
-});
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+resetBetweenTests(navigation);
 
-const card = () => screen.queryByRole('region', { name: '주문 처리' });
-const button = (name: string) =>
-  within(card()!).queryByRole('button', { name });
+const card = actionCard;
+const button = (name: string) => inActionCard().queryByRole('button', { name });
+/** 주문 처리 카드의 버튼을 누른다 */
+const press = (name: string) =>
+  fireEvent.click(inActionCard().getByRole('button', { name }));
 const posts = (calls: BackendCall[]) =>
   calls.filter((call) => `${call.method} ${call.path}` === CHANGE);
 const dialog = (name: string) => screen.getByRole('dialog', { name });
@@ -112,14 +99,10 @@ const COMPLETE = {
 const SHIP = { open: '출고', title: '출고 처리할까요?', ok: '출고하기' };
 type Step = typeof PRINT;
 
-async function loaded() {
-  render(<OpsOrderDetailPage />);
-  await screen.findByRole('region', { name: '주문 요약' });
-  await screen.findByText('결제 내역이 아직 없어요');
-}
+const loaded = () => renderDetailPage('결제 내역이 아직 없어요');
 async function open(step: Step) {
   await loaded();
-  fireEvent.click(button(step.open)!);
+  press(step.open);
   await screen.findByRole('dialog', { name: step.title });
 }
 const run = (step: Step) => confirm(step.title, step.ok);
@@ -153,7 +136,7 @@ describe('10 제작 진행 버튼', () => {
     setup({ status: 'QUEUED', remakeCharge: PENDING_REMAKE });
     await loaded();
     expect(button(PRINT.open)).toBeNull();
-    expect(card()!.textContent).toContain(
+    expect(getActionCard().textContent).toContain(
       '재제작 추가 청구의 입금이 확인된 뒤 출력할 수 있어요.',
     );
   });
@@ -177,7 +160,7 @@ describe('10 제작 진행 확인 대화상자', () => {
     );
     expect(box.textContent).toContain('더 이상 취소할 수 없어요');
     fireEvent.click(within(box).getByRole('button', { name: '취소' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitForDialogClosed();
     expect(posts(calls)).toHaveLength(0);
   });
 
@@ -214,17 +197,13 @@ describe('10 제작 진행 성공', () => {
       await open(step);
       run(step);
 
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitForDialogClosed();
       const post = posts(calls)[0];
       expect(post?.body).toEqual({ toStatus });
       expect(post?.headers.get('Idempotency-Key')).toBeTruthy();
       expect(posts(calls)).toHaveLength(1);
       expect(screen.getByText(message)).toBeTruthy();
-      await waitFor(() => {
-        expect(countCalls(calls, `GET ${PATH}`)).toBe(2);
-        expect(countCalls(calls, `GET ${PATH}/payments`)).toBe(2);
-        expect(countCalls(calls, `GET ${PATH}/status-events`)).toBe(2);
-      });
+      await expectRefetchedAll(calls);
       // 새 상태의 배지
       await waitFor(() =>
         expect(
@@ -244,17 +223,17 @@ describe('10 제작 진행 성공', () => {
       [PRINT, COMPLETE],
       [COMPLETE, SHIP],
     ] as const) {
-      fireEvent.click(button(step.open)!);
+      press(step.open);
       await screen.findByRole('dialog', { name: step.title });
       run(step);
       await waitFor(() => expect(button(next.open)).not.toBeNull());
       // 이전 단계 버튼은 사라졌다
       expect(button(step.open)).toBeNull();
     }
-    fireEvent.click(button(SHIP.open)!);
+    press(SHIP.open);
     await screen.findByRole('dialog', { name: SHIP.title });
     run(SHIP);
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitForDialogClosed();
     await waitFor(() => expect(countCalls(calls, `GET ${PATH}`)).toBe(4));
     expect(button(SHIP.open)).toBeNull();
     expect(button(PRINT.open)).toBeNull();
@@ -288,7 +267,7 @@ describe('10 제작 진행 성공', () => {
     await waitFor(() => expect(countCalls(calls, `GET ${PATH}`)).toBe(2));
 
     run(PRINT);
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitForDialogClosed();
     expect(
       screen.getByText(
         '이미 제작 중(PRINTING) 상태예요. 최신 내용을 불러왔어요.',
@@ -314,7 +293,7 @@ describe('10 제작 진행 실패', () => {
     await open(PRINT);
     run(PRINT);
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitForDialogClosed();
     expect(
       screen.getByText(
         '재제작 추가 청구의 입금이 확인되지 않아 출력할 수 없어요. 입금을 확인한 뒤 다시 해주세요. 최신 내용을 불러왔어요.',
@@ -322,7 +301,7 @@ describe('10 제작 진행 실패', () => {
     ).toBeTruthy();
     await waitFor(() => expect(countCalls(calls, `GET ${PATH}`)).toBe(2));
     await waitFor(() => expect(button(PRINT.open)).toBeNull());
-    expect(card()!.textContent).toContain(
+    expect(getActionCard().textContent).toContain(
       '재제작 추가 청구의 입금이 확인된 뒤 출력할 수 있어요.',
     );
   });
@@ -336,7 +315,7 @@ describe('10 제작 진행 실패', () => {
     await open(PRINT);
     run(PRINT);
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitForDialogClosed();
     expect(
       screen.getByText(
         '주문 상태가 바뀌어 지금은 이 처리를 할 수 없어요. 최신 내용을 불러왔어요.',
@@ -355,10 +334,10 @@ describe('10 제작 진행 실패', () => {
     await open(SHIP);
     run(SHIP);
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitForDialogClosed();
     await waitFor(() => expect(countCalls(calls, `GET ${PATH}`)).toBe(2));
     await waitFor(() => expect(button(SHIP.open)).toBeNull());
-    expect(card()!.textContent).toContain('주문 상태가 바뀌어');
+    expect(getActionCard().textContent).toContain('주문 상태가 바뀌어');
   });
 
   it('권한이 없으면(403) 대화상자 안에 알린다', async () => {
@@ -389,7 +368,7 @@ describe('10 제작 진행 실패', () => {
     await waitFor(() => expect(countCalls(calls, `GET ${PATH}`)).toBe(2));
     connected = true;
     run(COMPLETE);
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitForDialogClosed();
 
     const keys = posts(calls).map((call) =>
       call.headers.get('Idempotency-Key'),
@@ -421,7 +400,7 @@ describe('10 제작 진행 실패', () => {
     expect(posts(calls)).toHaveLength(1);
 
     release();
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitForDialogClosed();
     expect(posts(calls)).toHaveLength(1);
   });
 });

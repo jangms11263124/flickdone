@@ -76,9 +76,9 @@ describe('운영자 주문 조회 조건', () => {
       'https://evil.invalid/ops/orders',
       '//evil.invalid/ops/orders',
       '/backoffice/ops/orders/other',
-      'http://[',
+      'https://[',
       'javascript:alert(1)',
-      '\\evil.invalid\\ops\\orders',
+      String.raw`\evil.invalid\ops\orders`,
     ]) {
       expect(opsOrderReturnHref(value)).toBe('/backoffice/ops/orders');
     }

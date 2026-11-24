@@ -106,7 +106,8 @@ export function opsOrdersHref(
     params.set(key, String(value));
   }
   const search = params.toString();
-  return `/backoffice/ops/orders${search ? `?${search}` : ''}`;
+  const suffix = search ? `?${search}` : '';
+  return `/backoffice/ops/orders${suffix}`;
 }
 
 export const REFUND_PENDING_HREF =

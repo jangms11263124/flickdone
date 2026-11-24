@@ -18,7 +18,7 @@ const DIGITS: Record<string, number> = {
 const UNITS: Record<string, number> = { 십: 10, 백: 100, 천: 1000 };
 const KOREAN = '영공일이삼사오육륙칠팔구십백천';
 // 낱말 처음부터 "번" 앞까지 숫자 글자만 있는 덩어리. lookbehind는 사파리 16.3 이하가 읽지 못해 쓰지 않는다
-const NUMBERED = new RegExp(`(?:^|\\s)([${KOREAN}]+|\\d+)(\\s*)번`, 'g');
+const NUMBERED = new RegExp(String.raw`(?:^|\s)([${KOREAN}]+|\d+)(\s*)번`, 'g');
 const KOREAN_WORD = new RegExp(`^[${KOREAN}]+$`);
 // 사파리는 "십이."처럼 문장 부호를 붙여 준다
 const PUNCTUATION = /[.,!?~…。、]/g;
@@ -58,7 +58,7 @@ const BEFORE_BEON_ONLY = new Set(['스무']);
 // 짧은 꼴 + 번, 붙여 말한 "이번"은 그 말만 있을 때만 번호다(뒤에 '째' · '요' · '이요'까지, 리뷰 !414 P2)
 const SHORT_ALONE = /^([한두세네이])(\s*)번(?:째)?(?:이?요)?$/;
 const NATIVE = new RegExp(
-  `(^|\\s)(${Object.keys(NATIVE_TENS).join('|')})?(${Object.keys(NATIVE_ONES).join('|')})?(?=(\\s*번)|\\s|$)`,
+  String.raw`(^|\s)(${Object.keys(NATIVE_TENS).join('|')})?(${Object.keys(NATIVE_ONES).join('|')})?(?=(\s*번)|\s|$)`,
   'g',
 );
 
@@ -104,8 +104,7 @@ export function parseSpokenNumber(spoken: string): number | null {
   const text = nativeToDigits(plain);
   const numbered = [...text.matchAll(NUMBERED)]
     // 문장 속 붙여 쓴 "이번"("이번 작품" · "이번에")은 번호가 아니다
-    .filter(([, run, space]) => !(run === '이' && space === ''))
-    .at(-1)?.[1];
+    .findLast(([, run, space]) => !(run === '이' && space === ''))?.[1];
   if (numbered) return parseRun(numbered);
   const digits = text.match(/\d+/g)?.at(-1);
   if (digits) return parseRun(digits);

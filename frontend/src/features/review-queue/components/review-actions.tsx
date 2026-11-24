@@ -25,7 +25,7 @@ export function ReviewActions({
   onAdjust,
   onReject,
   className,
-}: ReviewActionsProps) {
+}: Readonly<ReviewActionsProps>) {
   const availability = reviewActionAvailability(task);
   const reasons: string[] = [];
   if (!availability.open) {

@@ -137,6 +137,14 @@ export function trendFigures(points: StatsTimeseries['points']): TrendFigures {
   };
 }
 
+/** 1~10으로 맞춘 눈금 간격을 1 · 2 · 5 · 10 중 크거나 같은 가장 작은 값으로 올린다 */
+function stepBase(normalized: number) {
+  if (normalized <= 1) return 1;
+  if (normalized <= 2) return 2;
+  if (normalized <= 5) return 5;
+  return 10;
+}
+
 /** 0을 포함하는 깔끔한 눈금. 건수 · 원 모두 정수라 눈금도 정수만 쓴다 */
 export function niceTicks(min: number, max: number, target = 4): number[] {
   const low = Math.min(0, min);
@@ -146,13 +154,7 @@ export function niceTicks(min: number, max: number, target = 4): number[] {
   const raw = span / target;
   const magnitude = 10 ** Math.floor(Math.log10(raw));
   const normalized = raw / magnitude;
-  const step = Math.max(
-    1,
-    Math.round(
-      (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10) *
-        magnitude,
-    ),
-  );
+  const step = Math.max(1, Math.round(stepBase(normalized) * magnitude));
   const ticks: number[] = [];
   for (
     let value = Math.floor(low / step) * step;

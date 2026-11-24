@@ -53,6 +53,9 @@ const advance = async (time = 300) => {
 };
 const queryOf = (path: string) =>
   new URL(path, 'https://orders.invalid').searchParams;
+/** 이름표로 찾은 입력 칸 값을 바꾼다 */
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -109,30 +112,30 @@ describe('운영자 주문 목록 · 좁은 화면', () => {
     const [card, refundCard, undatedCard] = within(
       screen.getByRole('list', { name: '운영자 주문 목록' }),
     ).getAllByRole('listitem');
-    const link = within(card!).getByRole('link', { name: sample.orderNo });
+    const link = within(card).getByRole('link', { name: sample.orderNo });
     expect(link.getAttribute('href')).toBe(
       within(screen.getByRole('table', { name: '운영자 주문 목록' }))
         .getByRole('link', { name: sample.orderNo })
         .getAttribute('href'),
     );
-    expect(card!.textContent).toContain('29,700원');
-    expect(card!.textContent).toContain('REVIEWING');
-    expect(card!.textContent).toContain('UNPAID');
-    expect(card!.textContent).toContain('품목 2건 · 재제작 0회');
-    expect(card!.textContent).toContain('희망 납기 2026-10-30');
-    expect(card!.textContent).toContain('접수 2026-10-22 10:00');
+    expect(card.textContent).toContain('29,700원');
+    expect(card.textContent).toContain('REVIEWING');
+    expect(card.textContent).toContain('UNPAID');
+    expect(card.textContent).toContain('품목 2건 · 재제작 0회');
+    expect(card.textContent).toContain('희망 납기 2026-10-30');
+    expect(card.textContent).toContain('접수 2026-10-22 10:00');
     // 금액은 칸 이름이 없어 화면 읽기 프로그램에 무엇인지 함께 읽힌다
-    expect(within(card!).getByText('청구 금액')).toBeTruthy();
+    expect(within(card).getByText('청구 금액')).toBeTruthy();
     // 카드 어디를 눌러도 가도록 링크가 카드를 덮는다
     expect(link.className).toContain('after:absolute');
-    expect(card!.className).toContain('relative');
+    expect(card.className).toContain('relative');
 
-    expect(refundCard!.textContent).toContain('환불 대기');
-    expect(refundCard!.textContent).toContain('희망 납기 미입력');
-    expect(undatedCard!.textContent).toContain(
+    expect(refundCard.textContent).toContain('환불 대기');
+    expect(refundCard.textContent).toContain('희망 납기 미입력');
+    expect(undatedCard.textContent).toContain(
       '희망 납기 2026-10-29 (기본 납기)',
     );
-    expect(refundCard!.textContent).toContain('재제작 2회');
+    expect(refundCard.textContent).toContain('재제작 2회');
   });
 
   it('옆으로 미는 표 상자는 이름이 있고 키보드로 포커스를 받아 밀 수 있다', async () => {
@@ -195,27 +198,13 @@ describe('운영자 주문 목록', () => {
     });
     render(<OpsOrderList />);
     await advance();
-    fireEvent.change(screen.getByLabelText('주문 상태'), {
-      target: { value: 'SHIPPED' },
-    });
-    fireEvent.change(screen.getByLabelText('결제 상태'), {
-      target: { value: 'PAID' },
-    });
-    fireEvent.change(screen.getByLabelText('희망 납기'), {
-      target: { value: 'ALL' },
-    });
-    fireEvent.change(screen.getByLabelText('주문일 시작'), {
-      target: { value: '2026-10-01' },
-    });
-    fireEvent.change(screen.getByLabelText('주문일 종료'), {
-      target: { value: '2026-10-31' },
-    });
-    fireEvent.change(screen.getByLabelText('주문·품목 번호'), {
-      target: { value: ' 0003 ' },
-    });
-    fireEvent.change(screen.getByLabelText('고객 이메일'), {
-      target: { value: ' AP+_%! ' },
-    });
+    type('주문 상태', 'SHIPPED');
+    type('결제 상태', 'PAID');
+    type('희망 납기', 'ALL');
+    type('주문일 시작', '2026-10-01');
+    type('주문일 종료', '2026-10-31');
+    type('주문·품목 번호', ' 0003 ');
+    type('고객 이메일', ' AP+_%! ');
     await advance();
     expect(calls).toHaveLength(2);
     expect(Object.fromEntries(queryOf(calls[1].path))).toEqual({
@@ -409,77 +398,65 @@ describe('운영자 주문 목록', () => {
   describe('주소 반영', () => {
     const field = (label: string) =>
       screen.getByLabelText(label) as HTMLInputElement;
-
-    it('내가 보낸 주소가 늦게 도착해도 그 사이에 입력한 값을 덮어쓰지 않는다', async () => {
+    /** 목록을 그리고 칸에 입력한다 */
+    async function renderAndType(label: string, value: string) {
       fakeBackend({ 'GET /api/v1/orders': () => json(200, page()) });
       const view = render(<OpsOrderList />);
       await advance();
-      fireEvent.change(field('주문·품목 번호'), { target: { value: '00' } });
+      fireEvent.change(field(label), { target: { value } });
+      return view;
+    }
+    /** 주소(검색 조건)가 search로 바뀌어 도착한다 */
+    const arrive = (view: ReturnType<typeof render>, search: string) => {
+      navigation.search = search;
+      view.rerender(<OpsOrderList />);
+    };
+    const expectReplacedWith = (href: string) =>
+      expect(navigation.router.replace).toHaveBeenLastCalledWith(href, {
+        scroll: false,
+      });
+
+    it('내가 보낸 주소가 늦게 도착해도 그 사이에 입력한 값을 덮어쓰지 않는다', async () => {
+      const view = await renderAndType('주문·품목 번호', '00');
       await advance();
-      expect(navigation.router.replace).toHaveBeenLastCalledWith(
-        '/backoffice/ops/orders?q=00',
-        { scroll: false },
-      );
+      expectReplacedWith('/backoffice/ops/orders?q=00');
       // 주소가 바뀌기 전에 다음 글자를 입력하고, 그 뒤에 이전 주소가 도착한다
       fireEvent.change(field('주문·품목 번호'), { target: { value: '001' } });
-      navigation.search = 'q=00';
-      view.rerender(<OpsOrderList />);
+      arrive(view, 'q=00');
       expect(field('주문·품목 번호').value).toBe('001');
       // 도착한 주소 때문에 기다리던 반영이 취소되지 않고, 계속 입력해도 값이 남는다
       await advance();
-      expect(navigation.router.replace).toHaveBeenLastCalledWith(
-        '/backoffice/ops/orders?q=001',
-        { scroll: false },
-      );
+      expectReplacedWith('/backoffice/ops/orders?q=001');
       fireEvent.change(field('주문·품목 번호'), { target: { value: '0012' } });
-      navigation.search = 'q=001';
-      view.rerender(<OpsOrderList />);
+      arrive(view, 'q=001');
       expect(field('주문·품목 번호').value).toBe('0012');
       await advance();
-      navigation.search = 'q=0012';
-      view.rerender(<OpsOrderList />);
+      arrive(view, 'q=0012');
       expect(field('주문·품목 번호').value).toBe('0012');
     });
 
     it('정리된 이메일 주소가 돌아와도 입력 칸의 글자를 바꾸지 않는다', async () => {
-      fakeBackend({ 'GET /api/v1/orders': () => json(200, page()) });
-      const view = render(<OpsOrderList />);
+      const view = await renderAndType('고객 이메일', 'Ap ');
       await advance();
-      fireEvent.change(field('고객 이메일'), { target: { value: 'Ap ' } });
-      await advance();
-      expect(navigation.router.replace).toHaveBeenLastCalledWith(
-        '/backoffice/ops/orders?email=ap',
-        { scroll: false },
-      );
-      navigation.search = 'email=ap';
-      view.rerender(<OpsOrderList />);
+      expectReplacedWith('/backoffice/ops/orders?email=ap');
+      arrive(view, 'email=ap');
       expect(field('고객 이메일').value).toBe('Ap ');
     });
 
     it('뒤로 가기·바로가기처럼 밖에서 바뀐 주소는 이전에 보낸 주소와 같아도 다시 읽는다', async () => {
-      fakeBackend({ 'GET /api/v1/orders': () => json(200, page()) });
-      const view = render(<OpsOrderList />);
+      const view = await renderAndType('주문·품목 번호', '00');
       await advance();
-      fireEvent.change(field('주문·품목 번호'), { target: { value: '00' } });
-      await advance();
-      navigation.search = 'q=00';
-      view.rerender(<OpsOrderList />);
-      navigation.search = '';
-      view.rerender(<OpsOrderList />);
+      arrive(view, 'q=00');
+      arrive(view, '');
       expect(field('주문·품목 번호').value).toBe('');
-      navigation.search = 'q=00';
-      view.rerender(<OpsOrderList />);
+      arrive(view, 'q=00');
       expect(field('주문·품목 번호').value).toBe('00');
     });
 
     it('입력 뒤 300ms 안에 밖에서 주소가 바뀌면 기다리던 주소 반영을 취소한다', async () => {
-      fakeBackend({ 'GET /api/v1/orders': () => json(200, page()) });
-      const view = render(<OpsOrderList />);
-      await advance();
-      fireEvent.change(field('주문·품목 번호'), { target: { value: '00' } });
+      const view = await renderAndType('주문·품목 번호', '00');
       await advance(100);
-      navigation.search = 'status=ALL&due=OVERDUE';
-      view.rerender(<OpsOrderList />);
+      arrive(view, 'status=ALL&due=OVERDUE');
       await advance();
       expect(navigation.router.replace).not.toHaveBeenCalled();
       expect(field('주문·품목 번호').value).toBe('');

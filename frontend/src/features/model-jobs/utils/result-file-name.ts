@@ -2,7 +2,7 @@ import type { ModelVersion } from './model-versions';
 
 /** 결과 파일 이름 줄기 상한 (BE `RESULT_STEM_MAX`, UTF-16 길이) */
 const STEM_MAX = 100;
-const RESERVED = '\\/:*?"<>|';
+const RESERVED = String.raw`\/:*?"<>|`;
 /** 고친 모양에 붙이는 꼬리 (BE `EDITED`와 같음) */
 const EDITED = '_수정';
 

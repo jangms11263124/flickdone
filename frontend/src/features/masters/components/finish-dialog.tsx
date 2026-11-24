@@ -1,16 +1,6 @@
 'use client';
 
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
@@ -21,6 +11,7 @@ import { focusField } from '@/features/auth/utils/focus-field';
 import {
   addFinish,
   patchFinishes,
+  saveMeta,
   type Finish,
   type Policy,
   type PricingType,
@@ -39,19 +30,10 @@ import {
   type FinishField,
   type FinishForm,
 } from '../utils/finish-form';
-import {
-  CODE_HINT,
-  krwHint,
-  noteError,
-  POLICY_LIMITS,
-} from '../utils/number-input';
+import { krwHint, noteError, POLICY_LIMITS } from '../utils/number-input';
 import { FINISH_SERVER_FIELDS, mapServerIssues } from '../utils/save-error';
-import {
-  ChangeNoteField,
-  ChangeSummary,
-  GroupFieldset,
-  SaveFailureAlert,
-} from './form-parts';
+import { CodeNameFields, EditorDialog } from './editor-dialog';
+import { GroupFieldset } from './form-parts';
 
 type FinishDialogProps = {
   policy: Policy;
@@ -136,10 +118,7 @@ export function FinishDialog({
       return;
     }
 
-    const meta = {
-      baseVersion: policy.version,
-      ...(note.trim() ? { changeNote: note.trim() } : {}),
-    };
+    const meta = saveMeta(policy.version, note);
     const saved = await run(() =>
       finish
         ? patchFinishes(meta, [finishPatch(finish, result.value)])
@@ -163,202 +142,148 @@ export function FinishDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
-      <DialogContent size="wide" aria-busy={pending || undefined}>
-        <DialogHeader>
-          <DialogTitle>{finish ? '후공정 편집' : '후공정 추가'}</DialogTitle>
-          <DialogDescription>
-            저장하면 새 정책 버전이 만들어지고 바로 견적에 반영돼요.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          ref={formRef}
-          noValidate
-          onSubmit={submit}
-          className="flex min-h-0 flex-1 flex-col"
+    <EditorDialog
+      title={finish ? '후공정 편집' : '후공정 추가'}
+      description="저장하면 새 정책 버전이 만들어지고 바로 견적에 반영돼요."
+      pending={pending}
+      formRef={formRef}
+      onSubmit={submit}
+      onClose={onClose}
+      note={note}
+      noteMessage={noteMessage}
+      onNoteChange={(value) => {
+        setNote(value);
+        setNoteMessage(undefined);
+      }}
+      summaryLabels={
+        mode === 'edit'
+          ? changed.map((field) => FINISH_FIELD_LABEL[field])
+          : undefined
+      }
+      failure={failure}
+      general={general}
+      showLocalGeneral
+      onConflict={onConflict}
+      submitLabel={finish ? '저장' : '추가'}
+      submitDisabled={noChange}
+    >
+      {/* items-start: 칸마다 설명·오류 줄 수가 달라도 라벨 높이가 어긋나지 않게 위에서부터 놓는다 */}
+      <div className="grid items-start gap-5 sm:grid-cols-2">
+        <CodeNameFields
+          mode={mode}
+          code={form.code}
+          name={form.name}
+          errors={errors}
+          onCodeChange={(code) => update({ code }, ['code'])}
+          onNameChange={(name) => update({ name }, ['name'])}
+        />
+        <Field
+          label="비용 방식"
+          description={
+            form.pricingType === 'PER_ITEM'
+              ? '수량과 상관없이 품목마다 한 번 붙는 비용이에요. 품목당 비용을 사용해요.'
+              : '표면적에 비례해 개당 붙는 비용이에요. cm²당 비용과 오버행 배수를 사용해요.'
+          }
+          error={errors.pricingType}
         >
-          <DialogBody className="grid gap-5 py-4">
-            {/* items-start: 칸마다 설명·오류 줄 수가 달라도 라벨 높이가 어긋나지 않게 위에서부터 놓는다 */}
-            <div className="grid items-start gap-5 sm:grid-cols-2">
-              <Field
-                label="코드"
-                description={
-                  mode === 'create'
-                    ? `${CODE_HINT}. 저장한 뒤에는 바꿀 수 없어요.`
-                    : '코드는 바꿀 수 없어요.'
-                }
-                error={errors.code}
-              >
-                <Input
-                  name="code"
-                  value={form.code}
-                  readOnly={mode === 'edit'}
-                  autoComplete="off"
-                  onChange={(event) =>
-                    update({ code: event.target.value }, ['code'])
-                  }
-                />
-              </Field>
-              <Field label="이름" error={errors.name}>
-                <Input
-                  name="name"
-                  value={form.name}
-                  autoComplete="off"
-                  onChange={(event) =>
-                    update({ name: event.target.value }, ['name'])
-                  }
-                />
-              </Field>
-              <Field
-                label="비용 방식"
-                description={
-                  form.pricingType === 'PER_ITEM'
-                    ? '수량과 상관없이 품목마다 한 번 붙는 비용이에요. 품목당 비용을 사용해요.'
-                    : '표면적에 비례해 개당 붙는 비용이에요. cm²당 비용과 오버행 배수를 사용해요.'
-                }
-                error={errors.pricingType}
-              >
-                <NativeSelect
-                  name="pricingType"
-                  value={form.pricingType}
-                  onChange={(event) =>
-                    update({ pricingType: event.target.value as PricingType }, [
-                      'pricingType',
-                    ])
-                  }
-                >
-                  {(Object.keys(PRICING_TYPE_LABEL) as PricingType[]).map(
-                    (type) => (
-                      <NativeSelectOption key={type} value={type}>
-                        {PRICING_TYPE_LABEL[type]}
-                      </NativeSelectOption>
-                    ),
-                  )}
-                </NativeSelect>
-              </Field>
-              <Field
-                label="추가 납기 (영업일)"
-                description="0~365일. 예상 납기에 더해져요."
-                error={errors.leadTimeAddDays}
-              >
-                <Input
-                  name="leadTimeAddDays"
-                  inputMode="numeric"
-                  value={form.leadTimeAddDays}
-                  onChange={(event) =>
-                    update({ leadTimeAddDays: event.target.value }, [
-                      'leadTimeAddDays',
-                    ])
-                  }
-                />
-              </Field>
-              <Field
-                label="품목당 비용 (원)"
-                description={`품목당 고정 비용일 때 쓰는 값이에요. ${krwHint(POLICY_LIMITS.finishBaseKrw)}`}
-                error={errors.baseKrw}
-              >
-                <Input
-                  name="baseKrw"
-                  inputMode="numeric"
-                  value={form.baseKrw}
-                  onChange={(event) =>
-                    update({ baseKrw: event.target.value }, ['baseKrw'])
-                  }
-                />
-              </Field>
-              <Field
-                label="cm²당 비용 (원)"
-                description={`표면적 비례일 때 쓰는 값이에요. ${krwHint(POLICY_LIMITS.finishKrwPerCm2)}`}
-                error={errors.krwPerCm2}
-              >
-                <Input
-                  name="krwPerCm2"
-                  inputMode="numeric"
-                  value={form.krwPerCm2}
-                  onChange={(event) =>
-                    update({ krwPerCm2: event.target.value }, ['krwPerCm2'])
-                  }
-                />
-              </Field>
-              <Field
-                label="오버행 배수"
-                description="표면적 비례일 때 오버행 면에 곱해요. 0~99.99, 오버행 영향이 없으면 1이에요."
-                error={errors.overhangMultiplier}
-              >
-                <Input
-                  name="overhangMultiplier"
-                  inputMode="decimal"
-                  value={form.overhangMultiplier}
-                  onChange={(event) =>
-                    update({ overhangMultiplier: event.target.value }, [
-                      'overhangMultiplier',
-                    ])
-                  }
-                />
-              </Field>
-            </div>
+          <NativeSelect
+            name="pricingType"
+            value={form.pricingType}
+            onChange={(event) =>
+              update({ pricingType: event.target.value as PricingType }, [
+                'pricingType',
+              ])
+            }
+          >
+            {(Object.keys(PRICING_TYPE_LABEL) as PricingType[]).map((type) => (
+              <NativeSelectOption key={type} value={type}>
+                {PRICING_TYPE_LABEL[type]}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
+        <Field
+          label="추가 납기 (영업일)"
+          description="0~365일. 예상 납기에 더해져요."
+          error={errors.leadTimeAddDays}
+        >
+          <Input
+            name="leadTimeAddDays"
+            inputMode="numeric"
+            value={form.leadTimeAddDays}
+            onChange={(event) =>
+              update({ leadTimeAddDays: event.target.value }, [
+                'leadTimeAddDays',
+              ])
+            }
+          />
+        </Field>
+        <Field
+          label="품목당 비용 (원)"
+          description={`품목당 고정 비용일 때 쓰는 값이에요. ${krwHint(POLICY_LIMITS.finishBaseKrw)}`}
+          error={errors.baseKrw}
+        >
+          <Input
+            name="baseKrw"
+            inputMode="numeric"
+            value={form.baseKrw}
+            onChange={(event) =>
+              update({ baseKrw: event.target.value }, ['baseKrw'])
+            }
+          />
+        </Field>
+        <Field
+          label="cm²당 비용 (원)"
+          description={`표면적 비례일 때 쓰는 값이에요. ${krwHint(POLICY_LIMITS.finishKrwPerCm2)}`}
+          error={errors.krwPerCm2}
+        >
+          <Input
+            name="krwPerCm2"
+            inputMode="numeric"
+            value={form.krwPerCm2}
+            onChange={(event) =>
+              update({ krwPerCm2: event.target.value }, ['krwPerCm2'])
+            }
+          />
+        </Field>
+        <Field
+          label="오버행 배수"
+          description="표면적 비례일 때 오버행 면에 곱해요. 0~99.99, 오버행 영향이 없으면 1이에요."
+          error={errors.overhangMultiplier}
+        >
+          <Input
+            name="overhangMultiplier"
+            inputMode="decimal"
+            value={form.overhangMultiplier}
+            onChange={(event) =>
+              update({ overhangMultiplier: event.target.value }, [
+                'overhangMultiplier',
+              ])
+            }
+          />
+        </Field>
+      </div>
 
-            <GroupFieldset
-              legend="필수 여부"
-              description="필수 후공정은 모든 사용 중인 재질에 항상 포함되고, 비활성화할 수 없어요."
-              error={errors.required}
-              errorId={`${idBase}-required-error`}
-            >
-              <label className="flex min-h-11 items-center gap-3 rounded-field border border-input px-3.5 py-2 text-label">
-                <input
-                  type="checkbox"
-                  name="required"
-                  className="size-4 shrink-0 accent-primary"
-                  checked={form.required}
-                  aria-invalid={errors.required ? true : undefined}
-                  onChange={(event) =>
-                    update({ required: event.target.checked }, ['required'])
-                  }
-                />
-                필수 후공정으로 지정
-              </label>
-            </GroupFieldset>
-
-            <ChangeNoteField
-              value={note}
-              error={noteMessage}
-              onChange={(value) => {
-                setNote(value);
-                setNoteMessage(undefined);
-              }}
-            />
-            {mode === 'edit' && (
-              <ChangeSummary
-                labels={changed.map((field) => FINISH_FIELD_LABEL[field])}
-              />
-            )}
-            <SaveFailureAlert
-              failure={failure}
-              general={general}
-              onReload={onConflict}
-            />
-            {failure === null && general.length > 0 && (
-              <p role="alert" className="text-label text-danger">
-                {general.join(' ')}
-              </p>
-            )}
-          </DialogBody>
-          <DialogFooter divider>
-            <Button disabled={pending} onClick={onClose}>
-              취소
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              loading={pending}
-              loadingText="저장 중"
-              disabled={noChange}
-            >
-              {finish ? '저장' : '추가'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <GroupFieldset
+        legend="필수 여부"
+        description="필수 후공정은 모든 사용 중인 재질에 항상 포함되고, 비활성화할 수 없어요."
+        error={errors.required}
+        errorId={`${idBase}-required-error`}
+      >
+        <label className="flex min-h-11 items-center gap-3 rounded-field border border-input px-3.5 py-2 text-label">
+          <input
+            type="checkbox"
+            name="required"
+            className="size-4 shrink-0 accent-primary"
+            checked={form.required}
+            aria-invalid={errors.required ? true : undefined}
+            onChange={(event) =>
+              update({ required: event.target.checked }, ['required'])
+            }
+          />
+          <span>필수 후공정으로 지정</span>
+        </label>
+      </GroupFieldset>
+    </EditorDialog>
   );
 }

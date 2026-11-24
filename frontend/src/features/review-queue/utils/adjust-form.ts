@@ -157,9 +157,7 @@ export function changeMaterial(
   const finishes = new Set(
     selectableFinishes(policy, materialCode).map((f) => f.code),
   );
-  const heights = selectableLayerHeights(policy, materialCode).map((h) =>
-    String(h),
-  );
+  const heights = selectableLayerHeights(policy, materialCode).map(String);
   return {
     ...form,
     materialCode,
@@ -245,6 +243,60 @@ export function isItemSent(
   return sendsOptions(form, initial, kind) || sendsUnitPrice(form, kind);
 }
 
+/** 활성 재질에서 고를 수 없는 후공정·두께 오류를 errors에 더한다 */
+function addMaterialFitErrors(
+  errors: AdjustItemErrors,
+  form: AdjustItemForm,
+  policy: Policy,
+  materialCode: string,
+) {
+  const allowed = new Set(
+    selectableFinishes(policy, materialCode).map((f) => f.code),
+  );
+  const blocked = form.finishCodes.filter((code) => !allowed.has(code));
+  if (blocked.length > 0) {
+    const names = blocked
+      .map((code) => policy.finishes.find((f) => f.code === code)?.name ?? code)
+      .join(', ');
+    errors.finishCodes = `이 재질에서 쓸 수 없는 후공정이 있어요: ${names}`;
+  }
+  if (
+    form.layerHeightMm !== '' &&
+    !selectableLayerHeights(policy, materialCode)
+      .map(String)
+      .includes(form.layerHeightMm)
+  )
+    errors.layerHeightMm = '이 재질과 장비가 함께 지원하는 두께가 아니에요.';
+}
+
+/** 옵션(재질·수량·후공정·두께)을 보낼 때의 오류를 errors에 더한다 */
+function addOptionErrors(
+  errors: AdjustItemErrors,
+  form: AdjustItemForm,
+  policy: Policy,
+) {
+  const material = policy.materials.find((m) => m.code === form.materialCode);
+  if (form.materialCode === '') errors.materialCode = '재질을 골라주세요.';
+  else if (!material?.active)
+    errors.materialCode =
+      '지금은 쓸 수 없는 재질이에요. 다른 재질을 골라주세요.';
+  const quantity = integerIn(form.quantity, '수량', ADJUST_LIMITS.quantity);
+  if (typeof quantity === 'string') errors.quantity = quantity;
+  if (material?.active)
+    addMaterialFitErrors(errors, form, policy, material.code);
+}
+
+/** 계산하지 못한 품목에만 있는 납기·출력 방향 오류를 errors에 더한다 */
+function addManualErrors(errors: AdjustItemErrors, form: AdjustItemForm) {
+  const lead = integerIn(
+    form.leadTimeBusinessDays,
+    '납기',
+    ADJUST_LIMITS.leadTimeBusinessDays,
+  );
+  if (typeof lead === 'string') errors.leadTimeBusinessDays = lead;
+  if (form.orientation === '') errors.orientation = '출력 방향을 골라주세요.';
+}
+
 /** 품목 하나의 입력 오류. 서버 검증과 같은 기준이라 서버가 400을 돌려줄 일을 미리 막는다 */
 export function validateAdjustItem(
   form: AdjustItemForm,
@@ -253,56 +305,26 @@ export function validateAdjustItem(
   policy: Policy,
 ): AdjustItemErrors {
   const errors: AdjustItemErrors = {};
-  if (sendsOptions(form, initial, kind)) {
-    const material = policy.materials.find((m) => m.code === form.materialCode);
-    if (form.materialCode === '') errors.materialCode = '재질을 골라주세요.';
-    else if (!material?.active)
-      errors.materialCode =
-        '지금은 쓸 수 없는 재질이에요. 다른 재질을 골라주세요.';
-    const quantity = integerIn(form.quantity, '수량', ADJUST_LIMITS.quantity);
-    if (typeof quantity === 'string') errors.quantity = quantity;
-    if (material?.active) {
-      const allowed = new Set(
-        selectableFinishes(policy, material.code).map((f) => f.code),
-      );
-      const blocked = form.finishCodes.filter((code) => !allowed.has(code));
-      if (blocked.length > 0)
-        errors.finishCodes = `이 재질에서 쓸 수 없는 후공정이 있어요: ${blocked
-          .map(
-            (code) =>
-              policy.finishes.find((f) => f.code === code)?.name ?? code,
-          )
-          .join(', ')}`;
-      if (
-        form.layerHeightMm !== '' &&
-        !selectableLayerHeights(policy, material.code)
-          .map(String)
-          .includes(form.layerHeightMm)
-      )
-        errors.layerHeightMm =
-          '이 재질과 장비가 함께 지원하는 두께가 아니에요.';
-    }
-  }
+  if (sendsOptions(form, initial, kind)) addOptionErrors(errors, form, policy);
+  // sendsUnitPrice는 단가를 입력했거나 계산하지 못한 품목일 때다
   if (sendsUnitPrice(form, kind)) {
-    if (form.unitPrice.trim() !== '' || kind.manual) {
-      const unitPrice = integerIn(
-        form.unitPrice,
-        '단가',
-        ADJUST_LIMITS.unitPrice,
-      );
-      if (typeof unitPrice === 'string') errors.unitPrice = unitPrice;
-    }
-  }
-  if (kind.manual) {
-    const lead = integerIn(
-      form.leadTimeBusinessDays,
-      '납기',
-      ADJUST_LIMITS.leadTimeBusinessDays,
+    const unitPrice = integerIn(
+      form.unitPrice,
+      '단가',
+      ADJUST_LIMITS.unitPrice,
     );
-    if (typeof lead === 'string') errors.leadTimeBusinessDays = lead;
-    if (form.orientation === '') errors.orientation = '출력 방향을 골라주세요.';
+    if (typeof unitPrice === 'string') errors.unitPrice = unitPrice;
   }
+  if (kind.manual) addManualErrors(errors, form);
   return errors;
+}
+
+/** 조정 사유 오류. 비었거나 너무 길면 문구, 아니면 null */
+function reasonErrorOf(trimmedReason: string): string | null {
+  if (trimmedReason === '') return '조정 사유를 입력해주세요.';
+  if (trimmedReason.length > ADJUST_LIMITS.text)
+    return `조정 사유는 ${ADJUST_LIMITS.text.toLocaleString()}자 이하로 적어주세요.`;
+  return null;
 }
 
 export type AdjustFormInput = {
@@ -333,13 +355,7 @@ export function validateAdjust(
     const errors = validateAdjustItem(form, initial, kind, policy);
     if (Object.keys(errors).length > 0) items[itemNo] = errors;
   }
-  const trimmedReason = reason.trim();
-  const reasonError =
-    trimmedReason === ''
-      ? '조정 사유를 입력해주세요.'
-      : trimmedReason.length > ADJUST_LIMITS.text
-        ? `조정 사유는 ${ADJUST_LIMITS.text.toLocaleString()}자 이하로 적어주세요.`
-        : null;
+  const reasonError = reasonErrorOf(reason.trim());
   const noteError =
     note.trim().length > ADJUST_LIMITS.text
       ? `메모는 ${ADJUST_LIMITS.text.toLocaleString()}자 이하로 적어주세요.`

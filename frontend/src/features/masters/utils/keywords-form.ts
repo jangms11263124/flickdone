@@ -1,4 +1,5 @@
 import type { ReviewSetting } from '../api/masters-api';
+import { compareUtf16 } from './compare-text';
 
 /**
  * 주의·금지 키워드 목록. 서버는 글자 목록(앞뒤 공백을 뺀 1자 이상)만 요구하고, 견적 받기 때 공백·대소문자를 무시한
@@ -110,7 +111,10 @@ export function validateKeywordsForm(
 
 /** 목록이 같은지(순서는 무시). 판정에 순서는 영향이 없다 */
 function sameList(a: readonly string[], b: readonly string[]): boolean {
-  return [...a].sort().join('\n') === [...b].sort().join('\n');
+  return (
+    [...a].sort(compareUtf16).join('\n') ===
+    [...b].sort(compareUtf16).join('\n')
+  );
 }
 
 export function changedKeywordsFormFields(

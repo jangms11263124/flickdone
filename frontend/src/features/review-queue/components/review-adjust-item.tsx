@@ -35,16 +35,55 @@ const won = (amount: number) => `${amount.toLocaleString('ko-KR')}원`;
 function Label({
   children,
   changed,
-}: {
+}: Readonly<{
   children: ReactNode;
   changed: boolean;
-}) {
+}>) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       {children}
       {changed && <Badge tone="info">변경됨</Badge>}
     </span>
   );
+}
+
+const materialNameOf = (policy: Policy, code: string) =>
+  policy.materials.find((m) => m.code === code)?.name ?? code;
+const finishNameOf = (policy: Policy, code: string) =>
+  policy.finishes.find((f) => f.code === code)?.name ?? code;
+
+/** 단가 칸의 "현재" 값. 가격 출처가 있으면 괄호로 붙인다 */
+function currentPriceText(item: Item) {
+  if (!item.price) return '가격 없음';
+  const source = item.pricingSource
+    ? ` (${pricingSourceLabel(item.pricingSource)})`
+    : '';
+  return `${won(item.price.unitPrice)}${source}`;
+}
+
+/** 칸마다 보이는 "현재: …" 값. 처음 값과 품목의 지금 가격·납기를 쓴다 */
+function currentTexts(item: Item, initial: AdjustItemForm, policy: Policy) {
+  return {
+    material: initial.materialCode
+      ? materialNameOf(policy, initial.materialCode)
+      : '정해지지 않음',
+    finishes:
+      initial.finishCodes.length > 0
+        ? initial.finishCodes
+            .map((code) => finishNameOf(policy, code))
+            .join(', ')
+        : '없음',
+    layer: initial.layerHeightMm ? `${initial.layerHeightMm}mm` : '기본 두께',
+    price: currentPriceText(item),
+    quantity: initial.quantity ? `${initial.quantity}개` : '정해지지 않음',
+    leadTime:
+      item.leadTimeBusinessDays === null
+        ? '미정'
+        : `${item.leadTimeBusinessDays}영업일`,
+    orientation: initial.orientation
+      ? orientationLabel(initial.orientation)
+      : '미정',
+  };
 }
 
 const choiceClassName =
@@ -88,10 +127,8 @@ export function ReviewAdjustItem({
     onChange({ ...form, ...next });
 
   const materials = activeMaterials(policy);
-  const materialName = (code: string) =>
-    policy.materials.find((m) => m.code === code)?.name ?? code;
-  const finishName = (code: string) =>
-    policy.finishes.find((f) => f.code === code)?.name ?? code;
+  const materialName = (code: string) => materialNameOf(policy, code);
+  const finishName = (code: string) => finishNameOf(policy, code);
   const finishes = selectableFinishes(policy, form.materialCode);
   const selectableCodes = new Set(finishes.map((f) => f.code));
   // 고른 값이 지금은 못 쓰는 것이어도 체크된 채 보여, 운영자가 알아보고 풀 수 있게 한다
@@ -105,19 +142,7 @@ export function ReviewAdjustItem({
     form.materialCode !== '' &&
     !materials.some((m) => m.code === form.materialCode);
 
-  const currentMaterial = initial.materialCode
-    ? materialName(initial.materialCode)
-    : '정해지지 않음';
-  const currentFinishes =
-    initial.finishCodes.length > 0
-      ? initial.finishCodes.map(finishName).join(', ')
-      : '없음';
-  const currentLayer = initial.layerHeightMm
-    ? `${initial.layerHeightMm}mm`
-    : '기본 두께';
-  const currentPrice = item.price
-    ? `${won(item.price.unitPrice)}${item.pricingSource ? ` (${pricingSourceLabel(item.pricingSource)})` : ''}`
-    : '가격 없음';
+  const current = currentTexts(item, initial, policy);
 
   return (
     <li
@@ -178,7 +203,7 @@ export function ReviewAdjustItem({
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
           label={<Label changed={is('materialCode')}>재질</Label>}
-          description={`현재: ${currentMaterial}`}
+          description={`현재: ${current.material}`}
           error={errors.materialCode}
         >
           <NativeSelect
@@ -205,7 +230,7 @@ export function ReviewAdjustItem({
         </Field>
         <Field
           label={<Label changed={is('quantity')}>수량</Label>}
-          description={`현재: ${initial.quantity ? `${initial.quantity}개` : '정해지지 않음'}`}
+          description={`현재: ${current.quantity}`}
           error={errors.quantity}
         >
           <Input
@@ -217,7 +242,7 @@ export function ReviewAdjustItem({
         </Field>
         <Field
           label={<Label changed={is('layerHeightMm')}>레이어 두께</Label>}
-          description={`현재: ${currentLayer} · 재질과 장비가 함께 지원하는 두께만 고를 수 있어요.`}
+          description={`현재: ${current.layer} · 재질과 장비가 함께 지원하는 두께만 고를 수 있어요.`}
           error={errors.layerHeightMm}
         >
           <NativeSelect
@@ -245,7 +270,7 @@ export function ReviewAdjustItem({
               단가 (개당){kind.manual ? '' : ' · 선택'}
             </Label>
           }
-          description={`현재: ${currentPrice} · ${
+          description={`현재: ${current.price} · ${
             kind.manual
               ? '수량 할인 없이 이 단가로 계산해요.'
               : '비워 두면 엔진이 계산한 단가를 써요. 입력하면 수동 단가가 돼요.'
@@ -268,7 +293,7 @@ export function ReviewAdjustItem({
                   납기 (영업일)
                 </Label>
               }
-              description={`현재: ${item.leadTimeBusinessDays === null ? '미정' : `${item.leadTimeBusinessDays}영업일`}`}
+              description={`현재: ${current.leadTime}`}
               error={errors.leadTimeBusinessDays}
             >
               <Input
@@ -282,7 +307,7 @@ export function ReviewAdjustItem({
             </Field>
             <Field
               label={<Label changed={is('orientation')}>출력 방향</Label>}
-              description={`현재: ${initial.orientation ? orientationLabel(initial.orientation) : '미정'}`}
+              description={`현재: ${current.orientation}`}
               error={errors.orientation}
             >
               <NativeSelect
@@ -357,7 +382,7 @@ export function ReviewAdjustItem({
           </p>
         )}
         <p className="text-caption text-muted-foreground">
-          현재: {currentFinishes}
+          현재: {current.finishes}
         </p>
         {errors.finishCodes && (
           <p className="flex items-start gap-1.5 text-label text-danger">

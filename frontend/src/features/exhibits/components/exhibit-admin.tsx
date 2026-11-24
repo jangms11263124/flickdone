@@ -115,21 +115,22 @@ export function ExhibitAdmin() {
           </Link>
           에서 열어 들어볼 수 있어요.
         </p>
-        {notice && (
+        {notice?.tone === 'error' && (
           <p
-            role={notice.tone === 'error' ? 'alert' : 'status'}
-            className={
-              notice.tone === 'error'
-                ? 'rounded-field bg-danger-bg px-4 py-3 text-label text-danger'
-                : 'rounded-field bg-success-bg px-4 py-3 text-label text-success'
-            }
+            role="alert"
+            className="rounded-field bg-danger-bg px-4 py-3 text-label text-danger"
           >
             {notice.text}
           </p>
         )}
-        <p role="status" className="sr-only">
+        {notice?.tone === 'success' && (
+          <output className="block rounded-field bg-success-bg px-4 py-3 text-label text-success">
+            {notice.text}
+          </output>
+        )}
+        <output className="block sr-only">
           {state.status === 'loading' ? '작품 목록을 불러오는 중이에요.' : ''}
-        </p>
+        </output>
         {state.status === 'loading' && (
           <p className="py-10 text-center text-muted-foreground">
             작품 목록을 불러오는 중이에요.

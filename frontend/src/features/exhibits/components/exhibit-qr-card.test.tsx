@@ -7,19 +7,19 @@ import { ExhibitQrCard } from './exhibit-qr-card';
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  window.history.replaceState({}, '', '/');
+  globalThis.history.replaceState({}, '', '/');
 });
 
 describe('작품 QR 카드', () => {
   it('선택한 작품의 공개 상세 주소만 QR과 링크에 사용한다', () => {
-    window.history.replaceState(
+    globalThis.history.replaceState(
       {},
       '',
       '/tactilemuseum/0012?from=list#artwork',
     );
     render(<ExhibitQrCard number={12} title="밤하늘" artist="작가" />);
 
-    const url = `${window.location.origin}/tactilemuseum/12`;
+    const url = `${globalThis.location.origin}/tactilemuseum/12`;
     expect(screen.getByRole('link').getAttribute('href')).toBe(url);
     expect(screen.getByRole('link').textContent).toBe(url);
     const qr = screen.getByRole('img', {
@@ -32,7 +32,7 @@ describe('작품 QR 카드', () => {
   });
 
   it('출력하기를 누르면 브라우저 인쇄를 연다', () => {
-    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    const print = vi.spyOn(globalThis, 'print').mockImplementation(() => {});
     render(<ExhibitQrCard number={7} title="강변" artist={null} />);
 
     expect(screen.getByText('작자 미상')).toBeTruthy();
@@ -52,7 +52,7 @@ describe('작품 QR 카드', () => {
     rerender(<ExhibitQrCard number={7} title="강변" artist={null} />);
 
     expect(screen.getByRole('link').getAttribute('href')).toBe(
-      `${window.location.origin}/tactilemuseum/7`,
+      `${globalThis.location.origin}/tactilemuseum/7`,
     );
     const qr = screen.getByRole('img', {
       name: '7번 강변 작품 페이지 QR 코드',

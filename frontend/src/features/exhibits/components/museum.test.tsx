@@ -67,6 +67,20 @@ const exhibit: PublicExhibit = {
 };
 const listRoute = 'GET /api/v1/exhibits';
 const detailRoute = 'GET /api/v1/exhibits/12';
+const withAudio = { ...exhibit, audioUrl: 'https://storage.test/a.mp3' };
+
+/** 음성 안내가 있는 작품을 돌려주는 가짜 서버 */
+function audioBackend() {
+  return fakeBackend({ [detailRoute]: () => json(200, withAudio) });
+}
+
+/** 음성 안내가 있는 작품을 바로 열고 자동 재생 시도가 끝날 때까지 기다린다 */
+async function openGuideWithAudio() {
+  audioBackend();
+  render(<MuseumGuide initialNumber={12} />);
+  expect(await screen.findByRole('heading', { name: '밤하늘' })).toBeTruthy();
+  await act(async () => {});
+}
 
 beforeEach(() => {
   resetCollectionVisits();
@@ -205,10 +219,7 @@ describe('미술관 목록과 감상', () => {
       .spyOn(HTMLMediaElement.prototype, 'play')
       .mockRejectedValueOnce(new DOMException('blocked', 'NotAllowedError'))
       .mockResolvedValue(undefined);
-    fakeBackend({
-      [detailRoute]: () =>
-        json(200, { ...exhibit, audioUrl: 'https://storage.test/a.mp3' }),
-    });
+    audioBackend();
     render(<MuseumGuide initialNumber={12} />);
     const button = await screen.findByRole('button', {
       name: '밤하늘 화면을 눌러 음성 안내 듣기',
@@ -223,23 +234,14 @@ describe('미술관 목록과 감상', () => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValue(
       new DOMException('bad file', 'NotSupportedError'),
     );
-    fakeBackend({
-      [detailRoute]: () =>
-        json(200, { ...exhibit, audioUrl: 'https://storage.test/a.mp3' }),
-    });
-    render(<MuseumGuide initialNumber={12} />);
-    expect(await screen.findByRole('heading', { name: '밤하늘' })).toBeTruthy();
-    await act(async () => {});
+    await openGuideWithAudio();
     expect(screen.queryByRole('button', { name: /음성 안내 듣기/ })).toBeNull();
   });
   it('덮개를 눌러도 재생이 실패하면 덮개를 닫고 실패를 안내한다', async () => {
     vi.spyOn(HTMLMediaElement.prototype, 'play')
       .mockRejectedValueOnce(new DOMException('blocked', 'NotAllowedError'))
       .mockRejectedValue(new DOMException('bad file', 'NotSupportedError'));
-    fakeBackend({
-      [detailRoute]: () =>
-        json(200, { ...exhibit, audioUrl: 'https://storage.test/a.mp3' }),
-    });
+    audioBackend();
     render(<MuseumGuide initialNumber={12} />);
     fireEvent.click(
       await screen.findByRole('button', { name: /음성 안내 듣기/ }),
@@ -253,10 +255,7 @@ describe('미술관 목록과 감상', () => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValue(
       new DOMException('blocked', 'NotAllowedError'),
     );
-    const calls = fakeBackend({
-      [detailRoute]: () =>
-        json(200, { ...exhibit, audioUrl: 'https://storage.test/a.mp3' }),
-    });
+    const calls = audioBackend();
     render(<MuseumGuide initialNumber={12} />);
     await screen.findByRole('button', { name: /음성 안내 듣기/ });
     fireEvent.error(screen.getByLabelText('밤하늘 음성 안내'));
@@ -268,13 +267,7 @@ describe('미술관 목록과 감상', () => {
     expect(screen.queryByRole('button', { name: /음성 안내 듣기/ })).toBeNull();
   });
   it('자동 재생이 되면 듣기 덮개를 보이지 않는다', async () => {
-    fakeBackend({
-      [detailRoute]: () =>
-        json(200, { ...exhibit, audioUrl: 'https://storage.test/a.mp3' }),
-    });
-    render(<MuseumGuide initialNumber={12} />);
-    expect(await screen.findByRole('heading', { name: '밤하늘' })).toBeTruthy();
-    await act(async () => {});
+    await openGuideWithAudio();
     expect(screen.queryByRole('button', { name: /음성 안내 듣기/ })).toBeNull();
   });
   it('목록에서 고른 작품은 음성을 저절로 틀지 않고, QR로 연 작품만 튼다 (5차 QA)', async () => {
@@ -283,8 +276,7 @@ describe('미술관 목록과 감상', () => {
       .mockResolvedValue(undefined);
     fakeBackend({
       [listRoute]: () => json(200, { items: [exhibit] }),
-      [detailRoute]: () =>
-        json(200, { ...exhibit, audioUrl: 'https://storage.test/a.mp3' }),
+      [detailRoute]: () => json(200, withAudio),
     });
     // QR: 주소를 바로 열면 튼다
     const qr = render(<MuseumGuide initialNumber={12} />);
@@ -315,7 +307,7 @@ describe('미술관 목록과 감상', () => {
       render(<ExhibitArtwork exhibit={{ ...exhibit, modelFormat: format }} />);
       expect(screen.queryByTestId('model')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: '촉각 모델 보기' }));
-      expect(screen.getByTestId('model').getAttribute('data-format')).toBe(
+      expect(screen.getByTestId('model').dataset.format).toBe(
         format.toLowerCase(),
       );
       fireEvent.click(screen.getByRole('button', { name: '원화 보기' }));
@@ -350,7 +342,7 @@ describe('미술관 목록과 감상', () => {
     );
     expect(screen.queryByTestId('model')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '촉각 모델 보기' }));
-    expect(screen.getByTestId('model').getAttribute('data-cache-key')).toBe(
+    expect(screen.getByTestId('model').dataset.cacheKey).toBe(
       'exhibit:12:/art.stl',
     );
   });
@@ -373,7 +365,7 @@ describe('미술관 목록과 감상', () => {
     fireEvent.click(screen.getByRole('button', { name: '촉각 모델 보기' }));
     fireEvent.click(screen.getByRole('button', { name: '주소 만료 재현' }));
     await waitFor(() =>
-      expect(screen.getByTestId('model').getAttribute('data-url')).toBe(
+      expect(screen.getByTestId('model').dataset.url).toBe(
         'https://storage.test/new.stl',
       ),
     );

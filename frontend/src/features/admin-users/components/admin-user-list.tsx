@@ -151,21 +151,22 @@ export function AdminUserList() {
             </NativeSelect>
           </Field>
         </form>
-        {notice && (
+        {notice?.tone === 'error' && (
           <p
-            role={notice.tone === 'error' ? 'alert' : 'status'}
-            className={
-              notice.tone === 'error'
-                ? 'rounded-field bg-danger-bg px-4 py-3 text-label text-danger'
-                : 'rounded-field bg-success-bg px-4 py-3 text-label text-success'
-            }
+            role="alert"
+            className="rounded-field bg-danger-bg px-4 py-3 text-label text-danger"
           >
             {notice.text}
           </p>
         )}
-        <p role="status" className="sr-only">
+        {notice?.tone === 'success' && (
+          <output className="block rounded-field bg-success-bg px-4 py-3 text-label text-success">
+            {notice.text}
+          </output>
+        )}
+        <output className="sr-only">
           {state.status === 'loading' ? '사용자 목록을 불러오는 중이에요.' : ''}
-        </p>
+        </output>
         {state.status === 'loading' && (
           <p className="py-10 text-center text-muted-foreground">
             사용자 목록을 불러오는 중이에요.
@@ -252,15 +253,13 @@ function UserResults({
 }>) {
   if (data.items.length === 0) {
     const filtered = Boolean(filters.role || filters.status);
+    let emptyText = '아직 사용자가 없어요.';
+    if (filters.page > 1 && data.total > 0)
+      emptyText = '이 페이지에는 사용자가 없어요.';
+    else if (filtered) emptyText = '조건에 맞는 사용자가 없어요.';
     return (
       <div className="grid justify-items-center gap-4 py-10">
-        <p>
-          {filters.page > 1 && data.total > 0
-            ? '이 페이지에는 사용자가 없어요.'
-            : filtered
-              ? '조건에 맞는 사용자가 없어요.'
-              : '아직 사용자가 없어요.'}
-        </p>
+        <p>{emptyText}</p>
         {filters.page > 1 && data.total > 0 && (
           <Link href={userListHref(filters, 1)} className={buttonVariants()}>
             첫 페이지

@@ -18,8 +18,10 @@ export function ShapeLoader({ className }: Readonly<{ className?: string }>) {
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
 
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const compact = window.matchMedia('(max-width: 767px), (pointer: coarse)');
+    const motion = globalThis.matchMedia('(prefers-reduced-motion: reduce)');
+    const compact = globalThis.matchMedia(
+      '(max-width: 767px), (pointer: coarse)',
+    );
     let frame = 0;
     let elapsed = 0;
     let lastTime = 0;
@@ -131,7 +133,7 @@ export function ShapeLoader({ className }: Readonly<{ className?: string }>) {
   }, []);
 
   return (
-    <canvas
+    <canvas // NOSONAR: canvas는 포커스를 받지 않는 장식 요소라 aria-hidden이 맞다(오탐)
       ref={ref}
       aria-hidden="true"
       data-shape-loader=""
