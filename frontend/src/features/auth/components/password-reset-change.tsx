@@ -30,12 +30,19 @@ import { NewPasswordFields } from './new-password-fields';
  * 링크를 쓸 수 없으면(400 TOKEN_INVALID) 폼 대신 메일을 다시 받으라는 안내를 보인다.
  * 다른 계정으로 로그인한 채 바꿨으면 로그인 화면이 그 사람을 바로 다른 화면으로 보내 안내를 못 보므로, 여기서 바꿨다고 알린다(docs/screens.md 5장 66번).
  * 토큰이 맞는지 미리 묻는 API가 없어서 이 안내는 제출한 뒤에 나온다.
- * audience가 backoffice면(운영자 · 관리자 메일 링크 `/backoffice/password-reset?token=…`) 바꾼 뒤 관리자 로그인으로 보낸다
+ * audience가 backoffice면(운영자 · 관리자 메일 링크 `/backoffice/password-reset?token=…`) 바꾼 뒤 관리자 로그인으로 보낸다.
+ * onRequestAgain은 쓸 수 없는 링크에서 '메일 다시 받기'를 누를 때 부른다. token을 주소에서 이미 뺐으면 같은 주소로 가는 링크라
+ * 화면이 저절로 바뀌지 않으므로, 부르는 쪽이 이 token을 잊어 메일 요청 폼으로 바꾼다
  */
 export function PasswordResetChange({
   token,
   audience = 'customer',
-}: Readonly<{ token: string; audience?: LoginAudience }>) {
+  onRequestAgain,
+}: Readonly<{
+  token: string;
+  audience?: LoginAudience;
+  onRequestAgain?: () => void;
+}>) {
   const router = useRouter();
   // 새 비밀번호 두 칸 · 칸 오류 · 폼 알림. 바꾸면 로그인으로 옮기기 전에 두 칸을 비운다
   const {
@@ -102,6 +109,7 @@ export function PasswordResetChange({
         action={{
           href: passwordResetPathFor(audience),
           label: '메일 다시 받기',
+          onClick: onRequestAgain,
         }}
         loginPath={loginPathFor(audience)}
       />
