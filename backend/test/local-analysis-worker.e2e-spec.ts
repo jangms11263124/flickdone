@@ -40,7 +40,7 @@ assert len(messages) == 1
 assert worker.handle(messages[0]) == '${basic ? 'FAILED' : 'SUCCEEDED'}'
 `;
   return new Promise((accept, reject) => {
-    const child = spawn(python!, ['-c', program], {
+    const child = spawn(python! /* NOSONAR 빼면 tsc 오류 */, ['-c', program], {
       cwd: resolve(__dirname, '../worker'),
       env: { ...process.env, NODE_ENV: 'development' },
       stdio: 'ignore',

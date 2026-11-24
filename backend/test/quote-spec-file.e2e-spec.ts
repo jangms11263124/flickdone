@@ -169,7 +169,7 @@ describe('276 접수 응답의 붙은 사양서', () => {
 
   it('사양서를 읽지 못해도 견적 받기는 사양서 때문에 운영자 확인으로 가지 않는다 (2차 QA 39)', async () => {
     const f = await quoteFixture(context, 1, { quantity: 1 });
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     const spec = await specDoc(f);
     // 저장소에 원본이 없어 전용 파싱은 UNREADABLE이다
     const attached = intake(

@@ -401,11 +401,15 @@ describeIfDb('출력 이력 가져오기·벡터 (e2e)', () => {
           .update(s.quotes)
           .set({ status })
           .where(eq(s.quotes.id, f.quote.id));
-      const { analysis } = await measured(harness, f.files[0]!, {
-        embedding: null,
-        embeddingVersion: null,
-        ...patch,
-      });
+      const { analysis } = await measured(
+        harness,
+        f.files[0]! /* NOSONAR 빼면 tsc 오류 */,
+        {
+          embedding: null,
+          embeddingVersion: null,
+          ...patch,
+        },
+      );
       return analysis.id;
     };
 
@@ -533,10 +537,14 @@ describeIfDb('출력 이력 가져오기·벡터 (e2e)', () => {
   it('가져온 이력은 벡터가 생기기 전에는 RAG에 못 쓰고, 생기면 같은 재질 견적 검색이 찾는다 (C·20)', async () => {
     await importCsv([line(1)]);
     const f = await quoteFixture(harness);
-    const { analysis } = await measured(harness, f.files[0]!, {
-      embedding: VECTOR,
-      embeddingVersion: VERSION,
-    });
+    const { analysis } = await measured(
+      harness,
+      f.files[0]! /* NOSONAR 빼면 tsc 오류 */,
+      {
+        embedding: VECTOR,
+        embeddingVersion: VERSION,
+      },
+    );
     const search = () =>
       harness.db.transaction((tx) => rag.search(tx, analysis, 'CLEAR', 5));
     await expect(search()).resolves.toMatchObject({

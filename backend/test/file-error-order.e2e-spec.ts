@@ -65,8 +65,8 @@ const setFile = (file: FileRow, patch: Partial<FileRow>) =>
     .where(eq(s.uploadedFiles.id, file.id));
 /** 1번 품목은 해석 불가, 2번 품목은 삭제(또는 업로드 중) → 앞 품목이 아니라 2번 */
 async function breakFiles(f: QuoteFixture, second: Partial<FileRow> = DELETED) {
-  await setFile(f.files[0]!, INVALID);
-  await setFile(f.files[1]!, second);
+  await setFile(f.files[0]!, INVALID); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
+  await setFile(f.files[1]!, second); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
 }
 async function quoted(quantity: number) {
   const f = await quoteFixture(context, 2, { quantity });

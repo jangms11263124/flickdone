@@ -164,7 +164,7 @@ describeWorker('95 실제 INCH 모델 재분석과 운영자 견적 조정', () 
     });
 
     const { stderr } = await promisify(execFile)(
-      python!,
+      python!, // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
       ['-m', 'analysis_worker', '--mode', 'local', '--once'],
       {
         cwd: resolve(__dirname, '../worker'),
@@ -194,7 +194,9 @@ describeWorker('95 실제 INCH 모델 재분석과 운영자 견적 조정', () 
     const analysis = analysisResponseSchema.parse(result.body);
     expect(analysis.status).toBe('SUCCEEDED');
     expect(analysis.bboxMm).not.toBeNull();
-    for (const length of Object.values(analysis.bboxMm!))
+    for (const length of Object.values(
+      analysis.bboxMm! /* NOSONAR 빼면 tsc 오류 */,
+    ))
       expect(length).toBeCloseTo(25.4, 4);
     const [saved] = await context.db
       .select({ id: s.meshAnalyses.id, key: s.meshAnalyses.outputStorageKey })
@@ -210,9 +212,9 @@ describeWorker('95 실제 INCH 모델 재분석과 운영자 견적 조정', () 
         ),
       );
     expect(saved?.key).toBeTruthy();
-    const output = storage.objects.get(saved!.key!)?.bytes;
+    const output = storage.objects.get(saved!.key!)?.bytes; // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
     expect(output).toBeDefined();
-    for (const length of stlExtents(output!))
+    for (const length of stlExtents(output! /* NOSONAR 빼면 tsc 오류 */))
       expect(length).toBeCloseTo(25.4, 4);
     expect((await detail()).items[0]).toMatchObject({
       adjustmentMode: 'ENGINE',

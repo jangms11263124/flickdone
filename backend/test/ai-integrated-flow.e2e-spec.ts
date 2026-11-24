@@ -204,7 +204,7 @@ print(json.dumps(results))
 `;
   return new Promise((accept, reject) => {
     let stdout = '';
-    const child = spawn(python!, ['-c', program], {
+    const child = spawn(python! /* NOSONAR 빼면 tsc 오류 */, ['-c', program], {
       cwd: workerDir,
       env: {
         ...process.env,
@@ -312,11 +312,11 @@ async function meshOf(fileId: string) {
   const [job] = await context.db
     .select()
     .from(s.analysisJobs)
-    .where(eq(s.analysisJobs.id, file!.currentAnalysisJobId!));
+    .where(eq(s.analysisJobs.id, file!.currentAnalysisJobId!)); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
   const [mesh] = await context.db
     .select()
     .from(s.meshAnalyses)
-    .where(eq(s.meshAnalyses.id, job!.meshAnalysisId!));
+    .where(eq(s.meshAnalyses.id, job!.meshAnalysisId!)); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
   return { job: job!, mesh: mesh! };
 }
 
@@ -591,7 +591,7 @@ workerDescribe(
         expect(result.matches).toHaveLength(2);
         const [same, larger] = result.matches.map((m) => Number(m.similarity));
         expect(same).toBeGreaterThan(0.999);
-        expect(same).toBeGreaterThan(larger!);
+        expect(same).toBeGreaterThan(larger!); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
       } finally {
         await context.db.delete(s.printHistory).where(
           inArray(

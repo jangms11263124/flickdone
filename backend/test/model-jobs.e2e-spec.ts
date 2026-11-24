@@ -30,7 +30,7 @@ const send = (customer: OrderLogin, body: unknown, key?: string) => {
   const pending = request(context.app.getHttpServer())
     .post('/api/v1/model-jobs')
     .set('Authorization', customer.authorization)
-    .send(body as object);
+    .send(body as object); // NOSONAR 단언을 빼면 tsc 오류(unknown은 send 인자가 될 수 없음)
   return key ? pending.set('Idempotency-Key', key) : pending;
 };
 /** 생성형 계획은 /interpret를 거친 것처럼 해석 ID를 붙여 보낸다 */

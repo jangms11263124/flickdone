@@ -60,7 +60,7 @@ describeIfDb('비회원 세션 시작·가져오기 (e2e)', () => {
     const pending = http()
       .post('/api/v1/guest-session/claim')
       .set('Authorization', member.authorization)
-      .send(body as object);
+      .send(body as object); // NOSONAR 단언을 빼면 tsc 오류(unknown은 send 인자가 될 수 없음)
     return guest ? pending.set('Cookie', guest.cookie) : pending;
   };
   const sessionCount = async () =>

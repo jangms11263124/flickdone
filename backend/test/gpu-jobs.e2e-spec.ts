@@ -353,9 +353,9 @@ describe('자연어 3D GPU 워커 내부 API (e2e)', () => {
     }).expect(200);
     const extended = gpuHeartbeatResponseSchema.parse(beat.body);
     expect(extended.canceled).toBe(false);
-    expect(new Date(extended.leaseUntil!).getTime()).toBeGreaterThan(
-      Date.now() + 60_000,
-    );
+    expect(
+      new Date(extended.leaseUntil! /* NOSONAR 빼면 tsc 오류 */).getTime(),
+    ).toBeGreaterThan(Date.now() + 60_000);
     expect((await row(job.jobId)).stage).toBe('BUILDING_3D');
     expect(
       code(

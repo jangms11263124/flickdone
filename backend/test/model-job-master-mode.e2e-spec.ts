@@ -240,7 +240,7 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
             .expect(200)
         ).body,
       );
-    const startedAt = new Date(created.startedAt!).getTime();
+    const startedAt = new Date(created.startedAt!).getTime(); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
     await demo.runOnce(new Date(startedAt + 5_000));
     expect(await job()).toMatchObject({
       status: 'GPU_RUNNING',
@@ -382,7 +382,7 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
       ).body,
     );
     await demo.runOnce(
-      new Date(new Date(created.startedAt!).getTime() + 60_000),
+      new Date(new Date(created.startedAt!).getTime() + 60_000), // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
     );
     const { fileId } = modelJobAcceptedSchema.parse(
       (
@@ -556,7 +556,7 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
       .from(s.analysisJobs)
       .where(
         and(
-          eq(s.analysisJobs.fileId, row!.sourceFileId!),
+          eq(s.analysisJobs.fileId, row!.sourceFileId!), // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
           eq(s.analysisJobs.status, 'QUEUED'),
         ),
       );
@@ -595,7 +595,7 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
         'error',
       )
       .mockImplementation(() => undefined);
-    const later = new Date(new Date(created.startedAt!).getTime() + 60_000);
+    const later = new Date(new Date(created.startedAt!).getTime() + 60_000); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
     await demo.runOnce(later);
     await demo.runOnce(later);
     await demo.runOnce(later);

@@ -192,9 +192,9 @@ describe('202 옵션 변경·리비전 조회', () => {
     );
     expect(result).toMatchObject({ status: 'QUOTED', revisionNo: 2 });
     expect(result.items.map((i) => i.options.quantity)).toEqual([2, 1]);
-    expect(new Date(result.expiresAt!).getTime()).toBeGreaterThan(
-      soon.getTime() + 13 * 86400000,
-    );
+    expect(
+      new Date(result.expiresAt! /* NOSONAR 빼면 tsc 오류 */).getTime(),
+    ).toBeGreaterThan(soon.getTime() + 13 * 86400000);
     expect(await revisionCount(f.quote.id)).toBe(2);
     const old = await context.db
       .select()

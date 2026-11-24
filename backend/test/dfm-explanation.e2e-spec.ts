@@ -98,7 +98,7 @@ describeIfDb('DFM AI 설명 연결 (e2e)', () => {
   /** 벽 0.4mm = STD_GREY WARN(기준 0.6), 나머지 PASS */
   async function warnQuote(patch: Record<string, unknown> = {}) {
     const f = await quoteFixture(context, 1, patch);
-    await measured(context, f.files[0]!, { wallThicknessP01Mm: '0.4' });
+    await measured(context, f.files[0]!, { wallThicknessP01Mm: '0.4' }); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     return f;
   }
 
@@ -191,7 +191,7 @@ describeIfDb('DFM AI 설명 연결 (e2e)', () => {
 
   it('모두 PASS면 모델을 부르지 않고 기록도 남기지 않는다', async () => {
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!);
+    await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     await quoteRequest(context, f, 'finalize').expect(201);
     await runner.settled();
     expect(model.complete).not.toHaveBeenCalled();
@@ -274,7 +274,7 @@ describeIfDb('DFM AI 설명 연결 (e2e)', () => {
 
   it('저장하지 않은 요청(검토 확인 409)은 설명을 시작하지 않는다', async () => {
     const f = await quoteFixture(context);
-    await measured(context, f.files[0]!, { wallThicknessP01Mm: '0.3999' });
+    await measured(context, f.files[0]!, { wallThicknessP01Mm: '0.3999' }); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
     await quoteRequest(context, f, 'finalize', {}).expect(409);
     await runner.settled();
     expect(model.complete).not.toHaveBeenCalled();

@@ -78,7 +78,7 @@ describeWorker('212 CPU 발행·실제 Python 워커·고객 조회', () => {
         : module === 'nl3d_worker'
           ? ['-c', observed, '--mode', 'local', '--once']
           : ['-m', module, '--mode', 'local', '--once'];
-      const child = spawn(python!, args, {
+      const child = spawn(python! /* NOSONAR 빼면 tsc 오류 */, args, {
         cwd: resolve(__dirname, '../worker'),
         env: {
           ...process.env,
