@@ -81,9 +81,26 @@ const smooth = (n: number) => {
   return n * n * (3 - 2 * n);
 };
 const between = (p: number, a: number, b: number) => smooth((p - a) / (b - a));
-const chapterAt = (p: number) =>
-  p < 0.18 ? 0 : p < 0.36 ? 1 : p < 0.55 ? 2 : p < 0.74 ? 3 : p < 0.94 ? 4 : 5;
-// 각 장면이 화면에 오는 문서 스크롤 위치
+// 장면 n은 진행도가 CHAPTER_ENDS[n] 아래일 때. 모두 넘으면 마지막 장면(5)
+const CHAPTER_ENDS = [0.18, 0.36, 0.55, 0.74, 0.94];
+const chapterAt = (p: number) => {
+  const index = CHAPTER_ENDS.findIndex((end) => p < end);
+  return index === -1 ? CHAPTER_ENDS.length : index;
+};
+// 문구는 0.82부터 잠시 사라졌다가 0.94부터 끝 장면 문구로 다시 나타난다
+const copyOpacityAt = (p: number) => {
+  if (p < 0.82) return 1;
+  if (p < 0.94) return 1 - between(p, 0.82, 0.86);
+  return between(p, 0.94, 0.97);
+};
+// 휠 deltaMode: 0은 픽셀, 1은 줄(16px), 2는 화면 한 장
+const wheelUnit = (deltaMode: number) => {
+  if (deltaMode === 1) return 16;
+  if (deltaMode === 2) return window.innerHeight;
+  return 1;
+};
+// 각 장면이 화면에 오는 문서 스크롤 위치. 장면(SHOTS) 수만큼 있어 비지 않는다.
+// 그래서 마지막 위치는 ys.at(-1)!로 읽는다(at은 undefined를 포함한 타입을 돌려줘 단언이 필요, 빼면 TS2532 등)
 const stopsY = (section: HTMLElement | null, stage: HTMLElement | null) => {
   if (!section) return null;
   const top = section.getBoundingClientRect().top + window.scrollY,
@@ -121,12 +138,7 @@ export function StoryExperience() {
           ),
       );
       progress.current = p;
-      const copyOpacity =
-        p < 0.82
-          ? 1
-          : p < 0.94
-            ? 1 - between(p, 0.82, 0.86)
-            : between(p, 0.94, 0.97);
+      const copyOpacity = copyOpacityAt(p);
       const nextChapter = chapterAt(p),
         nextMoving = copyOpacity < 0.05;
       // 문구는 스크롤한 그 프레임에 바로 바꾼다. 미루면 링크로 맨 위에 올라왔을 때
@@ -173,14 +185,14 @@ export function StoryExperience() {
       touchY: number | null = null,
       touchFree = false,
       fromBelow = false,
-      settleTimer = 0;
+      settleTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
     // dir 쪽으로 넘어갈 장면 위치. 여정 밖이면 null(평소 스크롤).
     // reach는 이번 입력이 그냥 스크롤했을 때 움직일 거리.
     const targetFor = (dir: 1 | -1, reach: number, y = window.scrollY) => {
       const ys = stops();
       if (!ys) return null;
       const first = ys[0],
-        last = ys[ys.length - 1];
+        last = ys.at(-1)!;
       if (dir > 0)
         return y < first - 2 || y >= last - 2
           ? null
@@ -227,7 +239,7 @@ export function StoryExperience() {
         return;
       }
       window.scrollTo({ top: wheelPosition, behavior: 'instant' });
-      wheelFrame = window.requestAnimationFrame(animateWheel);
+      wheelFrame = globalThis.requestAnimationFrame(animateWheel);
     };
     const moveWheel = (top: number) => {
       stepped = true;
@@ -240,7 +252,7 @@ export function StoryExperience() {
         wheelPosition = window.scrollY;
         wheelVelocity = 0;
         wheelFrameTime = performance.now();
-        wheelFrame = window.requestAnimationFrame(animateWheel);
+        wheelFrame = globalThis.requestAnimationFrame(animateWheel);
       }
       wheelTarget = top;
     };
@@ -249,7 +261,7 @@ export function StoryExperience() {
       wheelVelocity = 0;
       pushed = 0;
       lockUntil = 0;
-      window.cancelAnimationFrame(wheelFrame);
+      globalThis.cancelAnimationFrame(wheelFrame);
       wheelFrame = 0;
     };
     const exitTarget = (top: number, last: number) =>
@@ -260,15 +272,12 @@ export function StoryExperience() {
           document.documentElement.scrollHeight - window.innerHeight,
         ),
       );
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || !e.deltaY || Math.abs(e.deltaY) < Math.abs(e.deltaX))
-        return;
+    // 휠 입력 한 번을 읽어 손짓 상태를 갱신한다.
+    const readWheel = (e: WheelEvent) => {
       const now = performance.now(),
-        unit =
-          e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1,
-        amount = Math.abs(e.deltaY * unit);
+        amount = Math.abs(e.deltaY * wheelUnit(e.deltaMode));
       // 160ms 넘게 쉬면 새 손짓으로 본다.
-      const dir = e.deltaY > 0 ? 1 : -1;
+      const dir: 1 | -1 = e.deltaY > 0 ? 1 : -1;
       if (now - lastWheel > 160 || dir !== wheelDirection) {
         stepped = false;
         prevWheel = 0;
@@ -280,33 +289,49 @@ export function StoryExperience() {
         amount < prevWheel || (amount === prevWheel && amount < 40);
       lastWheel = now;
       prevWheel = amount;
-      // 도착 전에 목적지를 늘려 장면 경계에서 감속하지 않게 한다.
-      // 현재 위치에서 최대 두 장면까지만 앞서가 손을 뗀 뒤 길게 밀리지 않는다.
+      return { now, dir, amount, coasting };
+    };
+    // 관성이 아닌 입력을 쌓아 다음 장면으로 넘길 만큼(100) 밀었는지.
+    const pushedEnough = (amount: number, coasting: boolean) => {
+      if (coasting) return false;
+      pushed += amount;
+      return pushed >= 100;
+    };
+    // 도착 전에 목적지를 늘려 장면 경계에서 감속하지 않게 한다.
+    // 현재 위치에서 최대 두 장면까지만 앞서가 손을 뗀 뒤 길게 밀리지 않는다.
+    const steerWheel = (
+      target: number,
+      dir: 1 | -1,
+      amount: number,
+      coasting: boolean,
+    ) => {
+      const ys = stops();
+      const last = ys?.at(-1);
+      // 06에서 계속 굴리면 같은 속도로 안내 영역에 진입한다. 밖으로 나온
+      // 뒤에는 실제 휠 거리(관성 포함)만 더해 일반 스크롤로 자연스럽게 잇는다.
+      if (last !== undefined && target > last) {
+        moveWheel(exitTarget(target + dir * amount, last));
+        return;
+      }
+      if (!pushedEnough(amount, coasting)) return;
+      const next = targetFor(dir, 0);
+      if ((target - window.scrollY) * dir < 0) {
+        if (next !== null) moveWheel(next);
+      } else if (next === target) {
+        const farther = targetFor(dir, 0, target);
+        if (farther !== null) moveWheel(farther);
+        else if (dir > 0 && last !== undefined)
+          moveWheel(exitTarget(target + amount, last));
+      }
+      pushed = 0;
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || !e.deltaY || Math.abs(e.deltaY) < Math.abs(e.deltaX))
+        return;
+      const { now, dir, amount, coasting } = readWheel(e);
       if (wheelTarget !== null) {
         e.preventDefault();
-        const ys = stops();
-        const last = ys?.[ys.length - 1];
-        // 06에서 계속 굴리면 같은 속도로 안내 영역에 진입한다. 밖으로 나온
-        // 뒤에는 실제 휠 거리(관성 포함)만 더해 일반 스크롤로 자연스럽게 잇는다.
-        if (last !== undefined && wheelTarget > last) {
-          moveWheel(exitTarget(wheelTarget + dir * amount, last));
-          return;
-        }
-        if (!coasting) {
-          pushed += amount;
-          if (pushed >= 100) {
-            const next = targetFor(dir, 0);
-            if ((wheelTarget - window.scrollY) * dir < 0) {
-              if (next !== null) moveWheel(next);
-            } else if (next === wheelTarget) {
-              const farther = targetFor(dir, 0, wheelTarget);
-              if (farther !== null) moveWheel(farther);
-              else if (dir > 0 && last !== undefined)
-                moveWheel(exitTarget(wheelTarget + amount, last));
-            }
-            pushed = 0;
-          }
-        }
+        steerWheel(wheelTarget, dir, amount, coasting);
         return;
       }
       const busy = now < lockUntil,
@@ -322,11 +347,7 @@ export function StoryExperience() {
         return;
       }
       // 계속 굴리는 중이면 앞 장면으로 다 옮겨 간 뒤 다음 장면으로 이어 넘긴다.
-      if (stepped) {
-        if (coasting) return;
-        pushed += amount;
-        if (pushed < 100) return;
-      }
+      if (stepped && !pushedEnough(amount, coasting)) return;
       pushed = 0;
       moveWheel(top);
     };
@@ -336,7 +357,7 @@ export function StoryExperience() {
       stepped = false;
       const ys = stops();
       // 여정 아래에서 시작한 손짓은 브라우저 스크롤에 맡기되, 여정에 들어오면 06에서 멈춘다(holdAtLast).
-      touchFree = !ys || window.scrollY > ys[ys.length - 1] + 2;
+      touchFree = !ys || window.scrollY > ys.at(-1)! + 2;
       fromBelow = !!ys && touchFree;
     };
     const onTouchMove = (e: TouchEvent) => {
@@ -379,7 +400,7 @@ export function StoryExperience() {
       if (!fromBelow) return;
       const ys = stops();
       if (!ys) return;
-      const last = ys[ys.length - 1];
+      const last = ys.at(-1)!;
       if (window.scrollY >= last - 2) return;
       stepped = true;
       window.scrollTo({ top: last, behavior: 'instant' });
@@ -392,25 +413,26 @@ export function StoryExperience() {
       const ys = stops();
       if (!ys || touchY !== null) return;
       const y = window.scrollY;
-      if (y <= ys[0] + 2 || y >= ys[ys.length - 1] - 2) return;
-      const near = ys.reduce((a, b) =>
-        Math.abs(b - y) < Math.abs(a - y) ? b : a,
+      if (y <= ys[0] + 2 || y >= ys.at(-1)! - 2) return;
+      const near = ys.reduce(
+        (a, b) => (Math.abs(b - y) < Math.abs(a - y) ? b : a),
+        ys[0],
       );
       if (Math.abs(near - y) > 2)
         window.scrollTo({ top: near, behavior: scrollMotion() });
     };
     const onScroll = () => {
-      window.clearTimeout(settleTimer);
-      settleTimer = window.setTimeout(settle, 180);
+      globalThis.clearTimeout(settleTimer);
+      settleTimer = globalThis.setTimeout(settle, 180);
     };
     const hasScrollEnd = 'onscrollend' in window;
     window.addEventListener('wheel', onWheel, { passive: false });
-    window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchmove', onTouchMove, { passive: false });
-    window.addEventListener('touchend', onTouchEnd);
-    window.addEventListener('touchcancel', onTouchEnd);
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('pointerdown', cancelWheel);
+    globalThis.addEventListener('touchstart', onTouchStart, { passive: true });
+    globalThis.addEventListener('touchmove', onTouchMove, { passive: false });
+    globalThis.addEventListener('touchend', onTouchEnd);
+    globalThis.addEventListener('touchcancel', onTouchEnd);
+    globalThis.addEventListener('keydown', onKey);
+    globalThis.addEventListener('pointerdown', cancelWheel);
     window.addEventListener('scroll', holdAtLast, {
       capture: true,
       passive: true,
@@ -418,15 +440,15 @@ export function StoryExperience() {
     if (hasScrollEnd) window.addEventListener('scrollend', settle);
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
-      window.clearTimeout(settleTimer);
-      window.cancelAnimationFrame(wheelFrame);
+      globalThis.clearTimeout(settleTimer);
+      globalThis.cancelAnimationFrame(wheelFrame);
       window.removeEventListener('wheel', onWheel);
-      window.removeEventListener('touchstart', onTouchStart);
-      window.removeEventListener('touchmove', onTouchMove);
-      window.removeEventListener('touchend', onTouchEnd);
-      window.removeEventListener('touchcancel', onTouchEnd);
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('pointerdown', cancelWheel);
+      globalThis.removeEventListener('touchstart', onTouchStart);
+      globalThis.removeEventListener('touchmove', onTouchMove);
+      globalThis.removeEventListener('touchend', onTouchEnd);
+      globalThis.removeEventListener('touchcancel', onTouchEnd);
+      globalThis.removeEventListener('keydown', onKey);
+      globalThis.removeEventListener('pointerdown', cancelWheel);
       window.removeEventListener('scroll', holdAtLast, { capture: true });
       window.removeEventListener('scrollend', settle);
       window.removeEventListener('scroll', onScroll);
@@ -487,13 +509,13 @@ export function StoryExperience() {
               </div>
             )}
             {sceneStatus === 'unsupported' && (
-              <div className={styles.error} role="status">
+              <output className={styles.error}>
                 이 브라우저에서는 3D 장면을 표시할 수 없습니다.
-              </div>
+              </output>
             )}
             {sceneStatus === 'failed' && (
               <div className={styles.error}>
-                장면을 불러오지 못했습니다.
+                {'장면을 불러오지 못했습니다.'}
                 <button onClick={() => location.reload()}>다시 불러오기</button>
               </div>
             )}

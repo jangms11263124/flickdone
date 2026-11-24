@@ -27,10 +27,10 @@ const ModelScene = dynamic(() => import('./model-scene'), {
 function ViewerMessage({
   children,
   error = false,
-}: {
+}: Readonly<{
   children: ReactNode;
   error?: boolean;
-}) {
+}>) {
   return (
     <div
       role={error ? 'alert' : 'status'}
@@ -198,7 +198,7 @@ function LoadedViewer({
         className="pointer-events-none absolute bottom-3 left-3 max-w-[calc(100%-1.5rem)] text-caption text-muted-foreground"
       >
         <span className="[@media(pointer:coarse)]:hidden">
-          드래그로 회전 · 스크롤로 확대 · 우클릭으로 이동
+          {'드래그로 회전 · 스크롤로 확대 · 우클릭으로 이동'}
           <span className="sr-only">
             . 키보드 화살표로 회전, 더하기·빼기로 확대·축소, Home으로 시점
             초기화
@@ -247,9 +247,9 @@ function localSize(
 
 function Dimensions({
   value,
-}: {
+}: Readonly<{
   value: ModelDimensionsMm | null | undefined;
-}) {
+}>) {
   const valid =
     value &&
     [value.x, value.y, value.z].every(

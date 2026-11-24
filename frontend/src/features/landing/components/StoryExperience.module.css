@@ -42,7 +42,7 @@ html:has(.page) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid #b1c8fa20;
+  border-bottom: 1px solid #bddfff20;
   gap: 20px;
 }
 /* 다른 화면 머리글과 같은 서비스 로고(흰 한 색). 누르는 영역은 44px 이상 */
@@ -63,7 +63,7 @@ html:has(.page) {
   align-items: center;
   gap: 36px;
   font-size: 16px;
-  color: #c0cadc;
+  color: #c7d8eb;
 }
 .header nav a {
   white-space: nowrap;
@@ -129,40 +129,34 @@ html:has(.page) {
 }
 .story {
   position: absolute;
-  top: 30%;
+  top: 36%;
   left: 6.5%;
-  width: 42%;
+  width: 35%;
   z-index: 3;
-  animation: enter 0.5s ease both;
+  opacity: var(--copy-opacity, 1);
+  animation: story-position 0.5s ease both;
 }
 .story h1,
 .story h2 {
-  font-size: clamp(39px, 4.15vw, 67px);
-  font-weight: 580;
+  font-size: clamp(40px, 4.3vw, 68px);
+  font-weight: 560;
   letter-spacing: -2.8px;
   line-height: 1.23;
   white-space: pre-line;
   margin-bottom: 25px;
-  text-wrap: balance;
+  text-wrap: initial;
+  word-break: keep-all;
 }
 .description {
-  color: #96a5bd;
+  color: #a9bdd2;
   white-space: pre-line;
   font-size: 13px;
-  line-height: 1.9;
+  line-height: 1.95;
   margin-bottom: 29px;
   letter-spacing: -0.15px;
 }
 .primary {
   min-width: 216px;
-}
-.finish {
-  left: 56%;
-  width: 39%;
-  top: 31%;
-}
-.finish h2 {
-  font-size: clamp(36px, 3.8vw, 60px);
 }
 .stageBottom {
   position: absolute;
@@ -170,7 +164,7 @@ html:has(.page) {
   right: 4.5%;
   bottom: 24px;
   padding-top: 18px;
-  border-top: 1px solid #b1c8fa24;
+  border-top: 1px solid #acd5ff30;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -192,7 +186,7 @@ html:has(.page) {
   border-radius: 999px;
   background: transparent;
   font-size: 14px;
-  color: #6e819f;
+  color: #8ba5c2;
   min-height: 46px;
   transition:
     background 0.2s,
@@ -207,8 +201,9 @@ html:has(.page) {
   color: #cadcf5;
 }
 .sceneNav button.current {
-  background: #18325b;
-  color: #d5e5ff;
+  background: #165de955;
+  color: #eff7ff;
+  border: 1px solid #6ca8ff33;
 }
 .progress {
   position: absolute;
@@ -233,8 +228,9 @@ html:has(.page) {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #91a9cb;
+  color: #c0d9f7;
   font-size: 11px;
+  z-index: 5;
 }
 .loading i {
   width: 13px;
@@ -257,6 +253,7 @@ html:has(.page) {
   text-align: center;
   border-radius: 20px;
   font-size: 14px;
+  z-index: 5;
 }
 .error button {
   background: #165de9;
@@ -265,8 +262,8 @@ html:has(.page) {
   padding: 12px 20px;
 }
 .make {
-  background: #f2f4f8;
-  color: #16223a;
+  background: #08111e;
+  color: #e6eef8;
   padding: 100px max(30px, calc((100vw - 1240px) / 2));
 }
 .sectionIntro {
@@ -284,10 +281,10 @@ html:has(.page) {
 }
 .sectionIntro h2 span,
 .process h2 span {
-  color: #8b97aa;
+  color: #687f9b;
 }
 .sectionIntro > div {
-  color: #7b879a;
+  color: #8ba1bd;
   font-size: 13px;
   line-height: 1.9;
   justify-self: end;
@@ -304,8 +301,9 @@ html:has(.page) {
   position: relative;
   overflow: hidden;
   margin: 0;
-  border-radius: 24px;
-  background: radial-gradient(ellipse at 50% 45%, #fff, #e4e9f1);
+  border: 1px solid #97bce91c;
+  border-radius: 6px;
+  background: radial-gradient(ellipse at 50% 43%, #1e334d, #0d1c30 70%);
 }
 .objectCard img {
   position: absolute;
@@ -316,7 +314,7 @@ html:has(.page) {
   height: 370px;
   object-fit: contain;
   max-width: none;
-  mix-blend-mode: multiply;
+  mix-blend-mode: normal;
 }
 .detailList article {
   display: flex;
@@ -324,26 +322,31 @@ html:has(.page) {
   gap: 25px;
   padding: 30px 0;
   border-bottom: 1px solid #d7dfeb;
+  border-color: #b2ceef1a;
 }
 .detailList article > span {
-  color: #7f9cc7;
+  color: #608fcf;
   font-size: 10px;
   padding-top: 4px;
 }
 .detailList h3 {
   font-size: 20px;
-  font-weight: 600;
+  font-weight: 550;
   letter-spacing: -0.6px;
   margin-bottom: 14px;
+  color: #dce9fa;
 }
 .detailList p {
   font-size: 13px;
-  color: #7d899c;
+  color: #839ab7;
   line-height: 1.9;
   max-width: 360px;
 }
 .process {
   padding: 100px max(30px, calc((100vw - 1240px) / 2));
+  background: #050d18;
+  color: #d9e7fa;
+  border-top: 1px solid #94b8e414;
 }
 .processIntro {
   margin-bottom: 36px;
@@ -446,33 +449,28 @@ html:has(.page) {
   }
 }
 .cta {
-  background: #165de9;
-  padding: 80px 7%;
-  text-align: center;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  text-align: left;
+  padding: 100px max(30px, calc((100vw - 1240px) / 2));
+  background:
+    linear-gradient(90deg, #041023f5, #031027d6),
+    url('/landing/reference.webp') center 70% / cover;
 }
 .cta h2 {
-  font-size: 48px;
+  font-size: 52px;
   font-weight: 550;
-  letter-spacing: -2px;
+  letter-spacing: -2.1px;
   line-height: 1.3;
   margin-bottom: 33px;
 }
 .cta .primary {
-  background: #fff;
-  color: #165de9;
+  color: white;
+  background: #165de9;
 }
 .cta .primary:hover {
-  background: #e7efff;
-}
-@keyframes enter {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  background: #3276f7;
 }
 @keyframes spin {
   to {
@@ -505,16 +503,8 @@ html:has(.page) {
   .sceneNav button {
     padding: 12px 14px;
   }
-  .story h1,
-  .story h2 {
-    font-size: 45px;
-    letter-spacing: -2px;
-  }
   .finish h2 {
     font-size: 41px;
-  }
-  .description {
-    font-size: 12px;
   }
   .materialGrid {
     gap: 35px;
@@ -742,14 +732,6 @@ html:has(.page) {
     padding: 9px 15px;
   }
 }
-.story {
-  opacity: var(--copy-opacity, 1);
-  animation: story-position 0.5s ease both;
-}
-.story h1,
-.story h2 {
-  word-break: keep-all;
-}
 @keyframes story-position {
   from {
     transform: translateY(12px);
@@ -804,12 +786,6 @@ html:has(.page) {
 .stage {
   background: #030711;
 }
-.header {
-  border-bottom-color: #bddfff20;
-}
-.header nav {
-  color: #c7d8eb;
-}
 .cinemaShade {
   position: absolute;
   inset: 0;
@@ -826,24 +802,6 @@ html:has(.page) {
       #030711f5 100%
     );
 }
-.story {
-  top: 36%;
-  left: 6.5%;
-  width: 35%;
-}
-.story h1,
-.story h2 {
-  font-size: clamp(40px, 4.3vw, 68px);
-  font-weight: 560;
-  letter-spacing: -2.8px;
-  line-height: 1.23;
-  text-wrap: initial;
-}
-.description {
-  color: #a9bdd2;
-  font-size: 13px;
-  line-height: 1.95;
-}
 .finish {
   left: 56%;
   top: 31%;
@@ -852,85 +810,8 @@ html:has(.page) {
 .finish h2 {
   font-size: clamp(36px, 3.8vw, 60px);
 }
-.stageBottom {
-  border-top-color: #acd5ff30;
-}
-.sceneNav button {
-  color: #8ba5c2;
-}
-.sceneNav button.current {
-  background: #165de955;
-  color: #eff7ff;
-  border: 1px solid #6ca8ff33;
-}
 .sceneNav button:not(.current) {
   border: 1px solid transparent;
-}
-.loading {
-  color: #c0d9f7;
-  z-index: 5;
-}
-.error {
-  z-index: 5;
-}
-.make {
-  background: #08111e;
-  color: #e6eef8;
-}
-.sectionIntro h2 span,
-.process h2 span {
-  color: #687f9b;
-}
-.sectionIntro > div {
-  color: #8ba1bd;
-}
-.objectCard {
-  background: radial-gradient(ellipse at 50% 43%, #1e334d, #0d1c30 70%);
-  border: 1px solid #97bce91c;
-  border-radius: 6px;
-}
-.objectCard img {
-  mix-blend-mode: normal;
-}
-.detailList article {
-  border-color: #b2ceef1a;
-}
-.detailList article > span {
-  color: #608fcf;
-}
-.detailList h3 {
-  font-weight: 550;
-  color: #dce9fa;
-}
-.detailList p {
-  color: #839ab7;
-}
-.process {
-  background: #050d18;
-  color: #d9e7fa;
-  border-top: 1px solid #94b8e414;
-}
-.cta {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  text-align: left;
-  padding: 100px max(30px, calc((100vw - 1240px) / 2));
-  background:
-    linear-gradient(90deg, #041023f5, #031027d6),
-    url('/landing/reference.webp') center 70% / cover;
-}
-.cta h2 {
-  font-size: 52px;
-  line-height: 1.3;
-  letter-spacing: -2.1px;
-}
-.cta .primary {
-  color: white;
-  background: #165de9;
-}
-.cta .primary:hover {
-  background: #3276f7;
 }
 @media (min-width: 1700px) {
   .story {

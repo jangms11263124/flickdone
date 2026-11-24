@@ -81,7 +81,7 @@ describe('조작 방식 (S15P31D110-326)', () => {
     const { container } = render(<ModelViewer model={model} />);
     const scene = await screen.findByTestId('scene');
 
-    expect(scene.getAttribute('data-gestures')).toBe('page');
+    expect(scene.dataset.gestures).toBe('page');
     expect(container.querySelector('.h-64')).not.toBeNull();
     expect(container.querySelector('.h-80')).toBeNull();
     expect(container.textContent).toContain(
@@ -100,10 +100,10 @@ describe('조작 방식 (S15P31D110-326)', () => {
     });
     const view = render(<ModelViewer model={model} sourceUnitMm={25.4} />);
     const scene = await screen.findByTestId('scene');
-    expect(scene.getAttribute('data-grid')).toBe('10:50.8');
+    expect(scene.dataset.grid).toBe('10:50.8');
 
     view.rerender(<ModelViewer model={model} />);
-    expect(screen.getByTestId('scene').getAttribute('data-grid')).toBeNull();
+    expect(screen.getByTestId('scene').dataset.grid).toBeUndefined();
   });
 
   it('운영자 검토(viewer)는 예전 그대로: 휴대폰 320px, 한 손가락 회전 · 휠 확대', async () => {
@@ -115,7 +115,7 @@ describe('조작 방식 (S15P31D110-326)', () => {
     );
     const scene = await screen.findByTestId('scene');
 
-    expect(scene.getAttribute('data-gestures')).toBe('viewer');
+    expect(scene.dataset.gestures).toBe('viewer');
     expect(container.querySelector('.h-80')).not.toBeNull();
     expect(container.textContent).toContain('드래그로 회전 · 스크롤로 확대');
     expect(container.textContent).toContain('한 손가락으로 회전');
@@ -146,14 +146,15 @@ describe('뷰어 상태와 요청 수명', () => {
   });
 
   it('실패를 알리고 같은 주소를 수동으로 다시 불러올 수 있다', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce({ ok: false } as Response);
+    // fetch 모의 응답은 필요한 필드만 둔다. 단언을 빼면 TS2345
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: false } as Response); // NOSONAR
     parseModel.mockResolvedValue({ geometry: geometry() });
     const onLoadError = vi.fn();
     render(
       <ModelViewer
         model={model}
         onLoadError={onLoadError}
-        dimensionsMm={{ x: NaN, y: 3, z: 2 }}
+        dimensionsMm={{ x: Number.NaN, y: 3, z: 2 }}
       />,
     );
     await screen.findByRole('alert');
@@ -379,8 +380,9 @@ describe('주소만 새로 받을 때', () => {
 
   it('받지 못한 모델은 새 주소가 오면 그 주소로 다시 받는다', async () => {
     vi.mocked(fetch)
-      .mockResolvedValueOnce({ ok: false, status: 500 } as Response)
-      .mockResolvedValue(response() as Response);
+      // fetch 모의 응답은 필요한 필드만 둔다. 단언을 빼면 TS2345
+      .mockResolvedValueOnce({ ok: false, status: 500 } as Response) // NOSONAR
+      .mockResolvedValue(response() as Response); // NOSONAR
     parseModel.mockResolvedValue({ geometry: geometry() });
     const view = render(<ModelViewer model={model} />);
     await screen.findByText('3D 미리보기를 불러오지 못했어요.');
@@ -412,7 +414,8 @@ it('개발 모드(StrictMode)에서도 그린 모양을 미리 정리하지 않�
       'endsolid a',
     ].join('\n'),
   );
-  vi.mocked(fetch).mockResolvedValue({
+  // fetch 모의 응답은 필요한 필드만 둔다. 단언을 빼면 TS2345
+  vi.mocked(fetch).mockResolvedValue({ // NOSONAR
     ok: true,
     arrayBuffer: async () => stl.slice().buffer,
   } as Response);

@@ -23,8 +23,12 @@ afterEach(() => {
 it('WebGL을 쓸 수 없으면 로딩을 끝내고 대체 안내와 견적 진입을 표시한다', async () => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   class NoopObserver {
-    observe() {}
-    disconnect() {}
+    observe() {
+      // 시험용 no-op: 관찰 결과를 쓰지 않는다
+    }
+    disconnect() {
+      // 시험용 no-op: 해제할 관찰이 없다
+    }
   }
   vi.stubGlobal('IntersectionObserver', NoopObserver);
   vi.stubGlobal('ResizeObserver', NoopObserver);
@@ -51,8 +55,12 @@ it('WebGL을 쓸 수 없으면 로딩을 끝내고 대체 안내와 견적 진�
 function renderLanding() {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   class NoopObserver {
-    observe() {}
-    disconnect() {}
+    observe() {
+      // 시험용 no-op: 관찰 결과를 쓰지 않는다
+    }
+    disconnect() {
+      // 시험용 no-op: 해제할 관찰이 없다
+    }
   }
   vi.stubGlobal('IntersectionObserver', NoopObserver);
   vi.stubGlobal('ResizeObserver', NoopObserver);
@@ -103,8 +111,8 @@ it('로그인 상태가 바뀌어도 헤더의 로고와 견적 진입을 유지
 // 여정 높이 6500px · 무대 1000px로 두면 장면 위치는 0 · 1375 · 2475 · 3630 · 4565 · 5500(06)이다
 function mockJourneyLayout() {
   let y = 0;
-  const original = Object.getOwnPropertyDescriptor(window, 'scrollY');
-  Object.defineProperty(window, 'scrollY', {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'scrollY');
+  Object.defineProperty(globalThis, 'scrollY', {
     configurable: true,
     get: () => y,
   });
@@ -131,14 +139,14 @@ function mockJourneyLayout() {
     scrollBy(to: number) {
       y = to;
       act(() => {
-        window.dispatchEvent(new Event('scroll'));
+        globalThis.dispatchEvent(new Event('scroll'));
       });
     },
     setY(to: number) {
       y = to;
     },
     restore() {
-      if (original) Object.defineProperty(window, 'scrollY', original);
+      if (original) Object.defineProperty(globalThis, 'scrollY', original);
     },
   };
 }
@@ -147,7 +155,7 @@ function touchStart(clientY: number) {
   const event = new Event('touchstart');
   Object.defineProperty(event, 'touches', { value: [{ clientY }] });
   act(() => {
-    window.dispatchEvent(event);
+    globalThis.dispatchEvent(event);
   });
 }
 
@@ -176,7 +184,7 @@ function setupWheelJourney(start = 0, reducedMotion = false) {
       now += elapsed;
       const event = new WheelEvent('wheel', { deltaY, cancelable: true });
       act(() => {
-        window.dispatchEvent(event);
+        globalThis.dispatchEvent(event);
       });
       return event;
     },
@@ -353,7 +361,7 @@ it('로고나 장면 메뉴를 누르면 진행 중인 휠 애니메이션이 �
   try {
     journey.wheel(120);
     journey.advance(160);
-    act(() => window.dispatchEvent(new Event('pointerdown')));
+    act(() => globalThis.dispatchEvent(new Event('pointerdown')));
     journey.setY(0);
     journey.advance(2000);
     expect(window.scrollY).toBe(0);

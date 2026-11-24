@@ -148,7 +148,7 @@ it('창으로 돌아와도 주소가 살아 있으면 다시 받지 않고, 만�
   await tick();
   const first = view.result.current.model;
   act(() => {
-    window.dispatchEvent(new Event('focus'));
+    globalThis.dispatchEvent(new Event('focus'));
   });
   await tick();
   expect(countCalls(calls, URL_REQUEST)).toBe(1);
@@ -157,7 +157,7 @@ it('창으로 돌아와도 주소가 살아 있으면 다시 받지 않고, 만�
   // 백그라운드 탭에서 타이머가 늦어져 주소가 거의 만료된 채 돌아온 경우
   vi.setSystemTime(Date.now() + 290_000);
   act(() => {
-    window.dispatchEvent(new Event('focus'));
+    globalThis.dispatchEvent(new Event('focus'));
   });
   expect(view.result.current.model.url).not.toBeNull();
   expect(view.result.current.model.key).toBe(first.key);
@@ -178,7 +178,7 @@ it('불러오지 못한 미리보기는 창으로 돌아오면 다시 받는다'
   expect(view.result.current.problem).toBe('unavailable');
   fail = false;
   act(() => {
-    window.dispatchEvent(new Event('focus'));
+    globalThis.dispatchEvent(new Event('focus'));
   });
   await tick();
   expect(countCalls(calls, URL_REQUEST)).toBe(2);
