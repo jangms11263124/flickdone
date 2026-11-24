@@ -196,7 +196,8 @@ describe('Jira 30 주문 검토 — 실제 공통 모듈·PostgreSQL·HTTP', () 
   it('보관된 형식 오류와 다른 본문은 같은 키로 고칠 수 없다', async () => {
     const f = await fixture();
     const key = randomUUID();
-    await send(f, { toStatus: 'REVIEWING', reason: 1 }, key);
+    const stored = await send(f, { toStatus: 'REVIEWING', reason: 1 }, key);
+    expect(stored.status).toBe(400);
     expectError(
       await send(f, { toStatus: 'REVIEWING' }, key),
       409,
@@ -233,7 +234,10 @@ describe('Jira 30 주문 검토 — 실제 공통 모듈·PostgreSQL·HTTP', () 
       .set('Authorization', `Bearer ${user.token}`)
       .set('Idempotency-Key', 'x'.repeat(129))
       .send({});
-    expectError(response, 404, 'NOT_FOUND');
+    expect(response.status).toBe(404);
+    expect(response.body as unknown).toMatchObject({
+      error: { code: 'NOT_FOUND' },
+    });
   });
 
   it('인증이 없으면 401이며 임의 헤더로 우회할 수 없다', async () => {
