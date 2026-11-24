@@ -17,28 +17,10 @@ def docker(*arguments):
 
 
 def cleanup(root, role, image_tag, pipeline):
-    if role not in REPOSITORIES or not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}', image_tag):
-        raise ValueError('INVALID_IMAGE_RETENTION_ARGUMENTS')
-    if not re.fullmatch(r'[0-9]{1,18}', pipeline):
-        raise ValueError('INVALID_IMAGE_RETENTION_ARGUMENTS')
-    marker = root / '.deployed-pipeline'
-    if marker.exists():
-        previous = marker.read_text().strip()
-        if not re.fullmatch(r'[0-9]{1,18}', previous) or int(pipeline) < int(previous):
-            raise ValueError('OLDER_OR_INVALID_DEPLOYMENT')
-
+    check_arguments(root, role, image_tag, pipeline)
     repositories = REPOSITORIES[role]
     preserved = {f'{name}:{image_tag}' for name in repositories}
-    env_file = root / ('dev.compose.env' if role == 'web' else 'worker.compose.env')
-    keys = {'FRONTEND_IMAGE', 'BACKEND_IMAGE'} if role == 'web' else {'CPU_WORKER_IMAGE'}
-    if env_file.exists():
-        for line in env_file.read_text().splitlines():
-            key, separator, value = line.partition('=')
-            if separator and key.strip() in keys:
-                reference = value.strip().strip("\"'")
-                if not re.fullmatch(r'd110-(frontend|backend|backend-migration|cpu-worker):[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}', reference):
-                    raise ValueError('INVALID_CURRENT_IMAGE')
-                preserved.add(reference)
+    preserve_current_images(root, role, preserved)
 
     container_ids = docker('ps', '-aq', '--no-trunc').split()
     containers = json.loads(docker('inspect', *container_ids)) if container_ids else []
@@ -46,8 +28,9 @@ def cleanup(root, role, image_tag, pipeline):
     preserved.update(item['Config']['Image'] for item in containers)
     # The current backend's migration image is needed even without a migration container.
     if role == 'web':
-        preserved.update('d110-backend-migration:' + ref.partition(':')[2]
-                         for ref in list(preserved) if ref.startswith('d110-backend:'))
+        migrations = {'d110-backend-migration:' + ref.partition(':')[2]
+                      for ref in preserved if ref.startswith('d110-backend:')}
+        preserved.update(migrations)
     rows = [json.loads(line) for line in docker('image', 'ls', '--no-trunc', '--format=json').splitlines()]
     preserved_ids = {row['ID'] for row in rows if row['Repository'] + ':' + row['Tag'] in preserved}
     preserved_ids.update(used_ids)
@@ -61,6 +44,31 @@ def cleanup(root, role, image_tag, pipeline):
         print(f'REMOVED_DEPLOY_IMAGE: {reference}', flush=True)
         removed += 1
     print(f'IMAGE_RETENTION_OK: {role}; removed={removed}', flush=True)
+
+
+def check_arguments(root, role, image_tag, pipeline):
+    if role not in REPOSITORIES or not re.fullmatch(r'\w[\w.-]{0,127}', image_tag, re.ASCII):
+        raise ValueError('INVALID_IMAGE_RETENTION_ARGUMENTS')
+    if not re.fullmatch(r'\d{1,18}', pipeline, re.ASCII):
+        raise ValueError('INVALID_IMAGE_RETENTION_ARGUMENTS')
+    marker = root / '.deployed-pipeline'
+    if marker.exists():
+        previous = marker.read_text().strip()
+        if not re.fullmatch(r'\d{1,18}', previous, re.ASCII) or int(pipeline) < int(previous):
+            raise ValueError('OLDER_OR_INVALID_DEPLOYMENT')
+
+
+def preserve_current_images(root, role, preserved):
+    env_file = root / ('dev.compose.env' if role == 'web' else 'worker.compose.env')
+    keys = {'FRONTEND_IMAGE', 'BACKEND_IMAGE'} if role == 'web' else {'CPU_WORKER_IMAGE'}
+    if env_file.exists():
+        for line in env_file.read_text().splitlines():
+            key, separator, value = line.partition('=')
+            if separator and key.strip() in keys:
+                reference = value.strip().strip("\"'")
+                if not re.fullmatch(r'd110-(frontend|backend|backend-migration|cpu-worker):\w[\w.-]{0,127}', reference, re.ASCII):
+                    raise ValueError('INVALID_CURRENT_IMAGE')
+                preserved.add(reference)
 
 
 def main():
