@@ -22,7 +22,7 @@ type OpenDialog = 'PRICING' | 'RAG' | 'CALENDAR' | 'ORDER';
 /**
  * 11 단가 정책 (F4-02, S15P31D110-79). 현재 정책(GET /admin/policy)의 견적 단가·판매 조건(PRICING),
  * 이력 보정(RAG), 휴일(CALENDAR), 결제 확인 후 자동 제작 대기(ORDER, S15P31D110-89)를 보여 주고 ADMIN은 묶음마다 수정해 새 정책 버전으로 저장한다.
- * 저장 1번 = 정책 버전 1개이며 저장하면 바로 견적 엔진에 반영된다. OPERATOR는 조회만 한다(docs/55-backoffice-auth.md).
+ * 저장 1번 = 정책 버전 1개이며 저장하면 바로 견적 엔진에 반영된다. OPERATOR는 조회만 한다(docs/fe/55-backoffice-auth.md).
  */
 export function PricingScreen() {
   const { user } = useSession();

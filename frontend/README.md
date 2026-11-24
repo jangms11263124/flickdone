@@ -43,7 +43,7 @@
 
 ## 디자인 시스템
 
-- 공개 촉각 미술관(`/tactilemuseum`·`/tactilemuseum/[number]`)은 사용자 요청에 따라 `museum`(베이지)·`museum-contrast`(고대비) 전용 토큰을 사용한다. 헤더의 고대비 버튼으로 전환하고 3D 모델·눈금도 함께 바뀐다. 기존 `/exhibits`는 번호·음성 안내 화면 및 서비스 테마를 유지한다. 상세 및 검증 제한은 [미술관 구현 기록](../docs/412-tactile-museum.md)을 따른다.
+- 공개 촉각 미술관(`/tactilemuseum`·`/tactilemuseum/[number]`)은 사용자 요청에 따라 `museum`(베이지)·`museum-contrast`(고대비) 전용 토큰을 사용한다. 헤더의 고대비 버튼으로 전환하고 3D 모델·눈금도 함께 바뀐다. 기존 `/exhibits`는 번호·음성 안내 화면 및 서비스 테마를 유지한다. 상세 및 검증 제한은 [미술관 구현 기록](../docs/fe/412-tactile-museum.md)을 따른다.
 
 디자인 시스템(design-system-samsung v1.2.1)의 토큰·글꼴을 Tailwind 테마와 shadcn/ui에 연결해 두었다. 선정 이유는 [docs/library-comparison.md](../docs/library-comparison.md).
 
@@ -57,7 +57,7 @@
   - 그 밖: `shadow-surface` `shadow-dialog` `max-w-content`. 간격은 Tailwind 기본(`p-4` = 16px)이 디자인 시스템 간격 단위와 같다
 - **서비스 화면의 테마 선택은 환경 변수 없이 항상 제공한다.** 고객·인증 헤더에서 라이트·다크를 전환하고 운영 사이드바에서 시스템 설정도 선택한다. 최초 방문은 시스템 설정을 따르며 선택값은 브라우저에 저장한다. 랜딩은 다크 고정이다.
 - 활성화하면 저장된 선택이 없는 방문은 시스템 설정을 따르고, 선택은 브라우저의 `flickdone.theme`에 저장한다. OS 변경과 탭 간 변경을 반영하며, 저장소 차단 시 현재 탭에서만 유지한다. 랜딩(`/`)은 항상 다크이며 사용자 선택은 변경하지 않는다. 인쇄는 라이트로 유지한다.
-- `features/theme`이 첫 페인트 및 클라이언트 이동의 `data-theme`를 관리한다. 공통 색 클래스와 `dark:` 접두사는 이 속성을 따른다. 3D 뷰어 모델·격자 색도 `tokens.json`의 `viewer-*` 값을 따른다. 조명은 재질 표현을 유지하기 위해 테마 간 동일하다. 검수 항목은 [테마 QA](../docs/365-service-theme-qa.md) 참고.
+- `features/theme`이 첫 페인트 및 클라이언트 이동의 `data-theme`를 관리한다. 공통 색 클래스와 `dark:` 접두사는 이 속성을 따른다. 3D 뷰어 모델·격자 색도 `tokens.json`의 `viewer-*` 값을 따른다. 조명은 재질 표현을 유지하기 위해 테마 간 동일하다. 검수 항목은 [테마 QA](../docs/fe/365-service-theme-qa.md) 참고.
 - 글꼴은 Pretendard 서브셋 3개와 JetBrains Mono 서브셋 2개(`src/assets/fonts/`)를 우리 서버에서 준다. 파일명·견적번호처럼 글자를 하나씩 읽어야 하는 값은 `font-mono`(JetBrains Mono, 한글은 Pretendard)를 쓴다. 금액·수량은 `font-mono` 대신 `tabular-nums`로 자릿수를 맞춘다.
 - 컴포넌트는 `pnpm --filter frontend exec shadcn add <이름>`으로 `src/components/ui/`에 받은 뒤, 디자인 시스템의 컴포넌트 계약(버튼은 알약형·48px 등)에 맞게 고쳐 쓴다.
   - 받은 파일의 `import { cn } from 'cn'`은 `@/lib/utils`로 바꾼다(안 바꾸면 lint 오류). 이 `cn`은 디자인 토큰 이름을 알고 있어서 `text-label`(글자 크기)과 `text-foreground`(색)를 함께 남긴다. `globals.css`에 토큰 이름을 더하면 `src/lib/utils.ts`에도 더한다(`utils.test.ts`가 확인).
