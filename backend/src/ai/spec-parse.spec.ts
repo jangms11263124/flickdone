@@ -136,6 +136,16 @@ describe('사양서 글자 PDF 파싱 (2차 QA 39)', () => {
     expect(parse([`희망 수령일: ${text}`]).requestedDueDate?.value).toBe(value);
   });
 
+  it.each([
+    ['연도 없는 날이 먼저면 그 날', 'a.stl 3 11/27 2026-12-01', '2026-11-27'],
+    ['연도 있는 날이 먼저면 그 날', 'a.stl 3 2026-12-01 11/27', '2026-12-01'],
+    ['같은 자리면 연도 있는 날', 'a.stl 3 2026.12.01', '2026-12-01'],
+  ])('표 행의 날짜는 처음 나온 하나만 읽는다: %s', (_, row, value) => {
+    expect(parse([`파일명 수량 납기\n${row}`]).requestedDueDate?.value).toBe(
+      value,
+    );
+  });
+
   it('희망 수령일이 여럿이면 가장 이른 날', () => {
     expect(
       parse(['납기: 2026-12-10\n희망 수령일: 2026-11-30']).requestedDueDate
