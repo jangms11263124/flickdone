@@ -424,13 +424,7 @@ class PullWorker:
                     self.clock() - began,
                     reason=monitor.reason,
                 )
-                if restart:
-                    stopped_code = 75
-                elif monitor.fatal:
-                    stopped_code = 2
-                else:
-                    stopped_code = 0
-                return stopped_code
+                return 75 if restart else (2 if monitor.fatal else 0)
             except ConfigurationError:
                 log_event(claim, monitor.stage, "AUTH_REJECTED", self.clock() - began)
                 return 75 if restart else 2
