@@ -24,7 +24,6 @@ import {
   quoteSheetFixture,
   sheetItem,
 } from '../utils/test-quote-sheet';
-import type { KakaoPostcodeData } from '@/lib/kakao-postcode';
 import { QuoteOrder } from './quote-order';
 import { EXPIRED_NOTICE } from '../utils/quote-sheet';
 
@@ -32,27 +31,8 @@ const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
 // 카카오 검색 화면 대신 고르면 바로 끝나는 버튼을 그린다
 vi.mock('@/lib/kakao-postcode', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/kakao-postcode')>()),
-  loadKakaoPostcode: () => Promise.resolve(),
-  embedKakaoPostcode: (
-    element: HTMLElement,
-    options: { oncomplete: (data: KakaoPostcodeData) => void },
-  ) => {
-    const pick = document.createElement('button');
-    pick.type = 'button';
-    pick.textContent = '06220 테헤란로 212';
-    pick.onclick = () =>
-      options.oncomplete({
-        zonecode: '06220',
-        userSelectedType: 'R',
-        roadAddress: '서울 강남구 테헤란로 212',
-        jibunAddress: '서울 강남구 역삼동 718-5',
-        autoJibunAddress: '',
-        bname: '역삼동',
-        buildingName: '',
-        apartment: 'N',
-      });
-    element.append(pick);
-  },
+  ...(await import('@/features/addresses/components/kakao-postcode.fixtures'))
+    .kakaoPostcodeStub,
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => router,

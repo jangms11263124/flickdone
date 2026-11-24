@@ -1,33 +1,18 @@
 'use client';
 
-import {
-  useLayoutEffect,
-  useRef,
-  useState,
-  useTransition,
-  type ChangeEvent,
-  type FormEvent,
-} from 'react';
+import { useRef, useState, useTransition, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CircleCheck, MailX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { resetPassword } from '../api/auth-api';
+import { useNewPasswordForm } from '../hooks/use-new-password-form';
 import { recheckSession, useSessionStore } from '../stores/session-store';
 import {
   RESET_LINK_INVALID,
   resetPasswordFailure,
 } from '../utils/auth-error-message';
-import {
-  NEW_PASSWORD_FIELDS,
-  firstErrorField,
-  validateNewPassword,
-  type FieldErrors,
-  type NewPasswordField,
-  type NewPasswordValues,
-} from '../utils/auth-validation';
-import { focusField } from '../utils/focus-field';
 import {
   homePathFor,
   loginAfterPasswordChangeHref,
@@ -38,12 +23,6 @@ import {
 import { AuthFrame, FormAlert } from './auth-card';
 import { AuthNotice } from './auth-notice';
 import { NewPasswordFields } from './new-password-fields';
-
-/** 새 비밀번호 두 칸을 비운다. 이미 비었으면 그대로 */
-const withoutPasswords = (current: NewPasswordValues): NewPasswordValues =>
-  current.password || current.passwordConfirm
-    ? { password: '', passwordConfirm: '' }
-    : current;
 
 /**
  * 재설정 메일 링크(`/password-reset?token=…`)로 와서 새 비밀번호를 정한다. 바꾸면 로그인 화면으로 보내고
@@ -58,49 +37,29 @@ export function PasswordResetChange({
   audience = 'customer',
 }: Readonly<{ token: string; audience?: LoginAudience }>) {
   const router = useRouter();
-  const formRef = useRef<HTMLFormElement>(null);
+  // 새 비밀번호 두 칸 · 칸 오류 · 폼 알림. 바꾸면 로그인으로 옮기기 전에 두 칸을 비운다
+  const {
+    formRef,
+    values,
+    errors,
+    formError,
+    change,
+    validate,
+    showFailure,
+    clearPasswords,
+  } = useNewPasswordForm();
   const noticeTitleRef = useRef<HTMLHeadingElement>(null);
   // 같은 틱에 두 번 제출돼도 요청은 하나만 (버튼이 잠기기 전). 바꾼 뒤에는 로그인으로 옮겨 갈 때까지 잠가 둔다
   const submitting = useRef(false);
-  const [values, setValues] = useState<NewPasswordValues>({
-    password: '',
-    passwordConfirm: '',
-  });
-  const [errors, setErrors] = useState<FieldErrors<NewPasswordField>>({});
-  const [formError, setFormError] = useState<string | null>(null);
   const [linkInvalid, setLinkInvalid] = useState(false);
   const [changed, setChanged] = useState(false);
   // 다른 계정으로 로그인한 채 바꿈. 그 사람의 기본 화면 주소를 두고 바꿨다는 안내를 보인다
   const [signedInHome, setSignedInHome] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  // 다른 화면으로 옮겨도 이 화면은 숨은 채 DOM에 남으므로(cacheComponents · Activity) 바꾸면 옮기기 전에(submit),
-  // 링크 · 뒤로 가기로 떠나면 숨을 때 새 비밀번호 두 칸을 비운다 (login-form과 같음)
-  useLayoutEffect(() => () => setValues(withoutPasswords), []);
-
-  const change =
-    (field: NewPasswordField) => (event: ChangeEvent<HTMLInputElement>) => {
-      const { value } = event.target;
-      setValues((current) => ({ ...current, [field]: value }));
-      // 두 칸 중 하나를 고치면 "똑같이 입력해주세요"도 다시 확인해야 하므로 함께 지운다. 지난 제출의 실패 알림도 맞지 않는다
-      setErrors({});
-      setFormError(null);
-    };
-
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (submitting.current) return;
-    const found = validateNewPassword(values);
-    // 포커스를 옮기기 전에 입력에 aria-invalid · 오류 연결이 붙어 있어야 화면 읽기 프로그램이 오류까지 읽는다
-    flushSync(() => {
-      setErrors(found);
-      setFormError(null);
-    });
-    const first = firstErrorField(NEW_PASSWORD_FIELDS, found);
-    if (first) {
-      focusField(formRef.current, first);
-      return;
-    }
+    if (submitting.current || !validate()) return;
 
     submitting.current = true;
     startTransition(async () => {
@@ -113,19 +72,14 @@ export function PasswordResetChange({
           // 폼이 사라지므로 안내 제목으로 포커스를 옮긴다
           noticeTitleRef.current?.focus();
         } else {
-          const { field } = failure;
-          flushSync(() => {
-            if (field) setErrors({ [field]: failure.message });
-            else setFormError(failure.message);
-          });
-          if (field) focusField(formRef.current, field);
+          showFailure(failure.field, failure.message);
         }
         submitting.current = false;
         return;
       }
       // 바꿨으면 입력한 새 비밀번호는 더 쓰지 않는다. 실패해 이 화면에 머물면 위에서 그대로 둔다
       setChanged(true);
-      setValues(withoutPasswords);
+      clearPasswords();
       // 로그인한 채 그 계정을 바꿨으면 서버가 로그인을 폐기했다. 로그인 화면이 옛 상태로 다른 화면에 보내지 않게 먼저 확인한다
       await recheckSession();
       const { status, user } = useSessionStore.getState();

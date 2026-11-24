@@ -1,18 +1,19 @@
 // @vitest-environment jsdom
 import { Activity } from 'react';
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/lib/api';
 import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
 import { useSessionStore } from '../stores/session-store';
 import { ACCEPT_RATE_LIMITED_MESSAGE } from '../utils/auth-error-message';
 import { AcceptInviteForm } from './accept-invite-form';
+import {
+  expectNewPasswordErrors,
+  expectSignedInNotice,
+  fillNewPassword,
+  passwordInput,
+  resetNewPasswordTest,
+} from './new-password-form.fixtures';
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
@@ -21,24 +22,9 @@ const ACCEPT = 'POST /api/v1/auth/accept-invite';
 const noContent = () => new Response(null, { status: 204 });
 const PASSWORD = 'invite-password-1';
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  router.replace.mockReset();
-  setAccessToken(null);
-  useSessionStore.setState({ status: 'loading', user: null });
-});
+afterEach(() => resetNewPasswordTest(router));
 
-const passwordInput = (name: string) =>
-  document.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
-const fill = (password: string, confirm = password) => {
-  fireEvent.change(passwordInput('password'), {
-    target: { value: password },
-  });
-  fireEvent.change(passwordInput('passwordConfirm'), {
-    target: { value: confirm },
-  });
-};
+const fill = fillNewPassword;
 const submit = () =>
   fireEvent.click(screen.getByRole('button', { name: '계정 활성화' }));
 
@@ -65,15 +51,7 @@ describe('AcceptInviteForm', () => {
     const calls = fakeBackend({ [ACCEPT]: noContent });
     render(<AcceptInviteForm token="mail-token" />);
 
-    fill('short');
-    submit();
-    expect(document.activeElement).toBe(passwordInput('password'));
-    expect(screen.getByText('비밀번호를 8자 이상 입력해주세요.')).toBeTruthy();
-
-    fill(PASSWORD, `${PASSWORD}x`);
-    submit();
-    expect(document.activeElement).toBe(passwordInput('passwordConfirm'));
-    expect(screen.getByText('위 비밀번호와 똑같이 입력해주세요.')).toBeTruthy();
+    expectNewPasswordErrors(submit, PASSWORD);
     expect(calls).toHaveLength(0);
   });
 
@@ -210,17 +188,11 @@ describe('AcceptInviteForm', () => {
     fill(PASSWORD);
     submit();
 
-    const title = await screen.findByRole('heading', {
-      name: '계정을 활성화했어요',
-    });
-    expect(document.activeElement).toBe(title);
-    expect(
-      screen.getByRole('link', { name: '계속하기' }).getAttribute('href'),
-    ).toBe('/backoffice/ops/reviews');
-    expect(
-      screen.queryByRole('link', { name: '로그인으로 돌아가기' }),
-    ).toBeNull();
-    expect(router.replace).not.toHaveBeenCalled();
+    await expectSignedInNotice(
+      '계정을 활성화했어요',
+      '/backoffice/ops/reviews',
+      router,
+    );
     // 수락은 지금 로그인을 건드리지 않는다
     expect(useSessionStore.getState().status).toBe('authenticated');
     expect(calls).toHaveLength(1);

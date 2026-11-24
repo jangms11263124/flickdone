@@ -1,17 +1,18 @@
 // @vitest-environment jsdom
 import { Activity } from 'react';
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getAccessToken, setAccessToken } from '@/lib/api';
 import { apiError, fakeBackend, json } from '@/lib/api/test-backend';
 import { useSessionStore } from '../stores/session-store';
 import { RESET_RATE_LIMITED_MESSAGE } from '../utils/auth-error-message';
+import {
+  expectNewPasswordErrors,
+  expectSignedInNotice,
+  fillNewPassword,
+  passwordInput,
+  resetNewPasswordTest,
+} from './new-password-form.fixtures';
 import { PasswordResetChange } from './password-reset-change';
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -21,24 +22,9 @@ const RESET = 'POST /api/v1/auth/password-reset';
 const noContent = () => new Response(null, { status: 204 });
 const PASSWORD = 'new-password-1';
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  router.replace.mockReset();
-  setAccessToken(null);
-  useSessionStore.setState({ status: 'loading', user: null });
-});
+afterEach(() => resetNewPasswordTest(router));
 
-const passwordInput = (name: string) =>
-  document.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
-const fill = (password: string, confirm = password) => {
-  fireEvent.change(passwordInput('password'), {
-    target: { value: password },
-  });
-  fireEvent.change(passwordInput('passwordConfirm'), {
-    target: { value: confirm },
-  });
-};
+const fill = fillNewPassword;
 const submit = () =>
   fireEvent.click(screen.getByRole('button', { name: '비밀번호 바꾸기' }));
 
@@ -64,15 +50,7 @@ describe('PasswordResetChange', () => {
     const calls = fakeBackend({ [RESET]: noContent });
     render(<PasswordResetChange token="mail-token" />);
 
-    fill('short');
-    submit();
-    expect(document.activeElement).toBe(passwordInput('password'));
-    expect(screen.getByText('비밀번호를 8자 이상 입력해주세요.')).toBeTruthy();
-
-    fill(PASSWORD, `${PASSWORD}x`);
-    submit();
-    expect(document.activeElement).toBe(passwordInput('passwordConfirm'));
-    expect(screen.getByText('위 비밀번호와 똑같이 입력해주세요.')).toBeTruthy();
+    expectNewPasswordErrors(submit, PASSWORD);
     expect(calls).toHaveLength(0);
   });
 
@@ -223,17 +201,7 @@ describe('PasswordResetChange', () => {
     fill(PASSWORD);
     submit();
 
-    const title = await screen.findByRole('heading', {
-      name: '비밀번호를 바꿨어요',
-    });
-    expect(document.activeElement).toBe(title);
-    expect(
-      screen.getByRole('link', { name: '계속하기' }).getAttribute('href'),
-    ).toBe('/quote/new');
-    expect(
-      screen.queryByRole('link', { name: '로그인으로 돌아가기' }),
-    ).toBeNull();
-    expect(router.replace).not.toHaveBeenCalled();
+    await expectSignedInNotice('비밀번호를 바꿨어요', '/quote/new', router);
     expect(useSessionStore.getState().status).toBe('authenticated');
   });
 

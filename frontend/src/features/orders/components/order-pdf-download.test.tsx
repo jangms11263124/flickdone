@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/lib/api';
 import { apiError, countCalls, fakeBackend } from '@/lib/api/test-backend';
+import { expectPdfRetryAfterOffline } from '@/features/quotes/components/pdf-download.fixtures';
 import { OrderPdfDownload } from './order-pdf-download';
 
 const { saveFile } = vi.hoisted(() => ({ saveFile: vi.fn() }));
@@ -123,17 +124,13 @@ describe('OrderPdfDownload', () => {
     render(<OrderPdfDownload orderNo={ORDER_NO} />);
     fireEvent.click(pdfButton());
 
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain(
-      '주문서 PDF를 받지 못했어요. 잠시 후 다시 받아주세요.',
-    );
-    // 두 문장은 줄을 바꾸고, 같은 일을 하는 버튼(위 PDF 받기)을 또 두지 않는다
-    expect(alert.querySelectorAll('br')).toHaveLength(1);
-    expect(screen.getAllByRole('button')).toHaveLength(1);
-
-    fail = false;
-    fireEvent.click(pdfButton());
-    await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
-    expect(screen.queryByRole('alert')).toBeNull();
+    await expectPdfRetryAfterOffline({
+      message: '주문서 PDF를 받지 못했어요. 잠시 후 다시 받아주세요.',
+      button: pdfButton,
+      recover: () => {
+        fail = false;
+      },
+      saveFile,
+    });
   });
 });
