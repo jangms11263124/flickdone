@@ -131,7 +131,9 @@ export function ExhibitDonationDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-3">
-          <div role="status">
+          <div // NOSONAR: 시각장애 관람객용 VoiceOver(iOS Safari)에서 <output>이 role=status와 다르게 읽힐 수 있어 검증된 role=status 유지
+            role="status"
+          >
             <EstimateStatus estimate={estimate} failed={failed} />
           </div>
           {(failed || estimate?.status === 'PREPARING') && (

@@ -233,7 +233,10 @@ export function ExhibitGuide({
         </>
       )}
       {/* 처음부터 있는 영역에서 글만 바꿔야 읽는다 (docs/ui-rules.md 10.4) */}
-      <p role="status" className="sr-only">
+      <p // NOSONAR: 시각장애 관람객용 VoiceOver(iOS Safari)에서 <output>이 role=status와 다르게 읽힐 수 있어 검증된 role=status 유지
+        role="status"
+        className="sr-only"
+      >
         {statusText(lookup)}
       </p>
       {notice && (

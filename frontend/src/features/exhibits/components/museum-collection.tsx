@@ -97,7 +97,7 @@ export function MuseumCollection() {
           마음에 닿는 작품을 골라 원화와 촉각 모델을 감상해보세요.
         </p>
       </div>
-      <p
+      <p // NOSONAR: 시각장애 관람객용 VoiceOver(iOS Safari)에서 <output>이 role=status와 다르게 읽힐 수 있어 검증된 role=status 유지
         role="status"
         className={
           state.status === 'loading' ? 'py-8 text-muted-foreground' : 'sr-only'

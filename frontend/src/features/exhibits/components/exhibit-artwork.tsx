@@ -14,7 +14,13 @@ const ModelViewer = dynamic(
     ),
   {
     ssr: false,
-    loading: () => <p role="status">3D 감상을 준비하고 있어요.</p>,
+    loading: () => (
+      <p // NOSONAR: 시각장애 관람객용 VoiceOver(iOS Safari)에서 <output>이 role=status와 다르게 읽힐 수 있어 검증된 role=status 유지
+        role="status"
+      >
+        3D 감상을 준비하고 있어요.
+      </p>
+    ),
   },
 );
 
