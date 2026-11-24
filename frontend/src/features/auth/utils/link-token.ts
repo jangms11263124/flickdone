@@ -1,7 +1,10 @@
 /**
  * 메일 링크(비밀번호 재설정 · 초대 수락)의 token을 주소 대신 이 탭에 둔다.
- * 주소의 `?token=`은 처음 읽을 때 빼므로(useLinkToken) 새로고침하면 여기서 다시 읽는다. 탭을 닫으면 사라진다.
- * 저장소를 못 쓰면(사생활 보호 모드 등) 이 탭 메모리에만 두어, 새로고침하면 메일 링크를 다시 눌러야 한다
+ * - 이 문서(페이지를 연 뒤 닫거나 새로고침하기 전까지)에서 받은 token은 메모리에 둔다. 주소에서 token을 뺀 뒤에도 화면이 이어진다
+ * - 새로고침에 대비해 탭 저장소에도 적는다. 같은 화면을 새로고침했을 때만 되살리고(reloadedHere),
+ *   주소창에 쳐서 새로 들어온 진입이면 쓰지 않고 지운다(dropStaleLinkToken). 공용 PC에서 앞사람이 링크를 연 탭으로
+ *   다음 사람이 그 계정 비밀번호를 바꾸지 않게 한다
+ * 저장소를 못 쓰면(사생활 보호 모드 등) 메모리에만 있어, 새로고침하면 메일 링크를 다시 눌러야 한다
  */
 export type LinkTokenName =
   'password-reset' | 'backoffice-password-reset' | 'accept-invite';
@@ -16,27 +19,61 @@ export function subscribeLinkToken(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** 이 탭에 둔 token. 없으면 null */
-export function readLinkToken(name: LinkTokenName): string | null {
-  let kept: string | null = null;
+/** 이 문서에서 받은 token. 없고 restore(같은 화면 새로고침)면 탭 저장소에 적어 둔 것. 없으면 null */
+export function readLinkToken(
+  name: LinkTokenName,
+  restore: boolean,
+): string | null {
+  const held = memory.get(name);
+  if (held) return held;
+  if (!restore) return null;
   try {
-    kept = globalThis.sessionStorage.getItem(storageKey(name));
+    return globalThis.sessionStorage.getItem(storageKey(name));
   } catch {
-    // 아래 메모리를 본다
+    return null;
   }
-  return kept ?? memory.get(name) ?? null;
 }
 
-/** token을 두거나(token) 잊는다(null). 메모리는 저장소에 적지 못했을 때만 쓴다 */
+/** token을 두거나(token) 잊는다(null) */
 export function keepLinkToken(name: LinkTokenName, token: string | null) {
-  memory.delete(name);
+  if (token) memory.set(name, token);
+  else memory.delete(name);
   try {
     if (token) globalThis.sessionStorage.setItem(storageKey(name), token);
     else globalThis.sessionStorage.removeItem(storageKey(name));
   } catch {
-    if (token) memory.set(name, token);
+    // 메모리에만 둔다
   }
   for (const listener of listeners) listener();
+}
+
+/** 이 문서에서 받지 않은 token(앞 문서가 적어 둔 것)을 탭 저장소에서 지운다. 새로 들어온 진입에서 부른다 */
+export function dropStaleLinkToken(name: LinkTokenName) {
+  if (memory.has(name)) return;
+  try {
+    globalThis.sessionStorage.removeItem(storageKey(name));
+  } catch {
+    // 지울 것이 없다
+  }
+}
+
+/**
+ * 이 화면을 새로고침으로 다시 열었는지: 이 문서를 연 방식이 새로고침이고 그때 주소가 지금 화면과 같다.
+ * 주소창에 쳐서 새로 들어왔거나, 다른 화면을 새로고침한 뒤 앱 안에서 옮겨 왔으면 아니다.
+ * 알 수 없으면(navigation 항목이 없는 브라우저 · 시험 환경) 아니라고 본다(앞 문서의 token을 쓰지 않는 쪽)
+ */
+export function reloadedHere(): boolean {
+  try {
+    const [entry] = globalThis.performance.getEntriesByType(
+      'navigation',
+    ) as PerformanceNavigationTiming[];
+    return (
+      entry?.type === 'reload' &&
+      new URL(entry.name).pathname === globalThis.location.pathname
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**

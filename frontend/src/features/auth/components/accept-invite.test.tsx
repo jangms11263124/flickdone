@@ -16,11 +16,21 @@ function visit(path: string) {
   globalThis.history.replaceState(null, '', path);
 }
 
+/** 이 문서를 연 방식과 그때 주소(브라우저의 navigation 항목). 주지 않으면 시험 환경 그대로(항목 없음 → 새로고침 아님) */
+function openedBy(type: 'reload' | 'navigate', path: string) {
+  vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
+    { type, name: new URL(path, globalThis.location.href).href },
+  ] as unknown as PerformanceEntryList);
+}
+
 const formHeading = () =>
   screen.queryByRole('heading', { name: '비밀번호 설정' });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  // 화면을 떠나며 예약한 잊기(다음 차례)가 돌아, 다음 시험이 이 문서에서 받은 token을 물려받지 않게
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  vi.restoreAllMocks();
   sessionStorage.clear();
   visit('/');
 });
@@ -60,11 +70,25 @@ describe('AcceptInvite', () => {
     expect(formHeading()).toBeTruthy();
   });
 
-  it('새로고침해 주소에 token이 없어도 이 탭에 둔 token으로 같은 화면을 보인다', () => {
+  it('같은 화면을 새로고침해 주소에 token이 없어도 이 탭에 둔 token으로 같은 화면을 이어 간다', () => {
     sessionStorage.setItem(KEPT, 'mail-token');
     visit('/accept-invite');
+    openedBy('reload', '/accept-invite');
     render(<AcceptInvite />);
 
     expect(formHeading()).toBeTruthy();
+  });
+
+  it('앞사람이 초대 링크를 연 탭에 주소창으로 새로 들어오면 앞사람 token을 쓰지 않고 지운다', async () => {
+    sessionStorage.setItem(KEPT, 'previous-token');
+    visit('/accept-invite');
+    openedBy('navigate', '/accept-invite');
+    render(<AcceptInvite />);
+
+    expect(formHeading()).toBeNull();
+    expect(
+      screen.getByRole('heading', { name: '초대 링크를 쓸 수 없어요' }),
+    ).toBeTruthy();
+    await waitFor(() => expect(sessionStorage.getItem(KEPT)).toBeNull());
   });
 });

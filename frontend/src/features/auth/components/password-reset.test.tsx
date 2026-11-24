@@ -25,13 +25,23 @@ function visit(path: string) {
   globalThis.history.replaceState(null, '', path);
 }
 
+/** 이 문서를 연 방식과 그때 주소(브라우저의 navigation 항목). 주지 않으면 시험 환경 그대로(항목 없음 → 새로고침 아님) */
+function openedBy(type: 'reload' | 'navigate', path: string) {
+  vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
+    { type, name: new URL(path, globalThis.location.href).href },
+  ] as unknown as PerformanceEntryList);
+}
+
 const changeHeading = () =>
   screen.queryByRole('heading', { name: '새 비밀번호를 정해주세요' });
 const requestHeading = () =>
   screen.queryByRole('heading', { name: '비밀번호 찾기' });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  // 화면을 떠나며 예약한 잊기(다음 차례)가 돌아, 다음 시험이 이 문서에서 받은 token을 물려받지 않게
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   sessionStorage.clear();
   visit('/');
@@ -108,12 +118,43 @@ describe('PasswordReset: token을 주소에 남기지 않음 (공용 PC)', () =>
     expect(changeHeading()).toBeTruthy();
   });
 
-  it('새로고침해 주소에 token이 없어도 이 탭에 둔 token으로 같은 화면을 보인다', () => {
+  it('같은 화면을 새로고침해 주소에 token이 없어도 이 탭에 둔 token으로 같은 화면을 이어 간다', () => {
     sessionStorage.setItem(KEPT, 'mail-token');
     visit('/password-reset');
+    openedBy('reload', '/password-reset');
     render(<PasswordReset />);
 
     expect(changeHeading()).toBeTruthy();
+    expect(sessionStorage.getItem(KEPT)).toBe('mail-token');
+  });
+
+  it('앞사람이 링크를 연 탭에 주소창으로 새로 들어오면 앞사람 token을 쓰지 않고 지운 뒤 메일 요청 화면이다', async () => {
+    sessionStorage.setItem(KEPT, 'previous-token');
+    visit('/password-reset');
+    openedBy('navigate', '/password-reset');
+    render(<PasswordReset />);
+
+    expect(requestHeading()).toBeTruthy();
+    expect(changeHeading()).toBeNull();
+    await waitFor(() => expect(sessionStorage.getItem(KEPT)).toBeNull());
+  });
+
+  it('다른 화면을 새로고침한 뒤 앱 안에서 옮겨 왔으면 앞에서 둔 token을 쓰지 않는다', () => {
+    sessionStorage.setItem(KEPT, 'previous-token');
+    visit('/password-reset');
+    openedBy('reload', '/login');
+    render(<PasswordReset />);
+
+    expect(requestHeading()).toBeTruthy();
+  });
+
+  it('새로고침인지 알 수 없으면(navigation 항목 없음) 앞에서 둔 token을 쓰지 않는다', () => {
+    sessionStorage.setItem(KEPT, 'previous-token');
+    visit('/password-reset');
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([]);
+    render(<PasswordReset />);
+
+    expect(requestHeading()).toBeTruthy();
   });
 
   it('다른 화면으로 떠나면 token을 잊어, 나중에 다시 열면 메일 요청 화면이다', async () => {
