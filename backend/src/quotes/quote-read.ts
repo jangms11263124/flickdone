@@ -342,11 +342,12 @@ export async function readRevisionDetail(
     createdAt: revision.createdAt.toISOString(),
     requestedDueDate: dateOnly(revision.requestedDueDate),
     currency: 'KRW',
-    items: items.map((item, index) =>
-      matches
-        ? { ...item, ragMatches: matches.get(itemIds[index]!) ?? [] }
-        : item,
-    ),
+    items: items.map((item, index) => {
+      if (!matches) return item;
+      const itemId = itemIds[index];
+      const ragMatches = itemId === undefined ? undefined : matches.get(itemId);
+      return { ...item, ragMatches: ragMatches ?? [] };
+    }),
     summary,
   };
 }

@@ -408,9 +408,14 @@ export class MasterModeService
 
   /** 취소·다른 처리로 바뀌지 않은 같은 실행일 때만 */
   private stillRunning(job: ModelJob) {
+    // 실행 중인 작업에는 시도 id가 있다. 없으면 같은 실행으로 볼 수 없어 어느 행과도 맞지 않게 한다(= NULL 비교와 같음)
+    const sameAttempt =
+      job.attemptId === null
+        ? sql`false`
+        : eq(modelJobs.attemptId, job.attemptId);
     return and(
       eq(modelJobs.id, job.id),
-      eq(modelJobs.attemptId, job.attemptId!),
+      sameAttempt,
       inArray(modelJobs.status, ['GPU_RUNNING', 'CPU_RUNNING']),
     );
   }
