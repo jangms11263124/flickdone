@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import styles from './exhibit-qr-card.module.css';
 
 const subscribeNever = () => () => {};
-const browserOrigin = () => window.location.origin;
+const browserOrigin = () => globalThis.location.origin;
 const serverOrigin = () => '';
 
 /** 공개 작품 주소만 담는다. 검색 조건·해시·파일의 서명 URL은 QR에 포함하지 않는다. */
@@ -35,7 +35,7 @@ export function ExhibitQrCard({
         <Button
           variant="secondary"
           disabled={!url}
-          onClick={() => window.print()}
+          onClick={() => globalThis.print()}
         >
           <Printer aria-hidden="true" className="size-4" />
           출력하기
@@ -58,9 +58,9 @@ export function ExhibitQrCard({
             className="max-w-full justify-self-center"
           />
         ) : (
-          <p role="status" className="text-label text-muted-foreground">
+          <output className="block text-label text-muted-foreground">
             QR 코드를 준비하고 있어요.
-          </p>
+          </output>
         )}
         <div className="grid min-w-0 gap-2">
           <p className="text-label text-muted-foreground">{number}번 작품</p>

@@ -110,7 +110,7 @@ export function MuseumGuide({
   }, [playBlocked]);
   const playNow = () => {
     // 덮개는 성공해도 실패해도 사라지므로 포커스를 플레이어로 옮긴다 (docs/ui-rules.md 포커스)
-    void audio.current
+    audio.current
       ?.play()
       .catch(showPlayFailure)
       .finally(() => audio.current?.focus());
@@ -120,9 +120,7 @@ export function MuseumGuide({
     <div className="mx-auto grid w-full gap-6 py-8 md:py-12">
       <h1 className="text-page font-bold">작품 감상</h1>
       {/* 처음부터 있는 영역에서 글만 바꿔야 읽는다 (docs/ui-rules.md 10.4) */}
-      <p role="status" className="sr-only">
-        {statusText(lookup)}
-      </p>
+      <output className="block sr-only">{statusText(lookup)}</output>
       {playBlocked && exhibit && (
         // 화면 전체가 누를 곳: 어디를 눌러도 그 자리에서 play()를 불러야 아이폰도 허용한다
         <button
@@ -146,7 +144,11 @@ export function MuseumGuide({
           >
             {lookup.message}
           </p>
-          <Button onClick={() => void load(initialNumber)}>
+          <Button
+            onClick={() => {
+              load(initialNumber);
+            }}
+          >
             다시 불러오기
           </Button>
         </div>
@@ -179,7 +181,7 @@ export function MuseumGuide({
                 onPlay={() => setPlayBlocked(false)}
                 onError={() => {
                   if (refreshed.current) showPlayFailure();
-                  else void load(exhibit.number, true);
+                  else load(exhibit.number, true);
                 }}
               />
               {playFailed && (

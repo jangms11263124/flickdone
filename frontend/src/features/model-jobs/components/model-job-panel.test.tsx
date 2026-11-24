@@ -65,7 +65,7 @@ describe('ModelJobPanel', () => {
 
     // 카드의 그만 만들기는 테두리 버튼이고, 누르면 확인 창만 연다
     const stop = screen.getByRole('button', { name: '그만 만들기' });
-    expect(stop.getAttribute('data-variant')).toBe('secondary');
+    expect(stop.dataset.variant).toBe('secondary');
     fireEvent.click(stop);
     expect(onCancel).not.toHaveBeenCalled();
     const dialog = within(screen.getByRole('dialog'));
@@ -91,11 +91,9 @@ describe('ModelJobPanel', () => {
     const keep = dialog.getByRole('button', { name: '계속 만들기' });
     await waitFor(() => expect(document.activeElement).toBe(keep));
     // 확인 창은 테두리 없는 글자 버튼 (docs/ui-rules.md 2.11, S15P31D110-380)
-    expect(keep.getAttribute('data-variant')).toBe('quiet');
+    expect(keep.dataset.variant).toBe('quiet');
     expect(
-      dialog
-        .getByRole('button', { name: '그만 만들기' })
-        .getAttribute('data-variant'),
+      dialog.getByRole('button', { name: '그만 만들기' }).dataset.variant,
     ).toBe('quiet-danger');
 
     fireEvent.click(keep);
@@ -260,7 +258,7 @@ describe('ModelJobPanel', () => {
     ).toContain('text-center');
     expect(screen.getByText('다시 만들어주세요.')).toBeTruthy();
     const retry = screen.getByRole('button', { name: '다시 만들기' });
-    expect(retry.getAttribute('data-variant')).toBe('secondary');
+    expect(retry.dataset.variant).toBe('secondary');
     expect(screen.queryByRole('button', { name: '글 고치기' })).toBeNull();
     fireEvent.click(retry);
     expect(onRetry).toHaveBeenCalledTimes(1);
@@ -336,7 +334,7 @@ describe('ModelJobPanel', () => {
     );
 
     const values = screen.getByRole('button', { name: '수치 고치기' });
-    expect(values.getAttribute('data-variant')).toBe('secondary');
+    expect(values.dataset.variant).toBe('secondary');
     expect(screen.getByText('크기를 줄여주세요.')).toBeTruthy();
     fireEvent.click(values);
     expect(onEditValues).toHaveBeenCalledTimes(1);

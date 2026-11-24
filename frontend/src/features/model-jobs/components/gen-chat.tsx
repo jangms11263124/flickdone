@@ -4,11 +4,11 @@ import { Fragment } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { ChatBubble, ChatCard } from '@/components/chat/chat-message';
 import { Sentences } from '@/components/ui/sentences';
-import type { TextToModel } from '../hooks/use-text-to-model';
+import type { TextToModel, TextToModelStep } from '../hooks/use-text-to-model';
 import { isConditionText } from '../utils/job-messages';
 import { sentTexts } from '../utils/sent-texts';
 import { jobPhase } from '../utils/job-progress';
-import { versionName } from '../utils/model-versions';
+import { versionName, type ModelVersion } from '../utils/model-versions';
 import { jobSpecLine } from '../utils/plan-draft';
 import { ConfirmedSummary } from './confirmed-summary';
 import { GenConfirm } from './gen-confirm';
@@ -24,6 +24,30 @@ type Proceed = {
   error: string | null;
   inFooter?: boolean;
 };
+
+/**
+ * 아직 결과 카드가 없는 지금 차례의 글.
+ * - finished: 다 만들어 모양 목록에 들어간 작업이라 그 글은 결과 카드 위에 이미 있다
+ * - held: 조건 글을 화면이 들고 있어 여기서는 그리지 않는다
+ * - pendingTexts: 덧붙여 다시 해석한 글도 보낸 차례대로 말풍선을 나눈다 (sentTexts)
+ */
+function pendingTurn(
+  state: TextToModelStep,
+  versions: readonly ModelVersion[],
+  heldConditions: boolean,
+) {
+  const finished =
+    state.step === 'job' && versions.some((v) => v.job.jobId === state.jobId);
+  const held =
+    heldConditions &&
+    state.step === 'reply' &&
+    isConditionText(state.interpretation);
+  const pendingTexts =
+    state.step !== 'idle' && !finished && !held && state.text
+      ? sentTexts(state.text, state.parts)
+      : [];
+  return { finished, held, pendingTexts };
+}
 
 /**
  * 02 AI 대화 탭의 말로 만들기 대화 (와이어프레임 GenConfirm · GenResult 오른쪽, S15P31D110-236).
@@ -57,18 +81,11 @@ export function GenChat({
   const phase = job ? jobPhase(job) : null;
   const making = phase === 'queued' || phase === 'running';
   const subjectKo = versions[0]?.interpretation?.subjectKo;
-  // 다 만들어 모양 목록에 들어간 작업의 글은 결과 카드 위에 이미 있다
-  const finished =
-    state.step === 'job' && versions.some((v) => v.job.jobId === state.jobId);
-  const held =
-    heldConditions &&
-    state.step === 'reply' &&
-    isConditionText(state.interpretation);
-  // 덧붙여 다시 해석한 글도 보낸 차례대로 말풍선을 나눈다 (sentTexts)
-  const pendingTexts =
-    state.step !== 'idle' && !finished && !held && state.text
-      ? sentTexts(state.text, state.parts)
-      : [];
+  const { finished, held, pendingTexts } = pendingTurn(
+    state,
+    versions,
+    heldConditions,
+  );
   const interpretation =
     'interpretation' in state ? state.interpretation : undefined;
 

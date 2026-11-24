@@ -66,9 +66,9 @@ describe('GenStage (5차 QA 6번)', () => {
     async (status) => {
       render(<GenStage flow={flowOf(status, [first, shape])} />);
       // QA7에서 모양 고르기는 제거했다. 실패·중단 뒤에도 고른 수정 모양의 뷰어와 비교 동작은 유지한다
-      expect(
-        (await screen.findByTestId('viewer')).getAttribute('data-model-key'),
-      ).toBe('mjb_2');
+      expect((await screen.findByTestId('viewer')).dataset.modelKey).toBe(
+        'mjb_2',
+      );
       expect(
         screen.getByRole('button', { name: '누르고 있으면 처음 모양' }),
       ).toBeTruthy();

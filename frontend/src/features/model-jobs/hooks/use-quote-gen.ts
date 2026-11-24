@@ -90,8 +90,8 @@ export function useStartGen({
     let fileId: string | null = null;
     try {
       ({ fileId } = await acceptModelJob(jobId, fileName));
-    } catch (caught) {
-      setError(acceptErrorMessage(caught, 'accept'));
+    } catch (error_) {
+      setError(acceptErrorMessage(error_, 'accept'));
     } finally {
       busy.current = false;
       setAccepting(false);

@@ -8,11 +8,11 @@ export function ExhibitImage({
   url,
   title,
   onError,
-}: {
+}: Readonly<{
   url: string | null;
   title: string;
   onError?: () => void;
-}) {
+}>) {
   const [failed, setFailed] = useState(false);
   return (
     <div className="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-stage bg-stage">

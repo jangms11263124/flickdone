@@ -15,7 +15,7 @@ import {
 import type { LengthUnit } from '@/features/files/utils/model-file';
 import { ModelViewer } from '@/features/model-viewer/components/model-viewer';
 import type { TextToModel } from '../hooks/use-text-to-model';
-import { jobPhase } from '../utils/job-progress';
+import { jobPhase, type JobPhase } from '../utils/job-progress';
 import { GenConfirmStage } from './gen-confirm';
 import { GenResultStage } from './gen-result-stage';
 import type { ModelViewerProps } from './model-viewer-slot';
@@ -41,6 +41,37 @@ export function renderJobViewer(props: ModelViewerProps): ReactNode {
       // 넓은 화면은 고정 높이(384px) 대신 자리 높이를 채운다 (4차 QA 1번)
       fillDesktop
     />
+  );
+}
+
+/** 접수한 작업의 미리보기 칸: 실패 · 그만둠이면 한 줄, 기다리거나 만드는 중이면 도형 로딩과 한 줄 */
+function jobBody(phase: JobPhase | null, stopped: boolean): ReactNode {
+  if (stopped) {
+    return (
+      <div className="grid justify-items-center gap-1.5 px-4 py-10 text-center">
+        <p className="text-title font-semibold">
+          {phase === 'failed' ? '모양을 만들지 못했어요' : '그만 만들었어요'}
+        </p>
+        <p className="text-label text-muted-foreground">
+          AI 대화에서 다시 만들 수 있어요
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="grid justify-items-center gap-4 px-4 py-10 text-center">
+      <ShapeLoader />
+      <div className="grid gap-1.5">
+        <p className="text-title font-semibold">
+          {phase === 'queued'
+            ? '만들 차례를 기다리고 있어요'
+            : '모양을 만들고 있어요'}
+        </p>
+        <p className="text-label text-muted-foreground">
+          그동안 다른 파일을 올리거나 둘러봐도 돼요
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -73,30 +104,7 @@ export function GenStage({
     phase !== 'succeeded' &&
     !(stopped && versions.length > 0)
   ) {
-    body = stopped ? (
-      <div className="grid justify-items-center gap-1.5 px-4 py-10 text-center">
-        <p className="text-title font-semibold">
-          {phase === 'failed' ? '모양을 만들지 못했어요' : '그만 만들었어요'}
-        </p>
-        <p className="text-label text-muted-foreground">
-          AI 대화에서 다시 만들 수 있어요
-        </p>
-      </div>
-    ) : (
-      <div className="grid justify-items-center gap-4 px-4 py-10 text-center">
-        <ShapeLoader />
-        <div className="grid gap-1.5">
-          <p className="text-title font-semibold">
-            {phase === 'queued'
-              ? '만들 차례를 기다리고 있어요'
-              : '모양을 만들고 있어요'}
-          </p>
-          <p className="text-label text-muted-foreground">
-            그동안 다른 파일을 올리거나 둘러봐도 돼요
-          </p>
-        </div>
-      </div>
-    );
+    body = jobBody(phase, stopped);
   } else if (versions.length > 0) {
     return (
       <GenResultStage

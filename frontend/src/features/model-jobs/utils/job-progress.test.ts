@@ -55,7 +55,7 @@ describe('jobSteps', () => {
   });
 
   it('기다리는 동안은 모두 남은 단계, 실행 단계(stage)에 맞춰 앞은 끝냄 · 지금은 하는 중', () => {
-    expect(states(modelJob())).toEqual(Array(6).fill('pending'));
+    expect(states(modelJob())).toEqual(new Array(6).fill('pending'));
     expect(
       states(modelJob({ status: 'GPU_RUNNING', stage: 'BUILDING_3D' })),
     ).toEqual(['done', 'done', 'current', 'pending', 'pending', 'pending']);
@@ -63,7 +63,7 @@ describe('jobSteps', () => {
       states(modelJob({ status: 'CPU_RUNNING', stage: 'APPLYING_OPERATIONS' })),
     ).toEqual(['done', 'done', 'done', 'done', 'current', 'pending']);
     expect(states(modelJob({ status: 'SUCCEEDED' }))).toEqual(
-      Array(6).fill('done'),
+      new Array(6).fill('done'),
     );
   });
 

@@ -69,7 +69,7 @@ export function ValueRow({
 }>) {
   const labelId = useId();
   return (
-    <div role="group" aria-labelledby={labelId} className="grid gap-1">
+    <fieldset aria-labelledby={labelId} className="grid min-w-0 gap-1">
       <span id={labelId} className="text-caption text-muted-foreground">
         {label}
       </span>
@@ -79,6 +79,6 @@ export function ValueRow({
           {error.message}
         </p>
       ))}
-    </div>
+    </fieldset>
   );
 }

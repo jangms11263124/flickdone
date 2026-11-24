@@ -11,7 +11,11 @@ import { refocusWithin } from '@/lib/focus';
 import { RetryAlert } from '@/features/quotes/components/retry-alert';
 import type { ModelJob, ModelJobFailure } from '../api/model-jobs-api';
 import { canEditValues } from '../utils/job-messages';
-import { jobAnnouncement, jobPhase } from '../utils/job-progress';
+import {
+  jobAnnouncement,
+  jobPhase,
+  type JobPhase,
+} from '../utils/job-progress';
 import { GenFailure } from './gen-failure';
 import { GenProgress } from './gen-progress';
 import { GenQueue } from './gen-queue';
@@ -40,6 +44,74 @@ function useNow(active: boolean) {
     };
   }, [active]);
   return now;
+}
+
+/** 단계마다 카드 본문: 불러오는 중 · 차례 기다리기 · 만드는 중 · 실패 · 다 만든 결과(children). 그만둔 작업은 비운다 */
+function phaseBody({
+  job,
+  phase,
+  loadError,
+  now,
+  conceptImageUrl,
+  onCancel,
+  cancelError,
+  onRetry,
+  retrying,
+  retryError,
+  onEditValues,
+  children,
+}: Readonly<{
+  job: ModelJob | null;
+  phase: JobPhase | null;
+  loadError: string | null;
+  now: number;
+  conceptImageUrl?: string | null;
+  onCancel: () => void;
+  cancelError: string | null;
+  onRetry: () => void;
+  retrying: boolean;
+  retryError: string | null;
+  onEditValues?: () => void;
+  children?: ReactNode;
+}>): ReactNode {
+  if (!job) {
+    return (
+      !loadError && (
+        <p className="py-10 text-center text-label text-muted-foreground">
+          진행 상황을 불러오는 중이에요
+        </p>
+      )
+    );
+  }
+  if (phase === 'queued') {
+    return <GenQueue job={job} onCancel={onCancel} cancelError={cancelError} />;
+  }
+  if (phase === 'running') {
+    return (
+      <GenProgress
+        job={job}
+        now={now}
+        conceptImageUrl={conceptImageUrl}
+        onCancel={onCancel}
+        cancelError={cancelError}
+      />
+    );
+  }
+  if (phase === 'failed') {
+    const failure = job.failure ?? UNKNOWN_FAILURE;
+    return (
+      <GenFailure
+        failure={failure}
+        job={job}
+        onRetry={onRetry}
+        retrying={retrying}
+        retryError={retryError}
+        onEditValues={canEditValues(failure, job) ? onEditValues : undefined}
+      />
+    );
+  }
+  if (phase === 'succeeded') return children;
+  return null;
 }
 
 /**
@@ -97,46 +169,26 @@ export function ModelJobPanel({
   if (confirming && stopPhase === null && !canceling) setConfirming(false);
   const askStop = () => setConfirming(true);
 
-  let body: ReactNode = null;
-  if (!job) {
-    body = !loadError && (
-      <p className="py-10 text-center text-label text-muted-foreground">
-        진행 상황을 불러오는 중이에요
-      </p>
-    );
-  } else if (phase === 'queued') {
-    body = <GenQueue job={job} onCancel={askStop} cancelError={cancelError} />;
-  } else if (phase === 'running') {
-    body = (
-      <GenProgress
-        job={job}
-        now={now}
-        conceptImageUrl={conceptImageUrl}
-        onCancel={askStop}
-        cancelError={cancelError}
-      />
-    );
-  } else if (phase === 'failed') {
-    const failure = job.failure ?? UNKNOWN_FAILURE;
-    body = (
-      <GenFailure
-        failure={failure}
-        job={job}
-        onRetry={onRetry}
-        retrying={retrying}
-        retryError={retryError}
-        onEditValues={canEditValues(failure, job) ? onEditValues : undefined}
-      />
-    );
-  } else if (phase === 'succeeded') {
-    body = children;
-  }
+  const body = phaseBody({
+    job,
+    phase,
+    loadError,
+    now,
+    conceptImageUrl,
+    onCancel: askStop,
+    cancelError,
+    onRetry,
+    retrying,
+    retryError,
+    onEditValues,
+    children,
+  });
 
   return (
     <div ref={rootRef} className="grid gap-4">
-      <p role="status" className="sr-only">
+      <output className="block sr-only">
         {job ? jobAnnouncement(job) : ''}
-      </p>
+      </output>
       {/* 다시 할 수 있는 오류: 빨간 상자 없이 빨간 문구와 옆 옅은 파란 작은 버튼 (docs/ui-rules.md 2.3) */}
       {loadError && (
         <div className="mx-auto w-full max-w-md">

@@ -140,6 +140,42 @@ function outcomeUnknown(error: unknown) {
 }
 
 /**
+ * 놓친 접수로 되찾은 작업의 맥락. 이 화면이 보낸 작업이면 보낸 글 · 해석(next)을 이어 붙이고,
+ * 다른 작업이면 그 작업만(고친 모양이면 바탕 모양과) 보인다
+ */
+function recoveredContext(
+  active: ModelJob,
+  sent: ReadonlySet<string>,
+  next: JobContext,
+  baseContext: (job: ModelJob) => JobContext,
+): JobContext {
+  return sent.has(signature(active.plan, active)) ? next : baseContext(active);
+}
+
+/** 보낼 글이 비었거나 너무 길거나 대화가 너무 길면 입력창에 보일 문구, 보낼 수 있으면 null */
+function partsError(parts: readonly string[]): string | null {
+  if (
+    parts.some((part) => !part.trim() || part.trim().length > MAX_MODEL_TEXT)
+  ) {
+    return '한 번에 500자까지 보내주세요.';
+  }
+  if (parts.length > MAX_MODEL_MESSAGES) {
+    return '대화가 길어졌어요. 새로 시작해 주세요.';
+  }
+  return null;
+}
+
+/** 해석 요청 글: 마지막에 보낸 글과, 덧붙여 보냈으면 그 앞의 글들 */
+function interpretRequest(text: string, parts: readonly string[]) {
+  return {
+    text: parts.at(-1)?.trim() ?? text.trim(),
+    ...(parts.length > 1 && {
+      previousTexts: parts.slice(0, -1).map((part) => part.trim()),
+    }),
+  };
+}
+
+/**
  * 실패한 작업을 같은 계획으로 다시 접수하는 본문 (계약 7.2 retryable: 새 작업, 새 키).
  * 고친 모양의 원본 작업은 조회 응답에 없을 수 있어(BE 요청 제안) 바탕 모양의 작업으로 채운다
  */
@@ -302,8 +338,10 @@ export function useTextToModel({
       if (outcomeUnknown(error)) {
         const active = await fetchActiveModelJob().catch(() => null);
         if (active) {
-          const ours = sent.current.has(signature(active.plan, active));
-          return enter(active, ours ? next : baseContext(active));
+          return enter(
+            active,
+            recoveredContext(active, sent.current, next, baseContext),
+          );
         }
       }
       // 받은 해석과 맞지 않으면(S15P31D110-258) 확인 카드 값을 고치거나 다시 만들어도 풀리지 않는다.
@@ -343,14 +381,9 @@ export function useTextToModel({
     parts: readonly string[] = [text],
   ): Promise<boolean> => {
     if (busy.current.interpreting) return false;
-    if (
-      parts.some((part) => !part.trim() || part.trim().length > MAX_MODEL_TEXT)
-    ) {
-      setInterpretError('한 번에 500자까지 보내주세요.');
-      return false;
-    }
-    if (parts.length > MAX_MODEL_MESSAGES) {
-      setInterpretError('대화가 길어졌어요. 새로 시작해 주세요.');
+    const invalid = partsError(parts);
+    if (invalid) {
+      setInterpretError(invalid);
       return false;
     }
     // 만드는 동안 해석으로 넘어가면 그 작업을 더는 따라가지 않는다(다 만들어도 모양 목록에 붙지 않음)
@@ -371,12 +404,7 @@ export function useTextToModel({
     setCreateError(null);
     sent.current.clear();
     try {
-      const request = {
-        text: parts[parts.length - 1]?.trim() ?? text.trim(),
-        ...(parts.length > 1 && {
-          previousTexts: parts.slice(0, -1).map((part) => part.trim()),
-        }),
-      };
+      const request = interpretRequest(text, parts);
       const interpretation = await interpretModelText(
         source
           ? { ...request, sourceFileId: null, sourceJobId: source.job.jobId }

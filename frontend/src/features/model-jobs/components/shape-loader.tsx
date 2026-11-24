@@ -18,8 +18,10 @@ export function ShapeLoader({ className }: Readonly<{ className?: string }>) {
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
 
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const compact = window.matchMedia('(max-width: 767px), (pointer: coarse)');
+    const motion = globalThis.matchMedia('(prefers-reduced-motion: reduce)');
+    const compact = globalThis.matchMedia(
+      '(max-width: 767px), (pointer: coarse)',
+    );
     let frame = 0;
     let elapsed = 0;
     let lastTime = 0;

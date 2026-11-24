@@ -123,7 +123,7 @@ export function ExhibitGuide({
     onNumber: (number) => {
       setText(String(number));
       setInputError(null);
-      void load(number);
+      load(number);
     },
     onFailure: (failure) => setNotice(SPEECH_MESSAGE[failure]),
   });
@@ -137,7 +137,7 @@ export function ExhibitGuide({
       return;
     }
     setInputError(null);
-    void load(number);
+    load(number);
   };
 
   const numberField = (
@@ -233,9 +233,7 @@ export function ExhibitGuide({
         </>
       )}
       {/* 처음부터 있는 영역에서 글만 바꿔야 읽는다 (docs/ui-rules.md 10.4) */}
-      <p role="status" className="sr-only">
-        {statusText(lookup)}
-      </p>
+      <output className="block sr-only">{statusText(lookup)}</output>
       {notice && (
         <p
           role="alert"
@@ -278,7 +276,7 @@ export function ExhibitGuide({
                 aria-label={`${exhibit.title} 음성 안내`}
                 onPlay={() => setPlayBlocked(false)}
                 onError={() => {
-                  if (!refreshed.current) void load(exhibit.number, true);
+                  if (!refreshed.current) load(exhibit.number, true);
                 }}
               />
               {playBlocked && (

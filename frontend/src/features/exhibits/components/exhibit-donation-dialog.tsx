@@ -25,8 +25,56 @@ const unavailableMessage = {
   REVIEW_REQUIRED: '제작 가능 여부를 확인한 뒤 기부 금액을 안내할 수 있어요.',
 } as const;
 
+/** 기부 금액 상태 영역의 내용. output 안에는 글 요소만 둘 수 있어 p · div 대신 block span으로 그린다 */
+function EstimateStatus({
+  estimate,
+  failed,
+}: Readonly<{ estimate: ExhibitDonationEstimate | null; failed: boolean }>) {
+  if (estimate?.status === 'READY') {
+    return (
+      <span className="grid gap-1">
+        <span className="block text-label text-muted-foreground">
+          기부 금액
+        </span>
+        <span className="block text-section font-bold tabular-nums">
+          {formatMoney(estimate.amountKrw)}
+        </span>
+        <span className="block text-caption text-muted-foreground">
+          {estimate.materialName}
+          {estimate.finishNames.length > 0 &&
+            ` · ${estimate.finishNames.join(', ')}`}
+          {` · 적층 높이 ${estimate.layerHeightMm}mm · 1개 · 부가세 포함`}
+        </span>
+      </span>
+    );
+  }
+  if (failed) {
+    return (
+      <span className="block text-label text-danger">
+        기부 금액을 불러오지 못했어요. 다시 시도해주세요.
+      </span>
+    );
+  }
+  if (estimate?.status === 'UNAVAILABLE') {
+    return (
+      <span className="block text-label text-muted-foreground">
+        {unavailableMessage[estimate.reason]}
+      </span>
+    );
+  }
+  return (
+    <span className="block text-label text-muted-foreground">
+      {estimate?.status === 'PREPARING'
+        ? '작품 모델을 분석 중이에요. 잠시 후 금액을 다시 불러와주세요.'
+        : '기부 금액을 계산하고 있어요.'}
+    </span>
+  );
+}
+
 /** 실제 견적 엔진의 금액을 조회한다. 확인 버튼은 시안이며 결제·기부 접수는 하지 않는다. */
-export function ExhibitDonationDialog({ number }: { number: number }) {
+export function ExhibitDonationDialog({
+  number,
+}: Readonly<{ number: number }>) {
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<'museum' | 'museum-contrast'>('museum');
   const trigger = useRef<HTMLButtonElement>(null);
@@ -58,9 +106,8 @@ export function ExhibitDonationDialog({ number }: { number: number }) {
     request.current?.abort();
     if (nextOpen) {
       // Dialog는 body에 포털로 열리므로 작품 화면의 전용 테마를 함께 넘긴다.
-      const currentTheme = trigger.current
-        ?.closest('[data-theme]')
-        ?.getAttribute('data-theme');
+      const currentTheme =
+        trigger.current?.closest<HTMLElement>('[data-theme]')?.dataset.theme;
       setTheme(currentTheme === 'museum-contrast' ? currentTheme : 'museum');
       void loadEstimate();
     }
@@ -86,36 +133,9 @@ export function ExhibitDonationDialog({ number }: { number: number }) {
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-3">
-          <div role="status">
-            {estimate?.status === 'READY' ? (
-              <div className="grid gap-1">
-                <p className="text-label text-muted-foreground">기부 금액</p>
-                <p className="text-section font-bold tabular-nums">
-                  {formatMoney(estimate.amountKrw)}
-                </p>
-                <p className="text-caption text-muted-foreground">
-                  {estimate.materialName}
-                  {estimate.finishNames.length > 0 &&
-                    ` · ${estimate.finishNames.join(', ')}`}
-                  {` · 적층 높이 ${estimate.layerHeightMm}mm · 1개 · 부가세 포함`}
-                </p>
-              </div>
-            ) : failed ? (
-              <p className="text-label text-danger">
-                기부 금액을 불러오지 못했어요. 다시 시도해주세요.
-              </p>
-            ) : estimate?.status === 'UNAVAILABLE' ? (
-              <p className="text-label text-muted-foreground">
-                {unavailableMessage[estimate.reason]}
-              </p>
-            ) : (
-              <p className="text-label text-muted-foreground">
-                {estimate?.status === 'PREPARING'
-                  ? '작품 모델을 분석 중이에요. 잠시 후 금액을 다시 불러와주세요.'
-                  : '기부 금액을 계산하고 있어요.'}
-              </p>
-            )}
-          </div>
+          <output className="block">
+            <EstimateStatus estimate={estimate} failed={failed} />
+          </output>
           {(failed || estimate?.status === 'PREPARING') && (
             <Button
               variant="soft"

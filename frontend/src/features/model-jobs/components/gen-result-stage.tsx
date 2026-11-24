@@ -42,7 +42,7 @@ export function GenResultStage({
   /** 아래 치수를 보이는 단위 (모델 칸 아래 mm · inch, 3차 QA 5번) */
   unit?: LengthUnit;
 }>) {
-  const version = versions[selected] ?? versions[versions.length - 1];
+  const version = versions[selected] ?? versions.at(-1);
   const index = version ? versions.indexOf(version) : -1;
   const preview = useModelJobPreview(
     renderViewer ? (version?.job.jobId ?? null) : null,

@@ -117,7 +117,8 @@ export function opLabel(op: ModelJobOperation): string {
     case 'HOLE': {
       const position = holePosition(op);
       const face = FACE_NAME[faceOf(op)];
-      return `구멍 · ${position === '가운데' ? `${face} 가운데` : face}`;
+      const where = position === '가운데' ? `${face} 가운데` : face;
+      return `구멍 · ${where}`;
     }
     case 'RESIZE':
       return `크기 · ${AXIS_NAME[op.axis]}`;

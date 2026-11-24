@@ -37,7 +37,7 @@ describe('genRecord · readGenRecord · writeGenRecord', () => {
       selected: 0,
     });
     writeGenRecord('Q-1', record);
-    expect(readGenRecord('Q-1')).toEqual(JSON.parse(JSON.stringify(record)));
+    expect(readGenRecord('Q-1')).toEqual(structuredClone(record));
     expect(readGenRecord('Q-2')).toBeNull();
   });
 

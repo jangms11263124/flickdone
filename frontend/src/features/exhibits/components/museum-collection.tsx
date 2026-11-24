@@ -17,6 +17,13 @@ type Collection =
   | { status: 'ready'; items: PublicExhibits['items'] }
   | { status: 'error' };
 
+/** 상태 영역에 읽어 줄 한 줄: 불러오는 중 · 작품 수, 오류는 경고 문구가 따로 알린다 */
+function collectionStatus(state: Collection): string {
+  if (state.status === 'loading') return '작품을 불러오고 있어요.';
+  if (state.status === 'ready') return `${state.items.length}개의 작품`;
+  return '';
+}
+
 export function MuseumCollection() {
   const [state, setState] = useState<Collection>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -90,18 +97,15 @@ export function MuseumCollection() {
           마음에 닿는 작품을 골라 원화와 촉각 모델을 감상해보세요.
         </p>
       </div>
-      <p
-        role="status"
+      <output
         className={
-          state.status === 'loading' ? 'py-8 text-muted-foreground' : 'sr-only'
+          state.status === 'loading'
+            ? 'block py-8 text-muted-foreground'
+            : 'block sr-only'
         }
       >
-        {state.status === 'loading'
-          ? '작품을 불러오고 있어요.'
-          : state.status === 'ready'
-            ? `${state.items.length}개의 작품`
-            : ''}
-      </p>
+        {collectionStatus(state)}
+      </output>
       {state.status === 'error' && (
         <div className="grid justify-items-start gap-4 py-8">
           <p role="alert" className="text-danger">
