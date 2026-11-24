@@ -46,13 +46,11 @@ def _witness(points, normals, values, ids, evidence, index):
 
 
 def _refinement(index, mismatch, unresolved):
-    return (
-        "UNRESOLVED"
-        if unresolved[index]
-        else "MISMATCH"
-        if mismatch[index]
-        else "MATCHED"
-    )
+    if unresolved[index]:
+        return "UNRESOLVED"
+    if mismatch[index]:
+        return "MISMATCH"
+    return "MATCHED"
 
 
 class _Candidates:
@@ -350,9 +348,7 @@ def _split_pins(
         "reasonCode": None,
     }
     total["pinSplit"] = split
-    if total["minimumObservedMm"] >= cutoff and (
-        excluded is None or excluded["minimumMm"] >= cutoff
-    ):
+    if _all_above(cutoff, total["minimumObservedMm"], excluded):
         split["state"] = "NOT_NEEDED"
         return
 
@@ -371,14 +367,7 @@ def _split_pins(
         return
     split["classifiedProbeCount"] = splitter.classified
     if splitter.skeleton is not None:
-        # AI 진단(중심선 방식만). 실행마다 달라지는 단계별 시간은 남기지 않는다
-        split["skeleton"] = {
-            "mode": settings.pin_split_mode,
-            "sampleCount": splitter.skeleton.sampled,
-            **splitter.skeleton.stats,
-            "skeletonPinFaceCount": len(splitter.skeleton_faces),
-            "components": dict(splitter.skeleton.reasons),
-        }
+        split["skeleton"] = _skeleton_diagnostics(splitter, settings)
     pins = splitter.pin_faces()
     if not pins:
         split["state"] = "NO_PIN"
@@ -407,6 +396,32 @@ def _split_pins(
         # Every accepted probe is a pin: keep the wall values (no wall to judge).
         split.update(state="ABANDONED", reasonCode="NO_WALL_LEFT")
         return
+    _apply_pin_split(
+        total, split, splitter, pins, accepted, excluded_again, above_excluded
+    )
+    if pin_out is not None:
+        pin_out["splitter"] = splitter
+
+
+def _all_above(cutoff, minimum, excluded):
+    """Both the accepted and the excluded minimum are at or above the cutoff."""
+    return minimum >= cutoff and (excluded is None or excluded["minimumMm"] >= cutoff)
+
+
+def _skeleton_diagnostics(splitter, settings):
+    # AI 진단(중심선 방식만). 실행마다 달라지는 단계별 시간은 남기지 않는다
+    return {
+        "mode": settings.pin_split_mode,
+        "sampleCount": splitter.skeleton.sampled,
+        **splitter.skeleton.stats,
+        "skeletonPinFaceCount": len(splitter.skeleton_faces),
+        "components": dict(splitter.skeleton.reasons),
+    }
+
+
+def _apply_pin_split(
+    total, split, splitter, pins, accepted, excluded_again, above_excluded
+):
     if excluded_again is not None:
         value, witness, refinement = excluded_again
         excluded = {
@@ -439,8 +454,6 @@ def _split_pins(
         minimumPinWidthMm=None if width is None else width[0],
         pinPointMm=None if width is None else width[1],
     )
-    if pin_out is not None:
-        pin_out["splitter"] = splitter
 
 
 def inspect_local_wall(mesh, inspection, settings, clock=time.monotonic, pin_out=None):

@@ -272,11 +272,30 @@ def fill_open_shell(solid, pitch, hull_mm3, openings, min_share, formed_share):
     """
     declared = set(LEGACY_OPENINGS if openings is None else openings)
     empty = ~solid
+    ways = _escape_ways(solid)
+    inside = empty & (ways <= 1)
+    void = _shell_void(solid, inside, declared, pitch, hull_mm3, min_share)
+    not_formed = []
+    if openings:
+        not_formed = _openings_not_formed(
+            solid, empty, declared, openings, pitch, hull_mm3, formed_share
+        )
+    if not void.any():
+        return solid, 0, not_formed
+    return solid | void, int(void.sum()), not_formed
+
+
+def _escape_ways(solid):
+    """칸마다 격자 밖으로 곧게 나가는 축 방향(6개 중) 수."""
     ways = np.zeros(solid.shape, np.uint8)
     for dirs in OPENING_DIRECTIONS.values():
         for axis, sign in dirs:
             ways += escapes(solid, axis, sign)
-    inside = empty & (ways <= 1)
+    return ways
+
+
+def _shell_void(solid, inside, declared, pitch, hull_mm3, min_share):
+    """선언된 출구가 없고 볼록 껍질의 `min_share` 이상인 빈 공간 칸."""
     labels, count = ndimage.label(inside)
     void = np.zeros_like(solid)
     if count:
@@ -288,25 +307,29 @@ def fill_open_shell(solid, pitch, hull_mm3, openings, min_share, formed_share):
         fill = ~keep & (sizes * pitch**3 >= min_share * hull_mm3)
         fill[0] = False
         void = fill[labels]
+    return void
+
+
+def _openings_not_formed(
+    solid, empty, declared, openings, pitch, hull_mm3, formed_share
+):
+    """요청했지만 생성기가 막아 버린 열린 면 목록(fill_open_shell)."""
+    # an asked-for opening exists when enough empty cells lead out only through declared
+    # faces, one of them this face (outside the object a cell also escapes elsewhere)
     not_formed = []
-    if openings:
-        # an asked-for opening exists when enough empty cells lead out only through declared
-        # faces, one of them this face (outside the object a cell also escapes elsewhere)
-        undeclared = np.zeros_like(solid)
-        for face, dirs in OPENING_DIRECTIONS.items():
-            if face not in declared:
-                for axis, sign in dirs:
-                    undeclared |= escapes(solid, axis, sign)
-        for face in openings:
-            through = np.zeros_like(solid)
-            for axis, sign in OPENING_DIRECTIONS[face]:
-                through |= escapes(solid, axis, sign)
-            formed = empty & through & ~undeclared
-            if formed.sum() * pitch**3 < formed_share * hull_mm3:
-                not_formed.append(face)
-    if not void.any():
-        return solid, 0, not_formed
-    return solid | void, int(void.sum()), not_formed
+    undeclared = np.zeros_like(solid)
+    for face, dirs in OPENING_DIRECTIONS.items():
+        if face not in declared:
+            for axis, sign in dirs:
+                undeclared |= escapes(solid, axis, sign)
+    for face in openings:
+        through = np.zeros_like(solid)
+        for axis, sign in OPENING_DIRECTIONS[face]:
+            through |= escapes(solid, axis, sign)
+        formed = empty & through & ~undeclared
+        if formed.sum() * pitch**3 < formed_share * hull_mm3:
+            not_formed.append(face)
+    return not_formed
 
 
 def usable_cpus():
@@ -614,71 +637,8 @@ def make_printable(
         )
         clock = _lap(seconds, "parts", clock)
     else:
-        report.path = "voxel"
-        pitch = max(
-            float(mesh.extents.max()) / settings.voxels_per_longest,
-            settings.min_voxel_mm,
-        )
-        report.voxel_mm = round(pitch, 4)
-        solid, lo, report.wrap_mm = voxel_solid(mesh, pitch)
-        clock = _lap(seconds, "voxelize", clock)
-        solid, filled = fill_cavities(solid)
-        report.cavity_filled_mm3 = round(filled * pitch**3, 2)
-        if fill_hollow:
-            report.openings = None if openings is None else list(openings)
-            solid, sealed, not_formed = fill_open_shell(
-                solid,
-                pitch,
-                float(mesh.convex_hull.volume),
-                openings,
-                settings.hollow_min_share,
-                settings.opening_formed_share,
-            )
-            report.hollow_filled_mm3 = round(sealed * pitch**3, 2)
-            report.openings_not_formed = not_formed
-            if sealed:
-                _warn(
-                    report,
-                    "HOLLOW_FILLED",
-                    "속이 빈 껍질로 만들어진 부분을 채워 속이 찬 모양으로 고쳤어요.",
-                )
-            if not_formed:
-                names = "·".join(OPENING_NAMES_KO[f] for f in not_formed)
-                _warn(
-                    report,
-                    "OPENING_NOT_FORMED",
-                    f"열린 모양을 요청한 부분({names})이 막힌 모양으로 만들어졌어요. "
-                    "미리보기에서 확인하고 필요하면 다시 만들어 주세요.",
-                )
-        target = min_wall_mm + settings.wall_margin_mm if min_wall_mm else None
-        if target:
-            solid, grown = thicken(solid, pitch, target)
-            report.min_wall_target_mm = round(target, 3)
-            report.thickened_mm3 = round(grown * pitch**3, 2)
-        clock = _lap(seconds, "dfm_fix", clock)
-        out, report.contour_step = contour_solid(
-            solid, lo, pitch, settings.target_faces
-        )
-        out, report.dropped_components, report.dropped_volume_share = keep_main_parts(
-            out, settings.min_part_share
-        )
-        clock = _lap(seconds, "contour", clock)
-        if target:
-            out = _wall_passes(report, out, solid, lo, pitch, target, settings)
-            clock = _lap(seconds, "wall_passes", clock)
-            if report.thickened_mm3 > 0:
-                _warn(
-                    report,
-                    "THICKENED",
-                    f"{min_wall_mm}mm보다 얇은 부분을 출력할 수 있게 두껍게 만들었어요.",
-                )
-        if report.fit_factor < 1.0 and fit_factor(out.extents) < 1.0:
-            # the contour sits a fraction of a voxel outside the scaled input
-            out.apply_scale(fit_factor(out.extents))
-        _warn(
-            report,
-            "REMESHED",
-            f"{pitch:.2f}mm 격자로 다시 만들어 그보다 작은 세부는 사라질 수 있어요.",
+        out = _voxel_path(
+            mesh, report, seconds, clock, min_wall_mm, fill_hollow, openings, settings
         )
     if report.dropped_components:
         _warn(
@@ -689,6 +649,83 @@ def make_printable(
     describe(out, report)
     report.seconds = seconds
     return out, report
+
+
+def _voxel_path(
+    mesh, report, seconds, clock, min_wall_mm, fill_hollow, openings, settings
+):
+    """make_printable의 격자 경로: 격자화, 격자 안 DFM 보정, 윤곽, 벽 보강."""
+    report.path = "voxel"
+    pitch = max(
+        float(mesh.extents.max()) / settings.voxels_per_longest,
+        settings.min_voxel_mm,
+    )
+    report.voxel_mm = round(pitch, 4)
+    solid, lo, report.wrap_mm = voxel_solid(mesh, pitch)
+    clock = _lap(seconds, "voxelize", clock)
+    solid, filled = fill_cavities(solid)
+    report.cavity_filled_mm3 = round(filled * pitch**3, 2)
+    if fill_hollow:
+        solid = _fill_hollow(report, solid, pitch, mesh, openings, settings)
+    target = min_wall_mm + settings.wall_margin_mm if min_wall_mm else None
+    if target:
+        solid, grown = thicken(solid, pitch, target)
+        report.min_wall_target_mm = round(target, 3)
+        report.thickened_mm3 = round(grown * pitch**3, 2)
+    clock = _lap(seconds, "dfm_fix", clock)
+    out, report.contour_step = contour_solid(solid, lo, pitch, settings.target_faces)
+    out, report.dropped_components, report.dropped_volume_share = keep_main_parts(
+        out, settings.min_part_share
+    )
+    clock = _lap(seconds, "contour", clock)
+    if target:
+        out = _wall_passes(report, out, solid, lo, pitch, target, settings)
+        clock = _lap(seconds, "wall_passes", clock)
+        if report.thickened_mm3 > 0:
+            _warn(
+                report,
+                "THICKENED",
+                f"{min_wall_mm}mm보다 얇은 부분을 출력할 수 있게 두껍게 만들었어요.",
+            )
+    if report.fit_factor < 1.0 and fit_factor(out.extents) < 1.0:
+        # the contour sits a fraction of a voxel outside the scaled input
+        out.apply_scale(fit_factor(out.extents))
+    _warn(
+        report,
+        "REMESHED",
+        f"{pitch:.2f}mm 격자로 다시 만들어 그보다 작은 세부는 사라질 수 있어요.",
+    )
+    return out
+
+
+def _fill_hollow(report, solid, pitch, mesh, openings, settings):
+    """make_printable용 fill_open_shell과 그 보고 항목·경고."""
+    report.openings = None if openings is None else list(openings)
+    solid, sealed, not_formed = fill_open_shell(
+        solid,
+        pitch,
+        float(mesh.convex_hull.volume),
+        openings,
+        settings.hollow_min_share,
+        settings.opening_formed_share,
+    )
+    report.hollow_filled_mm3 = round(sealed * pitch**3, 2)
+    report.openings_not_formed = not_formed
+    if sealed:
+        _warn(
+            report,
+            "HOLLOW_FILLED",
+            "속이 빈 껍질로 만들어진 부분을 채워 속이 찬 모양으로 고쳤어요.",
+        )
+    if not_formed:
+        names = "·".join(OPENING_NAMES_KO[f] for f in not_formed)
+        _warn(
+            report,
+            "OPENING_NOT_FORMED",
+            f"열린 모양을 요청한 부분({names})이 막힌 모양으로 만들어졌어요. "
+            "미리보기에서 확인하고 필요하면 다시 만들어 주세요.",
+        )
+    return solid
 
 
 def describe(out, report):

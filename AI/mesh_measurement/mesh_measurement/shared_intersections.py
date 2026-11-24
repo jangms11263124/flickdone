@@ -98,23 +98,34 @@ def check_shared_pairs(vertices, faces, settings, record, guard):
         counts = shared.sum(axis=1)
         safe = _certify(vertices, fa, fb, shared, counts, centers)
         record["sharedPairsCertified"] += int(safe.sum())
-        for index in np.flatnonzero(~safe):
-            guard()
-            if record["exactPairsChecked"] >= settings.intersection_max_exact_pairs:
-                raise SharedLimit("INTERSECTION_EXACT_PAIR_LIMIT")
-            record["exactPairsChecked"] += 1
-            record["sharedPairsExactChecked"] += 1
-            try:
-                overlaps = shared_intersection_exact(
-                    vertices[fa[index]], vertices[fb[index]], fa[index], fb[index]
-                )
-            except ValueError as exc:
-                if str(exc) != "DEGENERATE_INTERSECTION_TRIANGLE":
-                    raise
-                # Separate degenerateFaceCount blocks validity; repair then rechecks.
-                record["sharedDegeneratePairsExcluded"] += 1
-                continue
-            if overlaps:
-                return [int(first[index]), int(second[index])]
+        pair = _first_exact_overlap(
+            vertices, fa, fb, first, second, safe, settings, record, guard
+        )
+        if pair is not None:
+            return pair
     record["sharedPairSearchComplete"] = True
+    return None
+
+
+def _first_exact_overlap(
+    vertices, fa, fb, first, second, safe, settings, record, guard
+):
+    for index in np.flatnonzero(~safe):
+        guard()
+        if record["exactPairsChecked"] >= settings.intersection_max_exact_pairs:
+            raise SharedLimit("INTERSECTION_EXACT_PAIR_LIMIT")
+        record["exactPairsChecked"] += 1
+        record["sharedPairsExactChecked"] += 1
+        try:
+            overlaps = shared_intersection_exact(
+                vertices[fa[index]], vertices[fb[index]], fa[index], fb[index]
+            )
+        except ValueError as exc:
+            if str(exc) != "DEGENERATE_INTERSECTION_TRIANGLE":
+                raise
+            # Separate degenerateFaceCount blocks validity; repair then rechecks.
+            record["sharedDegeneratePairsExcluded"] += 1
+            continue
+        if overlaps:
+            return [int(first[index]), int(second[index])]
     return None

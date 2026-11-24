@@ -26,27 +26,8 @@ def box_absence_candidate(mesh, settings):
             return None
     centers = []
     for facet, normal in zip(facets, normals):
-        ids = corner_ids(
-            mesh, boundary_edges(mesh, facet), settings.coordinate_tolerance_mm
-        )
-        if ids is None or len(ids) != 4:
-            return None
-        points = mesh.vertices[ids]
-        center = points.mean(axis=0)
-        distances = (mesh.vertices - center) @ normal
-        if np.max(distances) > settings.coordinate_tolerance_mm:
-            return None
-        if (
-            np.max(np.abs((points - center) @ normal))
-            > settings.coordinate_tolerance_mm
-        ):
-            return None
-        edges = np.roll(points, -1, axis=0) - points
-        edges /= np.linalg.norm(edges, axis=1)[:, None]
-        if np.any(
-            np.abs(np.sum(edges * np.roll(edges, -1, axis=0), axis=1))
-            > settings.normal_tolerance
-        ):
+        center = _rectangle_center(mesh, facet, normal, settings)
+        if center is None:
             return None
         centers.append(center.tolist())
     return {
@@ -59,3 +40,27 @@ def box_absence_candidate(mesh, settings):
         "proof": {"planarRectangularFaceCount": 6, "faceCentersMm": centers},
         "productionApproved": False,
     }
+
+
+def _rectangle_center(mesh, facet, normal, settings):
+    """Center of one planar rectangular face, or None when it is not one."""
+    ids = corner_ids(
+        mesh, boundary_edges(mesh, facet), settings.coordinate_tolerance_mm
+    )
+    if ids is None or len(ids) != 4:
+        return None
+    points = mesh.vertices[ids]
+    center = points.mean(axis=0)
+    distances = (mesh.vertices - center) @ normal
+    if np.max(distances) > settings.coordinate_tolerance_mm:
+        return None
+    if np.max(np.abs((points - center) @ normal)) > settings.coordinate_tolerance_mm:
+        return None
+    edges = np.roll(points, -1, axis=0) - points
+    edges /= np.linalg.norm(edges, axis=1)[:, None]
+    if np.any(
+        np.abs(np.sum(edges * np.roll(edges, -1, axis=0), axis=1))
+        > settings.normal_tolerance
+    ):
+        return None
+    return center

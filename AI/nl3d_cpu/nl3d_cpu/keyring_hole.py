@@ -176,7 +176,7 @@ def _blind_hole(ctx):
         sky = ~_filled(ctx["full_vox"], pts, column).any(axis=1) & (
             (~_filled(ctx["full_vox"], pts, loop_off)).mean(axis=1) >= 0.9
         )
-        for j in np.where((pin >= PIN_SHARE) & (bottom >= 0.95) & sky)[0]:
+        for j in np.nonzero((pin >= PIN_SHARE) & (bottom >= 0.95) & sky)[0]:
             if verified >= VERIFY_LIMIT:
                 return None
             verified += 1
@@ -227,11 +227,64 @@ def _plate_candidates(ctx, k, up, side, r_hole):
     mid[:, k] = k_steps[(first + last) // 2]
     keep &= part_vox.is_filled(mid)
     keep &= mid[:, up] >= hi[up] - TOP_BAND * ext[up]
-    return np.where(keep)[0], mid, first, last, k_steps
+    return np.nonzero(keep)[0], mid, first, last, k_steps
+
+
+def _through_screen(ctx, g, chunk):
+    """한 묶음의 격자 검사(구멍 둘레 살, 위쪽 빈 공간). 통과한 chunk 안 위치를 돌려준다."""
+    k, up, side = g["k"], g["up"], g["side"]
+    mid, k_steps, rim_xy = g["mid"], g["k_steps"], g["rim_xy"]
+    a, b = k_steps[g["first"][chunk]], k_steps[g["last"][chunk]]
+    rim = []
+    for f in (0.2, 0.5, 0.8):
+        pts = mid[chunk].copy()
+        pts[:, k] = a + f * (b - a)
+        off = np.zeros((len(rim_xy), 3))
+        off[:, side], off[:, up] = rim_xy[:, 0], rim_xy[:, 1]
+        rim.append(_filled(ctx["part_vox"], pts, off))
+    ok_rim = np.concatenate(rim, axis=1).mean(axis=1) >= PIN_SHARE
+    # Above the hole: once the flesh ends, no more body (the ring goes straight up).
+    above = _filled(ctx["full_vox"], mid[chunk], g["up_off"])
+    ok_above = ~(np.maximum.accumulate(~above, axis=1) & above).any(axis=1)
+    return np.nonzero(ok_rim & ok_above)[0]
+
+
+def _through_verify(ctx, g, i, tilt_of):
+    """격자 후보 `i`의 정밀 검사와 뚫기. 실패하면 None."""
+    mesh, before = ctx["mesh"], ctx["before"]
+    k, up, lo, hi, ext = g["k"], g["up"], g["lo"], g["hi"], g["ext"]
+    k_steps, axis, r_hole = g["k_steps"], g["axis"], g["r_hole"]
+    c = g["mid"][i].copy()
+    c[k] = (k_steps[g["first"][i]] + k_steps[g["last"][i]]) / 2
+    # Exact rim: 16 rays in the mid plane from the hole axis to the outside.
+    rays = [first_hit(mesh, c, d) for d in g["in_plane"]]
+    rim_mm = min((t if t is not None else 0.0) for t in rays) - r_hole
+    if rim_mm < THROUGH_RIM_MM - 0.05:
+        return None
+    # Exact plate: a ray from either side (the grid sees a thin plate 0.4 mm thicker).
+    o1, o2 = c.copy(), c.copy()
+    o1[k], o2[k] = lo[k] - 1.0, hi[k] + 1.0
+    t1, t2 = first_hit(mesh, o1, axis), first_hit(mesh, o2, -axis)
+    plate = None if t1 is None or t2 is None else float(ext[k]) + 2.0 - t1 - t2
+    if plate is None or plate < PLATE_MIN_MM:
+        return None
+    after = before - _drill("THROUGH", c, axis, float(ext[k] + 4.0))
+    if not _drill_ok(before, after):
+        return None
+    return after, {
+        "kind": "THROUGH",
+        "point": [round(float(x), 3) for x in c],
+        "axis": [round(float(x), 3) for x in axis],
+        "upAxis": "+" + "XYZ"[up],
+        "diameterMm": THROUGH_DIAMETER_MM,
+        "plateThicknessMm": round(plate, 3),
+        "rimMm": round(float(rim_mm), 2),
+        "hangTiltDeg": round(float(tilt_of[int(i)]), 2),
+    }
 
 
 def _through_hole(ctx):
-    mesh, part, notes = ctx["mesh"], ctx["part"], ctx["notes"]
+    part, notes = ctx["part"], ctx["notes"]
     lo, hi = part.bounds
     ext = hi - lo
     k = int(np.argmin(ext))
@@ -263,57 +316,38 @@ def _through_hole(ctx):
     in_plane[:, side], in_plane[:, up] = _ring(1.0, 16)[:, 0], _ring(1.0, 16)[:, 1]
     axis = np.zeros(3)
     axis[k] = 1.0
-    before = ctx["before"]
+    # 판 좌표·격자 후보를 한데 묶어 도우미에 넘긴다
+    g = {
+        "k": k,
+        "up": up,
+        "side": side,
+        "r_hole": r_hole,
+        "lo": lo,
+        "hi": hi,
+        "ext": ext,
+        "mid": mid,
+        "first": first,
+        "last": last,
+        "k_steps": k_steps,
+        "rim_xy": rim_xy,
+        "up_off": up_off,
+        "in_plane": in_plane,
+        "axis": axis,
+    }
     verified = 0
     for start in range(0, len(order), CHUNK):
         chunk = order[start : start + CHUNK]
-        a, b = k_steps[first[chunk]], k_steps[last[chunk]]
-        rim = []
-        for f in (0.2, 0.5, 0.8):
-            pts = mid[chunk].copy()
-            pts[:, k] = a + f * (b - a)
-            off = np.zeros((len(rim_xy), 3))
-            off[:, side], off[:, up] = rim_xy[:, 0], rim_xy[:, 1]
-            rim.append(_filled(ctx["part_vox"], pts, off))
-        ok_rim = np.concatenate(rim, axis=1).mean(axis=1) >= PIN_SHARE
-        # Above the hole: once the flesh ends, no more body (the ring goes straight up).
-        above = _filled(ctx["full_vox"], mid[chunk], up_off)
-        ok_above = ~(np.maximum.accumulate(~above, axis=1) & above).any(axis=1)
-        for j in np.where(ok_rim & ok_above)[0]:
+        for j in _through_screen(ctx, g, chunk):
             if verified >= VERIFY_LIMIT:
                 return None
             verified += 1
-            c = mid[chunk[j]].copy()
-            c[k] = (k_steps[first[chunk[j]]] + k_steps[last[chunk[j]]]) / 2
-            # Exact rim: 16 rays in the mid plane from the hole axis to the outside.
-            rays = [first_hit(mesh, c, d) for d in in_plane]
-            rim_mm = min((t if t is not None else 0.0) for t in rays) - r_hole
-            if rim_mm < THROUGH_RIM_MM - 0.05:
-                continue
-            # Exact plate: a ray from either side (the grid sees a thin plate 0.4 mm thicker).
-            o1, o2 = c.copy(), c.copy()
-            o1[k], o2[k] = lo[k] - 1.0, hi[k] + 1.0
-            t1, t2 = first_hit(mesh, o1, axis), first_hit(mesh, o2, -axis)
-            plate = None if t1 is None or t2 is None else float(ext[k]) + 2.0 - t1 - t2
-            if plate is None or plate < PLATE_MIN_MM:
-                continue
-            after = before - _drill("THROUGH", c, axis, float(ext[k] + 4.0))
-            if not _drill_ok(before, after):
-                continue
-            return after, {
-                "kind": "THROUGH",
-                "point": [round(float(x), 3) for x in c],
-                "axis": [round(float(x), 3) for x in axis],
-                "upAxis": "+" + "XYZ"[up],
-                "diameterMm": THROUGH_DIAMETER_MM,
-                "plateThicknessMm": round(plate, 3),
-                "rimMm": round(float(rim_mm), 2),
-                "hangTiltDeg": round(float(tilt_of[int(chunk[j])]), 2),
-            }
+            drilled = _through_verify(ctx, g, chunk[j], tilt_of)
+            if drilled is not None:
+                return drilled
     return None
 
 
-def keyring_hole(mesh, op, index):
+def keyring_hole(mesh, index):
     """Drill the keyring hole the shape allows (module docstring). OperationError when no spot
     has the flesh for it."""
     part, parts = _largest_part(mesh)

@@ -17,6 +17,7 @@ from .printable import float32_clean
 
 BLOCKED_OPENING_SHARE = 0.01  # share of the ring opening the body may touch
 RING_LIFTS_MM = (0.0, 0.5, 1.0, 1.5)  # tried at each anchor before moving to the next
+ROW_DOT = "ij,ij->i"  # 행마다 내적
 
 
 class OperationError(ValueError):
@@ -64,15 +65,15 @@ def first_hit(mesh, origin, direction):
     tri = mesh.triangles
     e1, e2 = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
     p = np.cross(direction, e2)
-    det = np.einsum("ij,ij->i", e1, p)
+    det = np.einsum(ROW_DOT, e1, p)
     ok = np.abs(det) > 1e-12
     inv = np.zeros_like(det)
     inv[ok] = 1.0 / det[ok]
     s = origin - tri[:, 0]
-    u = np.einsum("ij,ij->i", s, p) * inv
+    u = np.einsum(ROW_DOT, s, p) * inv
     q = np.cross(s, e1)
     v = (q @ direction) * inv
-    t = np.einsum("ij,ij->i", e2, q) * inv
+    t = np.einsum(ROW_DOT, e2, q) * inv
     hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 0)
     return float(t[hit].min()) if hit.any() else None
 
@@ -243,7 +244,7 @@ def apply_operations(mesh, operations, first_index=0):
             # imported here: keyring_hole builds on this module's helpers
             from .keyring_hole import keyring_hole
 
-            mesh, info = keyring_hole(mesh, op, i)
+            mesh, info = keyring_hole(mesh, i)
         else:
             mesh, info = keyring_loop(mesh, op, i)
         mesh = float32_clean(mesh)

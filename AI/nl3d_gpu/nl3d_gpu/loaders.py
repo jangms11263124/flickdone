@@ -18,15 +18,19 @@ class PrecutAlpha:
     """Stands in for RMBG-2.0. References are RGBA already, so the pipelines never call this."""
 
     def __init__(self, **kwargs):
+        # 불러올 모델이 없어 받은 설정을 버린다.
         pass
 
     def to(self, device):
+        # 올릴 가중치가 없어 장치 이동은 할 일이 없다.
         pass
 
     def cuda(self):
+        # 올릴 가중치가 없어 GPU 이동은 할 일이 없다.
         pass
 
     def cpu(self):
+        # 올릴 가중치가 없어 CPU 이동은 할 일이 없다.
         pass
 
     def __call__(self, image):

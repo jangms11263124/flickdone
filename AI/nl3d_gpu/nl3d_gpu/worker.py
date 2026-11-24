@@ -27,6 +27,102 @@ from .worker_files import (
 )
 
 MIME = {"baked.glb": "model/gltf-binary", "concept.png": "image/png"}
+SOURCE_UNREADABLE_MESSAGE = "원본 파일을 읽을 수 없습니다."
+# complete·fail 응답이 가질 수 있는 작업 상태
+FINAL_STATUSES = {
+    "complete": {"WAITING_CPU", "CPU_RUNNING", "SUCCEEDED", "FAILED", "CANCELED"},
+    "fail": {"WAITING_GPU", "FAILED", "CANCELED"},
+}
+
+
+def _check_final_status(claim, operation, value):
+    if operation in {"complete", "fail"}:
+        allowed = FINAL_STATUSES[operation]
+        if (
+            not isinstance(value, dict)
+            or value.get("jobId") != claim["jobId"]
+            or not isinstance(value.get("status"), str)
+            or value["status"] not in allowed
+        ):
+            raise ApiError(502, "INVALID_RESPONSE")
+
+
+def _raise_if_stopped(error):
+    """인증 거절은 설정 오류로, 없는 작업·지난 시도는 작업 중단으로 바꾼다."""
+    if error.status in {401, 403}:
+        raise ConfigurationError() from None
+    if error.status == 404 or (error.status == 409 and error.code == "ATTEMPT_STALE"):
+        raise JobStopped() from None
+
+
+def _upload_entries(folder):
+    entries = []
+    for name in OUTPUT_FILES:
+        path = folder / name
+        maximum = (100 if name == "baked.glb" else 20) * 1024**2
+        if (
+            path.is_symlink()
+            or not path.is_file()
+            or not 0 < path.stat().st_size <= maximum
+        ):
+            raise GpuFailure("GENERATION_FAILED", "결과 파일을 확인할 수 없습니다.")
+        entries.append({"name": name, "sizeBytes": path.stat().st_size})
+    return entries
+
+
+def _upload_targets(value):
+    uploads = value.get("uploads") if isinstance(value, dict) else None
+    if (
+        not isinstance(uploads, list)
+        or len(uploads) != 2
+        or any(not isinstance(item, dict) for item in uploads)
+    ):
+        raise ApiError(502, "INVALID_RESPONSE")
+    if {item.get("name") for item in uploads} != set(OUTPUT_FILES):
+        raise ApiError(502, "INVALID_RESPONSE")
+    return uploads
+
+
+def _claim_error_code(error, errors, once):
+    """claim 요청 오류를 기록한다. 워커를 끝낼 종료 코드, 잠시 뒤 다시 가져오면 None."""
+    if error.status in {401, 403}:
+        log_event({}, None, "AUTH_REJECTED", httpStatus=error.status)
+        return 2
+    if not error.retryable:
+        # 배포 중 백엔드가 잠깐 404 등을 돌려줘도 상주 워커는 끄지 않는다.
+        # 끄면 모델(약 2분 30초)을 다시 올려야 하고 run_worker.sh도 재시작하지 않는다.
+        # 인증 오류(401·403)만 설정 문제로 보고 위에서 끝낸다.
+        log_event(
+            {},
+            None,
+            "CLAIM_REJECTED",
+            httpStatus=error.status,
+            code=error.code,
+            retry=errors,
+        )
+        if once:
+            return 2
+        return None
+    log_event(
+        {},
+        None,
+        "CLAIM_RETRY",
+        httpStatus=error.status,
+        code=error.code,
+        retry=errors,
+    )
+    if once and errors >= 3:
+        return 1
+    return None
+
+
+def _exception_failure(error):
+    """handle()의 예외를 보고할 실패로 바꾼다."""
+    if isinstance(error, ApiError) and error.status == 410:
+        return GpuFailure("SOURCE_UNREADABLE", SOURCE_UNREADABLE_MESSAGE)
+    if isinstance(error, ApiError):
+        return GpuFailure("GENERATION_FAILED", "전송에 실패했습니다.", transient=True)
+    return classify(error)
 
 
 def identity(value):
@@ -108,39 +204,14 @@ class PullWorker:
             if monitor:
                 monitor.check()
             try:
-                timeout = (
-                    min(5, max(0.01, monitor.deadline - self.clock())) if monitor else 5
-                )
+                timeout = self._call_timeout(monitor)
                 value = self.api.post(
                     claim["jobId"] + "/" + operation, body, timeout=timeout
                 )
-                if operation in {"complete", "fail"}:
-                    allowed = (
-                        {
-                            "WAITING_CPU",
-                            "CPU_RUNNING",
-                            "SUCCEEDED",
-                            "FAILED",
-                            "CANCELED",
-                        }
-                        if operation == "complete"
-                        else {"WAITING_GPU", "FAILED", "CANCELED"}
-                    )
-                    if (
-                        not isinstance(value, dict)
-                        or value.get("jobId") != claim["jobId"]
-                        or not isinstance(value.get("status"), str)
-                        or value["status"] not in allowed
-                    ):
-                        raise ApiError(502, "INVALID_RESPONSE")
+                _check_final_status(claim, operation, value)
                 return value
             except ApiError as error:
-                if error.status in {401, 403}:
-                    raise ConfigurationError() from None
-                if error.status == 404 or (
-                    error.status == 409 and error.code == "ATTEMPT_STALE"
-                ):
-                    raise JobStopped() from None
+                _raise_if_stopped(error)
                 if not error.retryable or attempt == 2:
                     raise
                 self.sleep(
@@ -149,6 +220,9 @@ class PullWorker:
                         max(0, monitor.deadline - self.clock()) if monitor else 15,
                     )
                 )
+
+    def _call_timeout(self, monitor):
+        return min(5, max(0.01, monitor.deadline - self.clock())) if monitor else 5
 
     def download(self, claim, folder, monitor):
         self.enter(claim, monitor, "DOWNLOADING_SOURCE")
@@ -161,15 +235,13 @@ class PullWorker:
                 if not isinstance(value, dict) or not isinstance(
                     value.get("sourceGetUrl"), str
                 ):
-                    raise GpuFailure(
-                        "SOURCE_UNREADABLE", "원본 파일을 읽을 수 없습니다."
-                    )
+                    raise GpuFailure("SOURCE_UNREADABLE", SOURCE_UNREADABLE_MESSAGE)
                 self.transfers.download(value["sourceGetUrl"], source, monitor.check)
                 return source
             except ApiError as error:
                 if error.status == 410 or error.status in {400, 404}:
                     raise GpuFailure(
-                        "SOURCE_UNREADABLE", "원본 파일을 읽을 수 없습니다."
+                        "SOURCE_UNREADABLE", SOURCE_UNREADABLE_MESSAGE
                     ) from None
                 if (error.status != 403 and not error.retryable) or attempt == 2:
                     raise
@@ -177,17 +249,7 @@ class PullWorker:
 
     def upload(self, claim, folder, monitor):
         self.enter(claim, monitor, "UPLOADING_RESULT")
-        entries = []
-        for name in OUTPUT_FILES:
-            path = folder / name
-            maximum = (100 if name == "baked.glb" else 20) * 1024**2
-            if (
-                path.is_symlink()
-                or not path.is_file()
-                or not 0 < path.stat().st_size <= maximum
-            ):
-                raise GpuFailure("GENERATION_FAILED", "결과 파일을 확인할 수 없습니다.")
-            entries.append({"name": name, "sizeBytes": path.stat().st_size})
+        entries = _upload_entries(folder)
         for attempt in range(3):
             monitor.check()
             value = self.call(
@@ -196,31 +258,27 @@ class PullWorker:
                 {"attemptId": claim["attemptId"], "upload": entries},
                 monitor,
             )
-            uploads = value.get("uploads") if isinstance(value, dict) else None
-            if (
-                not isinstance(uploads, list)
-                or len(uploads) != 2
-                or any(not isinstance(item, dict) for item in uploads)
-            ):
-                raise ApiError(502, "INVALID_RESPONSE")
-            if {item.get("name") for item in uploads} != set(OUTPUT_FILES):
-                raise ApiError(502, "INVALID_RESPONSE")
+            # 응답 모양 오류는 다시 시도하지 않는다(try 밖).
+            uploads = _upload_targets(value)
             try:
-                for item in uploads:
-                    name = item["name"]
-                    if item.get("contentType") != MIME[name] or not isinstance(
-                        item.get("url"), str
-                    ):
-                        raise ApiError(502, "INVALID_RESPONSE")
-                    monitor.check()
-                    self.transfers.upload(
-                        item["url"], folder / name, item["contentType"], monitor.check
-                    )
+                self._send_uploads(uploads, folder, monitor)
                 return
             except ApiError as error:
                 if (error.status != 403 and not error.retryable) or attempt == 2:
                     raise
                 self.sleep(2**attempt)
+
+    def _send_uploads(self, uploads, folder, monitor):
+        for item in uploads:
+            name = item["name"]
+            if item.get("contentType") != MIME[name] or not isinstance(
+                item.get("url"), str
+            ):
+                raise ApiError(502, "INVALID_RESPONSE")
+            monitor.check()
+            self.transfers.upload(
+                item["url"], folder / name, item["contentType"], monitor.check
+            )
 
     def report_failure(self, claim, value, monitor=None):
         if monitor:
@@ -366,20 +424,18 @@ class PullWorker:
                     self.clock() - began,
                     reason=monitor.reason,
                 )
-                return 75 if restart else (2 if monitor.fatal else 0)
+                if restart:
+                    stopped_code = 75
+                elif monitor.fatal:
+                    stopped_code = 2
+                else:
+                    stopped_code = 0
+                return stopped_code
             except ConfigurationError:
                 log_event(claim, monitor.stage, "AUTH_REJECTED", self.clock() - began)
                 return 75 if restart else 2
             except Exception as error:
-                failure = (
-                    GpuFailure("SOURCE_UNREADABLE", "원본 파일을 읽을 수 없습니다.")
-                    if isinstance(error, ApiError) and error.status == 410
-                    else GpuFailure(
-                        "GENERATION_FAILED", "전송에 실패했습니다.", transient=True
-                    )
-                    if isinstance(error, ApiError)
-                    else classify(error)
-                )
+                failure = _exception_failure(error)
                 restart = restart or failure.restart_worker
                 record = record or {
                     "jobId": claim["jobId"],
@@ -440,13 +496,8 @@ class PullWorker:
                     },
                 )
                 delay, errors = 2, 0
-                if claim is None:
-                    if once:
-                        return 0
-                    self.stop.wait(5)
-                    continue
-                code = self.handle(claim, sent)
-                if code or once:
+                code = self._take(claim, sent, once)
+                if code is not None:
                     return code
             except ConfigurationError:
                 log_event({}, None, "AUTH_REJECTED")
@@ -455,38 +506,47 @@ class PullWorker:
                 if once:
                     return 0
             except ApiError as error:
-                if error.status in {401, 403}:
-                    log_event({}, None, "AUTH_REJECTED", httpStatus=error.status)
-                    return 2
+                # 인증 거절이면 곧 끝나므로 먼저 세어도 기록은 같다.
                 errors += 1
-                if not error.retryable:
-                    # 배포 중 백엔드가 잠깐 404 등을 돌려줘도 상주 워커는 끄지 않는다.
-                    # 끄면 모델(약 2분 30초)을 다시 올려야 하고 run_worker.sh도 재시작하지 않는다.
-                    # 인증 오류(401·403)만 설정 문제로 보고 위에서 끝낸다.
-                    log_event(
-                        {},
-                        None,
-                        "CLAIM_REJECTED",
-                        httpStatus=error.status,
-                        code=error.code,
-                        retry=errors,
-                    )
-                    if once:
-                        return 2
-                else:
-                    log_event(
-                        {},
-                        None,
-                        "CLAIM_RETRY",
-                        httpStatus=error.status,
-                        code=error.code,
-                        retry=errors,
-                    )
-                    if once and errors >= 3:
-                        return 1
+                code = _claim_error_code(error, errors, once)
+                if code is not None:
+                    return code
                 self.stop.wait(min(60, delay * (1 + 0.1 * self.jitter())))
                 delay = min(60, delay * 2)
         return 0
+
+    def _take(self, claim, sent, once):
+        """받은 작업 하나를 처리한다. 반복을 끝낼 종료 코드, 계속하면 None."""
+        if claim is None:
+            if once:
+                return 0
+            self.stop.wait(5)
+            return None
+        code = self.handle(claim, sent)
+        if code or once:
+            return code
+        return None
+
+
+def _kill_cutout(parts):
+    try:
+        if parts and getattr(parts.cutout, "process", None):
+            parts.cutout.process.kill()
+    except OSError:
+        pass
+
+
+def _close_cutout(parts):
+    if parts:
+        try:
+            parts.cutout.close()
+        except Exception:
+            log_event({}, None, "CUTOUT_CLOSE_FAILED")
+            try:
+                if getattr(parts.cutout, "process", None):
+                    parts.cutout.process.kill()
+            except OSError:
+                pass
 
 
 def main(argv=None):
@@ -508,11 +568,7 @@ def main(argv=None):
     def shutdown(_signum, _frame):
         signals[0] += 1
         if signals[0] > 1:
-            try:
-                if parts and getattr(parts.cutout, "process", None):
-                    parts.cutout.process.kill()
-            except OSError:
-                pass
+            _kill_cutout(parts)
             raise SystemExit(0)
         stop.set()
 
@@ -533,16 +589,7 @@ def main(argv=None):
         log_event({}, None, "WORKER_FAILED", error=type(error).__name__)
         return 2
     finally:
-        if parts:
-            try:
-                parts.cutout.close()
-            except Exception:
-                log_event({}, None, "CUTOUT_CLOSE_FAILED")
-                try:
-                    if getattr(parts.cutout, "process", None):
-                        parts.cutout.process.kill()
-                except OSError:
-                    pass
+        _close_cutout(parts)
         for signum, handler in previous.items():
             signal.signal(signum, handler)
         # 두 번째 신호는 SystemExit(0)으로 바로 끝난다.

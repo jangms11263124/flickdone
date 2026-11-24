@@ -452,20 +452,29 @@ class SkeletonClassifier:
         # Such faces may form a short band, so the rule repeats over them.
         pending = {int(faces[i]) for i in np.flatnonzero((pins == 0) & (walls == 0))}
         if len(chosen) and pending:
-            neighbours = self._edge_neighbours(faces)
-            grown = True
-            while grown:
-                grown = False
-                for face in sorted(pending):
-                    for j in neighbours.get(face, ()):
-                        pin, w, p = self.decided.get(j, (False, None, None))
-                        if pin:
-                            self.decided[face] = (True, w, p)
-                            pending.discard(face)
-                            grown = True
-                            break
+            self._join_pin_neighbours(faces, pending)
         if len(chosen):
             self.stats["pinRegions"] += 1
+
+    def _join_pin_neighbours(self, faces, pending):
+        neighbours = self._edge_neighbours(faces)
+        grown = True
+        while grown:
+            grown = False
+            for face in sorted(pending):
+                joined = self._pin_neighbour(neighbours.get(face, ()))
+                if joined is not None:
+                    self.decided[face] = joined
+                    pending.discard(face)
+                    grown = True
+
+    def _pin_neighbour(self, neighbours):
+        """(True, width, point) of the first edge-adjacent pin face, else None."""
+        for j in neighbours:
+            pin, w, p = self.decided.get(j, (False, None, None))
+            if pin:
+                return (True, w, p)
+        return None
 
     def _edge_neighbours(self, faces):
         """face -> faces sharing an edge with it (among the given faces)."""
@@ -589,15 +598,7 @@ class SkeletonClassifier:
         lp = lmap[pairs[keep]] if len(pairs) else np.zeros((0, 2), dtype=np.int64)
         ncomp, comp = _components(len(line), lp[:, 0], lp[:, 1])
         lc, lr, lsp = c[line], r[line], sp[line]
-        contact = np.zeros(len(line), dtype=bool)
-        if len(anchors_c):
-            atree = cKDTree(anchors_c)
-            amax = float(anchors_r.max())
-            for i, j in _ball_lists(atree, lc, lr + amax):
-                touch = (
-                    np.linalg.norm(anchors_c[j] - lc[i], axis=1) < anchors_r[j] + lr[i]
-                )
-                contact[i[touch]] = True
+        contact = _anchor_contact(anchors_c, anchors_r, lc, lr)
         local_region = rep_from[line]
         order = np.argsort(comp, kind="stable")
         stops = np.cumsum(np.bincount(comp, minlength=ncomp))
@@ -654,6 +655,12 @@ class SkeletonClassifier:
         surface closes right away and it is a capped free tip. A pin has exactly
         one attached end.
         """
+        try:
+            return self._measure_pin(idx, lc, lr, lp, contact, spacing)
+        except _Rejected as exc:
+            return self._reject(exc.reason)
+
+    def _measure_pin(self, idx, lc, lr, lp, contact, spacing):
         ratio = self.settings.pin_width_ratio
         local = -np.ones(len(lc), dtype=np.int64)
         local[idx] = np.arange(len(idx))
@@ -665,121 +672,57 @@ class SkeletonClassifier:
         thickness = 2 * float(np.median(rad))
         first = dijkstra(graph, directed=False, indices=0)
         if not np.all(np.isfinite(first)):
-            return self._reject("DISCONNECTED")
+            raise _Rejected("DISCONNECTED")
         start = int(np.argmax(first))
         geo = dijkstra(graph, directed=False, indices=start)
         # geodesic level sets -> node graph (a coarse centreline)
         bin_w = max(thickness, 1.5 * spacing)
-        level = np.floor(geo / bin_w).astype(np.int64)
-        same = level[a] == level[b]
-        _, node = _components(len(idx), a[same], b[same])
-        count = node.max() + 1
-        cross = ~same
-        na, nb = node[a[cross]], node[b[cross]]
-        edges = (
-            np.unique(np.sort(np.stack([na, nb], 1), 1), axis=0)
-            if len(na)
-            else np.zeros((0, 2), dtype=np.int64)
-        )
-        node_level = np.zeros(count, dtype=np.int64)
-        node_level[node] = level
-        tree = nx.Graph()
-        tree.add_nodes_from(range(count))
-        tree.add_edges_from(edges.tolist())
-        merged = list(range(count))
-        for cycle in nx.cycle_basis(tree):
-            span = node_level[cycle].max() - node_level[cycle].min()
-            if span >= 3:
-                return self._reject("LOOP")  # ring or closed handle
-            for v in cycle:  # a short loop from uneven level sets: one node
-                merged[v] = min(cycle)
-        if any(merged[v] != v for v in range(count)):
-            node, count, edges = self._contract(node, merged, edges)
-            tree = nx.Graph()
-            tree.add_nodes_from(range(count))
-            tree.add_edges_from(edges.tolist())
-            if nx.cycle_basis(tree):
-                return self._reject("LOOP")
-        if count < 2:
-            return self._reject("SHORT")
+        node, count, tree = _centreline_tree(a, b, geo, bin_w, len(idx))
         node_centre = np.zeros((count, 3))
         np.add.at(node_centre, node, pts)
         node_centre /= np.maximum(np.bincount(node, minlength=count), 1)[:, None]
-        ends = [v for v in range(count) if tree.degree(v) <= 1]
-        tips, axes, touched = [], [], []
-        for v in ends:
-            members = np.flatnonzero(node == v)
-            tips.append(start if node[start] == v else members[np.argmax(geo[members])])
-            nbrs = list(tree.neighbors(v))
-            if not nbrs:
-                return self._reject("TIP_ALONE")
-            axis = node_centre[v] - node_centre[nbrs[0]]
-            norm = np.linalg.norm(axis)
-            if norm <= 0:
-                return self._reject("TIP_AXIS")
-            axes.append(axis / norm)
-            touched.append(bool(touch[members].any()))
-        tips = np.asarray(tips, dtype=np.int64)
+        ends, tips, axes, touched = _end_axes(
+            tree, node, count, node_centre, start, geo, touch
+        )
         hits = _first_hit(
             self.scene, pts[tips], np.asarray(axes)
         )  # one cast for all ends
-        attached, free = [], []
-        for v, tip, hit, t in zip(ends, tips, hits, touched):
-            capped = np.isfinite(hit) and hit <= 2.5 * rad[tip] + 2 * spacing
-            (free if capped and not t else attached).append((v, int(tip)))
-        if len(attached) != 1 or not free:
-            return self._reject(f"ATTACHED_{min(len(attached), 3)}")
-        root_node, root_tip = attached[0]
+        root_node, root_tip, free = _root_end(ends, tips, hits, touched, rad, spacing)
         from_root = dijkstra(graph, directed=False, indices=root_tip)
         reach = ratio * thickness + 2 * spacing
         if np.any(touch & (from_root > reach)):
-            return self._reject("SIDE_CONTACT")  # touches body/sheet away from root
+            raise _Rejected("SIDE_CONTACT")  # touches body/sheet away from root
         if float(from_root.max()) < 2 * thickness:
-            return self._reject("SHORT")
-        root_nodes = {root_node}
-        leaves = [v for v, _ in free]
+            raise _Rejected("SHORT")
         adjacency = {v: list(tree.neighbors(v)) for v in range(count)}
-        nodes = range(count)
-        # roundness across the centreline (265 chord ratio) on plain centreline
-        # nodes: not an end, not a branch point or next to one (its tangent would
-        # point into the fork), and away from the root, where a cut across a
-        # leaning pin also runs into the body it stands on
         node_root = np.full(count, np.inf)
         np.minimum.at(node_root, node, from_root)
-        skip = reach + 3 * thickness
-        plain_nodes = [
-            v
-            for v in nodes
-            if v not in root_nodes
-            and v not in leaves
-            and len(adjacency[v]) == 2
-            and all(len(adjacency[u]) <= 2 for u in adjacency[v])
-        ]
-        inner = [v for v in plain_nodes if node_root[v] >= skip]
-        if not inner:  # short pin: test the plain node farthest from the root
-            inner = (
-                [max(plain_nodes, key=lambda v: node_root[v])] if plain_nodes else []
-            )
+        inner = _inner_nodes(
+            count,
+            adjacency,
+            {root_node},
+            [v for v, _ in free],
+            node_root,
+            reach + 3 * thickness,
+        )
+        widths, points = self._chord_widths(inner, adjacency, node_centre, ratio)
+        if not widths:
+            raise _Rejected("NO_INNER")
+        _add_tip_widths(graph, free, thickness, rad, pts, widths, points)
+        best = int(np.argmin(widths))
+        self.reasons["PIN"] += 1
+        return widths[best], np.asarray(points[best]).tolist()
+
+    def _chord_widths(self, inner, adjacency, node_centre, ratio):
         widths, points = [], []
         origins, dirs = [], []
         ang = np.pi * np.arange(CHORD_DIRECTIONS) / CHORD_DIRECTIONS
         for v in inner:
-            nbrs = adjacency[v]
-            tangent = node_centre[nbrs[1]] - node_centre[nbrs[0]]
-            tn = np.linalg.norm(tangent)
-            if tn <= 0:
+            cut = _cross_section(node_centre, adjacency[v], v, ang)
+            if cut is None:
                 continue
-            tangent /= tn
-            helper = (
-                np.array([1.0, 0, 0])
-                if abs(tangent[0]) < 0.9
-                else np.array([0, 1.0, 0])
-            )
-            e1 = np.cross(tangent, helper)
-            e1 /= np.linalg.norm(e1)
-            e2 = np.cross(tangent, e1)
-            dirs.append(np.cos(ang)[:, None] * e1 + np.sin(ang)[:, None] * e2)
-            origins.append(np.repeat(node_centre[v][None], CHORD_DIRECTIONS, 0))
+            dirs.append(cut[0])
+            origins.append(cut[1])
         if origins:  # every cut of this centreline in two casts
             o, d = np.vstack(origins), np.vstack(dirs)
             chords = (
@@ -787,26 +730,12 @@ class SkeletonClassifier:
             ).reshape(-1, CHORD_DIRECTIONS)
             for chord, origin in zip(chords, origins):
                 if not np.all(np.isfinite(chord)) or chord.min() <= 0:
-                    return self._reject("CHORD_MISS")
+                    raise _Rejected("CHORD_MISS")
                 if chord.max() > ratio * chord.min():
-                    return self._reject("FLAT")
+                    raise _Rejected("FLAT")
                 widths.append(float(chord.min()))
                 points.append(origin[0])
-        if not widths:
-            return self._reject("NO_INNER")
-        # a pin that narrows towards its tip is thinnest next to the tip, where no
-        # plain node is tested: also take the inscribed diameter there (one to two
-        # thicknesses from the tip, clear of the end cap's own small medial sheet)
-        from_tips = dijkstra(graph, directed=False, indices=[tip for _, tip in free])
-        for from_tip in np.atleast_2d(from_tips):
-            near = np.flatnonzero((from_tip >= thickness) & (from_tip <= 2 * thickness))
-            if len(near):
-                k = near[np.argmin(rad[near])]
-                widths.append(2 * float(rad[k]))
-                points.append(pts[k])
-        best = int(np.argmin(widths))
-        self.reasons["PIN"] += 1
-        return widths[best], np.asarray(points[best]).tolist()
+        return widths, points
 
     @staticmethod
     def _contract(node, merged, edges):
@@ -826,6 +755,150 @@ class SkeletonClassifier:
     def _reject(self, reason):
         self.reasons[reason] += 1
         return None
+
+
+def _anchor_contact(anchors_c, anchors_r, lc, lr):
+    """True for every line ball that touches an anchor (thick body or sheet) ball."""
+    contact = np.zeros(len(lc), dtype=bool)
+    if len(anchors_c):
+        atree = cKDTree(anchors_c)
+        amax = float(anchors_r.max())
+        for i, j in _ball_lists(atree, lc, lr + amax):
+            touch = np.linalg.norm(anchors_c[j] - lc[i], axis=1) < anchors_r[j] + lr[i]
+            contact[i[touch]] = True
+    return contact
+
+
+class _Rejected(Exception):
+    """This 1D component is not a pin; SkeletonClassifier._reject counts reason."""
+
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _node_graph(count, edges):
+    tree = nx.Graph()
+    tree.add_nodes_from(range(count))
+    tree.add_edges_from(edges.tolist())
+    return tree
+
+
+def _centreline_tree(a, b, geo, bin_w, n):
+    """Level-set nodes of one component; short loops merged into one node."""
+    level = np.floor(geo / bin_w).astype(np.int64)
+    same = level[a] == level[b]
+    _, node = _components(n, a[same], b[same])
+    count = node.max() + 1
+    cross = ~same
+    na, nb = node[a[cross]], node[b[cross]]
+    edges = (
+        np.unique(np.sort(np.stack([na, nb], 1), 1), axis=0)
+        if len(na)
+        else np.zeros((0, 2), dtype=np.int64)
+    )
+    node_level = np.zeros(count, dtype=np.int64)
+    node_level[node] = level
+    tree = _node_graph(count, edges)
+    merged = list(range(count))
+    for cycle in nx.cycle_basis(tree):
+        span = node_level[cycle].max() - node_level[cycle].min()
+        if span >= 3:
+            raise _Rejected("LOOP")  # ring or closed handle
+        for v in cycle:  # a short loop from uneven level sets: one node
+            merged[v] = min(cycle)
+    if any(merged[v] != v for v in range(count)):
+        node, count, edges = SkeletonClassifier._contract(node, merged, edges)
+        tree = _node_graph(count, edges)
+        if nx.cycle_basis(tree):
+            raise _Rejected("LOOP")
+    if count < 2:
+        raise _Rejected("SHORT")
+    return node, count, tree
+
+
+def _end_axes(tree, node, count, node_centre, start, geo, touch):
+    """Tip sample, outward axis and anchor contact of every centreline end."""
+    ends = [v for v in range(count) if tree.degree(v) <= 1]
+    tips, axes, touched = [], [], []
+    for v in ends:
+        members = np.flatnonzero(node == v)
+        tips.append(start if node[start] == v else members[np.argmax(geo[members])])
+        nbrs = list(tree.neighbors(v))
+        if not nbrs:
+            raise _Rejected("TIP_ALONE")
+        axis = node_centre[v] - node_centre[nbrs[0]]
+        norm = np.linalg.norm(axis)
+        if norm <= 0:
+            raise _Rejected("TIP_AXIS")
+        axes.append(axis / norm)
+        touched.append(bool(touch[members].any()))
+    return ends, np.asarray(tips, dtype=np.int64), axes, touched
+
+
+def _root_end(ends, tips, hits, touched, rad, spacing):
+    """A pin has exactly one attached end (its root) and at least one free tip."""
+    attached, free = [], []
+    for v, tip, hit, t in zip(ends, tips, hits, touched):
+        capped = np.isfinite(hit) and hit <= 2.5 * rad[tip] + 2 * spacing
+        (free if capped and not t else attached).append((v, int(tip)))
+    if len(attached) != 1 or not free:
+        raise _Rejected(f"ATTACHED_{min(len(attached), 3)}")
+    root_node, root_tip = attached[0]
+    return root_node, root_tip, free
+
+
+def _inner_nodes(count, adjacency, root_nodes, leaves, node_root, skip):
+    """Plain centreline nodes for the roundness test.
+
+    roundness across the centreline (265 chord ratio) on plain centreline
+    nodes: not an end, not a branch point or next to one (its tangent would
+    point into the fork), and away from the root, where a cut across a
+    leaning pin also runs into the body it stands on
+    """
+    plain_nodes = [
+        v
+        for v in range(count)
+        if v not in root_nodes
+        and v not in leaves
+        and len(adjacency[v]) == 2
+        and all(len(adjacency[u]) <= 2 for u in adjacency[v])
+    ]
+    inner = [v for v in plain_nodes if node_root[v] >= skip]
+    if not inner:  # short pin: test the plain node farthest from the root
+        inner = [max(plain_nodes, key=lambda v: node_root[v])] if plain_nodes else []
+    return inner
+
+
+def _cross_section(node_centre, nbrs, v, ang):
+    """(directions, origins) of the cut across node v, or None without a tangent."""
+    tangent = node_centre[nbrs[1]] - node_centre[nbrs[0]]
+    tn = np.linalg.norm(tangent)
+    if tn <= 0:
+        return None
+    tangent /= tn
+    helper = np.array([1.0, 0, 0]) if abs(tangent[0]) < 0.9 else np.array([0, 1.0, 0])
+    e1 = np.cross(tangent, helper)
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(tangent, e1)
+    directions = np.cos(ang)[:, None] * e1 + np.sin(ang)[:, None] * e2
+    return directions, np.repeat(node_centre[v][None], CHORD_DIRECTIONS, 0)
+
+
+def _add_tip_widths(graph, free, thickness, rad, pts, widths, points):
+    """Inscribed diameter one to two thicknesses from every free tip.
+
+    a pin that narrows towards its tip is thinnest next to the tip, where no
+    plain node is tested: also take the inscribed diameter there (clear of the
+    end cap's own small medial sheet)
+    """
+    from_tips = dijkstra(graph, directed=False, indices=[tip for _, tip in free])
+    for from_tip in np.atleast_2d(from_tips):
+        near = np.flatnonzero((from_tip >= thickness) & (from_tip <= 2 * thickness))
+        if len(near):
+            k = near[np.argmin(rad[near])]
+            widths.append(2 * float(rad[k]))
+            points.append(pts[k])
 
 
 def chord_and_skeleton(mode):

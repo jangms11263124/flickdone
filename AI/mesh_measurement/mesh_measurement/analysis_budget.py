@@ -1,5 +1,6 @@
 """One monotonic deadline; stage targets never extend the enclosing attempt."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 import math
 import time
@@ -12,7 +13,7 @@ class AnalysisDeadlineExceeded(TimeoutError):
 @dataclass(frozen=True)
 class AnalysisBudget:
     deadline: float
-    clock: object = time.monotonic
+    clock: Callable[[], float] = time.monotonic
 
     def __post_init__(self):
         if type(self.deadline) not in (int, float) or not math.isfinite(self.deadline):

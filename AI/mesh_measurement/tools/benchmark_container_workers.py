@@ -16,6 +16,7 @@ from tools.benchmark_worker_capacity import passed
 
 IMAGE = "orinu-spatial-worker-check:170"
 MEMORY_BYTES = 5 * 1024**3
+WORK_DIR = "/work"
 
 
 def parse_record(stdout):
@@ -47,17 +48,20 @@ def command(docker, repo, source, name):
         "OMP_NUM_THREADS=2",
         "-e",
         "OPENBLAS_NUM_THREADS=2",
+        # 임시 파일과 결과는 컨테이너 전용 256MiB tmpfs(/work)에만 쓴다.
+        "-e",
+        f"TMPDIR={WORK_DIR}",
         "--mount",
         f"type=bind,source={repo.resolve()},target=/workspace,readonly",
         "--tmpfs",
-        "/tmp:rw,size=256m",
+        f"{WORK_DIR}:rw,size=256m",
         IMAGE,
         "python",
         "tools/benchmark_spatial_worker.py",
         "--source",
         f"/workspace/{relative}",
         "--output",
-        "/tmp/result.json",
+        f"{WORK_DIR}/result.json",
     ]
 
 

@@ -66,67 +66,80 @@ class WallSettings:
     pin_split_mode: str = "skeleton"
 
     def __post_init__(self):
-        if (
-            type(self.local_normal_dot_max) not in (int, float)
-            or not math.isfinite(self.local_normal_dot_max)
-            or not -1 <= self.local_normal_dot_max < 0
-        ):
-            raise ValueError("Local normal cutoff must be finite in [-1,0)")
-        if type(self.sample_count) is not int or not 1024 <= self.sample_count <= 32768:
-            raise ValueError("Wall sample count must be an integer in [1024,32768]")
-        if type(self.seed) is not int or not 0 <= self.seed < 2**32:
-            raise ValueError("Wall seed must be a uint32 integer")
-        if (
-            type(self.local_max_faces) is not int
-            or not 1 <= self.local_max_faces <= MAX_BINARY_TRIANGLES
-        ):
-            raise ValueError("Local face limit must be in [1,2097150]")
-        if (
-            type(self.local_batch_faces) is not int
-            or not 1 <= self.local_batch_faces <= 4096
-        ):
-            raise ValueError("Local batch size must be an integer in [1,4096]")
-        if (
-            type(self.local_timeout_seconds) not in (int, float)
-            or not math.isfinite(self.local_timeout_seconds)
-            or not 0 < self.local_timeout_seconds <= LOCAL_WALL_RESOURCE_TIMEOUT_SECONDS
-        ):
-            raise ValueError("Local probe timeout must be in (0,120] seconds")
-        if (
-            type(self.max_numeric_error_mm) not in (int, float)
-            or not math.isfinite(self.max_numeric_error_mm)
-            or not 0 < self.max_numeric_error_mm <= 0.01
-        ):
-            raise ValueError("Numeric error limit must be in (0,0.01] mm")
-        if type(self.pin_split) is not bool:
-            raise ValueError("Pin split must be a boolean")
-        if (
-            type(self.pin_candidate_max_mm) not in (int, float)
-            or not math.isfinite(self.pin_candidate_max_mm)
-            or not 0 < self.pin_candidate_max_mm <= 2
-        ):
-            raise ValueError("Pin candidate cutoff must be in (0,2] mm")
-        if (
-            type(self.pin_width_ratio) not in (int, float)
-            or not math.isfinite(self.pin_width_ratio)
-            or not 1 <= self.pin_width_ratio <= 3
-        ):
-            raise ValueError("Pin width ratio must be in [1,3]")
-        if type(self.pin_directions) is not int or not 4 <= self.pin_directions <= 32:
-            raise ValueError("Pin directions must be an integer in [4,32]")
-        if (
-            type(self.pin_candidate_limit) is not int
-            or not 1 <= self.pin_candidate_limit <= 1_000_000
-        ):
-            raise ValueError("Pin candidate limit must be in [1,1000000]")
-        if self.pin_split_mode not in ("chord", "skeleton", "skeleton-assist"):
-            raise ValueError(
-                "Pin split mode must be chord, skeleton or skeleton-assist"
-            )
-        if self.report_resolution_mm != 0.001:
-            raise ValueError(
-                "Report resolution is fixed at 0.001 mm (P2 boundary policy)"
-            )
+        # 검사 순서가 먼저 나는 오류 문구를 정하므로 순서를 바꾸지 않는다.
+        _require(
+            _is_finite_number(self.local_normal_dot_max)
+            and -1 <= self.local_normal_dot_max < 0,
+            "Local normal cutoff must be finite in [-1,0)",
+        )
+        _require(
+            _is_int(self.sample_count) and 1024 <= self.sample_count <= 32768,
+            "Wall sample count must be an integer in [1024,32768]",
+        )
+        _require(
+            _is_int(self.seed) and 0 <= self.seed < 2**32,
+            "Wall seed must be a uint32 integer",
+        )
+        _require(
+            _is_int(self.local_max_faces)
+            and 1 <= self.local_max_faces <= MAX_BINARY_TRIANGLES,
+            "Local face limit must be in [1,2097150]",
+        )
+        _require(
+            _is_int(self.local_batch_faces) and 1 <= self.local_batch_faces <= 4096,
+            "Local batch size must be an integer in [1,4096]",
+        )
+        _require(
+            _is_finite_number(self.local_timeout_seconds)
+            and 0 < self.local_timeout_seconds <= LOCAL_WALL_RESOURCE_TIMEOUT_SECONDS,
+            "Local probe timeout must be in (0,120] seconds",
+        )
+        _require(
+            _is_finite_number(self.max_numeric_error_mm)
+            and 0 < self.max_numeric_error_mm <= 0.01,
+            "Numeric error limit must be in (0,0.01] mm",
+        )
+        _require(type(self.pin_split) is bool, "Pin split must be a boolean")
+        _require(
+            _is_finite_number(self.pin_candidate_max_mm)
+            and 0 < self.pin_candidate_max_mm <= 2,
+            "Pin candidate cutoff must be in (0,2] mm",
+        )
+        _require(
+            _is_finite_number(self.pin_width_ratio) and 1 <= self.pin_width_ratio <= 3,
+            "Pin width ratio must be in [1,3]",
+        )
+        _require(
+            _is_int(self.pin_directions) and 4 <= self.pin_directions <= 32,
+            "Pin directions must be an integer in [4,32]",
+        )
+        _require(
+            _is_int(self.pin_candidate_limit)
+            and 1 <= self.pin_candidate_limit <= 1_000_000,
+            "Pin candidate limit must be in [1,1000000]",
+        )
+        _require(
+            self.pin_split_mode in ("chord", "skeleton", "skeleton-assist"),
+            "Pin split mode must be chord, skeleton or skeleton-assist",
+        )
+        # 정책상 고정값(0.001mm)과 정확히 같은지 검사한다. 근삿값을 허용하면 정책이 바뀐다.
+        _require(
+            self.report_resolution_mm == 0.001,  # NOSONAR
+            "Report resolution is fixed at 0.001 mm (P2 boundary policy)",
+        )
+
+
+def _require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def _is_int(value):
+    return type(value) is int
+
+
+def _is_finite_number(value):
+    return type(value) in (int, float) and math.isfinite(value)
 
 
 def wall_settings_hash(inspection_hash, settings):

@@ -7,6 +7,8 @@ import trimesh
 
 from .measurement import MeasurementError
 
+ROW_DOT = "ij,ij->i"  # 행마다 내적 (np.einsum)
+
 
 def check_cavity_deadline(deadline):
     if time.monotonic() > deadline:
@@ -28,12 +30,12 @@ def winding_at_point(triangles, point, settings, deadline):
         vectors = block - point
         a, b, c = vectors[:, 0], vectors[:, 1], vectors[:, 2]
         la, lb, lc = (np.linalg.norm(v, axis=1) for v in (a, b, c))
-        numerator = np.einsum("ij,ij->i", a, np.cross(b, c))
+        numerator = np.einsum(ROW_DOT, a, np.cross(b, c))
         denominator = (
             la * lb * lc
-            + np.einsum("ij,ij->i", a, b) * lc
-            + np.einsum("ij,ij->i", b, c) * la
-            + np.einsum("ij,ij->i", c, a) * lb
+            + np.einsum(ROW_DOT, a, b) * lc
+            + np.einsum(ROW_DOT, b, c) * la
+            + np.einsum(ROW_DOT, c, a) * lb
         )
         angles = 2 * np.arctan2(numerator, denominator)
         if not np.isfinite(angles).all():
