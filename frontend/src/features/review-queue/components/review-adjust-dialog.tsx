@@ -58,7 +58,7 @@ export function ReviewAdjustDialog({
   failure,
   onOpenChange,
   onSubmit,
-}: Props) {
+}: Readonly<Props>) {
   return (
     <Dialog
       open={open}
@@ -141,13 +141,10 @@ function PolicyUnavailable({
     <>
       <DialogBody className="py-6">
         {loading ? (
-          <p
-            role="status"
-            className="flex items-center justify-center gap-2 text-label text-muted-foreground"
-          >
+          <output className="flex items-center justify-center gap-2 text-label text-muted-foreground">
             <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />
             선택할 수 있는 재질·후공정을 불러오는 중이에요
-          </p>
+          </output>
         ) : (
           <div className="grid justify-items-center gap-3 text-center">
             <p
@@ -180,7 +177,10 @@ function AdjustForm({
   failure,
   onSubmit,
 }: Readonly<
-  Pick<Props, 'task' | 'pending' | 'detailRefreshing' | 'failure' | 'onSubmit'> & {
+  Pick<
+    Props,
+    'task' | 'pending' | 'detailRefreshing' | 'failure' | 'onSubmit'
+  > & {
     policy: Policy;
     /** 최신 정책을 받는 중(loading)이거나 받지 못했는지(error) */
     policyState: 'loading' | 'error' | 'ready';
@@ -188,7 +188,9 @@ function AdjustForm({
   }
 >) {
   // 분석 상태가 바뀌면 기본값을 갱신하고 운영자가 직접 편집한 값만 유지한다.
-  const [edits, setEdits] = useState<Record<number, Partial<AdjustItemForm>>>({});
+  const [edits, setEdits] = useState<Record<number, Partial<AdjustItemForm>>>(
+    {},
+  );
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
   // 제출을 한 번 시도한 뒤부터 오류를 보인다. 그 뒤에는 고칠 때마다 바로 갱신된다
@@ -234,35 +236,32 @@ function AdjustForm({
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-col">
       <DialogBody className="grid gap-4 py-3">
         {waiting && (
-          <p role="status" className="text-label text-muted-foreground">
+          <output className="block text-label text-muted-foreground">
             {detailRefreshing
               ? '최신 분석 상태를 확인하고 있어요.'
               : `품목 ${analyzing.join(', ')}의 분석이 끝나면 조정할 수 있어요.`}
-          </p>
+          </output>
         )}
         {!waiting && hasAnalysisUpdate && (
-          <p role="status" className="text-label text-muted-foreground">
+          <output className="block text-label text-muted-foreground">
             새 분석 결과를 반영할 수 있어요. 필요한 입력을 확인하고
             조정해주세요.
-          </p>
+          </output>
         )}
         {policyState === 'loading' && (
-          <p role="status" className="text-label text-muted-foreground">
+          <output className="block text-label text-muted-foreground">
             최신 정책을 다시 불러오는 중이에요.
-          </p>
+          </output>
         )}
         {policyState === 'error' && (
-          <p
-            role="status"
-            className="flex flex-wrap items-center gap-2 rounded-field bg-warning-bg px-3 py-2 text-label text-warning"
-          >
+          <output className="flex flex-wrap items-center gap-2 rounded-field bg-warning-bg px-3 py-2 text-label text-warning">
             <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
             최신 정책을 확인하지 못했어요. 아래 선택지는 이전에 불러온 정책
             기준이에요.
             <Button size="sm" variant="secondary" onClick={reloadPolicy}>
               다시 확인
             </Button>
-          </p>
+          </output>
         )}
         <ul aria-label="조정할 품목" className="grid gap-3">
           {task.items.map((item, index) => {

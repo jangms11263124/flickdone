@@ -29,6 +29,7 @@ import {
   trendRangeError,
   type TrendOptions,
 } from '../utils/stats-trend';
+import { StatsLoadError } from './stats-load-error';
 import { StatsPeriodForm } from './stats-period-form';
 import { StatsTrend } from './stats-trend';
 
@@ -39,6 +40,12 @@ const CARD = 'rounded-card border border-border bg-card p-4';
  * 기간은 주소(`?from=&to=`)에 두어 새로고침·뒤로 가기에도 유지된다. 운영자·관리자 모두 볼 수 있고
  * 접근 제어는 backoffice/(console)/layout.tsx의 RequireAuth가 맡는다. 아래에 주문·매출 추이 차트(83, GET /admin/stats/timeseries)가 이어진다. 지표·단위는 주소(`?metric=&granularity=`)에 둔다
  */
+const SUMMARY_ERROR_COPY = {
+  forbidden: '주문 현황은 운영자와 관리자만 볼 수 있어요.',
+  invalid: '조회 기간을 확인해주세요.',
+  failed: '주문 현황을 불러오지 못했어요.',
+};
+
 export function OpsDashboard() {
   const params = useSearchParams();
   const router = useRouter();
@@ -84,11 +91,11 @@ export function OpsDashboard() {
             else router.push(statsHref(next, trend), { scroll: false });
           }}
         />
-        <p role="status" className="sr-only">
+        <output className="sr-only">
           {!rangeError && state.status === 'loading'
             ? '주문 현황을 불러오는 중이에요.'
             : ''}
-        </p>
+        </output>
         {rangeError && (
           <p role="alert" className="py-10 text-center">
             {rangeError}
@@ -101,18 +108,15 @@ export function OpsDashboard() {
         )}
         {!rangeError && state.status === 'error' && (
           <div role="alert" className="grid justify-items-center gap-4 py-10">
-            {state.forbidden ? (
-              <p>주문 현황은 운영자와 관리자만 볼 수 있어요.</p>
-            ) : state.invalid ? (
-              <p>조회 기간을 확인해주세요.</p>
-            ) : (
-              <>
-                <p>주문 현황을 불러오지 못했어요.</p>
+            <StatsLoadError
+              error={state}
+              copy={SUMMARY_ERROR_COPY}
+              retry={
                 <Button variant="primary" onClick={reloadSummary}>
                   다시 시도
                 </Button>
-              </>
-            )}
+              }
+            />
           </div>
         )}
         {!rangeError && state.status === 'ready' && (

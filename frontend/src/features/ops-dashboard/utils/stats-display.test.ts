@@ -7,6 +7,9 @@ import {
   ordersOfStatusHref,
 } from './stats-display';
 
+/** UTF-16 코드 단위 순서(기본 sort와 같은 순서)로 비교한다 */
+const byCodeUnit = (a: string, b: string) => (a < b ? -1 : Number(a > b));
+
 const summary = (values: Partial<StatsSummary> = {}): StatsSummary => ({
   from: '2026-11-01',
   to: '2026-11-09',
@@ -42,8 +45,8 @@ describe('상태 칸', () => {
       'CANCELLED',
       'REJECTED',
     ]);
-    expect([...DASHBOARD_STATUSES].sort()).toEqual(
-      Object.keys(summary().statusCounts).sort(),
+    expect([...DASHBOARD_STATUSES].sort(byCodeUnit)).toEqual(
+      Object.keys(summary().statusCounts).sort(byCodeUnit),
     );
   });
 

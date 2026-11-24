@@ -209,9 +209,11 @@ describe('검토 품목 3D 모델', () => {
 /** 벽 두께 판정 불확실 근거 (S15P31D110-427). 판정은 바꾸지 않고 표시만 한다 */
 describe('벽 두께 제외 관측', () => {
   const markers = () =>
-    JSON.parse(
-      screen.getByTestId('scene').getAttribute('data-markers') ?? '[]',
-    ) as { key: string; point: number[]; to?: number[] }[];
+    JSON.parse(screen.getByTestId('scene').dataset.markers ?? '[]') as {
+      key: string;
+      point: number[];
+      to?: number[];
+    }[];
   const uncertain = [{ code: 'MIN_WALL_UNCERTAIN', itemNo: 1 }];
   const dfm = () => {
     const region = within(
@@ -368,7 +370,7 @@ describe('형상 근거', () => {
   it('수리에 성공해 WARN인 메시 오류에는 고친 메시 기준 0개를 붙이지 않는다 (!436 리뷰 P4)', () => {
     const repaired = meshItem();
     repaired.dfm.checks[0] = {
-      ...repaired.dfm.checks[0]!,
+      ...repaired.dfm.checks[0],
       verdict: 'WARN',
     };
     repaired.meshErrors = {

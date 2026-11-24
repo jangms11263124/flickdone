@@ -13,7 +13,7 @@ export function ReviewDisclosure({
   defaultOpen = false,
   level = 'item',
   children,
-}: {
+}: Readonly<{
   title: string;
   /** 접힌 채로도 읽히는 요약 (예: 원가·마진율, 건수) */
   hint?: ReactNode;
@@ -21,7 +21,7 @@ export function ReviewDisclosure({
   /** item: 품목 카드 안 소제목, section: 상세의 큰 영역 */
   level?: 'item' | 'section';
   children: ReactNode;
-}) {
+}>) {
   return (
     <section
       aria-label={title}

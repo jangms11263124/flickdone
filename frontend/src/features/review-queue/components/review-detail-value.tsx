@@ -5,10 +5,10 @@ import { Money } from '@/components/ui/amount';
 export function DetailValue({
   label,
   children,
-}: {
+}: Readonly<{
   label: string;
   children: ReactNode;
-}) {
+}>) {
   return (
     <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-2">
       <dt className="text-muted-foreground">{label}</dt>

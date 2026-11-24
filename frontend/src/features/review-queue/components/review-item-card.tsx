@@ -8,6 +8,7 @@ import type { ReviewQueueSource, ReviewTaskDetail } from '../types';
 import {
   analysisFailureLabel,
   analysisStatusLabel,
+  analysisStatusTone,
   excludedWallText,
   fileStatusLabel,
   formatFactor,
@@ -35,13 +36,13 @@ export function ReviewItemCard({
   reanalyze,
   refresh,
   wallUncertain = false,
-}: {
+}: Readonly<{
   item: Item;
   reanalyze?: ReviewQueueSource['reanalyze'];
   refresh: () => void;
   /** 이 품목이 '벽 두께 판정 불확실(MIN_WALL_UNCERTAIN)' 사유로 검토에 왔는지 (S15P31D110-427) */
   wallUncertain?: boolean;
-}) {
+}>) {
   const blocks = itemBlocks(item);
   const warnCount = item.dfm.checks.filter(
     ({ verdict }) => verdict === 'WARN',
@@ -92,7 +93,10 @@ export function ReviewItemCard({
   );
 }
 
-function Part({ title, children }: { title: string; children: ReactNode }) {
+function Part({
+  title,
+  children,
+}: Readonly<{ title: string; children: ReactNode }>) {
   return (
     <section
       aria-label={title}
@@ -104,7 +108,7 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function ItemFile({ item }: { item: Item }) {
+function ItemFile({ item }: Readonly<{ item: Item }>) {
   const { file } = item;
   return (
     <section aria-label="파일" className="grid gap-2">
@@ -149,26 +153,17 @@ function ItemFile({ item }: { item: Item }) {
   );
 }
 
-function ItemAnalysis({ analysis }: { analysis: Item['analysis'] }) {
+function ItemAnalysis({ analysis }: Readonly<{ analysis: Item['analysis'] }>) {
   if (analysis === null)
     return (
       <Part title="형상 분석">
         <p className="text-label text-muted-foreground">분석 기록이 없어요.</p>
       </Part>
     );
-  const failed = analysis.status === 'FAILED';
   return (
     <Part title="형상 분석">
       <p className="flex flex-wrap items-center gap-2 text-label">
-        <Badge
-          tone={
-            failed
-              ? 'danger'
-              : analysis.status === 'SUCCEEDED'
-                ? 'success'
-                : 'warning'
-          }
-        >
+        <Badge tone={analysisStatusTone(analysis.status)}>
           {analysisStatusLabel(analysis.status)}
         </Badge>
         {analysis.failureReason && (
@@ -184,7 +179,7 @@ function ItemAnalysis({ analysis }: { analysis: Item['analysis'] }) {
   );
 }
 
-function ItemOptions({ item }: { item: Item }) {
+function ItemOptions({ item }: Readonly<{ item: Item }>) {
   const { options } = item;
   return (
     <Part title="제작 조건">
@@ -229,7 +224,7 @@ function ItemOptions({ item }: { item: Item }) {
   );
 }
 
-function ItemPrice({ item }: { item: Item }) {
+function ItemPrice({ item }: Readonly<{ item: Item }>) {
   const { price } = item;
   const lead =
     item.leadTimeBusinessDays === null
@@ -278,16 +273,7 @@ function ItemPrice({ item }: { item: Item }) {
       {/* 원가·마진은 접어 두되, 판단에 쓰는 원가와 마진율은 접힌 줄에서도 읽힌다 */}
       <ReviewDisclosure
         title="원가·마진 (운영자용)"
-        hint={
-          manual ? (
-            '수동 단가 · 원가 항목 없음'
-          ) : price.cost !== null && price.marginRate !== null ? (
-            <>
-              원가 <Money amount={price.cost} /> · 마진율{' '}
-              {formatPercent(price.marginRate)}
-            </>
-          ) : undefined
-        }
+        hint={costHint(manual, price)}
       >
         <div className="grid gap-2 rounded-field bg-secondary p-3 text-label">
           {manual && (
@@ -333,6 +319,18 @@ function ItemPrice({ item }: { item: Item }) {
   );
 }
 
+/** 원가·마진 접힌 줄 요약. 수동 단가면 원가 항목이 없고, 원가·마진율이 모두 있어야 값을 보인다 */
+function costHint(manual: boolean, price: NonNullable<Item['price']>) {
+  if (manual) return '수동 단가 · 원가 항목 없음';
+  if (price.cost === null || price.marginRate === null) return undefined;
+  return (
+    <>
+      원가 <Money amount={price.cost} /> · 마진율{' '}
+      {formatPercent(price.marginRate)}
+    </>
+  );
+}
+
 function ItemDfm({
   checks,
   verdict,
@@ -340,7 +338,7 @@ function ItemDfm({
   meshErrors,
   wallUncertain,
   previewable,
-}: {
+}: Readonly<{
   checks: Item['dfm']['checks'];
   verdict: Item['dfm']['verdict'];
   wallExcluded: Item['wallExcludedObservation'];
@@ -349,7 +347,7 @@ function ItemDfm({
   wallUncertain: boolean;
   /** 3D 모델 보기가 있는 품목. 없으면 위치 안내를 빼고 값만 적는다 */
   previewable: boolean;
-}) {
+}>) {
   if (checks.length === 0)
     return (
       <Part title="DFM 규칙별 결과">
@@ -444,7 +442,7 @@ function ItemDfm({
   );
 }
 
-function ItemRag({ matches }: { matches: Item['ragMatches'] }) {
+function ItemRag({ matches }: Readonly<{ matches: Item['ragMatches'] }>) {
   const title = `유사 이력 근거 · ${matches.length}건`;
   if (matches.length === 0)
     return (

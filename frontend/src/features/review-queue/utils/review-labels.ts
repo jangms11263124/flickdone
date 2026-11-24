@@ -27,6 +27,14 @@ const ANALYSIS_STATUSES: Record<string, string> = {
 };
 export const analysisStatusLabel = (code: string) =>
   labelOf(ANALYSIS_STATUSES, code);
+/** 분석 상태 배지 색. 실패는 위험, 완료는 성공, 그 밖(대기·진행·모르는 값)은 주의 */
+export function analysisStatusTone(
+  code: string,
+): 'danger' | 'success' | 'warning' {
+  if (code === 'FAILED') return 'danger';
+  if (code === 'SUCCEEDED') return 'success';
+  return 'warning';
+}
 
 const ANALYSIS_FAILURES: Record<string, string> = {
   PARSE_ERROR: '파일을 해석하지 못함',

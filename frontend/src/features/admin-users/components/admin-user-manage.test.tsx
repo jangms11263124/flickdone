@@ -154,7 +154,7 @@ describe('역할·상태 변경', () => {
     choose('상태', 'DISABLED');
     expect(screen.getByText(/다시 로그인할 수 없어요/)).toBeTruthy();
     const button = screen.getByRole('button', { name: '비활성화' });
-    expect(button.getAttribute('data-variant')).toBe('danger');
+    expect(button.dataset.variant).toBe('danger');
     fireEvent.click(button);
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /저장 중/ })).toBeTruthy(),

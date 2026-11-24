@@ -58,5 +58,6 @@ export function reviewQueueHref(query: ReviewTaskQuery, taskId?: string) {
   if (query.page > 1) params.set('page', String(query.page));
   if (taskId) params.set('taskId', taskId);
   const search = params.toString();
-  return `/backoffice/ops/reviews${search ? `?${search}` : ''}`;
+  const suffix = search ? `?${search}` : '';
+  return `/backoffice/ops/reviews${suffix}`;
 }

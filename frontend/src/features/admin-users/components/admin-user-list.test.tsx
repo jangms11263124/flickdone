@@ -54,6 +54,9 @@ const page = (items: AdminUser[], total = items.length, size = 20) => ({
 });
 const queryOf = (path: string) =>
   new URL(path, 'https://users.invalid').searchParams;
+/** 조회 조건 선택 칸(label)에서 value를 고른다 */
+const chooseFilter = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 beforeEach(() => {
   setAccessToken('test-token');
@@ -110,16 +113,12 @@ describe('관리자 사용자 목록', () => {
     expect((screen.getByLabelText('역할') as HTMLSelectElement).value).toBe(
       'OPERATOR',
     );
-    fireEvent.change(screen.getByLabelText('역할'), {
-      target: { value: 'ADMIN' },
-    });
+    chooseFilter('역할', 'ADMIN');
     expect(navigation.router.replace).toHaveBeenLastCalledWith(
       '/backoffice/admin/users?role=ADMIN&status=INVITED',
       { scroll: false },
     );
-    fireEvent.change(screen.getByLabelText('상태'), {
-      target: { value: '' },
-    });
+    chooseFilter('상태', '');
     expect(navigation.router.replace).toHaveBeenLastCalledWith(
       '/backoffice/admin/users?role=OPERATOR',
       { scroll: false },

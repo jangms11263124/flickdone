@@ -8,22 +8,32 @@ import type { ReviewQueueSource, ReviewTaskDetail } from '../types';
 import {
   analysisFailureLabel,
   analysisStatusLabel,
+  analysisStatusTone,
 } from '../utils/review-labels';
 import { DetailValue } from './review-detail-value';
 
 type Item = ReviewTaskDetail['items'][number];
+
+/** 측정값 제목. 계산에 쓸 수 있는 값이면 분석 중·실패일 때 기존 값임을 밝힌다 */
+function measurementTitle(
+  computable: boolean | undefined,
+  previous: boolean,
+): string {
+  if (!computable) return '참고용 측정값';
+  return previous ? '기존 유효 측정값' : '유효 측정값';
+}
 
 export function ReviewReanalysis({
   file,
   snapshot,
   reanalyze,
   refresh,
-}: {
+}: Readonly<{
   file: Item['file'];
   snapshot: Item['analysis'];
   reanalyze: NonNullable<ReviewQueueSource['reanalyze']>;
   refresh: () => void;
-}) {
+}>) {
   const {
     result,
     checking,
@@ -45,20 +55,9 @@ export function ReviewReanalysis({
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p
-          role="status"
-          className="flex flex-wrap items-center gap-2 text-label"
-        >
+        <output className="flex flex-wrap items-center gap-2 text-label">
           {status ? (
-            <Badge
-              tone={
-                status === 'FAILED'
-                  ? 'danger'
-                  : status === 'SUCCEEDED'
-                    ? 'success'
-                    : 'warning'
-              }
-            >
+            <Badge tone={analysisStatusTone(status)}>
               {analysisStatusLabel(status)}
             </Badge>
           ) : (
@@ -67,7 +66,7 @@ export function ReviewReanalysis({
             </span>
           )}
           {failure && <span>{analysisFailureLabel(failure)}</span>}
-        </p>
+        </output>
         {readError && !readError.blocked ? (
           <Button size="sm" onClick={checkAgain}>
             분석 상태 다시 확인
@@ -104,11 +103,10 @@ export function ReviewReanalysis({
       {(size || volume || surfaceArea) && (
         <div className="grid gap-2 text-label">
           <p className="font-semibold">
-            {result?.computable
-              ? active || status === 'FAILED'
-                ? '기존 유효 측정값'
-                : '유효 측정값'
-              : '참고용 측정값'}
+            {measurementTitle(
+              result?.computable,
+              active || status === 'FAILED',
+            )}
           </p>
           <dl className="grid gap-2">
             {size && <DetailValue label="크기 (mm)">{size}</DetailValue>}

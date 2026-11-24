@@ -68,7 +68,7 @@ export function ReviewResolveDialog({
   error,
   onOpenChange,
   onSubmit,
-}: Props) {
+}: Readonly<Props>) {
   return (
     <Dialog
       open={action !== null}
@@ -89,6 +89,14 @@ export function ReviewResolveDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** 반려 사유 오류. 비었거나 너무 길면 문구, 아니면 null */
+function rejectReasonError(trimmedReason: string): string | null {
+  if (trimmedReason === '') return '반려 사유를 입력해주세요.';
+  if (trimmedReason.length > REVIEW_TEXT_MAX)
+    return `반려 사유는 ${REVIEW_TEXT_MAX.toLocaleString()}자 이하로 적어주세요.`;
+  return null;
 }
 
 function ResolveForm({
@@ -114,13 +122,7 @@ function ResolveForm({
     const trimmedReason = reason.trim();
     const trimmedNote = note.trim();
     const nextReasonError =
-      action !== 'reject'
-        ? null
-        : trimmedReason === ''
-          ? '반려 사유를 입력해주세요.'
-          : trimmedReason.length > REVIEW_TEXT_MAX
-            ? `반려 사유는 ${REVIEW_TEXT_MAX.toLocaleString()}자 이하로 적어주세요.`
-            : null;
+      action === 'reject' ? rejectReasonError(trimmedReason) : null;
     const nextNoteError =
       trimmedNote.length > REVIEW_TEXT_MAX
         ? `메모는 ${REVIEW_TEXT_MAX.toLocaleString()}자 이하로 적어주세요.`

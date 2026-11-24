@@ -12,7 +12,8 @@ export function resolveTheme(
   pathname: string,
 ): ResolvedTheme {
   if (pathname === '/') return 'dark';
-  return preference === 'system' ? (systemDark ? 'dark' : 'light') : preference;
+  if (preference !== 'system') return preference;
+  return systemDark ? 'dark' : 'light';
 }
 
 // HTML 파싱 중 body가 그려지기 전에 실행한다. 사용자 입력을 코드에 삽입하지 않는다.

@@ -25,7 +25,7 @@ export function ReviewTaskSelection({
   clearHref,
   source,
   onResolved = () => {},
-}: {
+}: Readonly<{
   state: ReviewResourceState<ReviewTaskDetail>;
   /** 오류 뒤 다시 불러오기(로딩 표시부터) */
   retry: () => void;
@@ -40,7 +40,7 @@ export function ReviewTaskSelection({
   >;
   /** 처리 결과가 서버와 맞춰져 목록·상세를 다시 조회해야 할 때 */
   onResolved?: () => void;
-}) {
+}>) {
   if (state.status === 'idle')
     return (
       <ReviewEmpty

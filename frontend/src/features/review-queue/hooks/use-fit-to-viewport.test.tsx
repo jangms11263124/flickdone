@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
-import { useRef } from 'react';
+import { act, useRef } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
-import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useFitToViewport } from './use-fit-to-viewport';
 
@@ -37,7 +36,7 @@ beforeEach(() => {
   layout.innerHeight = 800;
   change = null;
   resize = null;
-  Object.defineProperty(window, 'innerHeight', {
+  Object.defineProperty(globalThis, 'innerHeight', {
     configurable: true,
     get: () => layout.innerHeight,
   });
@@ -50,8 +49,12 @@ beforeEach(() => {
       constructor(callback: () => void) {
         resize = callback;
       }
-      observe() {}
-      disconnect() {}
+      observe() {
+        // 시험용 no-op: 크기 변화는 resize 콜백을 직접 불러 흉내 낸다
+      }
+      disconnect() {
+        // 시험용 no-op: 관찰 중인 대상이 없어 정리할 것이 없다
+      }
     },
   );
 });
@@ -74,13 +77,13 @@ describe('useFitToViewport', () => {
     render(<Panel />);
     layout.top = 24;
     act(() => {
-      window.dispatchEvent(new Event('scroll'));
+      globalThis.dispatchEvent(new Event('scroll'));
     });
     expect(panel().style.maxHeight).toBe('752px');
     // 위로 더 올라가도(음수 등) sticky top보다 작아지지 않는다
     layout.top = -50;
     act(() => {
-      window.dispatchEvent(new Event('scroll'));
+      globalThis.dispatchEvent(new Event('scroll'));
     });
     expect(panel().style.maxHeight).toBe('752px');
   });
@@ -90,7 +93,7 @@ describe('useFitToViewport', () => {
     render(<Panel />);
     layout.innerHeight = 1000;
     act(() => {
-      window.dispatchEvent(new Event('resize'));
+      globalThis.dispatchEvent(new Event('resize'));
     });
     expect(panel().style.maxHeight).toBe('776px');
     // 글꼴·목록이 늦게 채워져 패널 위치가 밀린 경우
@@ -120,7 +123,7 @@ describe('useFitToViewport', () => {
 
   it('화면을 떠나면 정한 높이와 이벤트를 정리한다', () => {
     const media = stubMedia(true);
-    const remove = vi.spyOn(window, 'removeEventListener');
+    const remove = vi.spyOn(globalThis, 'removeEventListener');
     const view = render(<Panel />);
     const element = panel();
     expect(element.style.maxHeight).toBe('576px');

@@ -47,7 +47,7 @@ export function ReviewProcessing({
   source,
   onResolved,
   className,
-}: {
+}: Readonly<{
   task: Pick<ReviewTaskDetail, 'taskId' | 'status' | 'items' | 'reasons'> & {
     quote: Pick<ReviewTaskDetail['quote'], 'quoteNo'>;
   };
@@ -57,7 +57,7 @@ export function ReviewProcessing({
   /** 처리 결과가 서버와 맞춰졌을 때 화면을 다시 조회한다 */
   onResolved: () => void;
   className?: string;
-}) {
+}>) {
   const [action, setAction] = useState<ReviewResolveAction | null>(null);
   const [pending, setPending] = useState(false);
   // 서버가 거절한 이유. 조정은 거절된 품목 번호와 정책 변경 여부도 함께 담는다
@@ -96,8 +96,8 @@ export function ReviewProcessing({
       setAction(null);
       setNotice({ tone: 'success', text: successText(action, result) });
       onResolved();
-    } catch (caught) {
-      const reason = reviewResolveFailure(caught, action);
+    } catch (error_) {
+      const reason = reviewResolveFailure(error_, action);
       if (reason.alreadyResolved) {
         setAction(null);
         setNotice({ tone: 'warning', text: reason.message });
@@ -125,8 +125,7 @@ export function ReviewProcessing({
   return (
     <div className={cn('border-t border-border bg-card', className)}>
       {notice && (
-        <p
-          role="status"
+        <output
           className={cn(
             'flex items-start gap-2 px-4 pt-3 text-label md:px-6',
             notice.tone === 'success' ? 'text-success' : 'text-warning',
@@ -144,7 +143,7 @@ export function ReviewProcessing({
             />
           )}
           {notice.text}
-        </p>
+        </output>
       )}
       <ReviewActions
         task={task}

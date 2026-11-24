@@ -72,6 +72,9 @@ const seriesCalls = (calls: BackendCall[]) =>
     call.path.startsWith('/api/v1/admin/stats/timeseries'),
   );
 const trendSection = () => screen.findByRole('region', { name: '추이' });
+/** 추이의 지표·단위 선택 칸(label)에서 value를 고른다 */
+const pickTrendOption = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 beforeEach(() => {
   // 한국 시간 2026-11-09 12:00. 기간을 정하지 않으면 11-01 ~ 11-09
@@ -166,16 +169,12 @@ describe('추이 차트', () => {
     render(<OpsDashboard />);
     await trendSection();
 
-    fireEvent.change(screen.getByLabelText('지표'), {
-      target: { value: 'REVENUE' },
-    });
+    pickTrendOption('지표', 'REVENUE');
     expect(navigation.router.replace).toHaveBeenLastCalledWith(
       '/backoffice/ops/dashboard?from=2026-10-01&to=2026-10-31&metric=REVENUE',
       { scroll: false },
     );
-    fireEvent.change(screen.getByLabelText('단위'), {
-      target: { value: 'WEEK' },
-    });
+    pickTrendOption('단위', 'WEEK');
     expect(navigation.router.replace).toHaveBeenLastCalledWith(
       '/backoffice/ops/dashboard?from=2026-10-01&to=2026-10-31&granularity=WEEK',
       { scroll: false },
