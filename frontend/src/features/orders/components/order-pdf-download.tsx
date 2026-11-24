@@ -15,17 +15,19 @@ import { ORDER_PDF_ERROR_MESSAGE } from '../utils/order-pdf';
 export function OrderPdfDownload({
   orderNo,
   className,
-}: {
+}: Readonly<{
   orderNo: string;
   className?: string;
-}) {
+}>) {
   const { downloading, error, download } = useOrderPdf(orderNo);
   return (
     <div className={cn('grid gap-3', className)}>
       <Button
         loading={downloading}
         loadingText="받는 중"
-        onClick={() => void download()}
+        onClick={() => {
+          download();
+        }}
       >
         주문서 PDF 받기
       </Button>

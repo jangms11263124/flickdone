@@ -51,7 +51,7 @@ export function OrderTimeline({
   current,
   upcomingLead,
   itemNames,
-}: OrderTimelineProps) {
+}: Readonly<OrderTimelineProps>) {
   const { state, reload, refresh } = useOrderStatusEvents(
     source,
     orderNo,
@@ -59,9 +59,9 @@ export function OrderTimeline({
   );
   return (
     <div className="grid grid-cols-1 gap-6">
-      <p role="status" className="sr-only">
+      <output className="sr-only">
         {state.status === 'loading' ? TIMELINE_LOADING_MESSAGE : ''}
-      </p>
+      </output>
       {state.status === 'loading' && <TimelineLoading />}
       {state.status === 'error' && <TimelineLoadError onRetry={reload} />}
       {state.status === 'ready' && state.stale && (
@@ -116,10 +116,10 @@ function TimelineContent({
 function OperatorTimeline({
   events,
   unapplied,
-}: {
+}: Readonly<{
   events: readonly StatusEvent[];
   unapplied: number;
-}) {
+}>) {
   const timelineId = useId();
   const tableId = useId();
   return (
@@ -159,12 +159,12 @@ function CustomerTimeline({
   current,
   upcomingLead,
   itemNames,
-}: {
+}: Readonly<{
   events: readonly StatusEvent[];
   current?: CurrentStep;
   upcomingLead?: string;
   itemNames?: ReadonlyMap<string, string>;
-}) {
+}>) {
   const timelineId = useId();
   return (
     <section aria-labelledby={timelineId} className={CARD}>

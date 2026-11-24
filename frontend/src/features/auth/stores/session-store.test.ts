@@ -258,6 +258,15 @@ describe('startSession', () => {
   });
 });
 
+/** 손으로 끝낼 수 있는 응답. 앞 쪽 되살리기가 늦게 끝나는 경우를 만든다 */
+function deferred() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
 describe('고객 · 관리자 로그인 쪽 (X-Auth-Audience)', () => {
   const staff: SessionUser = { ...me, role: 'ADMIN' };
 
@@ -295,15 +304,6 @@ describe('고객 · 관리자 로그인 쪽 (X-Auth-Audience)', () => {
     expect(useSessionStore.getState().user?.role).toBe('ADMIN');
     expect(getAccessToken()).toBe('staff-token');
   });
-
-  /** 손으로 끝낼 수 있는 응답. 앞 쪽 되살리기가 늦게 끝나는 경우를 만든다 */
-  function deferred() {
-    let resolve!: (response: Response) => void;
-    const promise = new Promise<Response>((r) => {
-      resolve = r;
-    });
-    return { promise, resolve };
-  }
 
   it('고객 쪽 refresh가 관리자 쪽 로그인보다 늦게 끝나도 관리자 로그인을 지우지 않는다 (MR !451 리뷰 P3)', async () => {
     const customerRefresh = deferred();

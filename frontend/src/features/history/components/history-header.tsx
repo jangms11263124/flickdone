@@ -30,7 +30,7 @@ export function HistoryHeader({
   filtered,
   listTotal,
   countsKey,
-}: HistoryHeaderProps) {
+}: Readonly<HistoryHeaderProps>) {
   const counts = useHistoryCounts({
     current,
     filtered,

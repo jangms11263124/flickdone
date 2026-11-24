@@ -97,7 +97,7 @@ export function initialShipping(
 export function postalCodeInput(value: string): string {
   return value
     .replace(/[０-９]/g, (digit) =>
-      String.fromCharCode(digit.charCodeAt(0) - 0xfee0),
+      String.fromCodePoint((digit.codePointAt(0) ?? 0) - 0xfee0),
     )
     .replace(/\D/g, '')
     .slice(0, 5);
@@ -105,7 +105,8 @@ export function postalCodeInput(value: string): string {
 
 /** 직접 입력한 기본 주소는 한 줄이다. 붙여 넣은 줄바꿈은 띄어쓰기 하나로 바꾼다 */
 export function address1Input(value: string): string {
-  return value.replace(/\s*[\r\n]+\s*/g, ' ');
+  // 줄바꿈이 든 공백 묶음만 띄어쓰기 하나로 바꾼다. 공백 묶음을 한 번만 훑어 긴 입력에서도 선형 시간이다
+  return value.replace(/\s+/g, (run) => (/[\r\n]/.test(run) ? ' ' : run));
 }
 
 /**
@@ -131,18 +132,8 @@ export function validateShipping(
 
   const postalCode = values.postalCode.trim();
   const address1 = values.address1.trim();
-  if (manualAddress) {
-    if (!postalCode) errors.postalCode = SHIPPING_MESSAGES.postalCodeEmpty;
-    else if (!POSTAL_CODE_PATTERN.test(postalCode))
-      errors.postalCode = SHIPPING_MESSAGES.postalCodeFormat;
-    if (!address1) errors.address1 = SHIPPING_MESSAGES.address1Empty;
-    else if (address1.length > SHIPPING_MAX.address1)
-      errors.address1 = SHIPPING_MESSAGES.tooLong(SHIPPING_MAX.address1);
-  } else if (!postalCode || !address1) {
-    errors.postalCode = SHIPPING_MESSAGES.address;
-  } else if (!POSTAL_CODE_PATTERN.test(postalCode)) {
-    errors.postalCode = SHIPPING_MESSAGES.addressAgain;
-  }
+  if (manualAddress) validateManualAddress(errors, postalCode, address1);
+  else validateSearchedAddress(errors, postalCode, address1);
 
   const address2 = values.address2.trim();
   if (!address2) errors.address2 = SHIPPING_MESSAGES.address2Empty;
@@ -151,6 +142,33 @@ export function validateShipping(
   if (values.note.trim().length > SHIPPING_MAX.note)
     errors.note = SHIPPING_MESSAGES.tooLong(SHIPPING_MAX.note);
   return errors;
+}
+
+/** 직접 입력한 우편번호 · 기본 주소: 서버 규칙대로 칸마다 알린다 (validateShipping. 받은 errors에 같은 순서로 더한다) */
+function validateManualAddress(
+  errors: FieldErrors<ShippingField>,
+  postalCode: string,
+  address1: string,
+) {
+  if (!postalCode) errors.postalCode = SHIPPING_MESSAGES.postalCodeEmpty;
+  else if (!POSTAL_CODE_PATTERN.test(postalCode))
+    errors.postalCode = SHIPPING_MESSAGES.postalCodeFormat;
+  if (!address1) errors.address1 = SHIPPING_MESSAGES.address1Empty;
+  else if (address1.length > SHIPPING_MAX.address1)
+    errors.address1 = SHIPPING_MESSAGES.tooLong(SHIPPING_MAX.address1);
+}
+
+/** 주소 찾기로 채운 우편번호 · 기본 주소: 빠지면 우편번호 칸 하나에 주소 찾기를 안내한다 (validateShipping) */
+function validateSearchedAddress(
+  errors: FieldErrors<ShippingField>,
+  postalCode: string,
+  address1: string,
+) {
+  if (!postalCode || !address1) {
+    errors.postalCode = SHIPPING_MESSAGES.address;
+  } else if (!POSTAL_CODE_PATTERN.test(postalCode)) {
+    errors.postalCode = SHIPPING_MESSAGES.addressAgain;
+  }
 }
 
 /** POST /orders `shipping`. 앞뒤 공백을 빼고, 비운 배송 요청은 보내지 않는다 */

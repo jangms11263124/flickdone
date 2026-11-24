@@ -24,8 +24,26 @@ export function finishLabels(
  * 한글이 든 괄호('(UV 차단)')는 정보라 남긴다. 괄호를 빼면 남는 글이 없는 이름(영어뿐)은 그대로 둔다
  */
 export function customerCatalogName(name: string): string {
-  const stripped = name
-    .replace(/\s*\([^()가-힣]*[A-Za-z][^()가-힣]*\)/g, '')
-    .trim();
+  const stripped = stripLatinParens(name).trim();
   return stripped || name;
+}
+
+const PAREN = /\(([^()]*)\)/g;
+const HANGUL = /[가-힣]/;
+const LATIN = /[A-Za-z]/;
+
+/**
+ * 한글 없이 영문이 든 괄호를 바로 앞 공백과 함께 뺀다.
+ * 괄호를 먼저 찾고 안쪽을 따로 검사해, 긴 이름에서도 정규식이 되짚어 보지 않는다(선형 시간)
+ */
+function stripLatinParens(name: string) {
+  let out = '';
+  let last = 0;
+  for (const match of name.matchAll(PAREN)) {
+    const inner = match[1];
+    if (HANGUL.test(inner) || !LATIN.test(inner)) continue;
+    out += name.slice(last, match.index).trimEnd();
+    last = match.index + match[0].length;
+  }
+  return out + name.slice(last);
 }

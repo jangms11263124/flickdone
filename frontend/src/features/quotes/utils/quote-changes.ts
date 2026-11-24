@@ -4,7 +4,29 @@ import type { CatalogNames, QuoteRevision } from '../api/quote-sheet-api';
 import { precisionLabel } from './item-options';
 import { quoteConditionRows } from './quote-conditions';
 
+/** 기본 sort()와 같은 UTF-16 코드 단위 순서 (Sonar S2871: 비교 함수를 드러낸다) */
+const byCodeUnit = (a: string, b: string) => (a < b ? -1 : Number(a > b));
+
 export type QuoteChange = { label: string; before: string; after: string };
+
+type RevisionOptions = QuoteRevision['items'][number]['options'];
+
+/** 조건 줄(재질 · 수량 · 후처리 · 정밀도)마다 바뀌었는지 비교할 값. 후처리는 순서와 상관없이 비교한다 */
+function comparableOptions(options: RevisionOptions) {
+  return [
+    options.materialCode,
+    options.quantity,
+    [...options.finishCodes].sort(byCodeUnit).join(','),
+    precisionLabel(options.layerHeightMm),
+  ];
+}
+
+type RevisionPrice = QuoteRevision['items'][number]['price'];
+
+/** 품목 금액 칸. 아직 정하지 못했으면(price 없음) '금액 확인 중' */
+function priceText(price: RevisionPrice, field: 'unitPrice' | 'lineTotal') {
+  return price ? formatMoney(price[field]) : '금액 확인 중';
+}
 
 export function quoteChanges(
   previous: QuoteRevision,
@@ -33,18 +55,8 @@ export function quoteChanges(
     previousItems.delete(item.itemNo);
     const oldRows = quoteConditionRows(old.options, names);
     const newRows = quoteConditionRows(item.options, names);
-    const oldValues = [
-      old.options.materialCode,
-      old.options.quantity,
-      [...old.options.finishCodes].sort().join(','),
-      precisionLabel(old.options.layerHeightMm),
-    ];
-    const newValues = [
-      item.options.materialCode,
-      item.options.quantity,
-      [...item.options.finishCodes].sort().join(','),
-      precisionLabel(item.options.layerHeightMm),
-    ];
+    const oldValues = comparableOptions(old.options);
+    const newValues = comparableOptions(item.options);
     newRows.forEach((row, index) => {
       add(
         `${label} · ${row.label}`,
@@ -55,13 +67,13 @@ export function quoteChanges(
     });
     add(
       `${label} · 단가`,
-      old.price ? formatMoney(old.price.unitPrice) : '금액 확인 중',
-      item.price ? formatMoney(item.price.unitPrice) : '금액 확인 중',
+      priceText(old.price, 'unitPrice'),
+      priceText(item.price, 'unitPrice'),
     );
     add(
       `${label} · 품목 금액 (부가세 전)`,
-      old.price ? formatMoney(old.price.lineTotal) : '금액 확인 중',
-      item.price ? formatMoney(item.price.lineTotal) : '금액 확인 중',
+      priceText(old.price, 'lineTotal'),
+      priceText(item.price, 'lineTotal'),
     );
   }
   for (const item of previousItems.values()) {

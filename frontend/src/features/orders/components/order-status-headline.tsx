@@ -23,7 +23,7 @@ export function OrderStatusHeadline({
   attention = false,
   describedBy,
   className,
-}: {
+}: Readonly<{
   status: OrderStatus;
   text: string | null;
   placed?: boolean;
@@ -31,7 +31,7 @@ export function OrderStatusHeadline({
   attention?: boolean;
   describedBy?: string;
   className?: string;
-}) {
+}>) {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (placed) ref.current?.focus();

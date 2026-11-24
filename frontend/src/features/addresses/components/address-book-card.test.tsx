@@ -17,34 +17,14 @@ import {
   json,
   type BackendCall,
 } from '@/lib/api/test-backend';
-import type { KakaoPostcodeData } from '@/lib/kakao-postcode';
 import type { SavedAddress } from '../api/addresses-api';
 import { AddressBookCard } from './address-book-card';
 
 // 카카오 검색 화면 대신 고르면 바로 끝나는 버튼을 그린다
 vi.mock('@/lib/kakao-postcode', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/kakao-postcode')>()),
-  loadKakaoPostcode: () => Promise.resolve(),
-  embedKakaoPostcode: (
-    element: HTMLElement,
-    options: { oncomplete: (data: KakaoPostcodeData) => void },
-  ) => {
-    const pick = document.createElement('button');
-    pick.type = 'button';
-    pick.textContent = '06220 테헤란로 212';
-    pick.onclick = () =>
-      options.oncomplete({
-        zonecode: '06220',
-        userSelectedType: 'R',
-        roadAddress: '서울 강남구 테헤란로 212',
-        jibunAddress: '서울 강남구 역삼동 718-5',
-        autoJibunAddress: '',
-        bname: '역삼동',
-        buildingName: '',
-        apartment: 'N',
-      });
-    element.append(pick);
-  },
+  ...(await import('@/features/addresses/components/kakao-postcode.fixtures'))
+    .kakaoPostcodeStub,
 }));
 
 const home: SavedAddress = {
@@ -84,7 +64,7 @@ function renderCard(initial: SavedAddress[], routes: Routes = {}) {
         addressId: 'adr_new',
         phone: '01099998888',
         isDefault: items.length === 0,
-      } as SavedAddress;
+      };
       items = [...items, created];
       return json(201, created);
     },
@@ -140,7 +120,7 @@ describe('AddressBookCard', () => {
     );
     expect(first!.textContent).toContain('배송 요청 문 앞에 놓아주세요');
     expect(
-      within(first!).queryByRole('button', { name: /기본 배송지로 지정/ }),
+      within(first).queryByRole('button', { name: /기본 배송지로 지정/ }),
     ).toBeNull();
     // 이름이 없는 배송지는 받는 분으로 부른다
     expect(second!.textContent).toContain('박회사');

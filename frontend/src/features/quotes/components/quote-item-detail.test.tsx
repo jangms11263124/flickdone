@@ -16,8 +16,8 @@ describe('QuoteItemDetail 제작 전 확인할 점 (5차 QA 13번)', () => {
 
       const badge = screen
         .getByText('운영자 확인')
-        .closest('[data-slot="badge"]');
-      expect(badge?.getAttribute('data-tone')).toBe('plain');
+        .closest<HTMLElement>('[data-slot="badge"]');
+      expect(badge?.dataset.tone).toBe('plain');
       expect(badge?.querySelector('svg')).toBeNull();
       expect(screen.getByText('단가 내역')).toBeTruthy();
       expect(screen.getByText('기타 제작 검사')).toBeTruthy();
@@ -43,7 +43,9 @@ describe('QuoteItemDetail 제작 전 확인할 점 (5차 QA 13번)', () => {
       name: '제작 전 확인할 점',
     });
     const badge = (label: string) =>
-      within(section).getByText(label).closest('[data-slot="badge"]');
+      within(section)
+        .getByText(label)
+        .closest<HTMLElement>('[data-slot="badge"]');
     const expected = [
       ['안내', 'info'],
       ['경고', 'warning'],
@@ -51,7 +53,7 @@ describe('QuoteItemDetail 제작 전 확인할 점 (5차 QA 13번)', () => {
     ] as const;
     for (const [label, tone] of expected) {
       const element = badge(label);
-      expect(element?.getAttribute('data-tone')).toBe(tone);
+      expect(element?.dataset.tone).toBe(tone);
       // 색만으로 구분하지 않게 아이콘을 함께 둔다
       expect(element?.querySelector('svg')).toBeTruthy();
     }

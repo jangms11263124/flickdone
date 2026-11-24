@@ -33,8 +33,8 @@ export const READINESS_LABEL: Record<
 
 /** 분석 결과를 아직 기다리는 중 (아직 조회 전 · 대기 · 실행 중) */
 export function isAnalyzing(analysis: FileAnalysis | undefined) {
+  if (!analysis) return true;
   return (
-    !analysis ||
     analysis.status === null ||
     analysis.status === 'QUEUED' ||
     analysis.status === 'RUNNING'

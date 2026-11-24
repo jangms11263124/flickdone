@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { ApiError } from '@/lib/api/api-error';
 import type { Material } from '../api/catalog-api';
 import type { DraftQuoteItem } from '../api/quotes-api';
@@ -40,6 +40,16 @@ type Options = {
   cache?: MaterialPriceCache;
 };
 
+/** 세는 값을 하나 올린다 (상태 갱신 함수) */
+const countUp = (count: number) => count + 1;
+
+/** key를 뺀 새 집합 (상태 갱신 함수) */
+const withoutKey = (key: string) => (prev: ReadonlySet<string>) => {
+  const next = new Set(prev);
+  next.delete(key);
+  return next;
+};
+
 /**
  * 재질 줄 · 칩마다 그 재질로 이 모델을 만들 때의 금액(부가세 포함)을 미리보기(`estimate`)로 알아본다 (docs/screens.md 5장 60번, 2026-11-13 QA 87번).
  * 미리보기는 사람당 1분 60번까지라(합계 미리보기와 같이 씀) 아래처럼 아낀다.
@@ -62,7 +72,7 @@ export function useMaterialPrices({
   // 받지 못한 조건 (다시 부르기 전까지 비워 둔다)
   const [missed, setMissed] = useState<ReadonlySet<string>>(new Set());
   // 받은 금액이 바뀌면 다시 그린다 (cache는 화면이 들고 있는 Map이라 바뀌어도 그리지 않는다)
-  const [, setReceived] = useState(0);
+  const [, rerender] = useReducer((count: number) => count + 1, 0);
   // 1초 동안 그대로인 요청 묶음만 부른다
   const [settled, setSettled] = useState('');
   const [coolingUntil, setCoolingUntil] = useState(0);
@@ -140,12 +150,8 @@ export function useMaterialPrices({
       const timer = setTimeout(() => {
         retryTimers.current.delete(timer);
         asked.current.delete(key);
-        setMissed((prev) => {
-          const next = new Set(prev);
-          next.delete(key);
-          return next;
-        });
-        setRetryTick((tick) => tick + 1);
+        setMissed(withoutKey(key));
+        setRetryTick(countUp);
       }, MATERIAL_PRICE_RETRY_MS);
       retryTimers.current.add(timer);
     };
@@ -159,7 +165,7 @@ export function useMaterialPrices({
             return;
           }
           known.set(key, price);
-          setReceived((count) => count + 1);
+          rerender();
         },
         (error: unknown) => {
           if (error instanceof ApiError && error.status === 429) {

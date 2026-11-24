@@ -153,7 +153,7 @@ function AddressForm({
   limit: number;
   onBusyChange: (busy: boolean) => void;
   onSaved: (saved: SavedAddress) => Promise<void>;
-  onGone?: (() => void) | undefined;
+  onGone?: () => void;
 }>) {
   const formRef = useRef<HTMLFormElement>(null);
   // 같은 틱에 두 번 제출돼도 요청은 하나만 (버튼이 잠기기 전)

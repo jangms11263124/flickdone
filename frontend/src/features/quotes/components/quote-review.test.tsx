@@ -115,9 +115,11 @@ describe('QuoteReview', () => {
     expect(
       screen.getByText('검토 대상 품목이 있어 견적 전체를 함께 확인해요.'),
     ).toBeTruthy();
-    expect(rows().map((row) => row.hasAttribute('data-review-target'))).toEqual(
-      [false, true, false],
-    );
+    expect(rows().map((row) => 'reviewTarget' in row.dataset)).toEqual([
+      false,
+      true,
+      false,
+    ]);
     expect(within(rows()[1]).getByText('검토 대상')).toBeTruthy();
     expect(screen.getAllByText('검토 대상')).toHaveLength(1);
     // 장식 아이콘 없이 글자만 (docs/screens.md 5장 19번)
@@ -851,11 +853,11 @@ describe('QuoteSheet (05 · 06 단계 표시 · 헤더 메뉴)', () => {
           ...sheet,
           items: [
             {
-              ...first!,
+              ...first,
               price: {
-                ...first!.price!,
+                ...first.price!,
                 quantityDiscountRate: 1,
-                lineTotal: first!.price!.lineTotal + 557,
+                lineTotal: first.price!.lineTotal + 557,
               },
             },
           ],

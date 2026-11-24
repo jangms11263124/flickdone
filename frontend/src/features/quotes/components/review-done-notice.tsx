@@ -14,11 +14,11 @@ import { cn } from '@/lib/utils';
 export function ReviewDoneNotice({
   onDismiss,
   inline = false,
-}: {
+}: Readonly<{
   onDismiss: () => void;
   /** 금액 카드 안에 둔다 (아래 바가 없는 넓은 화면) */
   inline?: boolean;
-}) {
+}>) {
   const titleId = useId();
   return (
     <section

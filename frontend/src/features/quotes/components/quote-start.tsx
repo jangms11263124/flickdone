@@ -6,7 +6,10 @@ import {
   useState,
   useSyncExternalStore,
   useTransition,
+  type Dispatch,
   type ReactNode,
+  type RefObject,
+  type SetStateAction,
 } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -22,6 +25,7 @@ import { UploadChips } from '@/features/files/components/upload-chips';
 import { UploadStage } from '@/features/files/components/upload-stage';
 import { loginHref } from '@/features/auth/utils/login-redirect';
 import { useModelUploads } from '@/features/files/hooks/use-model-uploads';
+import type { LengthUnit } from '@/features/files/utils/model-file';
 import type { UploadItem } from '@/features/files/utils/upload-items';
 import { MAX_MODEL_TEXT } from '@/features/model-jobs/api/contract';
 import { fetchModelJob } from '@/features/model-jobs/api/model-jobs-api';
@@ -38,7 +42,9 @@ import { useDoneNotice } from '@/features/model-jobs/hooks/use-done-notice';
 import {
   useGenRestore,
   useStartGen,
+  type StartGen,
 } from '@/features/model-jobs/hooks/use-quote-gen';
+import type { TextToModelStep } from '@/features/model-jobs/hooks/use-text-to-model';
 import {
   NEW_QUOTE_SCOPE,
   markStartReload,
@@ -56,7 +62,11 @@ import {
   writeMadeModel,
   type MadeModel,
 } from '@/features/model-jobs/utils/gen-limit';
-import { genChipName, genStatus } from '@/features/model-jobs/utils/gen-status';
+import {
+  genChipName,
+  genStatus,
+  type GenStatus,
+} from '@/features/model-jobs/utils/gen-status';
 import { isConditionText } from '@/features/model-jobs/utils/job-messages';
 import { jobPhase } from '@/features/model-jobs/utils/job-progress';
 import {
@@ -124,9 +134,9 @@ function StartFrame({ status }: Readonly<{ status?: string }>) {
     <div className="grid gap-6 pt-6 pb-8 md:pt-10 md:pb-10 lg:pt-6">
       <StartHeading />
       {status && (
-        <p role="status" className="py-12 text-body text-muted-foreground">
+        <output className="block py-12 text-body text-muted-foreground">
           {status}
-        </p>
+        </output>
       )}
     </div>
   );
@@ -176,6 +186,503 @@ function StartHeading() {
   );
 }
 
+/** 처음부터 있는 상태 영역의 문구 */
+function startStatusText(busy: boolean, creating: boolean) {
+  if (busy) return '파일을 올리는 중이에요';
+  return creating ? '견적을 만드는 중이에요' : '';
+}
+
+/** 넓은 화면 두 칸 높이. 이어 할 견적 줄이 있으면 그만큼, 펼쳤으면 카드 한 줄만큼 더 줄인다 */
+function boardHeightClass(returning: boolean, recentOpen: boolean) {
+  if (!returning) return 'lg:h-[clamp(32rem,calc(100dvh-12rem),48rem)]';
+  return recentOpen
+    ? 'lg:h-[clamp(32rem,calc(100dvh-24rem),48rem)]'
+    : 'lg:h-[clamp(32rem,calc(100dvh-17rem),48rem)]';
+}
+
+type ModelUploads = ReturnType<typeof useModelUploads>;
+type GenFlow = StartGen['flow'];
+type SetState<T> = Dispatch<SetStateAction<T>>;
+/** 빼기 확인 창: 말로 만드는 칩('gen') · 확정한 모델('made') */
+type Removing = 'gen' | 'made' | null;
+
+/** 확정한 모델 칩 수 (견적 품목 수 · 다 올린 수에 함께 센다) */
+function madeCount(made: MadeModel | null) {
+  return made ? 1 : 0;
+}
+
+/** 이어 할 견적이 있는 다시 온 고객인지 */
+function hasRecentQuotes<T extends { quotes: readonly unknown[] }>(
+  recent: T | null,
+): recent is T {
+  return recent !== null && recent.quotes.length > 0;
+}
+
+/** 색 · 조건 글로 읽은 해석을 아직 들지 않았으면 그 해석 번호와 들 말풍선 */
+function heldConditionNotes(
+  state: TextToModelStep,
+  heldId: string | null,
+): { id: string; notes: Note[] } | null {
+  if (
+    state.step !== 'reply' ||
+    !isConditionText(state.interpretation) ||
+    heldId === state.interpretation.interpretationId
+  )
+    return null;
+  const { interpretationId } = state.interpretation;
+  // 덧붙여 다시 해석한 글이면 보낸 차례대로 말풍선을 나눠 든다
+  const notes = sentTexts(state.text, state.parts).map((text, index) => ({
+    key: `${interpretationId}:${index}`,
+    text,
+  }));
+  return { id: interpretationId, notes };
+}
+
+/** 칩 줄 항목. 확정한 모델이 있으면 올린 파일 뒤에 그 칩을 둔다 */
+function startChipItems(
+  items: UploadItem[],
+  made: MadeModel | null,
+): UploadItem[] {
+  if (!made) return items;
+  const madeChip: UploadItem = {
+    key: MADE_KEY,
+    name: `${made.name}.stl`,
+    sizeBytes: 0,
+    status: 'done',
+    progress: 1,
+    fileId: made.fileId,
+    message: null,
+  };
+  return [...items, madeChip];
+}
+
+/** 미리보기 칸에 말로 만드는 모델을 보이는지: 그 칩을 골랐거나 다른 칩이 없다 */
+function showsGen(genChip: boolean, pickedKey: string | null, count: number) {
+  return genChip && (pickedKey === GEN_KEY || count === 0);
+}
+
+/** 미리보기 칸에 그릴 칩. 고르지 않았거나 고른 칩이 없어지면 마지막 칩 */
+function pickShownChip(items: UploadItem[], pickedKey: string | null) {
+  return items.find((item) => item.key === pickedKey) ?? items.at(-1) ?? null;
+}
+
+/** 말로 만들기 작업이 만드는 중인지와 칩 배지 상태 */
+function genProgress(flow: GenFlow, genChip: boolean, genName: string) {
+  const genJob = flow.state.step === 'job' ? flow.tracked.job : null;
+  const genPhase = genJob ? jobPhase(genJob) : null;
+  // 만드는 동안은 입력창을 잠근다 (다 만든 뒤 말로 고친다)
+  const making = genPhase === 'queued' || genPhase === 'running';
+  const state = genChip
+    ? genStatus(flow.state, genJob, flow.versions, genName)
+    : null;
+  return { making, state };
+}
+
+/** 읽는 중 · 접수 중 · 만드는 중 · 확정하는 중에는 말로 만드는 칩을 빼지 않는다 */
+function genRemoveLocked(flow: GenFlow, making: boolean, accepting: boolean) {
+  return (
+    flow.state.step === 'interpreting' || flow.creating || making || accepting
+  );
+}
+
+/** 확인 카드 · 되물음을 본 뒤인지 */
+function asksMore(state: TextToModelStep) {
+  return (
+    state.step === 'confirm' ||
+    (state.step === 'reply' &&
+      state.interpretation.kind === 'NEEDS_CLARIFICATION')
+  );
+}
+
+/** 입력창 안 글 */
+function composerPlaceholder(
+  guestLocked: boolean,
+  state: TextToModelStep,
+  versionCount: number,
+) {
+  if (guestLocked) return GUEST_PLACEHOLDER;
+  // 확인 카드 · 되물음을 본 뒤에는 더 바꿀 점을 적는다 (처음 글에 덧붙여 다시 읽는다)
+  if (asksMore(state)) return MORE_PLACEHOLDER;
+  if (versionCount > 0) return EDIT_PLACEHOLDER;
+  return ASSISTANT_COMPOSER.placeholder;
+}
+
+/** 회원 고객 글은 말로 만들기(500자까지)로 간다 */
+function composerMaxLength(member: boolean) {
+  return member ? MAX_MODEL_TEXT : MAX_INTERPRET_TEXT;
+}
+
+/** 다음 할 일 줄의 진행 문구 */
+function creatingText(busy: boolean) {
+  return busy ? '파일을 올리는 중이에요' : '견적을 만드는 중이에요';
+}
+
+/** 빼기 확인 창에 보일 이름 */
+function removeConfirmName(
+  removing: Removing,
+  made: MadeModel | null,
+  genName: string,
+) {
+  if (removing === 'made' && made) return made.name;
+  return genName;
+}
+
+/** 고른 파일의 원본 단위. 말로 만드는 칩을 보거나 고른 칩이 없으면 두지 않는다 */
+function shownUnit(
+  uploads: ModelUploads,
+  shownChip: UploadItem | null,
+  genView: boolean,
+) {
+  if (genView || !shownChip) return undefined;
+  return uploads.unitOf(shownChip.key);
+}
+
+/** 고른 칩의 원본 단위를 바꾼다 */
+function changeShownUnit(
+  uploads: ModelUploads,
+  shownChip: UploadItem | null,
+  value: LengthUnit,
+) {
+  if (shownChip) uploads.setUnit(shownChip.key, value);
+}
+
+/** 칩 이름 바꾸기. 확정한 모델은 이 탭 기록도 바꾼다 */
+function renameStartChip(
+  key: string,
+  name: string,
+  setMade: SetState<MadeModel | null>,
+  uploads: ModelUploads,
+) {
+  if (key === MADE_KEY)
+    setMade((prev) => prev && { ...prev, name: nameStem(name) });
+  else uploads.rename(key, name);
+}
+
+/** 확정한 모델 미리보기. 새로고침 뒤 모양을 다시 읽는 동안 · 읽지 못했으면 문구만 둔다 */
+function madeStage(
+  madeVersion: ModelVersion | null,
+  madeFailed: boolean,
+): ReactNode {
+  if (madeVersion)
+    return (
+      <GenResultStage
+        versions={[madeVersion]}
+        selected={0}
+        renderViewer={renderJobViewer}
+      />
+    );
+  return (
+    <output className="grid flex-1 place-content-center text-label text-muted-foreground">
+      {madeFailed ? '모양을 불러오지 못했어요' : '모양을 불러오는 중이에요'}
+    </output>
+  );
+}
+
+/** 미리보기 칸 내용. 그릴 칩이 없으면 null */
+function prepStageContent({
+  genView,
+  shownChip,
+  flow,
+  madeVersion,
+  madeFailed,
+  uploads,
+}: Readonly<{
+  genView: boolean;
+  shownChip: UploadItem | null;
+  flow: GenFlow;
+  madeVersion: ModelVersion | null;
+  madeFailed: boolean;
+  uploads: ModelUploads;
+}>): ReactNode {
+  if (genView) return <GenStage flow={flow} />;
+  if (shownChip?.key === MADE_KEY) return madeStage(madeVersion, madeFailed);
+  if (!shownChip) return null;
+  return (
+    <UploadStage
+      item={shownChip}
+      file={uploads.fileOf(shownChip.key)}
+      unit={uploads.unitOf(shownChip.key)}
+      onRetry={uploads.retry}
+    />
+  );
+}
+
+/** AI 대화 칸 덮개. 덮을 일이 없으면 null */
+function chatOverlay({
+  guestLocked,
+  genLimited,
+  genBlocked,
+  genName,
+  onViewGen,
+}: Readonly<{
+  guestLocked: boolean;
+  genLimited: boolean;
+  genBlocked: boolean;
+  genName: string;
+  onViewGen: () => void;
+}>): ReactNode {
+  // 비회원은 파일을 올리기 전에 AI 대화 칸 전체를 어둡게 덮고 로그인으로 보낸다 (S15P31D110-370)
+  if (guestLocked)
+    return (
+      <>
+        <p className="text-body font-semibold">
+          대화로 만들려면 로그인해주세요
+        </p>
+        <Link
+          href={loginHref('/quote/new')}
+          className={buttonVariants({ variant: 'secondary' })}
+        >
+          로그인
+        </Link>
+      </>
+    );
+  // 확정한 모델이 있으면 같은 덮개로 대화 칸을 잠근다(1개 제한, 3차 QA 3번)
+  if (genLimited)
+    return (
+      <div className="grid gap-1.5">
+        <p className="text-body font-semibold">
+          자연어로 만든 모델은 견적당 1개씩 가능해요
+        </p>
+        <p className="text-label text-muted-foreground">
+          자연어로 모델을 다시 만들려면 확정한 모델을 삭제해주세요
+        </p>
+      </div>
+    );
+  // 확정하지 않은 말로 만드는 모델이 있는데 다른 칩을 보는 동안은 대화 칸 전체를 덮고, 그 칩으로 돌아가는 버튼을 둔다.
+  // 입력창만 잠그고 작은 안내를 두면 막힌 것이 잘 보이지 않았다 (4차 QA 2번)
+  if (genBlocked) return <GenSwitchOverlay name={genName} onView={onViewGen} />;
+  return null;
+}
+
+/**
+ * 견적 만들기 상태와 만들기. 고른 파일을 이때 올리고(올리지 못하면 멈춰 그 칩에 알린다), 올린 파일과 확정한 모델로 견적을 만든다
+ */
+function useCreateQuote({
+  uploads,
+  made,
+  router,
+}: Readonly<{
+  uploads: ModelUploads;
+  made: MadeModel | null;
+  router: ReturnType<typeof useRouter>;
+}>) {
+  const [creating, startCreating] = useTransition();
+  const [createError, setCreateError] = useState<string | null>(null);
+  const createInFlight = useRef(false);
+
+  const create = () => {
+    if (createInFlight.current) return;
+    createInFlight.current = true;
+    startCreating(async () => {
+      try {
+        const uploaded = await uploads.uploadSelected();
+        if (!uploaded) return;
+        const ready = uploaded.map((item) => item.fileId);
+        if (made) ready.push(made.fileId);
+        // 첫 화면 글(조건 글 · 남은 입력)은 요청 글로 보내지 않는다. 제작 조건은 화면에서 고르고, 이 글은 아무도 읽지 않으면서
+        // 서버 키워드 검사로 고객이 모르는 운영자 확인을 만들었다 (2026-11-19 사용자 결정)
+        const quote = await createQuote({
+          items: ready.map((fileId) => ({ fileId })),
+        });
+        // 확정한 모델을 이 견적에 옮겨 적는다(1개 제한 · 분석 전 미리보기). 첫 화면 기록은 지운다
+        if (made) {
+          writeMadeFile(quote.quoteNo, made.fileId);
+          writeMadeModel(quote.quoteNo, made);
+        }
+        clearStartRecords();
+        router.push(quoteEditPath(quote.quoteNo));
+      } catch (error) {
+        setCreateError(createQuoteErrorMessage(error));
+      } finally {
+        createInFlight.current = false;
+      }
+    });
+  };
+
+  return { creating, createError, setCreateError, create };
+}
+
+/** 확정한 모델은 이 탭에 적는다. 새로고침 뒤에는 그 모양(작업 결과)을 다시 읽어 미리보기로 보인다 */
+function useMadeSync({
+  made,
+  madeVersion,
+  setMadeVersion,
+  setMadeFailed,
+}: Readonly<{
+  made: MadeModel | null;
+  madeVersion: ModelVersion | null;
+  setMadeVersion: SetState<ModelVersion | null>;
+  setMadeFailed: SetState<boolean>;
+}>) {
+  useEffect(() => {
+    writeMadeModel(NEW_QUOTE_SCOPE, made);
+  }, [made]);
+  const madeJobId = made?.jobId ?? null;
+  const madeLoaded = madeVersion?.job.jobId === madeJobId;
+  useEffect(() => {
+    if (!madeJobId || madeLoaded) return;
+    let live = true;
+    fetchModelJob(madeJobId)
+      .then((job) => {
+        if (!live) return;
+        if (hasResult(job)) setMadeVersion({ job, base: null });
+        else setMadeFailed(true);
+      })
+      // 읽지 못하면 미리보기 없이 칩만 둔다(견적에는 그대로 넣는다)
+      .catch(() => {
+        if (live) setMadeFailed(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [madeJobId, madeLoaded, setMadeVersion, setMadeFailed]);
+}
+
+/** '제작 조건 고르기' · 파일 추가 · 칩 빼기 */
+function useStartChipActions({
+  genChip,
+  flash,
+  uploads,
+  create,
+  setCreateError,
+  setRemovingGen,
+}: Readonly<{
+  genChip: boolean;
+  flash: ReturnType<typeof useFlashNotice>;
+  uploads: ModelUploads;
+  create: () => void;
+  setCreateError: SetState<string | null>;
+  setRemovingGen: SetState<Removing>;
+}>) {
+  // '제작 조건 고르기': 파일을 다 골라도 바로 넘어가지 않는다. 더 고르거나 빼고, 미리보기 · 단위를 확인한 뒤 누른다 (S15P31D110-344, 4차 QA 9번)
+  const next = () => {
+    // 확정하지 않은 말로 만들기가 있으면 넘어가지 않는다 (2차 QA 묶음 ④ 7번)
+    if (genChip) {
+      flash.show(GEN_CONFIRM_TEXT);
+      return;
+    }
+    // 올린 파일(fileIds)과 확정한 모델로만 만든다. 올리지 못한 파일은 견적에 넣지 않고 그대로 두어, 만들기가 실패해도 다시 시도할 수 있다
+    setCreateError(null);
+    create();
+  };
+  const addFiles = (files: File[]) => {
+    setCreateError(null);
+    uploads.add(files);
+  };
+  const removeChip = (key: string) => {
+    setCreateError(null);
+    if (key === MADE_KEY) setRemovingGen('made');
+    else uploads.remove([key]);
+  };
+  return { next, addFiles, removeChip };
+}
+
+/** 입력창 글 보내기. 회원 글은 파일이 있어도 말로 만들기로 읽고 그 칩을 고른다(2차 QA 30번). 회원 고객이 아니면 조건 글로 들고 있다 */
+function useStartSend({
+  genBlocked,
+  member,
+  flow,
+  noteKeyRef,
+  setDraft,
+  setTab,
+  setPickedKey,
+  setNotes,
+}: Readonly<{
+  genBlocked: boolean;
+  member: boolean;
+  flow: GenFlow;
+  noteKeyRef: RefObject<number>;
+  setDraft: SetState<string>;
+  setTab: SetState<AssistantTab>;
+  setPickedKey: SetState<string | null>;
+  setNotes: SetState<Note[]>;
+}>) {
+  return (text: string) => {
+    if (genBlocked) return;
+    setDraft('');
+    setTab('chat');
+    if (member) {
+      setPickedKey(GEN_KEY);
+      // 읽지 못하면(해석 실패 · 보낼 수 없음) 보낸 글을 입력창에 되돌려 고쳐 다시 보낼 수 있게 한다. 그사이 쓴 글은 뒤에 둔다 (S15P31D110-344)
+      void flow.send(text).then((sent) => {
+        if (!sent) {
+          setDraft((current) => (current ? `${text}\n${current}` : text));
+        }
+      });
+      return;
+    }
+    noteKeyRef.current += 1;
+    const key = `note-${noteKeyRef.current}`;
+    setNotes((prev) => [...prev, { key, text }]);
+  };
+}
+
+/** 말로 만드는 칩 · 확정한 모델 빼기 (확인 창 열기 · 확인 · 닫기) */
+function useGenRemoval({
+  flow,
+  pickedKey,
+  removingGen,
+  startingOver,
+  composerRef,
+  setPickedKey,
+  setGenCustomName,
+  setMade,
+  setMadeVersion,
+  setRemovingGen,
+  setStartingOver,
+}: Readonly<{
+  flow: GenFlow;
+  pickedKey: string | null;
+  removingGen: Removing;
+  startingOver: boolean;
+  composerRef: RefObject<HTMLTextAreaElement | null>;
+  setPickedKey: SetState<string | null>;
+  setGenCustomName: SetState<string | null>;
+  setMade: SetState<MadeModel | null>;
+  setMadeVersion: SetState<ModelVersion | null>;
+  setRemovingGen: SetState<Removing>;
+  setStartingOver: SetState<boolean>;
+}>) {
+  // 말로 만드는 칩 빼기: 처음으로 돌린다(작업 기록도 지운다)
+  const removeGen = () => {
+    flow.reset();
+    setGenCustomName(null);
+    if (pickedKey === GEN_KEY) setPickedKey(null);
+  };
+  // 칩의 ✕: 접수 전(확인 카드 · 되물음)이면 서버에 남는 것이 없어 묻지 않고, 접수했거나 다 만든 모양이 있으면 묻는다
+  const askRemoveGen = () => {
+    if (flow.jobEntry === undefined && flow.versions.length === 0) removeGen();
+    else setRemovingGen('gen');
+  };
+  const removeMade = () => {
+    setMade(null);
+    setMadeVersion(null);
+    if (pickedKey === MADE_KEY) setPickedKey(null);
+  };
+  const removeGenOrStartOver = () => {
+    removeGen();
+    // '새로운 모델 만들기': 모양만 빼고 입력창에서 새 글을 받는다 (S15P31D110-369)
+    if (startingOver) {
+      setPickedKey(GEN_KEY);
+      requestAnimationFrame(() => composerRef.current?.focus());
+    }
+  };
+  const closeRemove = () => {
+    setRemovingGen(null);
+    setStartingOver(false);
+  };
+  const confirmRemove = () => {
+    if (removingGen === 'made') removeMade();
+    else removeGenOrStartOver();
+    closeRemove();
+  };
+  const onRemoveOpenChange = (open: boolean) => {
+    if (open) return;
+    closeRemove();
+  };
+  return { askRemoveGen, confirmRemove, onRemoveOpenChange };
+}
+
 /**
  * 왼쪽에서 파일을 올리고, 오른쪽 AI 대화 아래 입력창에 모양 · 조건을 적는다.
  * 회원이 쓴 글은 파일을 올렸어도 말로 만들기(P2-06)로 읽는다(2차 QA 30번). 글을 보내면 칩 줄에 말로 만드는 칩이 생기고 미리보기에 그 모델을 보인다.
@@ -207,11 +714,13 @@ function QuoteStartBody({
   const [madeFailed, setMadeFailed] = useState(false);
   // 고른 파일은 파일마다 원본 단위를 확인한 뒤 '제작 조건 고르기'에서 올린다 (4차 QA 9번)
   const uploads = useModelUploads({
-    maxFiles: MAX_QUOTE_ITEMS - (made ? 1 : 0),
+    maxFiles: MAX_QUOTE_ITEMS - madeCount(made),
   });
-  const [creating, startCreating] = useTransition();
-  const [createError, setCreateError] = useState<string | null>(null);
-  const createInFlight = useRef(false);
+  const { creating, createError, setCreateError, create } = useCreateQuote({
+    uploads,
+    made,
+    router,
+  });
   const [tab, setTab] = useState<AssistantTab>('chat');
   // 이어 할 견적을 펼친 동안은 넓은 화면 두 칸 높이를 펼친 목록만큼 더 줄인다(아래 '파일 선택' · 입력창이 첫 화면에 남게)
   const [recentOpen, setRecentOpen] = useState(false);
@@ -243,71 +752,28 @@ function QuoteStartBody({
   const flow = gen.flow;
   // 색 · 조건 글이면 조건 글로 들고 있다 (해석마다 한 번, 렌더 중 상태 맞추기)
   const [heldId, setHeldId] = useState<string | null>(null);
-  if (
-    flow.state.step === 'reply' &&
-    isConditionText(flow.state.interpretation) &&
-    heldId !== flow.state.interpretation.interpretationId
-  ) {
-    const { interpretationId } = flow.state.interpretation;
-    // 덧붙여 다시 해석한 글이면 보낸 차례대로 말풍선을 나눠 든다
-    const held = sentTexts(flow.state.text, flow.state.parts).map(
-      (text, index) => ({ key: `${interpretationId}:${index}`, text }),
-    );
-    setHeldId(interpretationId);
-    setNotes((prev) => [...prev, ...held]);
+  const held = heldConditionNotes(flow.state, heldId);
+  if (held) {
+    setHeldId(held.id);
+    setNotes((prev) => [...prev, ...held.notes]);
   }
 
   // 확정한 모델은 이 탭에 적는다. 새로고침 뒤에는 그 모양(작업 결과)을 다시 읽어 미리보기로 보인다
-  useEffect(() => {
-    writeMadeModel(NEW_QUOTE_SCOPE, made);
-  }, [made]);
-  const madeJobId = made?.jobId ?? null;
-  const madeLoaded = madeVersion?.job.jobId === madeJobId;
-  useEffect(() => {
-    if (!madeJobId || madeLoaded) return;
-    let live = true;
-    fetchModelJob(madeJobId)
-      .then((job) => {
-        if (!live) return;
-        if (hasResult(job)) setMadeVersion({ job, base: null });
-        else setMadeFailed(true);
-      })
-      // 읽지 못하면 미리보기 없이 칩만 둔다(견적에는 그대로 넣는다)
-      .catch(() => {
-        if (live) setMadeFailed(true);
-      });
-    return () => {
-      live = false;
-    };
-  }, [madeJobId, madeLoaded]);
+  useMadeSync({ made, madeVersion, setMadeVersion, setMadeFailed });
 
   const { busy, problemCount, fileIds } = uploads;
   // 확정을 기다리는 말로 만들기가 있으면 칩 줄 끝에 말로 만드는 칩을 둔다(파일이 없으면 그 칩만). 빼면 처음으로 돌아간다.
   // 색 · 조건 · 거절 답만 있으면 만들 모델이 없어 칩을 두지 않는다
   const genChip = genPending(flow.state, flow.versions.length);
-  const madeChip: UploadItem | null = made && {
-    key: MADE_KEY,
-    name: `${made.name}.stl`,
-    sizeBytes: 0,
-    status: 'done',
-    progress: 1,
-    fileId: made.fileId,
-    message: null,
-  };
-  const chipItems = madeChip ? [...uploads.items, madeChip] : uploads.items;
-  const genView = genChip && (pickedKey === GEN_KEY || chipItems.length === 0);
-  const shownChip =
-    chipItems.find((item) => item.key === pickedKey) ??
-    chipItems.at(-1) ??
-    null;
+  const chipItems = startChipItems(uploads.items, made);
+  const genView = showsGen(genChip, pickedKey, chipItems.length);
+  const shownChip = pickShownChip(chipItems, pickedKey);
   const genName = genCustomName ?? genChipName(flow.state, flow.versions);
-  const genJob = flow.state.step === 'job' ? flow.tracked.job : null;
-  const genPhase = genJob ? jobPhase(genJob) : null;
-  // 만드는 동안은 입력창을 잠근다 (다 만든 뒤 말로 고친다)
-  const genMaking = genPhase === 'queued' || genPhase === 'running';
-  const genState = genChip
-    ? genStatus(flow.state, genJob, flow.versions, genName)
-    : null;
+  const { making: genMaking, state: genState } = genProgress(
+    flow,
+    genChip,
+    genName,
+  );
   // 그 모델과 결과 카드가 보이는 동안은 '다 만들었어요' 알림을 띄우지 않는다
   const done = useDoneNotice({ versions: flow.versions, viewing: genView });
   // 말로 만든 모델은 1개다: 확정한 모델이 있고 확정을 기다리는 것이 없으면 대화를 덮는다(3차 QA 3번)
@@ -316,184 +782,70 @@ function QuoteStartBody({
   const genBlocked =
     genSendTarget({ made: genChip, genSelected: genView }) === 'blocked';
 
-  // 고른 파일을 이때 올리고(올리지 못하면 멈춰 그 칩에 알린다), 올린 파일과 확정한 모델로 견적을 만든다
-  const create = () => {
-    if (createInFlight.current) return;
-    createInFlight.current = true;
-    startCreating(async () => {
-      try {
-        const uploaded = await uploads.uploadSelected();
-        if (!uploaded) return;
-        const ready = uploaded.map((item) => item.fileId);
-        if (made) ready.push(made.fileId);
-        // 첫 화면 글(조건 글 · 남은 입력)은 요청 글로 보내지 않는다. 제작 조건은 화면에서 고르고, 이 글은 아무도 읽지 않으면서
-        // 서버 키워드 검사로 고객이 모르는 운영자 확인을 만들었다 (2026-11-19 사용자 결정)
-        const quote = await createQuote({
-          items: ready.map((fileId) => ({ fileId })),
-        });
-        // 확정한 모델을 이 견적에 옮겨 적는다(1개 제한 · 분석 전 미리보기). 첫 화면 기록은 지운다
-        if (made) {
-          writeMadeFile(quote.quoteNo, made.fileId);
-          writeMadeModel(quote.quoteNo, made);
-        }
-        clearStartRecords();
-        router.push(quoteEditPath(quote.quoteNo));
-      } catch (error) {
-        setCreateError(createQuoteErrorMessage(error));
-      } finally {
-        createInFlight.current = false;
-      }
-    });
-  };
-
-  // '제작 조건 고르기': 파일을 다 골라도 바로 넘어가지 않는다. 더 고르거나 빼고, 미리보기 · 단위를 확인한 뒤 누른다 (S15P31D110-344, 4차 QA 9번)
-  const next = () => {
-    // 확정하지 않은 말로 만들기가 있으면 넘어가지 않는다 (2차 QA 묶음 ④ 7번)
-    if (genChip) {
-      flash.show(GEN_CONFIRM_TEXT);
-      return;
-    }
-    // 올린 파일(fileIds)과 확정한 모델로만 만든다. 올리지 못한 파일은 견적에 넣지 않고 그대로 두어, 만들기가 실패해도 다시 시도할 수 있다
-    setCreateError(null);
-    create();
-  };
+  const { next, addFiles, removeChip } = useStartChipActions({
+    genChip,
+    flash,
+    uploads,
+    create,
+    setCreateError,
+    setRemovingGen,
+  });
 
   // 파일을 올리는 동안에는 파일 · 글을 더 받지 않는다
   const locked = creating || busy;
   const chipsLocked = locked || gen.accept.accepting;
-  const addFiles = (files: File[]) => {
-    setCreateError(null);
-    uploads.add(files);
-  };
-  const removeChip = (key: string) => {
-    setCreateError(null);
-    if (key === MADE_KEY) setRemovingGen('made');
-    else uploads.remove([key]);
-  };
-  // 회원 글은 파일이 있어도 말로 만들기로 읽고 그 칩을 고른다(2차 QA 30번). 회원 고객이 아니면 조건 글로 들고 있다
-  const send = (text: string) => {
-    if (genBlocked) return;
-    setDraft('');
-    setTab('chat');
-    if (member) {
-      setPickedKey(GEN_KEY);
-      // 읽지 못하면(해석 실패 · 보낼 수 없음) 보낸 글을 입력창에 되돌려 고쳐 다시 보낼 수 있게 한다. 그사이 쓴 글은 뒤에 둔다 (S15P31D110-344)
-      void flow.send(text).then((sent) => {
-        if (!sent) {
-          setDraft((current) => (current ? `${text}\n${current}` : text));
-        }
-      });
-      return;
-    }
-    noteKey.current += 1;
-    const key = `note-${noteKey.current}`;
-    setNotes((prev) => [...prev, { key, text }]);
-  };
-  // 말로 만드는 칩 빼기: 처음으로 돌린다(작업 기록도 지운다)
-  const removeGen = () => {
-    flow.reset();
-    setGenCustomName(null);
-    if (pickedKey === GEN_KEY) setPickedKey(null);
-  };
-  // 칩의 ✕: 접수 전(확인 카드 · 되물음)이면 서버에 남는 것이 없어 묻지 않고, 접수했거나 다 만든 모양이 있으면 묻는다
-  const askRemoveGen = () => {
-    if (flow.jobEntry === undefined && flow.versions.length === 0) removeGen();
-    else setRemovingGen('gen');
-  };
-  const confirmRemove = () => {
-    if (removingGen === 'made') {
-      setMade(null);
-      setMadeVersion(null);
-      if (pickedKey === MADE_KEY) setPickedKey(null);
-    } else {
-      removeGen();
-      // '새로운 모델 만들기': 모양만 빼고 입력창에서 새 글을 받는다 (S15P31D110-369)
-      if (startingOver) {
-        setPickedKey(GEN_KEY);
-        requestAnimationFrame(() => composerRef.current?.focus());
-      }
-    }
-    setRemovingGen(null);
-    setStartingOver(false);
-  };
+  const send = useStartSend({
+    genBlocked,
+    member,
+    flow,
+    noteKeyRef: noteKey,
+    setDraft,
+    setTab,
+    setPickedKey,
+    setNotes,
+  });
+  const { askRemoveGen, confirmRemove, onRemoveOpenChange } = useGenRemoval({
+    flow,
+    pickedKey,
+    removingGen,
+    startingOver,
+    composerRef,
+    setPickedKey,
+    setGenCustomName,
+    setMade,
+    setMadeVersion,
+    setRemovingGen,
+    setStartingOver,
+  });
+  const viewGen = () => setPickedKey(GEN_KEY);
 
-  const returning = recent !== null && recent.quotes.length > 0;
+  const returning = hasRecentQuotes(recent);
   // 비회원은 파일 업로드 여부와 관계없이 로그인한 뒤 대화를 쓸 수 있다.
   const guestLocked = guest;
   const hasProgress = chipItems.length > 0 || creating || createError !== null;
   const talking = notes.length > 0 || flow.state.step !== 'idle';
-  // 확인 카드 · 되물음을 본 뒤에는 더 바꿀 점을 적는다 (처음 글에 덧붙여 다시 읽는다)
-  const more =
-    flow.state.step === 'confirm' ||
-    (flow.state.step === 'reply' &&
-      flow.state.interpretation.kind === 'NEEDS_CLARIFICATION');
-  let placeholder = ASSISTANT_COMPOSER.placeholder;
-  if (guestLocked) placeholder = GUEST_PLACEHOLDER;
-  else if (more) placeholder = MORE_PLACEHOLDER;
-  else if (flow.versions.length > 0) placeholder = EDIT_PLACEHOLDER;
+  const placeholder = composerPlaceholder(
+    guestLocked,
+    flow.state,
+    flow.versions.length,
+  );
 
-  let overlay: ReactNode = null;
-  // 비회원은 파일을 올리기 전에 AI 대화 칸 전체를 어둡게 덮고 로그인으로 보낸다 (S15P31D110-370)
-  if (guestLocked) {
-    overlay = (
-      <>
-        <p className="text-body font-semibold">
-          대화로 만들려면 로그인해주세요
-        </p>
-        <Link
-          href={loginHref('/quote/new')}
-          className={buttonVariants({ variant: 'secondary' })}
-        >
-          로그인
-        </Link>
-      </>
-    );
-  } else if (genLimited) {
-    // 확정한 모델이 있으면 같은 덮개로 대화 칸을 잠근다(1개 제한, 3차 QA 3번)
-    overlay = (
-      <div className="grid gap-1.5">
-        <p className="text-body font-semibold">
-          자연어로 만든 모델은 견적당 1개씩 가능해요
-        </p>
-        <p className="text-label text-muted-foreground">
-          자연어로 모델을 다시 만들려면 확정한 모델을 삭제해주세요
-        </p>
-      </div>
-    );
-  } else if (genBlocked) {
-    // 확정하지 않은 말로 만드는 모델이 있는데 다른 칩을 보는 동안은 대화 칸 전체를 덮고, 그 칩으로 돌아가는 버튼을 둔다.
-    // 입력창만 잠그고 작은 안내를 두면 막힌 것이 잘 보이지 않았다 (4차 QA 2번)
-    overlay = (
-      <GenSwitchOverlay name={genName} onView={() => setPickedKey(GEN_KEY)} />
-    );
-  }
+  const overlay = chatOverlay({
+    guestLocked,
+    genLimited,
+    genBlocked,
+    genName,
+    onViewGen: viewGen,
+  });
 
-  let stage: ReactNode = null;
-  if (genView) stage = <GenStage flow={flow} />;
-  else if (shownChip?.key === MADE_KEY)
-    stage = madeVersion ? (
-      <GenResultStage
-        versions={[madeVersion]}
-        selected={0}
-        renderViewer={renderJobViewer}
-      />
-    ) : (
-      <p
-        role="status"
-        className="grid flex-1 place-content-center text-label text-muted-foreground"
-      >
-        {madeFailed ? '모양을 불러오지 못했어요' : '모양을 불러오는 중이에요'}
-      </p>
-    );
-  else if (shownChip)
-    stage = (
-      <UploadStage
-        item={shownChip}
-        file={uploads.fileOf(shownChip.key)}
-        unit={uploads.unitOf(shownChip.key)}
-        onRetry={uploads.retry}
-      />
-    );
+  const stage = prepStageContent({
+    genView,
+    shownChip,
+    flow,
+    madeVersion,
+    madeFailed,
+    uploads,
+  });
 
   return (
     // 위 여백은 제작 조건 화면과 같게 두어 단계 표시가 화면을 넘어가도 같은 자리에 있다 (S15P31D110-380)
@@ -501,13 +853,7 @@ function QuoteStartBody({
       <StartHeading />
 
       {/* 처음부터 있는 상태 영역이어야 화면 읽기 프로그램이 바뀐 문구를 읽는다 */}
-      <p role="status" className="sr-only">
-        {busy
-          ? '파일을 올리는 중이에요'
-          : creating
-            ? '견적을 만드는 중이에요'
-            : ''}
-      </p>
+      <output className="sr-only">{startStatusText(busy, creating)}</output>
 
       {/* 다시 온 고객의 이어 할 견적은 제목 아래 접은 한 줄. AI 대화 탭은 새로 만들기만 둔다 (S15P31D110-344) */}
       {returning && (
@@ -523,21 +869,15 @@ function QuoteStartBody({
       <div
         className={cn(
           'grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28.75rem)]',
-          !returning
-            ? 'lg:h-[clamp(32rem,calc(100dvh-12rem),48rem)]'
-            : recentOpen
-              ? 'lg:h-[clamp(32rem,calc(100dvh-24rem),48rem)]'
-              : 'lg:h-[clamp(32rem,calc(100dvh-17rem),48rem)]',
+          boardHeightClass(returning, recentOpen),
         )}
       >
         <ModelDropZone
           // 고른 파일의 원본 단위. 확정한 모델 칩은 올린 파일이 아니라 단위 칸을 두지 않는다 (4차 QA 9번)
-          unit={
-            !genView && shownChip ? uploads.unitOf(shownChip.key) : undefined
-          }
+          unit={shownUnit(uploads, shownChip, genView)}
           unitDisabled={shownChip?.status !== 'selected'}
           onUnitChange={(value) => {
-            if (shownChip) uploads.setUnit(shownChip.key, value);
+            changeShownUnit(uploads, shownChip, value);
           }}
           onFiles={addFiles}
           disabled={locked}
@@ -550,7 +890,7 @@ function QuoteStartBody({
                     name={genName}
                     versions={flow.versions}
                     index={done.notice}
-                    onView={() => setPickedKey(GEN_KEY)}
+                    onView={viewGen}
                     onDismiss={done.dismiss}
                   />
                 }
@@ -562,42 +902,30 @@ function QuoteStartBody({
           // 칩 줄 끝 '파일 추가'는 칩 수와 상관없이 머리 줄 오른쪽 끝에 고정된다(ModelDropZone, S15P31D110-370)
           tray={
             (chipItems.length > 0 || genChip) && (
-              <UploadChips
+              <StartChipTray
                 items={chipItems}
-                selectedKey={genView ? null : (shownChip?.key ?? null)}
+                genView={genView}
+                shownChip={shownChip}
                 onSelect={setPickedKey}
                 onRemove={removeChip}
                 // 이름 바꾸기: 서버에 저장한 뒤 칩 이름을 바꾼다. 확정한 모델은 이 탭 기록도 바꾼다 (4차 QA 8번)
                 onRenamed={(key, name) => {
-                  if (key === MADE_KEY)
-                    setMade(
-                      (prev) => prev && { ...prev, name: nameStem(name) },
-                    );
-                  else uploads.rename(key, name);
+                  renameStartChip(key, name, setMade, uploads);
                 }}
                 disabled={chipsLocked}
-                after={
-                  genChip && (
-                    <GenUploadChip
-                      name={genName}
-                      badge={genState?.badge ?? null}
-                      dot={done.unseen !== null}
-                      selected={genView}
-                      onSelect={() => setPickedKey(GEN_KEY)}
-                      // 읽는 중 · 접수 중 · 만드는 중 · 확정하는 중에는 빼지 않는다(만드는 동안은 대화의 '그만 만들기')
-                      onRemove={
-                        flow.state.step === 'interpreting' ||
-                        flow.creating ||
-                        genMaking ||
-                        gen.accept.accepting
-                          ? undefined
-                          : askRemoveGen
-                      }
-                      onRename={async (stem) => setGenCustomName(stem)}
-                      disabled={chipsLocked}
-                    />
-                  )
-                }
+                genChip={genChip}
+                genName={genName}
+                genState={genState}
+                genDot={done.unseen !== null}
+                onSelectGen={viewGen}
+                // 읽는 중 · 접수 중 · 만드는 중 · 확정하는 중에는 빼지 않는다(만드는 동안은 대화의 '그만 만들기')
+                genLocked={genRemoveLocked(
+                  flow,
+                  genMaking,
+                  gen.accept.accepting,
+                )}
+                onRemoveGen={askRemoveGen}
+                onRenameGen={setGenCustomName}
               />
             )
           }
@@ -616,12 +944,10 @@ function QuoteStartBody({
             <UploadNextStep
               notice={flash.text}
               creating={creating}
-              creatingText={
-                busy ? '파일을 올리는 중이에요' : '견적을 만드는 중이에요'
-              }
+              creatingText={creatingText(busy)}
               createError={createError}
               busy={busy}
-              doneCount={fileIds.length + (made ? 1 : 0)}
+              doneCount={fileIds.length + madeCount(made)}
               selectedCount={uploads.selectedCount}
               problemCount={problemCount}
               onNext={next}
@@ -637,44 +963,18 @@ function QuoteStartBody({
           composerRef={composerRef}
           overlay={overlay}
           chat={
-            <>
-              {/* 인사는 대화 칸 가운데에 입력창 안 글과 같은 흐린 글로 두고, 글을 보내 대화가 시작되면 없앤다 (S15P31D110-370) */}
-              {recent !== null && !talking && (
-                <div className="grid flex-1 place-content-center px-6 py-4 text-center break-keep text-muted-foreground">
-                  {!guest && <Greeting />}
-                </div>
-              )}
-              {/* 알림 영역(role="log")은 처음부터 두어야 새 글을 읽는다. 대화 전에는 높이 없이 둔다 */}
-              <ChatLog
-                label="AI 대화"
-                scrollKey={
-                  talking
-                    ? `${notes.length}:${flow.state.step}:${flow.versions.length}`
-                    : 0
-                }
-                className={cn('px-4', talking && 'flex-1')}
-              >
-                {notes.map((note) => (
-                  <ChatBubble key={note.key}>{note.text}</ChatBubble>
-                ))}
-                {notes.length > 0 && <HeldNotesReply />}
-                <GenChat
-                  flow={flow}
-                  heldConditions
-                  // 확정('이 모양으로 진행')은 결과 카드에 둔다. 확정하면 견적에 넣지 않고 칩으로 들고 있다 (4차 QA 4번)
-                  proceed={{
-                    proceed: (jobId) => void gen.accept.proceed(jobId),
-                    accepting: gen.accept.accepting,
-                    error: gen.accept.error,
-                  }}
-                  onStartOver={() => {
-                    setStartingOver(true);
-                    setRemovingGen('gen');
-                  }}
-                />
-              </ChatLog>
-              {/* 예시 칩은 두지 않는다 (2차 QA 31번) */}
-            </>
+            <StartChat
+              recentLoaded={recent !== null}
+              guest={guest}
+              talking={talking}
+              notes={notes}
+              flow={flow}
+              accept={gen.accept}
+              onStartOver={() => {
+                setStartingOver(true);
+                setRemovingGen('gen');
+              }}
+            />
           }
           conditions={null}
           composer={
@@ -696,23 +996,136 @@ function QuoteStartBody({
               }
               sending={flow.state.step === 'interpreting'}
               // 회원 고객 글은 말로 만들기(500자까지)로 간다
-              maxLength={member ? MAX_MODEL_TEXT : MAX_INTERPRET_TEXT}
+              maxLength={composerMaxLength(member)}
             />
           }
         />
       </div>
 
       <GenRemoveConfirm
-        name={removingGen === 'made' && made ? made.name : genName}
+        name={removeConfirmName(removingGen, made, genName)}
         open={removingGen !== null}
-        onOpenChange={(open) => {
-          if (open) return;
-          setRemovingGen(null);
-          setStartingOver(false);
-        }}
+        onOpenChange={onRemoveOpenChange}
         onConfirm={confirmRemove}
       />
     </div>
+  );
+}
+
+/** 칩 줄: 올린 파일 · 확정한 모델 칩 끝에 확정을 기다리는 말로 만드는 칩을 둔다 */
+function StartChipTray({
+  items,
+  genView,
+  shownChip,
+  onSelect,
+  onRemove,
+  onRenamed,
+  disabled,
+  genChip,
+  genName,
+  genState,
+  genDot,
+  onSelectGen,
+  genLocked,
+  onRemoveGen,
+  onRenameGen,
+}: Readonly<{
+  items: UploadItem[];
+  genView: boolean;
+  shownChip: UploadItem | null;
+  onSelect: (key: string) => void;
+  onRemove: (key: string) => void;
+  onRenamed: (key: string, name: string) => void;
+  disabled: boolean;
+  genChip: boolean;
+  genName: string;
+  genState: GenStatus | null;
+  genDot: boolean;
+  onSelectGen: () => void;
+  genLocked: boolean;
+  onRemoveGen: () => void;
+  onRenameGen: (stem: string) => void;
+}>) {
+  return (
+    <UploadChips
+      items={items}
+      selectedKey={genView ? null : (shownChip?.key ?? null)}
+      onSelect={onSelect}
+      onRemove={onRemove}
+      onRenamed={onRenamed}
+      disabled={disabled}
+      after={
+        genChip && (
+          <GenUploadChip
+            name={genName}
+            badge={genState?.badge ?? null}
+            dot={genDot}
+            selected={genView}
+            onSelect={onSelectGen}
+            onRemove={genLocked ? undefined : onRemoveGen}
+            onRename={async (stem) => onRenameGen(stem)}
+            disabled={disabled}
+          />
+        )
+      }
+    />
+  );
+}
+
+/** AI 대화 탭 내용: 인사 · 들고 있는 조건 글 · 말로 만들기 대화 */
+function StartChat({
+  recentLoaded,
+  guest,
+  talking,
+  notes,
+  flow,
+  accept,
+  onStartOver,
+}: Readonly<{
+  recentLoaded: boolean;
+  guest: boolean;
+  talking: boolean;
+  notes: Note[];
+  flow: GenFlow;
+  accept: StartGen['accept'];
+  onStartOver: () => void;
+}>) {
+  return (
+    <>
+      {/* 인사는 대화 칸 가운데에 입력창 안 글과 같은 흐린 글로 두고, 글을 보내 대화가 시작되면 없앤다 (S15P31D110-370) */}
+      {recentLoaded && !talking && (
+        <div className="grid flex-1 place-content-center px-6 py-4 text-center break-keep text-muted-foreground">
+          {!guest && <Greeting />}
+        </div>
+      )}
+      {/* 알림 영역(role="log")은 처음부터 두어야 새 글을 읽는다. 대화 전에는 높이 없이 둔다 */}
+      <ChatLog
+        label="AI 대화"
+        scrollKey={
+          talking
+            ? `${notes.length}:${flow.state.step}:${flow.versions.length}`
+            : 0
+        }
+        className={cn('px-4', talking && 'flex-1')}
+      >
+        {notes.map((note) => (
+          <ChatBubble key={note.key}>{note.text}</ChatBubble>
+        ))}
+        {notes.length > 0 && <HeldNotesReply />}
+        <GenChat
+          flow={flow}
+          heldConditions
+          // 확정('이 모양으로 진행')은 결과 카드에 둔다. 확정하면 견적에 넣지 않고 칩으로 들고 있다 (4차 QA 4번)
+          proceed={{
+            proceed: (jobId) => void accept.proceed(jobId),
+            accepting: accept.accepting,
+            error: accept.error,
+          }}
+          onStartOver={onStartOver}
+        />
+      </ChatLog>
+      {/* 예시 칩은 두지 않는다 (2차 QA 31번) */}
+    </>
   );
 }
 

@@ -49,7 +49,7 @@ export function FinalizeStatus({
       : all;
   const reasons = tags.length;
   return (
-    <div role="status" className={cn(quiet && 'sr-only', className)}>
+    <output className={cn('block', quiet && 'sr-only', className)}>
       {review ? (
         // 넓은 화면은 제목과 낮춘 사유 태그를 한 줄에 두어 버튼 높이 안에 들고, 상자가 생겨도 아래 바 높이가 그대로다.
         // 사유가 둘 이상이면 1024~1279px에서는 한 줄이 아래 바 폭을 넘어 제목 줄 · 태그 줄 두 줄로 둔다(높이는 그대로).
@@ -68,21 +68,34 @@ export function FinalizeStatus({
           <ReviewReasonTags tags={tags} />
           {/* 서버 설명(reviewNotice)은 확인 창이 같은 말을 하므로 두지 않는다 (2026-11-13 QA 88번) */}
         </div>
-      ) : checkFailed ? (
-        <p className="text-label text-warning">
-          <Sentences text="확인하지 못했어요. 한 번 더 누르면 바로 받아요." />
-        </p>
       ) : (
-        // 요약 줄 아래 덧붙이는 상태라 작은 글에 옅은 색으로 둔다
-        <p
-          className={cn(
-            'text-caption',
-            summary.allReady ? 'text-success/80' : 'text-warning/80',
-          )}
-        >
-          {summary.text}
-        </p>
+        <ReadinessLine summary={summary} checkFailed={checkFailed} />
       )}
-    </div>
+    </output>
+  );
+}
+
+/** 운영자 확인 안내가 없을 때의 한 줄: 판정을 못 받았으면 다시 누르라고, 아니면 파일 준비 상태 */
+function ReadinessLine({
+  summary,
+  checkFailed,
+}: Readonly<{ summary: ReadinessNote; checkFailed: boolean }>) {
+  if (checkFailed) {
+    return (
+      <p className="text-label text-warning">
+        <Sentences text="확인하지 못했어요. 한 번 더 누르면 바로 받아요." />
+      </p>
+    );
+  }
+  return (
+    // 요약 줄 아래 덧붙이는 상태라 작은 글에 옅은 색으로 둔다
+    <p
+      className={cn(
+        'text-caption',
+        summary.allReady ? 'text-success/80' : 'text-warning/80',
+      )}
+    >
+      {summary.text}
+    </p>
   );
 }

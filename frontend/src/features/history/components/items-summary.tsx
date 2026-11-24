@@ -8,10 +8,10 @@ import { itemsSummary } from '../utils/order-summary';
 export function ItemsSummaryText({
   firstFileName,
   itemsCount,
-}: {
+}: Readonly<{
   firstFileName: string | null | undefined;
   itemsCount: number | null | undefined;
-}) {
+}>) {
   const { fileName, rest } = itemsSummary(firstFileName, itemsCount);
   return (
     <span className="flex min-w-0 items-baseline">

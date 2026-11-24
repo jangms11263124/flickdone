@@ -65,7 +65,7 @@ export function PrivacyConsent({
         </summary>
         <dl
           // 스크롤 상자는 키보드로도 내릴 수 있게 포커스를 받는다
-          tabIndex={scrollable ? 0 : undefined}
+          tabIndex={scrollable ? 0 : undefined} // NOSONAR: 넘치는 스크롤 상자는 키보드로 내려 볼 수 있게 포커스를 받아야 한다
           aria-label={scrollable ? label.replace(/ 보기$/, '') : undefined}
           className={cn(
             'mt-1 mb-2 grid gap-2.5 rounded-field bg-muted px-3 py-2.5 text-label',

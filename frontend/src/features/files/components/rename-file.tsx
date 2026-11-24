@@ -22,7 +22,7 @@ import { renameFile } from '../api/files-api';
 /** 이름 줄기 상한 (BE `FILE_NAME_STEM_MAX`, UTF-16 길이) */
 const NAME_MAX = 100;
 /** 서버가 거절하는 글자: 경로 구분 · Windows 예약 문자 (제어문자도 거절) */
-const RESERVED = '\\/:*?"<>|';
+const RESERVED = String.raw`\/:*?"<>|`;
 
 const hasForbidden = (text: string) =>
   [...text].some((c) => {
@@ -59,7 +59,8 @@ export function renameProblem(stem: string): string | null {
   if (!trimmed) return '이름을 적어주세요.';
   if (trimmed.length > NAME_MAX)
     return `이름은 ${NAME_MAX}자까지 쓸 수 있어요.`;
-  if (hasForbidden(trimmed)) return '\\ / : * ? " < > | 는 쓸 수 없어요.';
+  if (hasForbidden(trimmed))
+    return String.raw`\ / : * ? " < > | 는 쓸 수 없어요.`;
   return null;
 }
 
@@ -212,8 +213,8 @@ function RenameForm({
     startTransition(async () => {
       try {
         await onRename(next);
-      } catch (caught) {
-        setFailure(renameFailure(caught));
+      } catch (error_) {
+        setFailure(renameFailure(error_));
       } finally {
         onPendingChange(false);
       }

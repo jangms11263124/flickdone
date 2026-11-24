@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -73,7 +73,7 @@ export function QuoteSheet() {
   return <QuoteSheetLoader key={decoded} quoteNo={decoded} />;
 }
 
-function QuoteSheetLoader({ quoteNo }: { quoteNo: string }) {
+function QuoteSheetLoader({ quoteNo }: Readonly<{ quoteNo: string }>) {
   const { state, reload, replace, refresh } = useQuoteSheet(quoteNo);
   // 조건 바꾸기로 받은 차수. 화면 읽기 프로그램에 받았다고 알린다(화면에는 바뀐 차수 · 금액만, docs/screens.md 5장 82번)
   const [revisedNo, setRevisedNo] = useState<number | null>(null);
@@ -112,7 +112,9 @@ function QuoteSheetLoader({ quoteNo }: { quoteNo: string }) {
     reload();
   };
   // 파일 이름을 바꾸면 화면을 비우지 않고 견적서를 다시 읽는다 (4차 QA 8번)
-  const renamed = () => void refresh();
+  const renamed = () => {
+    refresh();
+  };
   // 검토 중 · 반려 · 이미 주문한 견적은 고객이 이어 갈 단계가 없어 견적 흐름 밖이다(docs/screens.md 5장 10번).
   // 위 단계 표시를 빼고 헤더도 내 주문 · 견적으로 둔다(와이어프레임 06 · 06-2)
   const outOfFlow =
@@ -132,9 +134,9 @@ function QuoteSheetLoader({ quoteNo }: { quoteNo: string }) {
       <div ref={topRef} className="scroll-mt-16" />
       {showSteps && <QuoteSteps current="review" />}
       {/* 처음부터 있는 알림 영역. 05가 06으로 바뀌어도 남아 있어 받은 결과 · 신호로 바뀐 상태를 읽어 준다 */}
-      <p role="status" className="sr-only">
+      <output className="sr-only">
         {state.status === 'ready' ? statusMessage(state, revisedNo) : ''}
-      </p>
+      </output>
       <div ref={bodyRef} className="contents">
         <QuoteSheetBody
           quoteNo={quoteNo}
@@ -183,13 +185,13 @@ function QuoteSheetBody({
   reload,
   onRevised,
   onRenamed,
-}: {
+}: Readonly<{
   quoteNo: string;
   state: QuoteSheetState;
   reload: () => void;
   onRevised: (quote: Quote) => void;
   onRenamed: () => void;
-}) {
+}>) {
   const router = useRouter();
   const editPath = quoteEditPath(quoteNo);
   const isDraft = state.status === 'draft';
@@ -200,11 +202,11 @@ function QuoteSheetBody({
 
   if (state.status === 'loading' || state.status === 'draft') {
     return (
-      <p role="status" className="py-12 text-body text-muted-foreground">
+      <output className="block py-12 text-body text-muted-foreground">
         {isDraft
           ? '제작 조건 화면으로 옮기는 중이에요'
           : '견적서를 불러오는 중이에요'}
-      </p>
+      </output>
     );
   }
   if (state.status === 'error') {
@@ -235,13 +237,13 @@ function QuoteHeading({
   quote,
   expired = false,
   steps,
-}: {
+}: Readonly<{
   quote: Quote;
   /** 화면을 연 채 유효기간이 지나면 배지도 만료로 바꾼다 */
   expired?: boolean;
   /** 위 단계 표시(03 견적 확인)를 둔다. 이미 주문한 견적은 흐름 밖이라 뺀다 */
   steps: boolean;
-}) {
+}>) {
   const status = expired ? 'EXPIRED' : quote.status;
   // 아래 줄('N번째 견적 · 마감')은 뺐다(2026-11-13 치형). 제목을 키우고 상태만 옆에 둔다
   const heading = (
@@ -271,7 +273,7 @@ function QuoteHeading({
  * 제목 옆 상태. 고객 화면 상태는 글자만 쓰지만(docs/screens.md 5장 27번), 큰 제목 옆에서는 '주문 가능'이 묻혀 여기만
  * 운영 화면과 같은 색 바탕 알약으로 둔다(주문 가능 파랑 · 주문 완료 초록 · 만료 회색, 2026-11-13 치형). 이름은 고객 이름 그대로
  */
-function SheetStatusPill({ status }: { status: Quote['status'] }) {
+function SheetStatusPill({ status }: Readonly<{ status: Quote['status'] }>) {
   return (
     <Badge
       tone={quoteStatusDisplay(status, 'operator').tone}
@@ -291,7 +293,7 @@ function QuoteSheetContent({
   reload,
   onRevised,
   onRenamed,
-}: {
+}: Readonly<{
   quote: Quote;
   /** 검토 중(06)을 보던 중에 승인 · 조정 신호로 바뀌었다. 바뀐 까닭을 알림 카드로 알린다 (docs/ui-rules.md 5.8) */
   approvedLive: boolean;
@@ -299,7 +301,7 @@ function QuoteSheetContent({
   reload: () => void;
   onRevised: (quote: Quote) => void;
   onRenamed: () => void;
-}) {
+}>) {
   const [selectedNo, setSelectedNo] = useState(quote.items[0]?.itemNo);
   const selected =
     quote.items.find((item) => item.itemNo === selectedNo) ?? quote.items[0];
@@ -333,7 +335,7 @@ function QuoteSheetContent({
   // 좁은 화면은 상세가 목록 아래라 골라도 바뀐 게 안 보인다. 바뀐 상세 제목으로 포커스와 스크롤을 옮긴다
   function selectItem(itemNo: number) {
     flushSync(() => setSelectedNo(itemNo));
-    if (window.matchMedia(SIDE_BY_SIDE).matches) return;
+    if (globalThis.matchMedia(SIDE_BY_SIDE).matches) return;
     const heading = detailHeadingRef.current;
     heading?.focus({ preventScroll: true });
     heading?.scrollIntoView({ block: 'start' });
@@ -456,6 +458,33 @@ function OrderButtons({
   blocked: string | null;
   className?: string;
 }) {
+  let orderAction: ReactNode;
+  if (expired) {
+    orderAction = (
+      <Link
+        href="/quote/new"
+        className={buttonVariants({ variant: 'primary' })}
+      >
+        새 견적 받기
+      </Link>
+    );
+  } else if (blocked) {
+    orderAction = (
+      <Button variant="primary" disabled aria-describedby="quote-order-note">
+        주문하기
+      </Button>
+    );
+  } else {
+    orderAction = (
+      <Link
+        href={quoteOrderPath(quote.quoteNo)}
+        className={buttonVariants({ variant: 'primary' })}
+      >
+        주문하기
+        <ArrowRight aria-hidden="true" />
+      </Link>
+    );
+  }
   return (
     <div className={cn('flex flex-wrap gap-2', className)}>
       {changeable && (
@@ -468,26 +497,7 @@ function OrderButtons({
           onExpired={onExpired}
         />
       )}
-      {expired ? (
-        <Link
-          href="/quote/new"
-          className={buttonVariants({ variant: 'primary' })}
-        >
-          새 견적 받기
-        </Link>
-      ) : blocked ? (
-        <Button variant="primary" disabled aria-describedby="quote-order-note">
-          주문하기
-        </Button>
-      ) : (
-        <Link
-          href={quoteOrderPath(quote.quoteNo)}
-          className={buttonVariants({ variant: 'primary' })}
-        >
-          주문하기
-          <ArrowRight aria-hidden="true" />
-        </Link>
-      )}
+      {orderAction}
     </div>
   );
 }
@@ -496,7 +506,7 @@ function OrderButtons({
  * 넓은 화면: 금액 카드 안, 금액 · 납기 · 경고 아래에 둔다. 합계는 바로 위 카드에 있어 되풀이하지 않는다.
  * 견적서 PDF(흐름 밖 보조 행동)는 그 아래 카드 맨 끝에 그대로 둔다 (docs/screens.md 5장 78번)
  */
-function CardOrderActions(props: OrderActionsProps) {
+function CardOrderActions(props: Readonly<OrderActionsProps>) {
   const ref = useRef<HTMLDivElement>(null);
   const { changeable, blocked, note } = useOrderActions(props);
   // 최소 주문 금액 · 금액 미정은 카드가 바로 위에서 알려 버튼 설명으로만 남긴다(같은 글을 두 번 보이지 않게)
@@ -587,7 +597,10 @@ function QuoteSheetActions({
  * 아래 바 왼쪽: 합계(부가세 포함) · 예상 납기. 휴대폰은 금액 카드가 두세 화면 아래라 주문하기 옆에서 금액을 본다.
  * 02 아래 바(EstimateTotal)와 같은 합계 줄(TotalLine)을 쓴다. 넓은 화면에서 금액 카드 합계가 보이면 숨긴다(hidden)
  */
-function SheetTotal({ quote, hidden }: { quote: Quote; hidden: boolean }) {
+function SheetTotal({
+  quote,
+  hidden,
+}: Readonly<{ quote: Quote; hidden: boolean }>) {
   const { summary } = quote;
   const due = summary.partial ? null : summary.expectedDueDate;
   return (

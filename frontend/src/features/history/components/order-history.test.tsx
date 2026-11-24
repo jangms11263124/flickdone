@@ -23,6 +23,9 @@ import {
 } from '@/lib/api/test-backend';
 import { OrderHistory } from './order-history';
 
+/** 기본 sort()와 같은 UTF-16 코드 단위 순서 (Sonar S2871: 비교 함수를 드러낸다) */
+const byCodeUnit = (a: string, b: string) => (a < b ? -1 : Number(a > b));
+
 const navigation = vi.hoisted(() => ({
   search: '',
   router: { push: vi.fn(), replace: vi.fn() },
@@ -96,14 +99,13 @@ function pickDate(label: string, day: string) {
     step < 36 && !document.querySelector(`[data-day="${day}"]`);
     step += 1
   ) {
-    const shown = document
-      .querySelector('[data-day]')!
-      .getAttribute('data-day')!;
+    const shown =
+      document.querySelector<HTMLElement>('[data-day]')!.dataset.day!;
     fireEvent.click(
       screen.getByRole('button', { name: day < shown ? '이전 달' : '다음 달' }),
     );
   }
-  fireEvent.click(document.querySelector(`[data-day="${day}"]`)!);
+  fireEvent.click(document.querySelector(`[data-day="${day}"]`)!); // NOSONAR S4325 오탐: 받는 쪽이 null을 받지 않아 지우면 TS2345
 }
 
 /** 달력이 여는 오늘을 고정한다. 해가 지나도 2026-10 날짜를 몇 달만 넘겨 고른다(타이머는 그대로) */
@@ -123,6 +125,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
+
+async function openDialog() {
+  const table = await screen.findByRole('table', { name: '주문 목록' });
+  fireEvent.click(
+    within(table).getByRole('button', {
+      name: 'ORD-261008-0002 다시 견적 받기',
+    }),
+  );
+  return screen.findByRole('dialog', { name: '다시 견적 받을까요?' });
+}
 
 describe('OrderHistory', () => {
   it('주문번호 · 상태 · 주문일 · 예상 납기 · 품목 · 금액을 보이고 줄 전체가 07 주문 상세로 간다', async () => {
@@ -214,8 +226,8 @@ describe('OrderHistory', () => {
 
     // 주문 상태와 결제를 한 칸에: 색은 그 칸에만 (docs/screens.md 5장 26 · 27번)
     const status = (row: HTMLElement) => {
-      const badge = row.querySelector('[data-slot=badge]');
-      return [badge?.textContent, badge?.getAttribute('data-tone')];
+      const badge = row.querySelector<HTMLElement>('[data-slot=badge]');
+      return [badge?.textContent, badge?.dataset.tone];
     };
     expect(status(first)).toEqual(['제작 중', 'plain']);
     expect(status(cancelled)).toEqual(['주문 취소', 'muted']);
@@ -348,7 +360,7 @@ describe('OrderHistory', () => {
         within(tabs).getByRole('link', { name: '주문 (27)' }),
       ).toBeTruthy(),
     );
-    expect(countCallPaths(calls).sort()).toEqual([
+    expect(countCallPaths(calls).sort(byCodeUnit)).toEqual([
       '/api/v1/orders?size=1',
       '/api/v1/quotes?size=1',
     ]);
@@ -642,7 +654,7 @@ describe('OrderHistory', () => {
             }),
             paymentDueDate: '2026-11-13',
             paymentOverdue: false,
-          } as OrderSummary,
+          },
           {
             ...order('ORD-261105-0006', {
               status: 'RECEIVED',
@@ -650,13 +662,13 @@ describe('OrderHistory', () => {
             }),
             paymentDueDate: '2026-11-10',
             paymentOverdue: true,
-          } as OrderSummary,
+          },
           // 입금한 주문은 기한을 보이지 않는다
           {
             ...order('ORD-261020-0003'),
             paymentDueDate: '2026-10-23',
             paymentOverdue: false,
-          } as OrderSummary,
+          },
         ]),
       ),
     );
@@ -711,16 +723,6 @@ describe('OrderHistory', () => {
       paymentStatus: 'REFUNDED',
       expectedDueDate: null,
     });
-
-    async function openDialog() {
-      const table = await screen.findByRole('table', { name: '주문 목록' });
-      fireEvent.click(
-        within(table).getByRole('button', {
-          name: 'ORD-261008-0002 다시 견적 받기',
-        }),
-      );
-      return screen.findByRole('dialog', { name: '다시 견적 받을까요?' });
-    }
 
     it('받기를 누르면 모든 품목으로(본문 없이) 새 견적을 만들고 그 제작 조건으로 간다 (2차 QA 22)', async () => {
       const calls = fakeBackend({

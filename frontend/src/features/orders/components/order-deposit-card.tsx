@@ -41,13 +41,13 @@ export function OrderDepositCard({
   deposit,
   text,
   textId,
-}: {
+}: Readonly<{
   deposit: SummaryDeposit;
   /** 제목 아래 한 줄이던 입금 안내 문장 */
   text: string | null;
   /** 제목(h1)이 설명으로 잇는 id. 주문 직후 제목으로 포커스를 옮기면 이 문장까지 읽는다 */
   textId?: string;
-}) {
+}>) {
   const titleId = useId();
   return (
     <section

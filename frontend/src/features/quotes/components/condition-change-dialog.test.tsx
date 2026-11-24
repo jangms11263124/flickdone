@@ -259,7 +259,7 @@ describe('조건 바꾸기 대화상자 (05-2)', () => {
     ).toBeTruthy();
     await within(dialog).findByText('30,000원', {}, AFTER_ESTIMATE);
     expect(
-      calls.filter((c) => `${c.method} ${c.path}` === ESTIMATE).at(-1)?.body,
+      calls.findLast((c) => `${c.method} ${c.path}` === ESTIMATE)?.body,
     ).toEqual({
       items: [
         {

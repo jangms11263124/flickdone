@@ -12,10 +12,10 @@ import { AMOUNT_ROW } from './order-amount-card';
 export function OrderRemakeCard({
   order,
   audience = 'customer',
-}: {
+}: Readonly<{
   order: OrderDetail;
   audience?: StatusAudience;
-}) {
+}>) {
   const titleId = useId();
   const { remakeCharge } = order;
   const charged = remakeCharge.totalKrw > 0;

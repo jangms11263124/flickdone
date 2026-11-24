@@ -16,7 +16,7 @@ import {
 type RowProps = { event: StatusEvent; audience: StatusAudience };
 
 /** 빈 칸. 운영자 화면은 '—'를 보이고, 고객 화면은 비워 둔다(읽기 프로그램에는 둘 다 '없음') */
-function NoValue({ audience }: { audience: StatusAudience }) {
+function NoValue({ audience }: Readonly<{ audience: StatusAudience }>) {
   return (
     <span className="text-muted-foreground">
       {audience === 'operator' && <span aria-hidden="true">—</span>}
@@ -33,7 +33,7 @@ function occurredText(event: StatusEvent, audience: StatusAudience) {
 }
 
 /** 이전 상태 → 바뀐 상태. 첫 이벤트는 이전 상태가 없다(고객 화면은 바뀐 상태만) */
-function StatusChange({ event, audience }: RowProps) {
+function StatusChange({ event, audience }: Readonly<RowProps>) {
   if (!event.fromStatus && audience === 'customer') {
     return <OrderStatusBadge status={event.toStatus} audience={audience} />;
   }
@@ -57,7 +57,7 @@ function StatusChange({ event, audience }: RowProps) {
   );
 }
 
-function ResultBadge({ event, audience }: RowProps) {
+function ResultBadge({ event, audience }: Readonly<RowProps>) {
   const result = eventResultDisplay(event, audience);
   return (
     <Badge tone={result.tone} icon={result.icon}>
@@ -66,7 +66,7 @@ function ResultBadge({ event, audience }: RowProps) {
   );
 }
 
-function Notes({ notes }: { notes: string[] }) {
+function Notes({ notes }: Readonly<{ notes: string[] }>) {
   return (
     <div className="grid gap-1 text-caption text-muted-foreground">
       {notes.map((note) => (
@@ -88,12 +88,12 @@ export function StatusHistoryTable({
   events,
   audience,
   itemNames,
-}: {
+}: Readonly<{
   events: readonly StatusEvent[];
   audience: StatusAudience;
   /** 품목 번호 → 파일 이름(고객 화면 재제작 범위, eventNotes) */
   itemNames?: ReadonlyMap<string, string>;
-}) {
+}>) {
   if (audience === 'customer') {
     return <CustomerHistory events={events} itemNames={itemNames} />;
   }
@@ -107,10 +107,9 @@ export function StatusHistoryTable({
     '사유·상세',
   ];
   return (
-    <div
-      role="region"
+    <section
       aria-label="주문 상태 이력 표"
-      tabIndex={0}
+      tabIndex={0} // NOSONAR: 가로로 넘치는 표 상자는 키보드로 옆으로 밀어 볼 수 있게 포커스를 받아야 한다
       // relative: 표 안의 sr-only(절대 위치)가 가로 스크롤 칸 밖으로 새어 페이지를 넘치게 하지 않는다
       className="relative overflow-x-auto"
     >
@@ -179,7 +178,7 @@ export function StatusHistoryTable({
           })}
         </tbody>
       </table>
-    </div>
+    </section>
   );
 }
 
@@ -190,10 +189,10 @@ export function StatusHistoryTable({
 function CustomerHistory({
   events,
   itemNames,
-}: {
+}: Readonly<{
   events: readonly StatusEvent[];
   itemNames?: ReadonlyMap<string, string>;
-}) {
+}>) {
   const rows = customerHistoryRows(events);
   return (
     <table className="w-full text-left text-label">

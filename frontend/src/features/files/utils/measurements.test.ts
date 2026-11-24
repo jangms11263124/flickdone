@@ -42,7 +42,7 @@ describe('describeMeasurements', () => {
         bboxMm: null,
         volumeMm3: 0,
         surfaceAreaMm2: null,
-      } as FileAnalysis).volume,
+      }).volume,
     ).toBe('0.0 cm³');
   });
 });

@@ -48,6 +48,14 @@ export type RemoveItemResult =
   | { status: 'removed' | 'gone' | 'reloaded' }
   | { status: 'failed'; message: string };
 
+/** 앞 상태의 같은 품목. 없으면 받은 품목 */
+function previousItem(
+  prevItems: DraftQuote['items'],
+  item: DraftQuote['items'][number],
+) {
+  return prevItems.find((p) => p.itemNo === item.itemNo) ?? item;
+}
+
 /** 아직 응답을 기다리는 저장이 있는 곳 */
 function busyTargets(pending: ReadonlyMap<string, number>) {
   return new Set(
@@ -135,7 +143,7 @@ export function useDraftQuote(quoteNo: string) {
               specFile: keep.has('spec') ? prev.specFile : next.specFile,
               items: items.map((item) =>
                 keep.has(`item:${item.itemNo}`)
-                  ? (prev.items.find((p) => p.itemNo === item.itemNo) ?? item)
+                  ? previousItem(prev.items, item)
                   : item,
               ),
             }
@@ -172,7 +180,7 @@ export function useDraftQuote(quoteNo: string) {
   }, [applyLoaded, quoteNo]);
 
   useEffect(() => {
-    void reload();
+    reload();
   }, [reload]);
 
   const handleSaveError = useCallback(
@@ -185,7 +193,7 @@ export function useDraftQuote(quoteNo: string) {
       // 화면에 먼저 바꾼 값을 서버 값으로 되돌린다. 되돌리는 동안에도 저장 중으로 두어
       // 서버에 없는 화면 값으로 미리보기 · 견적 받기를 하지 않게 한다
       setSavingCount((count) => count + 1);
-      void reload().finally(() => setSavingCount((count) => count - 1));
+      reload().finally(() => setSavingCount((count) => count - 1));
     },
     [nameOf, quotePage, reload, router],
   );
@@ -333,12 +341,12 @@ export function useDraftQuote(quoteNo: string) {
                 items: prev.items.filter((item) => item.itemNo !== itemNo),
               },
           );
-          void reload().then(() => setSaveError((prev) => prev ?? message));
+          reload().then(() => setSaveError((prev) => prev ?? message));
           return { status: 'gone' };
         }
         if (isApiError(error, 'QUOTE_NOT_EDITABLE')) {
           setSaveError(message);
-          void reload();
+          reload();
           return { status: 'reloaded' };
         }
         return { status: 'failed', message };
@@ -357,7 +365,7 @@ export function useDraftQuote(quoteNo: string) {
       await discardQuote(quoteNo);
     } catch (error) {
       if (!isApiError(error, 'NOT_FOUND')) {
-        void reload();
+        reload();
         return;
       }
     }

@@ -64,9 +64,9 @@ export function DeleteAddressDialog({
     try {
       try {
         await deleteAddress(shown.addressId);
-      } catch (failed) {
+      } catch (error_) {
         // 이미 없는 배송지(다른 탭에서 지움)는 바라던 결과와 같아 지운 것으로 본다
-        if (!isApiError(failed, 'NOT_FOUND')) throw failed;
+        if (!isApiError(error_, 'NOT_FOUND')) throw error_;
       }
       await onDeleted(shown);
     } catch {

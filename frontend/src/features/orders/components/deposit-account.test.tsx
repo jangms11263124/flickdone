@@ -81,7 +81,7 @@ describe('DepositAccountBox', () => {
     expect(screen.getByRole('alert').textContent).toBe(
       '복사하지 못했어요. 계좌번호를 직접 복사해주세요.',
     );
-    expect(window.getSelection()?.toString()).toBe('123-4567-8901-23');
+    expect(globalThis.getSelection()?.toString()).toBe('123-4567-8901-23');
     expect(screen.getByRole('button', { name: '계좌번호 복사' })).toBeTruthy();
   });
 

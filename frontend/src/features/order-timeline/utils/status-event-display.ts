@@ -138,34 +138,53 @@ export function eventNotes(
   if (!event.applied) {
     notes.push(notAppliedNote(event.notAppliedReason, audience));
   }
-  if (event.isRollback && audience === 'customer') {
-    if (event.fault) notes.push(labelOf(CUSTOMER_FAULT_LABEL, event.fault));
-    // 품목 목록이 비어 오면(명세 밖) 범위 줄을 두지 않는다
-    if (event.rollbackItemNos === null || event.rollbackItemNos.length > 0) {
-      notes.push(
-        `다시 만들 품목: ${customerRollbackScope(event.rollbackItemNos, itemNames)}`,
-      );
-    }
-  } else if (event.isRollback) {
-    const fault = event.fault ? labelOf(FAULT_LABEL, event.fault) : null;
+  if (event.isRollback) {
     notes.push(
-      [fault, rollbackScope(event.rollbackItemNos)].filter(Boolean).join(' · '),
+      ...rollbackScopeNotes(event, audience, itemNames),
+      ...remakeNotes(event, audience),
     );
   }
-  if (event.isRollback) {
-    if (event.remakeChargeKrw !== null) {
-      // 고객 화면은 '공급가' 대신 '부가세 전'이라 쓴다 (S15P31D110-326)
-      const basis = audience === 'operator' ? '공급가' : '부가세 전';
-      notes.push(`추가 청구 ${formatMoney(event.remakeChargeKrw)} (${basis})`);
-    }
-    if (event.remakeDueDate !== null) {
-      const due =
-        audience === 'operator'
-          ? formatMonthDay(event.remakeDueDate)
-          : formatDate(event.remakeDueDate);
-      notes.push(`새 예상 납기 ${due}`);
-    }
-  }
   if (event.reason) notes.push(`사유: ${event.reason}`);
+  return notes;
+}
+
+/** 재제작 귀책 · 범위. 고객 화면은 귀책과 범위를 따로 두고, 운영 화면은 한 줄로 잇는다 */
+function rollbackScopeNotes(
+  event: StatusEvent,
+  audience: StatusAudience,
+  itemNames: ReadonlyMap<string, string> | undefined,
+): string[] {
+  if (audience !== 'customer') {
+    const fault = event.fault ? labelOf(FAULT_LABEL, event.fault) : null;
+    return [
+      [fault, rollbackScope(event.rollbackItemNos)].filter(Boolean).join(' · '),
+    ];
+  }
+  const notes: string[] = [];
+  if (event.fault) notes.push(labelOf(CUSTOMER_FAULT_LABEL, event.fault));
+  // 품목 목록이 비어 오면(명세 밖) 범위 줄을 두지 않는다
+  if (event.rollbackItemNos === null || event.rollbackItemNos.length > 0) {
+    notes.push(
+      `다시 만들 품목: ${customerRollbackScope(event.rollbackItemNos, itemNames)}`,
+    );
+  }
+  return notes;
+}
+
+/** 재제작 추가 청구 · 새 예상 납기 */
+function remakeNotes(event: StatusEvent, audience: StatusAudience): string[] {
+  const notes: string[] = [];
+  if (event.remakeChargeKrw !== null) {
+    // 고객 화면은 '공급가' 대신 '부가세 전'이라 쓴다 (S15P31D110-326)
+    const basis = audience === 'operator' ? '공급가' : '부가세 전';
+    notes.push(`추가 청구 ${formatMoney(event.remakeChargeKrw)} (${basis})`);
+  }
+  if (event.remakeDueDate !== null) {
+    const due =
+      audience === 'operator'
+        ? formatMonthDay(event.remakeDueDate)
+        : formatDate(event.remakeDueDate);
+    notes.push(`새 예상 납기 ${due}`);
+  }
   return notes;
 }

@@ -261,7 +261,7 @@ function renderScreen(quote: DraftQuote, options: ScreenOptions = {}) {
         items: [
           ...server.items,
           {
-            ...server.items[0]!,
+            ...server.items[0],
             itemNo,
             file: { fileId, name: `${fileId}.stl` },
           },
@@ -554,7 +554,7 @@ describe('QuoteEdit 저장 실패 · 단위', () => {
           within(group).getByRole('radio', { name: displayLabel }),
         );
         const file = new File(['solid model'], 'unit-test.stl');
-        fireEvent.drop(window, {
+        fireEvent.drop(globalThis.window, {
           dataTransfer: { types: ['Files'], files: [file] },
         });
         expect(uploadModel).not.toHaveBeenCalled();
@@ -672,13 +672,13 @@ describe('QuoteEdit 휴대폰', () => {
 
     fireEvent.click(within(material).getByRole('radio', { name: /^투명/ }));
     await waitFor(() => expect(countCalls(calls, PATCH_ITEM_1)).toBe(1));
-    expect(callsTo(calls, PATCH_ITEM_1)[0]!.body).toMatchObject({
+    expect(callsTo(calls, PATCH_ITEM_1)[0].body).toMatchObject({
       materialCode: 'CLEAR',
     });
     await waitFor(() =>
-      expect(
-        screen.getByTestId('connected-scene').getAttribute('data-material'),
-      ).toBe('CLEAR'),
+      expect(screen.getByTestId('connected-scene').dataset.material).toBe(
+        'CLEAR',
+      ),
     );
   });
 
@@ -1038,7 +1038,7 @@ describe('QuoteEdit 읽지 못한 파일 바꾸기 (S15P31D110-345)', () => {
     await waitFor(() =>
       expect(countCalls(calls, 'DELETE /api/v1/quotes/Q-1/items/1')).toBe(1),
     );
-    expect(callsTo(calls, 'POST /api/v1/quotes/Q-1/items')[0]!.body).toEqual({
+    expect(callsTo(calls, 'POST /api/v1/quotes/Q-1/items')[0].body).toEqual({
       fileId: 'fil_9',
     });
     // 새 파일을 넣은 뒤에 옛 품목을 뺀다
@@ -1054,7 +1054,7 @@ describe('QuoteEdit 읽지 못한 파일 바꾸기 (S15P31D110-345)', () => {
       ).toBe('true'),
     );
     // 고객이 정해 둔 옛 파일 조건을 새 품목에 옮긴다
-    const old = singleQuote().items[0]!.options;
+    const old = singleQuote().items[0].options;
     await waitFor(() =>
       expect(
         callsTo(calls, 'PATCH /api/v1/quotes/Q-1/items/2')[0]?.body,
@@ -1148,7 +1148,7 @@ describe('QuoteEdit 파일 빼기', () => {
     try {
       const calls = renderScreen(singleQuote());
       await screen.findByRole('radio', { name: '스탠다드 그레이' });
-      fireEvent.drop(window, {
+      fireEvent.drop(globalThis.window, {
         dataTransfer: {
           types: ['Files'],
           files: [new File(['solid a'], 'more.stl')],

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { ApiError, NETWORK_ERROR } from '@/lib/api/api-error';
 import { ORDER_PDF_ERROR_MESSAGE, orderPdfError } from './order-pdf';
 
+/** 기본 sort()와 같은 UTF-16 코드 단위 순서 (Sonar S2871: 비교 함수를 드러낸다) */
+const byCodeUnit = (a: string, b: string) => (a < b ? -1 : Number(a > b));
+
 describe('orderPdfError', () => {
   it.each([
     [401, 'login'],
@@ -25,7 +28,7 @@ describe('orderPdfError', () => {
   });
 
   it('화면 문구는 서버 message가 아니라 코드별로 정해져 있다', () => {
-    expect(Object.keys(ORDER_PDF_ERROR_MESSAGE).sort()).toEqual([
+    expect(Object.keys(ORDER_PDF_ERROR_MESSAGE).sort(byCodeUnit)).toEqual([
       'failed',
       'forbidden',
       'login',

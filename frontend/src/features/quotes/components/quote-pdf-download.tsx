@@ -24,19 +24,19 @@ export function QuotePdfDownload({
   quote,
   onReload,
   className,
-}: {
+}: Readonly<{
   quote: Pick<QuoteSheet, 'quoteNo' | 'revisionNo'>;
   /** 상태가 바뀌었거나 견적을 찾을 수 없을 때 견적서를 다시 불러온다 */
   onReload: () => void;
   className?: string;
-}) {
+}>) {
   const { downloading, error, download } = useQuotePdf(quote);
   const guest = useSessionStore((state) => state.status === 'guest');
   const pathname = usePathname();
   const router = useRouter();
   const press = () => {
     if (guest) router.push(loginHref(pathname));
-    else void download();
+    else download();
   };
   return (
     <div className={cn('grid gap-3', className)}>
@@ -55,10 +55,10 @@ export function QuotePdfDownload({
 function QuotePdfAlert({
   error,
   onReload,
-}: {
+}: Readonly<{
   error: QuotePdfError;
   onReload: () => void;
-}) {
+}>) {
   const message = QUOTE_PDF_ERROR_MESSAGE[error];
   if (error === 'failed') {
     return (

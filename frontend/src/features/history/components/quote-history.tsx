@@ -161,7 +161,7 @@ function QuoteResults({
   notice,
   onDiscarded,
   onStale,
-}: {
+}: Readonly<{
   state: HistoryListState<QuoteListPage>;
   reload: () => void;
   filters: QuoteFilters;
@@ -172,12 +172,14 @@ function QuoteResults({
   onDiscarded: () => Promise<void>;
   /** 버리려던 견적이 바뀌었다(409). 목록을 맞춘 뒤 끝난다 */
   onStale: () => Promise<void>;
-}) {
+}>) {
   const loadingLabel = '견적 목록을 불러오는 중이에요';
   const [target, setTarget] = useState<DiscardTarget | null>(null);
   const opened = useRef<DiscardTarget | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const items = state.status === 'ready' ? state.data.items : [];
+  const countMessage =
+    state.status === 'ready' ? listCountMessage('견적', state.data.total) : '';
 
   const openDiscard = (quote: QuoteListItem, opener: HTMLElement | null) => {
     const next = {
@@ -203,12 +205,7 @@ function QuoteResults({
     <>
       <HistoryStatus
         message={
-          state.status === 'loading'
-            ? loadingLabel
-            : (notice ??
-              (state.status === 'ready'
-                ? listCountMessage('견적', state.data.total)
-                : ''))
+          state.status === 'loading' ? loadingLabel : (notice ?? countMessage)
         }
       />
       {state.status === 'loading' && <HistoryLoading label={loadingLabel} />}
@@ -254,13 +251,13 @@ function QuoteList({
   filters,
   page,
   onDiscard,
-}: {
+}: Readonly<{
   data: QuoteListPage;
   loadedAt: number;
   filters: QuoteFilters;
   page: number;
   onDiscard: OnDiscard;
-}) {
+}>) {
   const { items, size, total } = data;
   if (items.length === 0) {
     return (
@@ -333,7 +330,7 @@ function QuoteList({
                 품목
               </th>
               <th scope="col" className={cn(HEAD_CELL, 'text-right')}>
-                금액
+                금액{/* 띄우지 않고 붙인다 */}
                 <span className="block text-caption font-normal">VAT 포함</span>
               </th>
               <th scope="col" className={HEAD_CELL}>
@@ -387,11 +384,11 @@ function QuoteRow({
   quote,
   now,
   onDiscard,
-}: {
+}: Readonly<{
   quote: QuoteListItem;
   now: number;
   onDiscard: OnDiscard;
-}) {
+}>) {
   const view = quoteRowView(quote, now);
   return (
     <tr className={cn(ROW, LINK_ROW, view.ended && 'text-muted-foreground')}>
@@ -445,11 +442,11 @@ function QuoteCard({
   quote,
   now,
   onDiscard,
-}: {
+}: Readonly<{
   quote: QuoteListItem;
   now: number;
   onDiscard: OnDiscard;
-}) {
+}>) {
   const view = quoteRowView(quote, now);
   return (
     <li
@@ -516,9 +513,10 @@ const BROKEN_TEXT = '일부 정보를 불러오지 못했어요';
  * 품목 한 줄 `첫 파일 이름 외 N건` (주문 탭과 같다). 이름을 이어 붙여 줄이면 가운데 파일 이름이 '…'으로 사라졌다(QA 113).
  * 건수는 뺀 품목을 세지 않는 itemsCount다. 품목이 없으면(작성 중 견적) '—'
  */
-function QuoteItems({ quote }: { quote: QuoteListItem }) {
+function QuoteItems({ quote }: Readonly<{ quote: QuoteListItem }>) {
   const names = quote.fileNames ?? [];
-  if (names.length === 0 && !(quote.itemsCount > 0)) return <NoValue />;
+  const hasItems = quote.itemsCount > 0;
+  if (names.length === 0 && !hasItems) return <NoValue />;
   return (
     <ItemsSummaryText
       firstFileName={names.length ? names[0] || '이름 없는 파일' : null}
@@ -539,7 +537,7 @@ function BrokenQuoteNo({ quoteNo }: { quoteNo: unknown }) {
   );
 }
 
-function BrokenQuoteRow({ quoteNo }: { quoteNo: unknown }) {
+function BrokenQuoteRow({ quoteNo }: Readonly<{ quoteNo: unknown }>) {
   return (
     <tr className={ROW}>
       <th scope="row" className={cn(CELL, 'text-left font-normal')}>
@@ -552,7 +550,7 @@ function BrokenQuoteRow({ quoteNo }: { quoteNo: unknown }) {
   );
 }
 
-function BrokenQuoteCard({ quoteNo }: { quoteNo: unknown }) {
+function BrokenQuoteCard({ quoteNo }: Readonly<{ quoteNo: unknown }>) {
   return (
     <li className={CARD}>
       <BrokenQuoteNo quoteNo={quoteNo} />
@@ -567,13 +565,13 @@ function QuoteNoLink({
   orderNo,
   href,
   stretched = false,
-}: {
+}: Readonly<{
   quoteNo: string;
   /** 주문한 견적이면 그 주문번호. 링크가 주문으로 가니 화면 읽기 프로그램에 함께 읽힌다 */
   orderNo: string | null;
   href: string;
   stretched?: boolean;
-}) {
+}>) {
   return (
     <Link
       href={href}
@@ -593,10 +591,10 @@ function QuoteNoLink({
 function OrderNoNote({
   orderNo,
   className,
-}: {
+}: Readonly<{
   orderNo: string;
   className?: string;
-}) {
+}>) {
   // 견적번호 링크 이름에 주문번호가 들어 있어 화면 읽기 프로그램에는 다시 읽히지 않게 한다
   return (
     <span
@@ -615,10 +613,10 @@ function OrderNoNote({
 function QuoteTotal({
   quote,
   missingTotal,
-}: {
+}: Readonly<{
   quote: QuoteListItem;
   missingTotal: string | null;
-}) {
+}>) {
   if (quote.totalWithVat !== null) {
     return <Money amount={quote.totalWithVat} currency={quote.currency} />;
   }

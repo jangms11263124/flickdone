@@ -67,7 +67,7 @@ export function StatusTimeline({
   current: currentStep,
   upcomingLead,
   itemNames,
-}: {
+}: Readonly<{
   events: readonly StatusEvent[];
   audience: StatusAudience;
   /** 고객 화면의 지금 단계 이름 (order-timeline.tsx의 current) */
@@ -79,7 +79,7 @@ export function StatusTimeline({
   upcomingLead?: string;
   /** 품목 번호 → 파일 이름. 고객 화면이 재제작 범위를 파일 이름으로 쓴다 (eventNotes) */
   itemNames?: ReadonlyMap<string, string>;
-}) {
+}>) {
   const all = buildTimeline(events);
   const upcoming = all.filter((node) => node.kind === 'upcoming');
   const folded = upcomingLead !== undefined && upcoming.length > 0;

@@ -145,23 +145,19 @@ function OrderResults({
   reload,
   filters,
   page,
-}: {
+}: Readonly<{
   state: HistoryListState<OrderListPage>;
   reload: () => void;
   filters: OrderFilters;
   page: number;
-}) {
+}>) {
   const loadingLabel = '주문 목록을 불러오는 중이에요';
+  const countMessage =
+    state.status === 'ready' ? listCountMessage('주문', state.data.total) : '';
   return (
     <>
       <HistoryStatus
-        message={
-          state.status === 'loading'
-            ? loadingLabel
-            : state.status === 'ready'
-              ? listCountMessage('주문', state.data.total)
-              : ''
-        }
+        message={state.status === 'loading' ? loadingLabel : countMessage}
       />
       {state.status === 'loading' && <HistoryLoading label={loadingLabel} />}
       {state.status === 'error' && (
@@ -181,11 +177,11 @@ function OrderList({
   data,
   filters,
   page,
-}: {
+}: Readonly<{
   data: OrderListPage;
   filters: OrderFilters;
   page: number;
-}) {
+}>) {
   const { items, size, total } = data;
   if (items.length === 0) {
     return (
@@ -260,7 +256,7 @@ function OrderList({
                 품목
               </th>
               <th scope="col" className={cn(HEAD_CELL, 'text-right')}>
-                금액
+                금액{/* 띄우지 않고 붙인다 */}
                 <span className="block text-caption font-normal">VAT 포함</span>
               </th>
               <th scope="col" className={HEAD_CELL}>
@@ -308,10 +304,10 @@ const REQUOTE_STATUSES = new Set<OrderSummary['status']>([
 function OrderAction({
   order,
   className,
-}: {
+}: Readonly<{
   order: OrderSummary;
   className?: string;
-}) {
+}>) {
   if (!hasAction(order)) return null;
   return <OrderRequoteButton orderNo={order.orderNo} className={className} />;
 }
@@ -320,7 +316,7 @@ function hasAction(order: OrderSummary) {
   return REQUOTE_STATUSES.has(order.status);
 }
 
-function OrderRow({ order }: { order: OrderSummary }) {
+function OrderRow({ order }: Readonly<{ order: OrderSummary }>) {
   const paymentDue = orderPaymentDue(order);
   return (
     <tr
@@ -371,7 +367,7 @@ function OrderRow({ order }: { order: OrderSummary }) {
  * 좁은 화면의 주문 한 건. 카드 어디를 눌러도 주문 상세(07)로 간다.
  * 번호 · 오른쪽 금액 → 상태 → 품목 → 날짜 순이고, 번호 · 금액 · 상태 자리는 견적 카드와 같다
  */
-function OrderCard({ order }: { order: OrderSummary }) {
+function OrderCard({ order }: Readonly<{ order: OrderSummary }>) {
   const due = orderDue(order);
   const paymentDue = orderPaymentDue(order);
   return (
@@ -428,7 +424,7 @@ function BrokenOrderNo({ orderNo }: { orderNo: unknown }) {
   );
 }
 
-function BrokenOrderRow({ orderNo }: { orderNo: unknown }) {
+function BrokenOrderRow({ orderNo }: Readonly<{ orderNo: unknown }>) {
   return (
     <tr className={ROW}>
       <th scope="row" className={cn(CELL, 'text-left font-normal')}>
@@ -441,7 +437,7 @@ function BrokenOrderRow({ orderNo }: { orderNo: unknown }) {
   );
 }
 
-function BrokenOrderCard({ orderNo }: { orderNo: unknown }) {
+function BrokenOrderCard({ orderNo }: Readonly<{ orderNo: unknown }>) {
   return (
     <li className={CARD}>
       <BrokenOrderNo orderNo={orderNo} />
@@ -451,7 +447,7 @@ function BrokenOrderCard({ orderNo }: { orderNo: unknown }) {
 }
 
 /** 품목 한 줄 `bracket_v3.stl 외 2건`. 표 · 카드 모두 한 줄이다 (QA 114) */
-function OrderItems({ order }: { order: OrderSummary }) {
+function OrderItems({ order }: Readonly<{ order: OrderSummary }>) {
   return (
     <ItemsSummaryText
       firstFileName={order.firstFileName}
@@ -468,11 +464,11 @@ function PaymentDueText({
   due,
   withVerb = false,
   className,
-}: {
+}: Readonly<{
   due: PaymentDue;
   withVerb?: boolean;
   className?: string;
-}) {
+}>) {
   if (due.overdue) {
     const text = `입금 기한 지남 · ${due.date}`;
     return (
@@ -504,7 +500,7 @@ function PaymentDueText({
 }
 
 /** 표의 예상 납기 칸: 예상 납기 · `발송일 발송`, 취소 · 반려는 '—' */
-function OrderDueText({ order }: { order: OrderSummary }) {
+function OrderDueText({ order }: Readonly<{ order: OrderSummary }>) {
   const due = orderDue(order);
   if (!due) return <NoValue />;
   return due.kind === 'shipped' ? shippedText(due.date) : due.date;
@@ -526,10 +522,10 @@ function shippedText(date: string) {
 function OrderNoLink({
   orderNo,
   stretched = false,
-}: {
+}: Readonly<{
   orderNo: string;
   stretched?: boolean;
-}) {
+}>) {
   return (
     <Link
       href={orderDetailPath(orderNo)}

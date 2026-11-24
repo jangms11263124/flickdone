@@ -40,6 +40,9 @@ import {
 } from '../utils/account-error-message';
 import { keepDotGroups } from '../utils/keep-dot-groups';
 
+/** 세는 값을 하나 올린다 (상태 갱신 함수) */
+const countUp = (count: number) => count + 1;
+
 /** 탈퇴를 마치면 홈으로 새로 연다. 메모리에 남은 앞 사용자의 화면 상태도 함께 지운다 */
 const leaveToHome = () => globalThis.location.replace('/');
 
@@ -91,9 +94,7 @@ export function WithdrawDialog({ email }: Readonly<{ email: string }>) {
           />
         )}
         {/* 처음부터 있는 알림 영역. 내용이 바뀐 대화상자는 다시 읽히지 않아 마친 것을 여기서 알린다 */}
-        <p role="status" className="sr-only">
-          {done ? '탈퇴했어요' : ''}
-        </p>
+        <output className="sr-only">{done ? '탈퇴했어요' : ''}</output>
       </DialogContent>
     </Dialog>
   );
@@ -181,8 +182,8 @@ function WithdrawForm({
         // 로그인은 바로 끝내고(다른 탭도), 홈으로는 고객이 '홈으로'를 누를 때 간다
         endWithdrawnSession(onDone);
         return;
-      } catch (failed) {
-        const failure = withdrawFailure(failed);
+      } catch (error_) {
+        const failure = withdrawFailure(error_);
         flushSync(() => {
           if (failure.kind === 'field') {
             // 칸 오류는 늘 틀린 비밀번호다(빈 값은 보내기 전에 막는다)
@@ -190,7 +191,7 @@ function WithdrawForm({
             setWrongPassword(true);
           } else if (failure.kind === 'block') setBlock(failure.block);
           else setAlert(failure.message);
-          if (failure.kind !== 'field') setFailures((count) => count + 1);
+          if (failure.kind !== 'field') setFailures(countUp);
         });
         if (failure.kind === 'field') focusPassword();
       }
@@ -317,10 +318,7 @@ function ForgotPassword({
           비밀번호 재설정 메일 받기
         </Button>
       )}
-      <p
-        role="status"
-        className="text-label text-muted-foreground empty:hidden"
-      >
+      <output className="block text-label text-muted-foreground empty:hidden">
         {sent > 0 && (
           <span className="inline-flex items-start gap-1.5">
             <CircleCheck
@@ -330,7 +328,7 @@ function ForgotPassword({
             메일을 보냈어요. 1시간 안에 링크에서 바꿔주세요.
           </span>
         )}
-      </p>
+      </output>
       {error && <FormAlert>{error}</FormAlert>}
     </div>
   );

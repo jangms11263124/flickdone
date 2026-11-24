@@ -69,7 +69,7 @@ describe('ItemConditions 안내', () => {
 
   it('희망 수령일을 왼쪽, 수량을 그 옆에 나란히 둔다 (QA 85번 후속)', () => {
     const { container } = renderLongName();
-    const row = container.querySelector('.sm\\:grid-cols-2');
+    const row = container.querySelector(String.raw`.sm\:grid-cols-2`);
     expect(row?.textContent).toContain('희망 수령일');
     expect(row?.textContent).toContain('수량');
     const text = row?.textContent ?? '';

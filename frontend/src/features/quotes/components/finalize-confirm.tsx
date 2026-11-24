@@ -19,6 +19,9 @@ import {
 } from '../utils/review-reasons';
 import { ReviewReasonGroups } from './review-reason-tags';
 
+const REVIEW_WAIT_NOTICE =
+  '확인하는 동안에는 견적을 고칠 수 없어요. 결과는 메일로 알려드릴게요.';
+
 /**
  * 이대로 받으면 운영자 확인으로 가는 견적을 받기 전에 한 번 더 묻는다 (02 견적 받기 · 05-2 다음 차수 견적 받기).
  * 검토 중에는 고치거나 철회할 수 없어서 확인받는다. 두 곳 모두 서버도 확인을 요구해
@@ -61,7 +64,11 @@ export function FinalizeConfirm({
           <DialogDescription>
             {/* 운영자가 정한 금액은 경고가 아니라 안내라 태그 대신 설명 첫 문장으로 둔다 */}
             <Sentences
-              text={`${manualPrice ? `${MANUAL_PRICE_NOTICE} ` : ''}확인하는 동안에는 견적을 고칠 수 없어요. 결과는 메일로 알려드릴게요.`}
+              text={
+                manualPrice
+                  ? `${MANUAL_PRICE_NOTICE} ${REVIEW_WAIT_NOTICE}`
+                  : REVIEW_WAIT_NOTICE
+              }
             />
           </DialogDescription>
         </DialogHeader>

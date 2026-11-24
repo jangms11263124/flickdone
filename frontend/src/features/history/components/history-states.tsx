@@ -3,12 +3,8 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 /** 처음부터 있는 상태 영역. 새로 끼워 넣은 영역은 바뀐 문구를 읽지 않을 수 있어 목록 위에 늘 둔다 */
-export function HistoryStatus({ message }: { message: string }) {
-  return (
-    <p role="status" className="sr-only">
-      {message}
-    </p>
-  );
+export function HistoryStatus({ message }: Readonly<{ message: string }>) {
+  return <output className="sr-only">{message}</output>;
 }
 
 /**
@@ -22,7 +18,7 @@ const NOTICE = 'grid justify-items-center gap-2 px-4 py-12 text-center';
  * 목록을 불러오는 중 (보이는 문구). 화면 읽기 프로그램에는 HistoryStatus가 읽어 준다.
  * 빈 목록 · 실패 안내와 같은 자리(가운데)에 두어, 불러온 뒤 안내로 바뀌어도 글자가 옮겨 다니지 않는다 (S15P31D110-351)
  */
-export function HistoryLoading({ label }: { label: string }) {
+export function HistoryLoading({ label }: Readonly<{ label: string }>) {
   return (
     <p
       aria-hidden="true"
@@ -43,14 +39,14 @@ export function HistoryResultBar({
   conditions,
   resetHref,
   conditionsOnPhone = true,
-}: {
+}: Readonly<{
   total: number;
   /** 건 조건 한 줄 (예: '입금 대기 · 검색어 gear') */
   conditions: string | undefined;
   resetHref: string;
   /** 휴대폰에서도 조건을 보일지. 접힌 조회 조건 줄이 조건을 보이는 주문 탭은 false */
   conditionsOnPhone?: boolean;
-}) {
+}>) {
   return (
     <div className="flex items-center justify-between gap-3">
       <p className="min-w-0 truncate text-label text-muted-foreground tabular-nums">
@@ -83,10 +79,10 @@ export function HistoryResultBar({
 export function HistoryLoadError({
   message,
   onRetry,
-}: {
+}: Readonly<{
   message: string;
   onRetry: () => void;
-}) {
+}>) {
   return (
     <div role="alert" className={NOTICE}>
       <h2 className="text-title font-semibold">{message}</h2>
@@ -105,12 +101,12 @@ export function HistoryEmpty({
   title,
   description,
   action,
-}: {
+}: Readonly<{
   title: string;
   description?: string;
   /** primary: 처음 쓰는 고객의 다음 할 일(견적 받기). 조건 초기화 · 첫 쪽으로는 기본 버튼 */
   action: { label: string; href: string; primary?: boolean };
-}) {
+}>) {
   return (
     <div className={NOTICE}>
       <h2 className="text-title font-semibold">{title}</h2>
@@ -145,7 +141,7 @@ export function HistoryNoResults({
   conditions,
   resetHref,
   firstPageHref,
-}: {
+}: Readonly<{
   /** '주문' · '견적' */
   noun: string;
   /** 아직 하나도 없을 때 제목 */
@@ -157,7 +153,7 @@ export function HistoryNoResults({
   conditions?: string;
   resetHref: string;
   firstPageHref: string;
-}) {
+}>) {
   if (page > 1 && total > 0) {
     return (
       <HistoryEmpty

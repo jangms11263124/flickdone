@@ -8,9 +8,9 @@ import { phoneText } from '../utils/order-detail';
  */
 export function OrderShippingCard({
   shipping,
-}: {
+}: Readonly<{
   shipping: NonNullable<OrderDetail['shipping']>;
-}) {
+}>) {
   const titleId = useId();
   const name = shipping.recipientName.trim();
   const phone = shipping.phone.trim();

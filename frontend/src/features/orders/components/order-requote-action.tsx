@@ -93,9 +93,9 @@ export function OrderRequoteAction({
         controller.signal,
       );
       if (!controller.signal.aborted) router.push(quoteEditPath(quoteNo));
-    } catch (failure) {
+    } catch (error_) {
       if (controller.signal.aborted) return;
-      setError(requoteError(failure, items));
+      setError(requoteError(error_, items));
       request.current = null;
       setPending(false);
     }
@@ -146,9 +146,9 @@ export function OrderRequoteAction({
               ))}
             </div>
           </fieldset>
-          <p role="status" className="text-label text-muted-foreground">
+          <output className="block text-label text-muted-foreground">
             {itemNos.length}개 품목 선택
-          </p>
+          </output>
           {error && (
             <p role="alert" className="text-label text-danger wrap-anywhere">
               {error}

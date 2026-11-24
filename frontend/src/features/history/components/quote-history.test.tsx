@@ -140,7 +140,7 @@ describe('QuoteHistory', () => {
     expect(quoted.textContent).toContain('57,970원');
     expect(quoted.textContent).toContain('주문 가능');
     // 유효기간은 남은 날만, 날짜는 마우스를 올리거나 화면 읽기 프로그램으로
-    expect(quoted.textContent).toMatch(/\d+일 남음 \(2099-10-26까지\)/);
+    expect(quoted.textContent).toMatch(/\d일 남음 \(2099-10-26까지\)/);
     expect(
       within(quoted)
         .getByRole('link', { name: 'Q-QUOTED' })
@@ -310,7 +310,7 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
     let shown = items;
     return fakeBackend({
       'GET /api/v1/quotes': (call) => {
-        const status = new URL(call.path, 'http://x').searchParams.get(
+        const status = new URL(call.path, 'https://x').searchParams.get(
           'status',
         );
         const found = status
@@ -355,7 +355,7 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
   const focusedQuoteLink = () =>
     (document.activeElement as HTMLElement | null)?.dataset.quoteLink;
   const sizeOneCalls = (calls: BackendCall[]) =>
-    calls.filter((call) => /\/quotes\?size=1$/.test(call.path)).length;
+    calls.filter((call) => call.path.endsWith('/quotes?size=1')).length;
 
   it('작성 중 · 주문 가능 견적에 휴지통이 있고, 누르면 취소에 포커스를 둔 확인 창이 열린다', async () => {
     discardBackend(noContent);
@@ -384,14 +384,10 @@ describe('QuoteHistory 견적 버리기 (S15P31D110-300)', () => {
     expect(document.activeElement?.textContent).toBe('취소');
     // 확인 창은 글자 버튼. 되돌릴 수 없는 일이라 삭제하기만 빨간 글자 (docs/ui-rules.md 2.11 · 2.12)
     expect(
-      within(dialog)
-        .getByRole('button', { name: '삭제하기' })
-        .getAttribute('data-variant'),
+      within(dialog).getByRole('button', { name: '삭제하기' }).dataset.variant,
     ).toBe('quiet-danger');
     expect(
-      within(dialog)
-        .getByRole('button', { name: '취소' })
-        .getAttribute('data-variant'),
+      within(dialog).getByRole('button', { name: '취소' }).dataset.variant,
     ).toBe('quiet');
   });
 
@@ -667,6 +663,23 @@ describe('DiscardQuoteDialog 다시 열기 (S15P31D110-300)', () => {
     dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByRole('alert')).toBeNull();
   });
+});
+
+it('파일 이름이 없고 품목 수(itemsCount)가 빠져 오면 품목 칸에 —를 보인다 (S15P31D110-310)', async () => {
+  const broken: QuoteListItem = quote('Q-NOCOUNT');
+  Reflect.deleteProperty(broken, 'itemsCount');
+  backend([broken]);
+  render(<QuoteHistory />);
+  const table = await screen.findByRole('table', { name: '견적 목록' });
+  const row = rowOf(table, 'Q-NOCOUNT');
+  const card = within(
+    screen.getByRole('list', { name: '견적 목록' }),
+  ).getAllByRole('listitem')[0];
+  // 표 줄에는 칸 이름이 없어 '품목' 글이 나오면 품목 칸이 '—' 대신 품목 요약으로 그려진 것이다
+  expect(row.textContent).toContain('—');
+  expect(row.textContent).not.toContain('품목');
+  // 휴대폰 카드는 칸 이름 '품목' 바로 뒤에 값이 온다
+  expect(card.textContent).toContain('품목 —없음');
 });
 
 it('여러 파일이면 표 · 휴대폰 카드 모두 첫 파일 이름 외 N건 한 줄로 보인다 (QA 113)', async () => {

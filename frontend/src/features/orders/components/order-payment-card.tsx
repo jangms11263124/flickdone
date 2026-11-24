@@ -28,7 +28,7 @@ export function OrderPaymentCard({
   audience = 'customer',
   actions,
   showPaymentGuide = true,
-}: {
+}: Readonly<{
   order: OrderDetail;
   /** 운영자 화면(10)은 고객용 결제 안내를 보이지 않는다 */
   audience?: StatusAudience;
@@ -43,7 +43,7 @@ export function OrderPaymentCard({
   onRetry: () => void;
   /** 다시 받기 실패(stale)의 다시 확인하기 */
   onRefresh: () => void;
-}) {
+}>) {
   const titleId = useId();
   return (
     <section
@@ -80,16 +80,16 @@ function PaymentList({
   payments,
   onRetry,
   audience,
-}: {
+}: Readonly<{
   payments: AsyncResource<OrderPayment[]>;
   onRetry: () => void;
   audience: StatusAudience;
-}) {
+}>) {
   if (payments.status === 'loading') {
     return (
-      <p role="status" className="text-label text-muted-foreground">
+      <output className="block text-label text-muted-foreground">
         결제 내역을 불러오는 중이에요
-      </p>
+      </output>
     );
   }
   if (payments.status === 'error') {

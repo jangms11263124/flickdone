@@ -24,7 +24,6 @@ import {
   quoteSheetFixture,
   sheetItem,
 } from '../utils/test-quote-sheet';
-import type { KakaoPostcodeData } from '@/lib/kakao-postcode';
 import { QuoteOrder } from './quote-order';
 import { EXPIRED_NOTICE } from '../utils/quote-sheet';
 
@@ -32,27 +31,8 @@ const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
 // 카카오 검색 화면 대신 고르면 바로 끝나는 버튼을 그린다
 vi.mock('@/lib/kakao-postcode', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/kakao-postcode')>()),
-  loadKakaoPostcode: () => Promise.resolve(),
-  embedKakaoPostcode: (
-    element: HTMLElement,
-    options: { oncomplete: (data: KakaoPostcodeData) => void },
-  ) => {
-    const pick = document.createElement('button');
-    pick.type = 'button';
-    pick.textContent = '06220 테헤란로 212';
-    pick.onclick = () =>
-      options.oncomplete({
-        zonecode: '06220',
-        userSelectedType: 'R',
-        roadAddress: '서울 강남구 테헤란로 212',
-        jibunAddress: '서울 강남구 역삼동 718-5',
-        autoJibunAddress: '',
-        bname: '역삼동',
-        buildingName: '',
-        apartment: 'N',
-      });
-    element.append(pick);
-  },
+  ...(await import('@/features/addresses/components/kakao-postcode.fixtures'))
+    .kakaoPostcodeStub,
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => router,
@@ -295,8 +275,12 @@ describe('QuoteOrder', () => {
         constructor(callback: typeof seen) {
           seen = callback;
         }
-        observe() {}
-        disconnect() {}
+        observe() {
+          // 시험용 no-op: 보이는지는 위 callback을 직접 불러 정한다
+        }
+        disconnect() {
+          // 시험용 no-op
+        }
       },
     );
     // IntersectionObserver 대체는 afterEach의 unstubAllGlobals가 되돌린다
@@ -649,6 +633,21 @@ describe('QuoteOrder', () => {
   });
 });
 
+/** GET /quotes/Q-1이 지금 돌려줄 견적을 바꿔 가며 신호를 보내는 가짜 서버 */
+function server(first: QuoteSheet) {
+  let current = first;
+  const api = sseBackend({
+    'GET /api/v1/quotes/Q-1': () => json(200, current),
+  });
+  return {
+    ...api,
+    change(next: QuoteSheet) {
+      current = next;
+      act(() => api.push('QUOTE_UPDATED'));
+    },
+  };
+}
+
 describe('QuoteOrder 변경 신호 (DFM 설명이 AI 문구로 바뀜, F2-04)', () => {
   const DEFAULT_TEXT = '선택한 재질의 권장 벽 두께보다 얇아요.';
   const AI_ADVICE = '해당 벽을 두껍게 수정하는 방법을 검토해 주세요.';
@@ -669,20 +668,6 @@ describe('QuoteOrder 변경 신호 (DFM 설명이 AI 문구로 바뀜, F2-04)', 
       ],
       ...patch,
     });
-  /** GET /quotes/Q-1이 지금 돌려줄 견적을 바꿔 가며 신호를 보내는 가짜 서버 */
-  function server(first: QuoteSheet) {
-    let current = first;
-    const api = sseBackend({
-      'GET /api/v1/quotes/Q-1': () => json(200, current),
-    });
-    return {
-      ...api,
-      change(next: QuoteSheet) {
-        current = next;
-        act(() => api.push('QUOTE_UPDATED'));
-      },
-    };
-  }
 
   it('AI 설명 저장 신호를 받으면 경고 확인 글만 바꾸고, 체크한 경고와 적던 칸은 그대로 둔다', async () => {
     const api = server(warned('DEFAULT'));

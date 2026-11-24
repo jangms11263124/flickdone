@@ -1,24 +1,19 @@
 import type { SessionUser } from '@/features/auth/types/session';
 import {
-  NAME_MAX,
   nameError,
   phoneError,
   type FieldErrors,
 } from '@/features/auth/utils/auth-validation';
 import type { ApiRequestBody } from '@/shared/types/api';
-import {
-  PHONE_FORMAT_MESSAGE,
-  PHONE_MAX,
-  phoneDigits,
-  phoneDisplay,
-} from '@/shared/utils/phone';
+import { phoneDigits, phoneDisplay } from '@/shared/utils/phone';
 
 /**
  * 이름은 서버 검증과 같은 한도 (docs/api.md 2장 PATCH /me. 앞뒤 공백을 뺀 길이).
  * 연락처는 주문의 받는 분 연락처를 미리 채우는 데 쓰여(order-shipping.ts initialShipping) 주문과 같은 한도 · 규칙(shared/utils/phone)을 쓴다.
  * 가입과 같은 검사(auth-validation nameError · phoneError)를 쓴다 (2차 QA 24)
  */
-export { NAME_MAX, PHONE_FORMAT_MESSAGE, PHONE_MAX };
+export { NAME_MAX } from '@/features/auth/utils/auth-validation';
+export { PHONE_FORMAT_MESSAGE, PHONE_MAX } from '@/shared/utils/phone';
 
 export type ProfileValues = { name: string; phone: string };
 export type ProfileField = keyof ProfileValues;

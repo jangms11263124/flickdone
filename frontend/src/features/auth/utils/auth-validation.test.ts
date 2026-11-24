@@ -21,6 +21,9 @@ import {
   type AgreedSignupValues,
 } from './auth-validation';
 
+/** 기본 sort()와 같은 UTF-16 코드 단위 순서 (Sonar S2871: 비교 함수를 드러낸다) */
+const byCodeUnit = (a: string, b: string) => (a < b ? -1 : Number(a > b));
+
 const VALID_SIGNUP: AgreedSignupValues = {
   email: ' Kim@Example.com ',
   password: 'a'.repeat(8),
@@ -117,7 +120,7 @@ describe('validateSignup', () => {
 
   it('빈 폼은 모든 필수 칸이 오류이고, 첫 오류는 이메일', () => {
     const errors = validateSignup(EMPTY_SIGNUP);
-    expect(Object.keys(errors).sort()).toEqual(
+    expect(Object.keys(errors).sort(byCodeUnit)).toEqual(
       [
         'agreements',
         'email',
@@ -125,7 +128,7 @@ describe('validateSignup', () => {
         'password',
         'passwordConfirm',
         'phone',
-      ].sort(),
+      ].sort(byCodeUnit),
     );
     expect(firstErrorField(SIGNUP_FIELDS, errors)).toBe('email');
   });

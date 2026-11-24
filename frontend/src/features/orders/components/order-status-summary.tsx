@@ -5,11 +5,11 @@
 export function OrderStatusSummary({
   textId,
   text,
-}: {
+}: Readonly<{
   /** 제목이 설명으로 잇는 한 줄의 id(주문 직후 제목으로 포커스를 옮기면 이 줄까지 읽는다) */
   textId?: string;
   text: string | null;
-}) {
+}>) {
   if (!text) return null;
   return (
     <p id={textId} className="text-title">

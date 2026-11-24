@@ -73,12 +73,12 @@ function OrderDetailSession({
   orderNo,
   names,
   placed,
-}: {
+}: Readonly<{
   orderNo: string;
   names: CatalogNames | null;
   /** 이 주문을 방금 주문하고 왔다. 주소에서 표시를 지운 뒤에도 이 화면에 있는 동안은 기억한다 */
   placed: boolean;
-}) {
+}>) {
   const [justPlaced] = useState(placed);
   const refreshToken = useRevalidateOnFocus();
   const detail = useOrderDetail(orderNo, refreshToken);
@@ -86,9 +86,9 @@ function OrderDetailSession({
 
   if (detail.state.status === 'loading') {
     return (
-      <p role="status" className="py-12 text-body text-muted-foreground">
+      <output className="block py-12 text-body text-muted-foreground">
         주문을 불러오는 중이에요
-      </p>
+      </output>
     );
   }
   if (detail.state.status === 'error') {
@@ -133,7 +133,7 @@ function OrderDetailView({
   onRefreshPayments,
   refreshToken,
   justPlaced,
-}: {
+}: Readonly<{
   order: OrderDetailData;
   /** 주문 상세를 다시 받다 실패해 이 주문 정보가 최신이 아닐 수 있다 */
   stale: boolean;
@@ -144,7 +144,7 @@ function OrderDetailView({
   onRefreshPayments: () => void;
   refreshToken: number;
   justPlaced: boolean;
-}) {
+}>) {
   const askPayment = shouldAskPayment(order, payments, stale);
   const { status } = order;
   // 예상 납기는 결제한 진행 중 주문의 한 줄에만 쓴다(결제 전에는 제작 기간, 끝난 주문 · 다 만든 주문은 날짜가 필요 없고,
@@ -169,15 +169,16 @@ function OrderDetailView({
   // 재제작 추가 결제를 기다리면 그 금액과 계좌를 입금 계좌 카드에 둔다(주문 대금은 이미 결제해 askPayment가 꺼져 있다).
   // 상세가 최신이 아니면 이미 낸 돈을 다시 내라고 하지 않게 숨긴다
   const remakeDeposit = stale ? null : remakeDepositAmount(order);
-  const deposit: SummaryDeposit | null = askPayment
-    ? {
-        kind: 'order',
-        overdue: order.paymentOverdue === true,
-        leadTimeBusinessDays: order.leadTimeBusinessDays,
-      }
-    : remakeDeposit !== null
-      ? { kind: 'remake', dueDate: order.remakeCharge.dueDate }
-      : null;
+  let deposit: SummaryDeposit | null = null;
+  if (askPayment) {
+    deposit = {
+      kind: 'order',
+      overdue: order.paymentOverdue === true,
+      leadTimeBusinessDays: order.leadTimeBusinessDays,
+    };
+  } else if (remakeDeposit !== null) {
+    deposit = { kind: 'remake', dueDate: order.remakeCharge.dueDate };
+  }
   // 결제 전 접수 주문: 아직 시작하지 않은 단계 다섯 줄 대신 한 문장으로 (진행 상황)
   const beforePayment = status === 'RECEIVED' && paymentAwaited;
   const itemNames = useMemo(

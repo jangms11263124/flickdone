@@ -28,10 +28,8 @@ describe('AssistantPanel 제작 조건 칸', () => {
         composer={<textarea aria-label="입력" />}
       />,
     );
-    layout(screen.getByText('조건 내용').parentElement!, {
-      scroll: 900,
-      client: 400,
-    });
+    const panel = screen.getByText('조건 내용').parentElement!; // NOSONAR S4325 오탐: TS2345
+    layout(panel, { scroll: 900, client: 400 });
     rerender(
       <AssistantPanel
         tab="conditions"

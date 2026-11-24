@@ -48,7 +48,7 @@ export function HistoryTable({
   cards,
   minWidthClassName = 'min-w-4xl',
   children,
-}: {
+}: Readonly<{
   caption: string;
   /** 표가 이보다 좁아지면 상자 안에서 옆으로 민다. 칸이 많은 표는 넓힌다 */
   minWidthClassName?: string;
@@ -56,7 +56,7 @@ export function HistoryTable({
   cards: ReactNode;
   /** thead · tbody */
   children: ReactNode;
-}) {
+}>) {
   return (
     <>
       <ul aria-label={caption} className="grid gap-3 md:hidden">
@@ -79,7 +79,7 @@ export function HistoryTable({
 }
 
 /** 값이 없는 칸 '—'. 화면 읽기 프로그램에는 '없음'으로 읽힌다 */
-export function NoValue({ className }: { className?: string }) {
+export function NoValue({ className }: Readonly<{ className?: string }>) {
   return (
     <>
       <span

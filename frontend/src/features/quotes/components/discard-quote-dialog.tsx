@@ -127,13 +127,13 @@ export function DiscardQuoteDialog({
     try {
       try {
         await discardQuote(shown.quoteNo);
-      } catch (failed) {
+      } catch (error_) {
         // 이미 없는 견적(다른 탭에서 버림)은 바라던 결과와 같아 버린 것으로 본다
-        if (!isApiError(failed, 'NOT_FOUND')) throw failed;
+        if (!isApiError(error_, 'NOT_FOUND')) throw error_;
       }
       await onDiscarded(shown.quoteNo);
-    } catch (failed) {
-      if (isApiError(failed, 'QUOTE_NOT_EDITABLE')) {
+    } catch (error_) {
+      if (isApiError(error_, 'QUOTE_NOT_EDITABLE')) {
         await onStale();
         setBlocked(true);
       } else {

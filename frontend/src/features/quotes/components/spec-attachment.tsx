@@ -8,6 +8,12 @@ import { cn } from '@/lib/utils';
 import type { SpecAttachment as SpecState } from '../hooks/use-spec-attachment';
 import { SPEC_ACCEPT, specParsedMessage } from '../utils/spec-file';
 
+/** 처음부터 있는 알림 영역의 문구: 올리는 중 · 읽는 중, 끝나면 읽은 결과 */
+function specStatusText({ upload, spec }: SpecState) {
+  if (!upload) return specParsedMessage(spec);
+  return upload.progress < 1 ? '사양서 올리는 중' : '사양서 붙이고 읽는 중';
+}
+
 /**
  * 02 미리보기 아래 줄 오른쪽의 사양서 첨부 (docs/screens.md 5장 63번, 2026-11-05 민석 안 A).
  * 붙이기 전에는 글자 버튼, 올리는 동안은 이름과 진행률, 붙인 뒤에는 이름과 빼기(X)를 같은 줄에 둔다.
@@ -29,7 +35,8 @@ export function SpecAttachment({
   // 끝나서 줄이 자리를 잡으면 그 줄의 버튼(빼기 X · 첨부)으로 포커스를 돌려준다 (docs/ui-rules.md 10.2)
   const actionRef = useRef<HTMLButtonElement>(null);
   const focusAfter = useRef(false);
-  const settled = upload ? null : spec ? 'attached' : 'empty';
+  let settled: 'attached' | 'empty' | null = null;
+  if (!upload) settled = spec ? 'attached' : 'empty';
   useEffect(() => {
     if (settled === null || !focusAfter.current) return;
     focusAfter.current = false;
@@ -99,13 +106,7 @@ export function SpecAttachment({
         {body}
       </div>
       {/* 처음부터 있는 알림 영역. 줄과 함께 새로 그리면 첫 문구를 놓친다 (docs/ui-rules.md 10.4) */}
-      <span role="status" className="sr-only">
-        {upload
-          ? upload.progress < 1
-            ? '사양서 올리는 중'
-            : '사양서 붙이고 읽는 중'
-          : specParsedMessage(spec)}
-      </span>
+      <output className="sr-only">{specStatusText(state)}</output>
       <input
         ref={input}
         type="file"

@@ -164,6 +164,12 @@ const recheckAgain =
     tries: previous?.key === key ? previous.tries + 1 : 0,
   });
 
+/** 같은 값으로 다시 묻던 중이면 이어서 묻고(횟수를 올린다), 아니면 그대로 둔다 */
+const recheckIfAsking =
+  (key: string) =>
+  (previous: Recheck | null): Recheck | null =>
+    previous?.key === key ? recheckAgain(key)(previous) : previous;
+
 /**
  * 받은 결과에 맞춰 다시 부르기를 정한다: stale이면 이어서 묻고, 아니면 그친다.
  * 그사이 값이 바뀌어 다른 값을 다시 부르는 중이면 건드리지 않는다
@@ -216,10 +222,9 @@ export function useEstimatePreview(
    */
   reviewInputs = '',
 ): EstimatePreviewState {
+  const reviewSuffix = reviewInputs ? `|${reviewInputs}` : '';
   const key =
-    quote && enabled
-      ? `${previewKey(quote, readiness)}${reviewInputs && `|${reviewInputs}`}`
-      : null;
+    quote && enabled ? `${previewKey(quote, readiness)}${reviewSuffix}` : null;
   // 기다리는 동안은 계산하는 중으로 보이고, 저장이 끝나면 같은 값이어도 부른다
   const waiting = quote !== null && waitsForSave(quote, saving);
   const [last, setLast] = useState<(EstimateResult & { key: string }) | null>(
@@ -298,9 +303,7 @@ export function useEstimatePreview(
           }
           setFailedKey(key);
           // 다시 묻던 중이면 실패해도 이어서 묻는다. 멈추면 받은 결과의 '분석 중'이 그대로 남는다
-          setRecheck((previous) =>
-            previous?.key === key ? recheckAgain(key)(previous) : previous,
-          );
+          setRecheck(recheckIfAsking(key));
         },
       );
     }, ESTIMATE_DELAY_MS);
@@ -312,7 +315,7 @@ export function useEstimatePreview(
 
   // 서버가 아직 다 계산하지 못했으면 잠시 뒤 다시 부른다. 받은 결과가 있어도 다시 부르게 받은 표시를 지운다
   useEffect(() => {
-    if (!recheck || recheck.key !== key) return;
+    if (recheck?.key !== key) return;
     const timer = setTimeout(
       () => {
         settledKey.current = null;

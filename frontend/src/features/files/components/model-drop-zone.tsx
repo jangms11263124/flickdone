@@ -158,7 +158,8 @@ export function ModelDropZone({
                   파일을{' '}
                   <span className="pointer-coarse:hidden">끌어다 놓거나</span>
                   <span className="hidden pointer-coarse:inline">고르거나</span>
-                  , <span className="lg:hidden">아래에서</span>
+                  {/* 띄우지 않고 붙인다 */},{' '}
+                  <span className="lg:hidden">아래에서</span>
                   <span className="hidden lg:inline">오른쪽에서</span> 대화로
                   만들어보세요.
                 </p>
@@ -166,7 +167,7 @@ export function ModelDropZone({
                 <p className="text-label text-muted-foreground">
                   파일을{' '}
                   <span className="pointer-coarse:hidden">끌어다 놓거나 </span>
-                  골라주세요.
+                  {/* 띄우지 않고 붙인다 */}골라주세요.
                 </p>
               )}
             </>

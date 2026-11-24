@@ -64,12 +64,12 @@ export function QuoteReview({
   quote,
   names,
   onRenamed,
-}: {
+}: Readonly<{
   quote: Quote;
   names: CatalogNames | null;
   /** 파일 이름을 바꾼 뒤 견적서를 다시 읽는다 (4차 QA 8번) */
   onRenamed?: () => void;
-}) {
+}>) {
   const rejected = quote.status === 'REJECTED';
   const notice = NOTICE[rejected ? 'REJECTED' : 'IN_REVIEW'];
   const reply = useExpectedReply(rejected ? null : quote.review);
@@ -192,7 +192,7 @@ function ReviewActions() {
  * 같은 파일로 다시 받기는 보조로 둔다. '새 견적 받기'는 같은 곳으로 가서 뺐다 (S15P31D110-310, 11-10 민석이 안 A로 정함).
  * 휴대폰은 위 두 칸, 아래 한 줄 전체가 주 버튼
  */
-function RejectedActions({ quote }: { quote: Quote }) {
+function RejectedActions({ quote }: Readonly<{ quote: Quote }>) {
   const { requote, requoting, error } = useRequote(quote);
   const errorId = useId();
   return (
@@ -234,12 +234,12 @@ function ReviewItems({
   names,
   rejected,
   onRenamed,
-}: {
+}: Readonly<{
   quote: Quote;
   names: CatalogNames | null;
   rejected: boolean;
   onRenamed?: () => void;
-}) {
+}>) {
   // 반려된 견적은 검토 대상을 다시 보여 주지 않는다 (review는 IN_REVIEW일 때만 온다)
   const targets = rejected ? new Set<number>() : reviewTargetNos(quote);
   return (
@@ -289,12 +289,12 @@ function ReviewItemRow({
   names,
   target,
   onRenamed,
-}: {
+}: Readonly<{
   item: QuoteSheetItem;
   names: CatalogNames | null;
   target: boolean;
   onRenamed?: () => void;
-}) {
+}>) {
   // 신호로 설명이 AI 문구로 바뀌어도 줄은 그대로 남아(key=itemNo) 펼친 상태를 지킨다
   const [open, setOpen] = useState(false);
   const titleId = useId();
@@ -384,7 +384,7 @@ const ISSUE_TONE: Record<DfmCheck['verdict'], string> = {
  * 동의가 필요 없는 경고(ackRequired=false)는 05처럼 흐린 '안내' (S15P31D110-368).
  * 설명이 비어 오면(옛 자료) 그 줄을 뺀다
  */
-function ReviewIssue({ check }: { check: DfmCheck }) {
+function ReviewIssue({ check }: Readonly<{ check: DfmCheck }>) {
   const measure = customerMeasureText(check);
   const shown = dfmCheckDisplay(check.verdict, 'customer', check.ackRequired);
   const notice = shown.tone === 'muted';
