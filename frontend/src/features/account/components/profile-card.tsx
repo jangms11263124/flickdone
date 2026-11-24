@@ -254,7 +254,7 @@ function ProfileForm({
   };
 
   return (
-    <form
+    <form // NOSONAR: Esc로 수정을 취소하는 키 처리를 칸마다 두지 않고 폼에 한 번 맡긴다
       ref={formRef}
       noValidate
       onSubmit={submit}

@@ -109,7 +109,7 @@ export function StatusHistoryTable({
   return (
     <section
       aria-label="주문 상태 이력 표"
-      tabIndex={0}
+      tabIndex={0} // NOSONAR: 가로로 넘치는 표 상자는 키보드로 옆으로 밀어 볼 수 있게 포커스를 받아야 한다
       // relative: 표 안의 sr-only(절대 위치)가 가로 스크롤 칸 밖으로 새어 페이지를 넘치게 하지 않는다
       className="relative overflow-x-auto"
     >
