@@ -151,11 +151,19 @@ def sha256(path):
 
 
 def write_outputs(mesh, workdir):
+    """result.stl은 출력 형상 그대로, preview.glb는 화면용으로 면 수를 줄인다.
+
+    preview.glb는 고객 브라우저로 가므로 출력 형상 그대로 두면 저장해 바로 출력할 수 있다. 분석 미리보기와 같은
+    상한(mesh_measurement PREVIEW_FACES)으로 줄인다 (S15P31D110-452)
+    """
+    from mesh_measurement.analysis_artifacts import display_mesh
+
     stl, glb = workdir / RESULT_STL, workdir / "preview.glb"
     mesh.export(stl, file_type="stl")
-    v = np.asarray(mesh.vertices)
+    shown = display_mesh(mesh)
+    v = np.asarray(shown.vertices)
     view = trimesh.Trimesh(
-        np.column_stack([v[:, 0], v[:, 2], -v[:, 1]]), mesh.faces, process=False
+        np.column_stack([v[:, 0], v[:, 2], -v[:, 1]]), shown.faces, process=False
     )
     view.export(glb, file_type="glb")
     files = []

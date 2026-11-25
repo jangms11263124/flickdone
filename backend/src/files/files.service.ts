@@ -19,7 +19,12 @@ import {
 } from '../storage/object-storage';
 import { enqueueAnalysis } from './analysis-request';
 import { successfulResults } from './analysis-results';
-import { customerMayDownload, fileDownloadNotAllowed } from './download-lock';
+import {
+  customerMayDownload,
+  fileDownloadNotAllowed,
+  previewPending,
+  previewUnavailable,
+} from './download-lock';
 import {
   FileActors,
   isStaff,
@@ -231,7 +236,9 @@ export class FilesService {
   /**
    * GET /files/{fileId}/download-url: 서명 GET URL (불변 키). 3D 뷰어용 PREVIEW는 5분, 원본 내려받기(사양서·모델 파일)는 1시간.
    * PREVIEW면 가장 최근 성공 결과의 미리보기 메시, 없으면 원본. 항상 attachment로 내려받게 한다 (ERD 3.3·3.14, 5차 QA 24번).
-   * 판정 순서: 404 → 410 → 409 → 403 FILE_DOWNLOAD_NOT_ALLOWED (고객이 직접 올리지 않은 파일의 원본, S15P31D110-452)
+   * 판정 순서: 404 → 410 → 409 → 403 FILE_DOWNLOAD_NOT_ALLOWED (고객이 직접 올리지 않은 파일의 원본, S15P31D110-452).
+   * 고객이 직접 올리지 않은 파일의 PREVIEW는 줄인 미리보기 메시만 준다. 아직 분석 중이면 409 FILE_NOT_READY(뷰어가 다시 묻는다),
+   * 분석이 끝났는데 메시가 없으면 409 PREVIEW_UNAVAILABLE (원본으로 넘어가지 않는다)
    */
   async downloadUrl(request: Request, fileId: string, query: unknown) {
     const actor = await this.actors.resolve(request);
@@ -244,8 +251,24 @@ export class FilesService {
     // 고객은 직접 올린 파일만 원본을 받는다(말로 만든 결과 · 작품 복사본 거절). 뷰어용 PREVIEW는 막지 않는다
     if (purpose !== 'PREVIEW' && !isStaff(actor) && !customerMayDownload(file))
       throw fileDownloadNotAllowed();
+    // 운영자·관리자는 고객이 직접 올리지 않은 파일도 원본을 받을 수 있어, 이 파일들은 지금처럼 원본으로 본다.
+    // 분석 미리보기는 중심을 원점으로 옮겨 저장해 검토 화면의 측정 위치 점(원본 좌표)과 어긋나기 때문이다 (S15P31D110-452)
+    const staffOriginal = isStaff(actor) && !customerMayDownload(file);
     const preview =
-      purpose === 'PREVIEW' ? await this.previewKey(file.id) : null;
+      purpose === 'PREVIEW' && !staffOriginal
+        ? await this.previewKey(file.id)
+        : null;
+    if (
+      purpose === 'PREVIEW' &&
+      !preview &&
+      !isStaff(actor) &&
+      !customerMayDownload(file)
+    ) {
+      const status = row.job?.status;
+      throw status === 'QUEUED' || status === 'RUNNING'
+        ? previewPending()
+        : previewUnavailable();
+    }
     // 원본·분석 미리보기 모두 같은 Z-up 좌표를 쓴다. 이름이나 저장소 키로 출처를 추측하지 않는다.
     const [modelResult] =
       purpose === 'PREVIEW' && file.kind === 'MODEL'
@@ -325,7 +348,12 @@ export class FilesService {
           saved.kind === 'MODEL'
             ? await enqueueAnalysis(
                 tx,
-                { id: saved.id, storageKey, unit: saved.unit },
+                {
+                  id: saved.id,
+                  storageKey,
+                  unit: saved.unit,
+                  uploadKey: saved.uploadKey,
+                },
                 'UPLOAD',
               )
             : null;

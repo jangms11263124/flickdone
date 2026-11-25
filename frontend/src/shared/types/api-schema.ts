@@ -3652,7 +3652,7 @@ export interface operations {
           };
         };
       };
-      /** @description FILE_NOT_READY (업로드 완료 전) */
+      /** @description FILE_NOT_READY (업로드 완료 전, 또는 고객이 직접 올리지 않은 파일의 화면용 미리보기를 만드는 중 details.reason PREVIEW_PENDING) · PREVIEW_UNAVAILABLE (그 미리보기가 없고 분석도 끝남, 원본으로 넘어가지 않음) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -15314,9 +15314,12 @@ export interface operations {
             audioUrl: string | null;
             /** @description 5분짜리 사진 주소. 사진을 아직 안 올렸으면 null */
             imageUrl: string | null;
-            /** @description 5분짜리 3D 모델 주소(mm). 모델이 없거나 저작권 확인(rightsConfirmedAt) 전이면 null */
+            /** @description 5분짜리 3D 화면용 미리보기 주소(mm, 10만 면 이하 binary STL, 출력용 원본 아님). 모델이 없거나 저작권 확인(rightsConfirmedAt) 전이거나 작품 분석이 아직 미리보기를 만들지 않았으면 null (S15P31D110-452) */
             modelUrl: string | null;
-            /** @enum {string|null} */
+            /**
+             * @description 지금은 늘 STL(화면용 미리보기). modelUrl이 null이면 null
+             * @enum {string|null}
+             */
             modelFormat: 'STL' | 'OBJ' | null;
             /** @description 숨기지 않음·모델·기본 조건·저작권 확인이 다 있으면 true */
             orderable: boolean;

@@ -308,7 +308,9 @@ class AnalysisWorker:
         )
         if measurements["repairStatus"] != "FAILED" and needs_output and output is None:
             raise WorkerError("OUTPUT_ARTIFACT_REQUIRED")
-        if claim.size_bytes > 10 * 1024 * 1024 and preview is None:
+        # 10MiB 초과 원본, 그리고 BE가 화면용 미리보기를 요구한 파일(말로 만든 결과 · 작품 복사본, S15P31D110-452)
+        display = claim.request.settings.get("displayPreview") is True
+        if (claim.size_bytes > 10 * 1024 * 1024 or display) and preview is None:
             raise WorkerError("PREVIEW_ARTIFACT_REQUIRED")
 
     def _artifacts(self, claim, key, directory, measurements, lease):

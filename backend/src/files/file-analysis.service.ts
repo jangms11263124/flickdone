@@ -153,7 +153,7 @@ export class FileAnalysisService {
     try {
       await enqueueAnalysis(
         tx,
-        { id: file.id, storageKey, unit: file.unit },
+        { id: file.id, storageKey, unit: file.unit, uploadKey: file.uploadKey },
         trigger,
       );
     } catch (error) {

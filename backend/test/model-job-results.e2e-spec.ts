@@ -213,7 +213,8 @@ describe('자연어 3D 결과 등록·미리보기 (e2e)', () => {
     );
     expect(job.resultFileId).toBe(fileId);
 
-    // 고객 파일로 등록돼도 말로 만든 결과의 원본은 주지 않는다. 화면용 PREVIEW는 받는다 (S15P31D110-452)
+    // 고객 파일로 등록돼도 말로 만든 결과의 원본은 주지 않는다. 분석은 화면용 미리보기를 요구하고,
+    // 그 미리보기가 생기기 전 PREVIEW는 원본 대신 기다리게 한다 (S15P31D110-452)
     const denied = await api()
       .get(`/api/v1/files/${fileId}/download-url`)
       .set('Authorization', owner.authorization)
@@ -221,10 +222,22 @@ describe('자연어 3D 결과 등록·미리보기 (e2e)', () => {
     expect((denied.body as ErrorBody).error.code).toBe(
       'FILE_DOWNLOAD_NOT_ALLOWED',
     );
-    await api()
+    const pending = await api()
       .get(`/api/v1/files/${fileId}/download-url?purpose=PREVIEW`)
       .set('Authorization', owner.authorization)
-      .expect(200);
+      .expect(409);
+    expect((pending.body as ErrorBody).error.code).toBe('FILE_NOT_READY');
+    const [registered] = await context.db
+      .select()
+      .from(s.uploadedFiles)
+      .where(eq(s.uploadedFiles.publicId, fileId));
+    const [event] = await context.db
+      .select({ payload: s.outboxEvents.payload })
+      .from(s.outboxEvents)
+      .where(eq(s.outboxEvents.aggregateId, registered!.currentAnalysisJobId!));
+    expect(event?.payload).toMatchObject({
+      settings: { displayPreview: true },
+    });
   });
 
   it('다시 부르면 같은 fileId이고 파일을 하나만 만든다', async () => {

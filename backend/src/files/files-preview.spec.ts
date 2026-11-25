@@ -15,6 +15,7 @@ function setup({
   visible = true,
   uploadKey = 'uploads/model.stl',
   role = 'CUSTOMER',
+  jobStatus = null as string | null,
 } = {}) {
   const file = {
     id: 'file-id',
@@ -45,7 +46,13 @@ function setup({
     if (table === uploadedFiles) {
       return {
         leftJoin: () => ({
-          where: jest.fn().mockResolvedValue(visible ? [{ file }] : []),
+          where: jest
+            .fn()
+            .mockResolvedValue(
+              visible
+                ? [{ file, job: jobStatus ? { status: jobStatus } : null }]
+                : [],
+            ),
         }),
       };
     }
@@ -183,13 +190,63 @@ describe('파일 미리보기 좌표계', () => {
       },
     );
 
-    it('뷰어용 PREVIEW는 막지 않는다', async () => {
-      const { service } = setup({ uploadKey: generated[0] });
+    const preview = { purpose: 'PREVIEW' };
+
+    it('PREVIEW: 줄인 미리보기 메시가 있으면 그것만 준다', async () => {
+      const { service, storage } = setup({
+        uploadKey: generated[0],
+        preview: true,
+      });
       await expect(
-        service.downloadUrl({} as Request, 'fil_preview', {
-          purpose: 'PREVIEW',
-        }),
-      ).resolves.toMatchObject({ upAxis: 'Z' });
+        service.downloadUrl({} as Request, 'fil_preview', preview),
+      ).resolves.toMatchObject({ source: 'PREVIEW', upAxis: 'Z' });
+      expect(storage.presignGet).toHaveBeenCalledWith(
+        'analyses/preview.stl',
+        expect.any(Object),
+      );
+    });
+
+    it.each(['QUEUED', 'RUNNING'])(
+      'PREVIEW: 메시가 없고 분석이 %s면 409 FILE_NOT_READY (뷰어가 다시 묻는다), 원본을 주지 않는다',
+      async (jobStatus) => {
+        const { service, storage } = setup({
+          uploadKey: generated[0],
+          jobStatus,
+        });
+        await expect(
+          service.downloadUrl({} as Request, 'fil_preview', preview),
+        ).rejects.toMatchObject({
+          status: 409,
+          code: 'FILE_NOT_READY',
+          details: { reason: 'PREVIEW_PENDING' },
+        });
+        expect(storage.presignGet).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([null, 'SUCCEEDED', 'FAILED'])(
+      'PREVIEW: 메시가 없고 분석이 %s면 409 PREVIEW_UNAVAILABLE',
+      async (jobStatus) => {
+        const { service, storage } = setup({
+          uploadKey: generated[0],
+          jobStatus,
+        });
+        await expect(
+          service.downloadUrl({} as Request, 'fil_preview', preview),
+        ).rejects.toMatchObject({ status: 409, code: 'PREVIEW_UNAVAILABLE' });
+        expect(storage.presignGet).not.toHaveBeenCalled();
+      },
+    );
+
+    it('PREVIEW: 운영자는 미리보기 메시가 있어도 지금처럼 원본을 본다 (검토 화면 측정 위치 점이 원본 좌표)', async () => {
+      const { service } = setup({
+        uploadKey: generated[0],
+        role: 'OPERATOR',
+        preview: true,
+      });
+      await expect(
+        service.downloadUrl({} as Request, 'fil_preview', preview),
+      ).resolves.toMatchObject({ source: 'ORIGINAL' });
     });
   });
 });

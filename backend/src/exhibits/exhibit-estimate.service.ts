@@ -5,8 +5,17 @@ import type { AuthUser } from '../auth/auth.guard';
 import { ApiError } from '../common/api-error';
 import type { Tx } from '../common/idempotency.service';
 import { uuidv7 } from '../common/uuid';
-import { analysisJobs, exhibits, uploadedFiles } from '../db/schema';
-import { ANALYZER_VERSION, enqueueAnalysis } from '../files/analysis-request';
+import {
+  analysisJobs,
+  exhibits,
+  meshAnalyses,
+  uploadedFiles,
+} from '../db/schema';
+import {
+  ANALYZER_VERSION,
+  analysisSettingsFor,
+  enqueueAnalysis,
+} from '../files/analysis-request';
 import { resolveQuoteAnalysis, type QuoteItem } from '../quotes/quote-analysis';
 import {
   calculateQuoteResult,
@@ -26,8 +35,13 @@ import {
 import { orderable, quoteDefaults, type Exhibit } from './exhibit-record';
 import type { ExhibitDonationEstimate } from './exhibits.schema';
 
-/** 고객 복사본과 구분한다. 작품 원본을 지우지 않도록 분석용 파일도 별도 복사한다. */
-const analysisSource = (modelKey: string) => `exhibit-estimate:${modelKey}`;
+/**
+ * 고객 복사본과 구분한다. 작품 원본을 지우지 않도록 분석용 파일도 별도 복사한다.
+ * 이 파일의 분석이 만든 화면용 미리보기 메시를 공개 작품 3D로도 쓴다 (S15P31D110-452)
+ */
+export const exhibitAnalysisSource = (modelKey: string) =>
+  `exhibit-estimate:${modelKey}`;
+const analysisSource = exhibitAnalysisSource;
 const unavailable = (
   reason: Extract<ExhibitDonationEstimate, { status: 'UNAVAILABLE' }>['reason'],
 ): ExhibitDonationEstimate => ({ status: 'UNAVAILABLE', reason });
@@ -39,10 +53,14 @@ export class ExhibitEstimateService {
     private readonly rag: QuoteRagService,
   ) {}
 
-  /** 운영자가 모델·기본 조건을 저장할 때만 분석을 요청한다. 공개 조회는 작업을 만들지 않는다. */
+  /**
+   * 운영자가 모델·기본 조건을 저장할 때만 분석을 요청한다. 공개 조회는 작업을 만들지 않는다.
+   * 공개 작품 3D(저작권 확인한 모델)가 이 분석의 화면용 미리보기를 쓰므로, 기본 조건이 없어도 모델과 저작권 확인만
+   * 있으면 분석한다. 금액 계산(read)은 그대로 주문 가능한 작품만 (S15P31D110-452)
+   */
   async prepare(tx: Tx, row: Exhibit, user: AuthUser) {
-    if (!orderable(row)) return;
-    const modelKey = row.modelKey!;
+    if (row.modelKey === null || row.rightsConfirmedAt === null) return;
+    const modelKey = row.modelKey;
     const uploadKey = analysisSource(modelKey);
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${uploadKey}, 0))`,
@@ -63,15 +81,32 @@ export class ExhibitEstimateService {
             .from(analysisJobs)
             .where(eq(analysisJobs.id, kept.currentAnalysisJobId))
         : [];
+      // 성공한 결과의 설정이 지금 보낼 설정과 다르면(화면용 미리보기 없는 옛 분석, 면 수 변경) 다시 분석한다
+      // → 작품을 다시 저장하면 복구된다 (S15P31D110-452, !475 리뷰 P3)
+      const [mesh] =
+        job?.status === 'SUCCEEDED' && job.meshAnalysisId
+          ? await tx
+              .select({ settingsHash: meshAnalyses.settingsHash })
+              .from(meshAnalyses)
+              .where(eq(meshAnalyses.id, job.meshAnalysisId))
+          : [];
+      const outdated =
+        job?.analyzerVersion !== ANALYZER_VERSION ||
+        job.status !== 'SUCCEEDED' ||
+        mesh?.settingsHash !== analysisSettingsFor(kept).settingsHash;
       if (
         kept.storageKey &&
         (!job || !['QUEUED', 'RUNNING'].includes(job.status)) &&
-        (job?.analyzerVersion !== ANALYZER_VERSION ||
-          job.status !== 'SUCCEEDED')
+        outdated
       ) {
         await enqueueAnalysis(
           tx,
-          { id: kept.id, storageKey: kept.storageKey, unit: 'MM' },
+          {
+            id: kept.id,
+            storageKey: kept.storageKey,
+            unit: 'MM',
+            uploadKey: kept.uploadKey,
+          },
           'UPLOAD',
         );
       }
@@ -101,7 +136,11 @@ export class ExhibitEstimateService {
       unit: 'MM',
       status: 'UPLOADED',
     });
-    await enqueueAnalysis(tx, { id, storageKey, unit: 'MM' }, 'UPLOAD');
+    await enqueueAnalysis(
+      tx,
+      { id, storageKey, unit: 'MM', uploadKey },
+      'UPLOAD',
+    );
   }
 
   /** 견적·주문을 저장하지 않고 현재 정책·DFM·RAG로 기본 조건 1개의 부가세 포함 금액을 계산한다. */
