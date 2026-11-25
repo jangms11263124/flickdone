@@ -146,7 +146,7 @@ def dense(m, edge=0.15):
     return trimesh.Trimesh(v, f, process=False)
 
 
-def synthetic():
+def _plate_and_tube_shapes():
     out = []
     for t in (0.3, 0.5, 0.8):
         out.append(
@@ -164,12 +164,22 @@ def synthetic():
                 "THIN",
             )
         )
+    return out
+
+
+def _knife_edge_shapes():
+    out = []
     for alpha in (60, 62, 65, 70, 75, 80, 85, 89):
         out.append((f"knife-edge block {alpha}deg", wedge_block(alpha), "EDGE"))
     for alpha in (62, 70, 80, 88):
         out.append(
             (f"knife-edge block {alpha}deg dense", dense(wedge_block(alpha)), "EDGE")
         )
+    return out
+
+
+def _fin_shapes():
+    out = []
     for apex in (30, 45, 60, 65, 70, 80, 90):
         for w in (0.3, 0.5, 0.8, 2.0):
             out.append(
@@ -188,6 +198,11 @@ def synthetic():
                     "THIN" if w < 0.6 else "EDGE",
                 )
             )
+    return out
+
+
+def _tilted_and_rib_shapes():
+    out = []
     for t in (0.3, 0.5):
         p = trimesh.creation.box((10, 6, t))
         p.apply_transform(
@@ -199,13 +214,17 @@ def synthetic():
         r.apply_translation((0, 0, 1.5))
         out.append((f"rib-on-block t{t}", on_block(r), "THIN"))
         out.append((f"rib-on-block t{t} dense", dense(on_block(r.copy())), "THIN"))
-    out.append(
+    return out
+
+
+def _sphere_shapes():
+    out = [
         (
             "dense sphere r10",
             trimesh.creation.icosphere(subdivisions=5, radius=10),
             "OK",
         )
-    )
+    ]
     for t in (0.3, 0.5):
         outer = trimesh.creation.icosphere(subdivisions=5, radius=6)
         inner = trimesh.creation.icosphere(subdivisions=5, radius=6 - t)
@@ -213,6 +232,97 @@ def synthetic():
             (f"hollow sphere t{t}", trimesh.boolean.difference([outer, inner]), "THIN")
         )
     return out
+
+
+def synthetic():
+    """합성 모양 63개를 (이름, 메시, 라벨) 순서 그대로 만든다."""
+    out = _plate_and_tube_shapes()
+    out.extend(_knife_edge_shapes())
+    out.extend(_fin_shapes())
+    out.extend(_tilted_and_rib_shapes())
+    out.extend(_sphere_shapes())
+    return out
+
+
+def _official_rows(p, warn):
+    """공식 CSV 한 개의 행을 (종류, ID, 라벨, 메시)로 읽는다."""
+    rows = []
+    for r in csv.DictReader(open(p, encoding="utf-8-sig")):
+        m = trimesh.load(
+            p.parent / "shapes" / r["file_name"], force="mesh", process=False
+        )
+        design = r["design_min_wall_mm"]
+        rows.append(
+            (
+                "official",
+                r["shape_id"],
+                "THIN" if design and float(design) < warn else "LABEL",
+                m,
+            )
+        )
+    return rows
+
+
+def _load_inputs(inputs, warn):
+    rows = []
+    for arg in inputs:
+        p = Path(arg)
+        if p.suffix == ".csv":
+            rows.extend(_official_rows(p, warn))
+        else:
+            rows.append(
+                ("real", p.name, "REAL", trimesh.load(p, force="mesh", process=False))
+            )
+    return rows
+
+
+def _evaluate_row(kind, sid, truth, m, fail, warn):
+    """재확인 전후의 검토(불확실) 여부와 규칙별 위반 여부를 한 행으로 만든다."""
+    acc, exc, lefts, ne = measure(m, warn)
+    base, before = uncertain(acc, exc, fail, warn)
+    row = {
+        "kind": kind,
+        "id": sid,
+        "truth": truth,
+        "faces": len(m.faces),
+        "acc": acc,
+        "exc": exc,
+        "wall": base,
+        "before": before,
+        "nExc": ne,
+    }
+    for k in RULES:
+        row["after_" + k] = uncertain(acc, lefts[k], fail, warn)[1]
+        row["viol_" + k] = (
+            before and not row["after_" + k] and truth == "THIN" and base == "PASS"
+        )
+    return row
+
+
+def _fmt(x):
+    return "-" if x is None else f"{x:.3f}"
+
+
+def _rule_flag(r, k):
+    if r["after_" + k]:
+        return "검토"
+    return "위반" if r["viol_" + k] else "통과"
+
+
+def _print_kind(kind, sub):
+    """한 종류(공식·실제·합성)의 집계 줄과 재확인 전 검토 사례를 출력한다."""
+    if not sub:
+        return
+    line = f"\n== {kind}: {len(sub)}개  검토(불확실) 전 {sum(r['before'] for r in sub)}"
+    for k in RULES:
+        line += f" | {k}: 후 {sum(r['after_' + k] for r in sub)} 위반 {sum(r['viol_' + k] for r in sub)}"
+    print(line)
+    for r in sub:
+        if r["before"]:
+            flags = "/".join(_rule_flag(r, k) for k in RULES)
+            print(
+                f"  {r['id']:<36} {r['truth']:<5} faces={r['faces']:<7} acc={_fmt(r['acc'])} exc={_fmt(r['exc'])} n={r['nExc']:<4} OR/BACK/CONE/AND={flags}"
+            )
 
 
 def main():
@@ -233,78 +343,19 @@ def main():
     if args.output.exists():
         parser.error("결과 파일이 이미 있습니다. 새 경로를 지정하세요.")
     fail, warn = 0.4, 0.6
-    rows = []
     t0 = time.monotonic()
-    for arg in args.inputs:
-        p = Path(arg)
-        if p.suffix == ".csv":
-            for r in csv.DictReader(open(p, encoding="utf-8-sig")):
-                m = trimesh.load(
-                    p.parent / "shapes" / r["file_name"], force="mesh", process=False
-                )
-                design = r["design_min_wall_mm"]
-                rows.append(
-                    (
-                        "official",
-                        r["shape_id"],
-                        "THIN" if design and float(design) < warn else "LABEL",
-                        m,
-                    )
-                )
-        else:
-            rows.append(
-                ("real", p.name, "REAL", trimesh.load(p, force="mesh", process=False))
-            )
+    rows = _load_inputs(args.inputs, warn)
     for name, m, truth in synthetic():
         rows.append(("synthetic", name, truth, m))
-    res = []
-    for kind, sid, truth, m in rows:
-        acc, exc, lefts, ne = measure(m, warn)
-        base, before = uncertain(acc, exc, fail, warn)
-        row = {
-            "kind": kind,
-            "id": sid,
-            "truth": truth,
-            "faces": len(m.faces),
-            "acc": acc,
-            "exc": exc,
-            "wall": base,
-            "before": before,
-            "nExc": ne,
-        }
-        for k in RULES:
-            row["after_" + k] = uncertain(acc, lefts[k], fail, warn)[1]
-            row["viol_" + k] = (
-                before and not row["after_" + k] and truth == "THIN" and base == "PASS"
-            )
-        res.append(row)
+    res = [
+        _evaluate_row(kind, sid, truth, m, fail, warn) for kind, sid, truth, m in rows
+    ]
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("x", encoding="utf-8") as output:
         json.dump(res, output, ensure_ascii=False, indent=1)
         output.write("\n")
-
-    def fmt(x):
-        return "-" if x is None else f"{x:.3f}"
-
     for kind in ("official", "real", "synthetic"):
-        sub = [r for r in res if r["kind"] == kind]
-        if not sub:
-            continue
-        line = f"\n== {kind}: {len(sub)}개  검토(불확실) 전 {sum(r['before'] for r in sub)}"
-        for k in RULES:
-            line += f" | {k}: 후 {sum(r['after_' + k] for r in sub)} 위반 {sum(r['viol_' + k] for r in sub)}"
-        print(line)
-        for r in sub:
-            if r["before"]:
-                flags = "/".join(
-                    "검토"
-                    if r["after_" + k]
-                    else ("위반" if r["viol_" + k] else "통과")
-                    for k in RULES
-                )
-                print(
-                    f"  {r['id']:<36} {r['truth']:<5} faces={r['faces']:<7} acc={fmt(r['acc'])} exc={fmt(r['exc'])} n={r['nExc']:<4} OR/BACK/CONE/AND={flags}"
-                )
+        _print_kind(kind, [r for r in res if r["kind"] == kind])
     print(f"\ntime {time.monotonic() - t0:.1f}s")
 
 
