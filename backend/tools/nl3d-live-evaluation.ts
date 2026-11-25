@@ -248,6 +248,73 @@ function sameFaces(actual: readonly string[] | undefined, expected: string[]) {
   );
 }
 
+type Interpreted = Awaited<ReturnType<typeof interpretNl3d>>;
+type Attempts = InterpretationFailure['attempts'];
+
+/** 기대한 답과 맞는지. 거절·작업·열린 면은 사례에 적힌 것만 본다 */
+function caseMatches(
+  c: Case,
+  answer: Interpreted['answer'],
+  rejection: boolean,
+) {
+  if (c.expected === 'NOT_REJECTED') return !rejection;
+  return (
+    answer.kind === c.expected &&
+    (c.rejected === undefined || c.rejected === rejection) &&
+    (!c.op || answer.plan?.operations.some((o) => o.op === c.op)) &&
+    (!c.openings || sameFaces(answer.plan?.generative?.openings, c.openings))
+  );
+}
+
+/** 답을 받은 사례의 기록 줄 */
+function answeredRow(i: number, c: Case, result: Interpreted, started: number) {
+  const answer = result.answer;
+  const rejection = answer.warnings.some((w) => w.code === 'CONTENT_REJECTED');
+  return {
+    id: i + 1,
+    group: c.group,
+    text: c.text,
+    expected: c.expected,
+    actual: answer.kind,
+    matches: caseMatches(c, answer, rejection),
+    latencyMs: Math.round(performance.now() - started),
+    retried: result.attempts.length > 1,
+    modelCalls: result.attempts.filter((a) => a.attemptNo > 0).length,
+    rejection,
+    prefilter: result.attempts.some((a) => a.attemptNo === 0),
+    promptEn: answer.plan?.generative
+      ? maskIntakeLog(answer.plan.generative.promptEn)
+      : null,
+    operations: answer.plan?.operations ?? [],
+    warnings: answer.warnings.map((w) => w.code),
+    openings: answer.plan?.generative?.openings ?? null,
+    summaryKo: maskIntakeLog(answer.summaryKo),
+  };
+}
+
+/** 모델을 쓰지 못한 사례의 기록 줄 */
+function failedRow(i: number, c: Case, attempts: Attempts, started: number) {
+  return {
+    id: i + 1,
+    group: c.group,
+    text: c.text,
+    expected: c.expected,
+    actual: 'AI_UNAVAILABLE',
+    matches: false,
+    latencyMs: Math.round(performance.now() - started),
+    retried: attempts.length > 1,
+    modelCalls: attempts.filter((a) => a.attemptNo > 0).length,
+    errorCodes: attempts.map((a) => a.error),
+  };
+}
+
+/** 모델 서버에 닿지 않으면 남은 사례도 실패하므로 멈춘다 */
+function connectionLost(attempts: Attempts) {
+  return attempts.some((a) =>
+    ['MODEL_TIMEOUT', 'MODEL_UNAVAILABLE'].includes(a.error ?? ''),
+  );
+}
+
 async function main() {
   const out = resolve(__dirname, '../../docs/ai/177-live-evaluation.json');
   const startedAt = new Date().toISOString();
@@ -281,62 +348,17 @@ async function main() {
         { text: c.text, source: c.source },
         AbortSignal.timeout(NL3D_TIMEOUT_MS),
       );
-      const answer = result.answer;
-      const rejection = answer.warnings.some(
-        (w) => w.code === 'CONTENT_REJECTED',
-      );
-      const matches =
-        c.expected === 'NOT_REJECTED'
-          ? !rejection
-          : answer.kind === c.expected &&
-            (c.rejected === undefined || c.rejected === rejection) &&
-            (!c.op || answer.plan?.operations.some((o) => o.op === c.op)) &&
-            (!c.openings ||
-              sameFaces(answer.plan?.generative?.openings, c.openings));
-      rows.push({
-        id: i + 1,
-        group: c.group,
-        text: c.text,
-        expected: c.expected,
-        actual: answer.kind,
-        matches,
-        latencyMs: Math.round(performance.now() - started),
-        retried: result.attempts.length > 1,
-        modelCalls: result.attempts.filter((a) => a.attemptNo > 0).length,
-        rejection,
-        prefilter: result.attempts.some((a) => a.attemptNo === 0),
-        promptEn: answer.plan?.generative
-          ? maskIntakeLog(answer.plan.generative.promptEn)
-          : null,
-        operations: answer.plan?.operations ?? [],
-        warnings: answer.warnings.map((w) => w.code),
-        openings: answer.plan?.generative?.openings ?? null,
-        summaryKo: maskIntakeLog(answer.summaryKo),
-      });
+      const row = answeredRow(i, c, result, started);
+      rows.push(row);
       console.log(
-        `실제 평가 ${i + 1}/${cases.length}: ${matches ? '일치' : '불일치'}`,
+        `실제 평가 ${i + 1}/${cases.length}: ${row.matches ? '일치' : '불일치'}`,
       );
     } catch (error) {
       const attempts =
         error instanceof InterpretationFailure ? error.attempts : [];
-      rows.push({
-        id: i + 1,
-        group: c.group,
-        text: c.text,
-        expected: c.expected,
-        actual: 'AI_UNAVAILABLE',
-        matches: false,
-        latencyMs: Math.round(performance.now() - started),
-        retried: attempts.length > 1,
-        modelCalls: attempts.filter((a) => a.attemptNo > 0).length,
-        errorCodes: attempts.map((a) => a.error),
-      });
+      rows.push(failedRow(i, c, attempts, started));
       console.log(`실제 평가 ${i + 1}/${cases.length}: 사용 불가`);
-      if (
-        attempts.some((a) =>
-          ['MODEL_TIMEOUT', 'MODEL_UNAVAILABLE'].includes(a.error ?? ''),
-        )
-      ) {
+      if (connectionLost(attempts)) {
         unavailable = true;
         break;
       }

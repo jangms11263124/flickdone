@@ -17,7 +17,6 @@ const PREVIEW = 'GET /api/v1/model-jobs/mjb_1/preview-url';
 
 const urls = (n: number, expiresAt: string) => ({
   previewGlbUrl: `https://storage.example/preview-${n}.glb`,
-  bakedGlbUrl: `https://storage.example/baked-${n}.glb`,
   conceptImageUrl: `https://storage.example/concept-${n}.png`,
   expiresAt,
 });

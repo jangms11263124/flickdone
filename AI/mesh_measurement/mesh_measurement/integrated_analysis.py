@@ -6,7 +6,7 @@ import json
 import math
 import time
 
-from .analysis_artifacts import create_artifacts, mesh_digest
+from .analysis_artifacts import DISPLAY_FACES_RANGE, create_artifacts, mesh_digest
 from .cavity_analysis import _inspect_cavity_geometry
 from .cavity_settings import CAVITY_VERSION, CavitySettings
 from .feature_analysis import _inspect_feature_geometry
@@ -26,6 +26,10 @@ from .wall_thickness import measure_verified_wall
 # Keep BE's request constant and WORKER_ANALYZER_VERSION aligned at deployment.
 ANALYZER_VERSION = "0.2.8"
 REQUEST_KEYS = {"repair", "wallPercentile", "overhangAngleDeg"}
+# 고객에게 원본을 주지 않는 파일(말로 만든 결과 · 작품 복사본)만 BE가 true로 넣는다. 없으면 지금과 같은 요청 ·
+# 해시라 고객이 올린 파일의 결과 재사용은 그대로다. 참일 때만 받는다 (S15P31D110-452)
+# displayPreviewFaces: 그 미리보기의 면 수 상한. displayPreview와 함께만 받는다(작품은 10만 면)
+OPTIONAL_REQUEST_KEYS = {"displayPreview", "displayPreviewFaces"}
 # 미세 피처 전체 최솟값 = 모든 면의 마주 보는 면 광선 두께(108)와 핀 폭(265), 검출기 관측(110) 중 최솟값 (S15P31D110-441)
 GLOBAL_FEATURE_METHOD = "all-faces-opposing-ray-pin-width-min-v1"
 # 검출기가 끝까지 돌았지만 전체 범위를 못 본 경우만 합친다. 메시 문제·기한 초과 등은 그대로 둔다
@@ -43,8 +47,21 @@ MIN_STAGE_SECONDS = 0.001
 
 
 def request_settings(value):
-    if not isinstance(value, dict) or set(value) != REQUEST_KEYS:
+    if not isinstance(value, dict) or not (
+        REQUEST_KEYS <= set(value) <= REQUEST_KEYS | OPTIONAL_REQUEST_KEYS
+    ):
         raise ValueError("Unsupported analyzer settings")
+    if "displayPreview" in value and value["displayPreview"] is not True:
+        raise ValueError("displayPreview must be true when present")
+    if "displayPreviewFaces" in value:
+        faces = value["displayPreviewFaces"]
+        low, high = DISPLAY_FACES_RANGE
+        if (
+            "displayPreview" not in value
+            or type(faces) is not int
+            or not low <= faces <= high
+        ):
+            raise ValueError("Invalid displayPreviewFaces")
     if type(value["wallPercentile"]) is not int or value["wallPercentile"] != 1:
         raise ValueError("Only P01 wall sampling is supported")
     angle = value["overhangAngleDeg"]
@@ -163,6 +180,8 @@ def _stage_outcome(name, result):
 def analyze_file(source, unit, settings, directory, *, budget, progress=None):
     """progress(event)가 있으면 단계 시작·끝을 알린다. 알림은 결과·분석 키에 들어가지 않는다."""
     inspection_settings = request_settings(settings)
+    display_preview = settings.get("displayPreview") is True
+    display_faces = settings.get("displayPreviewFaces")
     limits = Limits()
     phases = {}
     measure_until = budget.clock() + MEASUREMENT_SECONDS
@@ -308,7 +327,15 @@ def analyze_file(source, unit, settings, directory, *, budget, progress=None):
     }
     paths, artifacts = phase(
         "artifacts",
-        lambda: create_artifacts(target, inspection, metadata, directory, budget),
+        lambda: create_artifacts(
+            target,
+            inspection,
+            metadata,
+            directory,
+            budget,
+            display_preview=display_preview,
+            display_faces=display_faces,
+        ),
     )
     fields.update(paths)
     if mesh_digest(target) != selected_hash:

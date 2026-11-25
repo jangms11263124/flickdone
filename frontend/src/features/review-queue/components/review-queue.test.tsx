@@ -175,6 +175,12 @@ function open(source: ReviewQueueSource) {
 }
 const reviewList = () => screen.findByRole('list', { name: '견적 검토 목록' });
 const selected = () => screen.getByRole('region', { name: '검토 상세' });
+/** 링크의 이동 주소. href가 없으면 시험을 실패시킨다(단언 대신 확인) */
+function hrefOf(link: HTMLElement): string {
+  const href = link.getAttribute('href');
+  if (href === null) throw new Error('링크에 href가 없다');
+  return href;
+}
 
 beforeEach(() => {
   navigation.search = '';
@@ -297,11 +303,7 @@ describe('견적 검토 큐', () => {
     const source = sourceFor();
     const view = open(source);
     const list = await reviewList();
-    view.navigate(
-      within(list)
-        .getByRole('link', { name: 'Q-second' })
-        .getAttribute('href')!, // NOSONAR: 단언을 빼면 tsc 오류(TS2345)가 나서 유지한다(결정 D5 ①)
-    );
+    view.navigate(hrefOf(within(list).getByRole('link', { name: 'Q-second' })));
     const panel = selected();
     await within(panel).findByRole('heading', { name: 'Q-second' });
     expect(source.detail.mock.calls.map(([id]) => id)).toEqual(['second']);
@@ -326,9 +328,7 @@ describe('견적 검토 큐', () => {
     expect(disabled('품목 조정')).toBe(false);
     expect(disabled('반려')).toBe(false);
     view.navigate(
-      within(panel)
-        .getByRole('link', { name: '선택 해제' })
-        .getAttribute('href')!, // NOSONAR: 단언을 빼면 tsc 오류(TS2345)가 나서 유지한다(결정 D5 ①)
+      hrefOf(within(panel).getByRole('link', { name: '선택 해제' })),
     );
     expect(
       within(selected()).getByText('검토할 견적을 선택해주세요'),

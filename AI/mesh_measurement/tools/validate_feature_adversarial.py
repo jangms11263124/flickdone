@@ -28,26 +28,25 @@ def _case(name, mesh, count=0, value=None, reason=None, tolerance=1e-6, settings
     }
 
 
-def cases(dataset):
+def _refined_pair(prefix, mesh):
+    """같은 모양의 원본(0단계)과 한 번 세분한 모양(1단계) 사례."""
+    return [
+        _case(f"{prefix}-refine-{level}", mesh if not level else mesh.subdivide())
+        for level in (0, 1)
+    ]
+
+
+def _gear_and_curved_cases():
     planned = []
     for teeth in (8, 12, 24):
-        mesh = star_gear(teeth)
-        for level in (0, 1):
-            planned.append(
-                _case(
-                    f"synthetic-gear-{teeth}-refine-{level}",
-                    mesh if not level else mesh.subdivide(),
-                )
-            )
+        planned.extend(_refined_pair(f"synthetic-gear-{teeth}", star_gear(teeth)))
     for kind in ("dome", "filleted", "cone"):
-        mesh = curved_boss(kind)
-        for level in (0, 1):
-            planned.append(
-                _case(
-                    f"curved-{kind}-refine-{level}",
-                    mesh if not level else mesh.subdivide(),
-                )
-            )
+        planned.extend(_refined_pair(f"curved-{kind}", curved_boss(kind)))
+    return planned
+
+
+def _compound_cases():
+    planned = []
     for tapered in (False, True):
         for turn in range(3):
             mesh = compound_prisms(tapered)
@@ -63,13 +62,14 @@ def cases(dataset):
                     value=0.6 if tapered else 0.1,
                 )
             )
+    return planned
+
+
+def _torus_and_limit_cases():
     torus = trimesh.creation.torus(
         major_radius=2, minor_radius=0.2, major_sections=32, minor_sections=16
     )
-    for level in (0, 1):
-        planned.append(
-            _case(f"torus-refine-{level}", torus if not level else torus.subdivide())
-        )
+    planned = _refined_pair("torus", torus)
     planned.append(
         _case(
             "actual-intersection-budget-unfinished",
@@ -90,6 +90,11 @@ def cases(dataset):
         ),
     ):
         planned.append(_case(name, compound_prisms(), settings=settings, reason=reason))
+    return planned
+
+
+def _noise_cases():
+    planned = []
     for seed in (110, 2026, 310, 29):
         mesh = compound_prisms()
         mesh.vertices += np.random.default_rng(seed).normal(
@@ -100,6 +105,11 @@ def cases(dataset):
                 f"coordinate-noise-{seed}", mesh, count=None, value=0.1, tolerance=1e-4
             )
         )
+    return planned
+
+
+def _official_gear_cases(dataset):
+    planned = []
     for number in range(54, 62):
         files = list((dataset / "shapes").glob(f"SHP-{number:03d}_*.stl"))
         if len(files) != 1:
@@ -115,6 +125,15 @@ def cases(dataset):
             case = _case(f"official-gear-{number:03d}-turn-{turn}", target)
             case["sourceSha256"] = metadata["sourceSha256"]
             planned.append(case)
+    return planned
+
+
+def cases(dataset):
+    planned = _gear_and_curved_cases()
+    planned.extend(_compound_cases())
+    planned.extend(_torus_and_limit_cases())
+    planned.extend(_noise_cases())
+    planned.extend(_official_gear_cases(dataset))
     return planned
 
 

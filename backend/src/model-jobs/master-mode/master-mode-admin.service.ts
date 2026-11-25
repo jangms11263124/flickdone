@@ -201,7 +201,16 @@ export class MasterModeAdminService {
         unit: 'MM',
         status: 'UPLOADED',
       });
-      await enqueueAnalysis(tx, { id, storageKey, unit: 'MM' }, 'UPLOAD');
+      await enqueueAnalysis(
+        tx,
+        {
+          id,
+          storageKey,
+          unit: 'MM',
+          uploadKey: `${DEMO_SOURCE_UPLOAD_PREFIX}${uploadKey}`,
+        },
+        'UPLOAD',
+      );
       await this.save(tx, user, {
         enabled: false,
         delaySeconds: current.delaySeconds,
@@ -246,7 +255,12 @@ export class MasterModeAdminService {
       if (job?.status !== 'QUEUED' && job?.status !== 'RUNNING')
         await enqueueAnalysis(
           tx,
-          { id: source.id, storageKey: source.storageKey, unit: 'MM' },
+          {
+            id: source.id,
+            storageKey: source.storageKey,
+            unit: 'MM',
+            uploadKey: source.uploadKey,
+          },
           'UPLOAD',
         );
       return this.view(tx);

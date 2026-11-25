@@ -65,7 +65,12 @@ async function fixture(basic = false) {
   const job = await context.db.transaction((tx) =>
     enqueueAnalysis(
       tx,
-      { id: file.id, storageKey: file.storageKey!, unit: 'MM' },
+      {
+        id: file.id,
+        storageKey: file.storageKey!,
+        unit: 'MM',
+        uploadKey: file.uploadKey,
+      },
       'UPLOAD',
     ),
   );

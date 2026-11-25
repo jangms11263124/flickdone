@@ -161,9 +161,14 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
       .update(s.uploadedFiles)
       .set({ sha256: 'b'.repeat(64) })
       .where(eq(s.uploadedFiles.id, file.id));
+    // 시연 원본 분석은 화면용 미리보기(displayPreview)를 만든다. 결과 preview.glb를 이 STL로 만든다 (S15P31D110-452)
+    const display = `analyses/${file.id}/preview-mm.stl`;
+    const displayBytes = binaryStl(cubeTriangles(40, 20, 10));
+    storage.put(display, displayBytes.length, 'model/stl', displayBytes);
     const { analysis } = await measured(harness, file, {
       wallLocalMinMm: '2',
       measurementStatus: wallStatus('PROBED'),
+      previewStorageKey: display,
       ...patch,
     });
     return { file, analysis };
@@ -296,7 +301,7 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
     expect(urls.previewGlbUrl).toMatch(
       new RegExp(String.raw`model-jobs/${created.jobId}/[^/]+/preview\.glb`),
     );
-    expect(urls.bakedGlbUrl).toBeNull();
+    expect(urls).not.toHaveProperty('bakedGlbUrl');
 
     // 확정: 분석 작업을 새로 돌리지 않고 미리 돌린 결과를 완료로 붙인다
     const { fileId } = modelJobAcceptedSchema.parse(
@@ -331,6 +336,18 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
       .set('Authorization', customer.authorization)
       .expect(200);
     expect(fileView.body).toMatchObject({ analysis: { status: 'SUCCEEDED' } });
+    // 시연 결과도 말로 만든 모델이라 고객은 원본을 받지 못한다(뷰어용 PREVIEW는 받음, S15P31D110-452)
+    const denied = await http()
+      .get(`/api/v1/files/${fileId}/download-url`)
+      .set('Authorization', customer.authorization)
+      .expect(403);
+    expect((denied.body as ErrorBody).error.code).toBe(
+      'FILE_DOWNLOAD_NOT_ALLOWED',
+    );
+    await http()
+      .get(`/api/v1/files/${fileId}/download-url?purpose=PREVIEW`)
+      .set('Authorization', customer.authorization)
+      .expect(200);
 
     // 견적 계산은 분석을 끝까지 마친 이 파일의 모델 사유를 운영자 확인으로 보내지 않는다
     const result = calculateQuoteResult(
@@ -477,6 +494,57 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
     await settings({ enabled: false }).expect(200);
   });
 
+  it('화면용 미리보기 없는 옛 분석이면 다시 분석하게 하고, 다시 분석은 미리보기를 요구한다 (S15P31D110-452)', async () => {
+    await uploadModel();
+    await analyzeSource({ previewStorageKey: null });
+    const view = demoSettingsResponseSchema.parse(
+      (await settings().expect(200)).body,
+    );
+    expect(view.blockers).toContain('ANALYSIS_OUTDATED');
+    await http()
+      .post('/api/v1/admin/master-mode/model/reanalyze')
+      .set('Authorization', admin.authorization)
+      .expect(200);
+    const [event] = await harness.db
+      .select({ payload: s.outboxEvents.payload })
+      .from(s.outboxEvents)
+      .where(eq(s.outboxEvents.eventType, 'ANALYSIS_REQUESTED'))
+      .orderBy(sql`${s.outboxEvents.createdAt} DESC`)
+      .limit(1);
+    expect(event?.payload).toMatchObject({
+      settings: { displayPreview: true },
+    });
+    const analyzing = demoSettingsResponseSchema.parse(
+      (await settings().expect(200)).body,
+    );
+    expect(analyzing.blockers).toContain('ANALYZING');
+    // 다시 분석이 미리보기와 함께 끝나면 옛 분석 대신 새 분석을 써서 켤 수 있고, 결과 preview.glb를 그것으로 만든다
+    await analyzeSource();
+    const ready = demoSettingsResponseSchema.parse(
+      (await settings().expect(200)).body,
+    );
+    expect(ready.blockers).toEqual([]);
+    await settings({ enabled: true }).expect(200);
+    const created = await interpretAndCreate();
+    await demo.runOnce(minuteAfterStart(created));
+    const job = modelJobResponseSchema.parse(
+      (
+        await http()
+          .get(`/api/v1/model-jobs/${created.jobId}`)
+          .set('Authorization', customer.authorization)
+          .expect(200)
+      ).body,
+    );
+    expect(job.status).toBe('SUCCEEDED');
+    const glb = [...storage.objects.keys()].find(
+      (key) =>
+        key.startsWith(`model-jobs/${created.jobId}/`) &&
+        key.endsWith('/preview.glb'),
+    );
+    expect(glb).toBeDefined();
+    await settings({ enabled: false }).expect(200);
+  });
+
   it('분석기 버전이 바뀌면 다시 분석이 필요하다고 알리고, STL 없이 다시 분석할 수 있다', async () => {
     await uploadModel();
     const { analysis } = await analyzeSource();
@@ -534,9 +602,9 @@ describeIfDb('말로 만들기 마스터 모드(시연) (e2e)', () => {
     await analyzeSource();
     await settings({ enabled: true }).expect(200);
     const created = await interpretAndCreate();
-    // 미리보기 파일이 사라져 복사가 실패하게 한다
+    // 화면용 미리보기(분석 STL)가 사라져 preview.glb를 만들지 못하게 한다
     for (const key of storage.objects.keys())
-      if (key.endsWith('.glb')) storage.objects.delete(key);
+      if (key.endsWith('preview-mm.stl')) storage.objects.delete(key);
     const errors = jest
       .spyOn(
         (demo as unknown as { logger: { error: () => void } }).logger,

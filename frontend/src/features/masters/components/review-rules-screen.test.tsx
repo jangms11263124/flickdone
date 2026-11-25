@@ -61,6 +61,28 @@ async function openDialog(name: string) {
   return screen.findByRole('dialog', { name });
 }
 
+/** 정책 조회와 설정 하나의 저장을 받는 가짜 서버. 저장하면 그 설정만 바뀐 새 정책을 돌려준다 */
+function settingBackend<K extends keyof Settings>(key: K, saved: Settings[K]) {
+  const patch: Partial<Settings> = {};
+  patch[key] = saved;
+  return fakeBackend({
+    [POLICY]: () => json(200, POLICY_WITH_KEYWORDS),
+    [SETTING(key)]: () => json(200, savedWith(patch)),
+  });
+}
+
+/** 칸을 차례로 바꾸고, 바꾼 항목 안내를 확인한 뒤 저장해 대화상자가 닫힐 때까지 기다린다 */
+async function changeAndSave(
+  dialog: HTMLElement,
+  fields: [label: string, value: string][],
+  changedNote: string,
+) {
+  for (const [label, value] of fields)
+    change(within(dialog).getByLabelText(label), value);
+  expect(within(dialog).getByText(changedNote)).toBeTruthy();
+  await saveAndWaitClosed(dialog);
+}
+
 const saveButton = (dialog: HTMLElement) =>
   within(dialog).getByRole('button', { name: '저장' });
 
@@ -156,23 +178,20 @@ describe('검토 조건 수정', () => {
       ai_clarification_max_rounds: 5,
       dimension_tolerance: 0.125,
     };
-    const calls = fakeBackend({
-      [POLICY]: () => json(200, POLICY_WITH_KEYWORDS),
-      [SETTING('REVIEW')]: () => json(200, savedWith({ REVIEW: saved })),
-    });
+    const calls = settingBackend('REVIEW', saved);
     const dialog = await openDialog(NAME);
 
-    change(within(dialog).getByLabelText('검토 금액 기준 (원)'), '5000000');
-    change(within(dialog).getByLabelText('레진 탱크 용량 (L)'), '2.5');
-    change(within(dialog).getByLabelText('되물음 최대 횟수 (회)'), '5');
-    change(within(dialog).getByLabelText('치수 허용 비율 (%)'), '12.5');
-    change(within(dialog).getByLabelText('변경 사유 (선택)'), '탱크 교체');
-    expect(
-      within(dialog).getByText(
-        '바꾼 항목 4개: 검토 금액 기준, 레진 탱크 용량, 되물음 최대 횟수, 치수 허용 비율',
-      ),
-    ).toBeTruthy();
-    await saveAndWaitClosed(dialog);
+    await changeAndSave(
+      dialog,
+      [
+        ['검토 금액 기준 (원)', '5000000'],
+        ['레진 탱크 용량 (L)', '2.5'],
+        ['되물음 최대 횟수 (회)', '5'],
+        ['치수 허용 비율 (%)', '12.5'],
+        ['변경 사유 (선택)', '탱크 교체'],
+      ],
+      '바꾼 항목 4개: 검토 금액 기준, 레진 탱크 용량, 되물음 최대 횟수, 치수 허용 비율',
+    );
     // 고치지 않은 칸과 키워드도 현재 값 그대로 담긴다 (설정은 값 전체를 교체한다)
     expect(bodyOf(calls, SETTING('REVIEW'))).toEqual({
       baseVersion: POLICY_WITH_KEYWORDS.version,
@@ -399,10 +418,7 @@ describe('주의 · 금지 키워드 수정', () => {
       keywords: ['의료', 'FDA', '식품'],
       prohibited_keywords: [],
     };
-    const calls = fakeBackend({
-      [POLICY]: () => json(200, POLICY_WITH_KEYWORDS),
-      [SETTING('REVIEW')]: () => json(200, savedWith({ REVIEW: saved })),
-    });
+    const calls = settingBackend('REVIEW', saved);
     const dialog = await openDialog(NAME);
 
     // 추가 버튼으로 더하고, 금지 키워드는 지운다
@@ -524,10 +540,7 @@ describe('DFM 기준값 수정', () => {
       min_feature_warn_mm: 0.3,
       overhang_warn_ratio: 0.275,
     };
-    const calls = fakeBackend({
-      [POLICY]: () => json(200, POLICY_WITH_KEYWORDS),
-      [SETTING('DFM')]: () => json(200, savedWith({ DFM: saved })),
-    });
+    const calls = settingBackend('DFM', saved);
     const dialog = await openDialog(NAME);
     const value = (label: string) =>
       (within(dialog).getByLabelText(label) as HTMLInputElement).value;
@@ -536,14 +549,14 @@ describe('DFM 기준값 수정', () => {
     // 서버 비율 0.3이 퍼센트(30)로 보인다
     expect(value('오버행 경고 비율 (%)')).toBe('30');
 
-    change(within(dialog).getByLabelText('벽 두께 제작 불가 기준 (mm)'), '0.5');
-    change(within(dialog).getByLabelText('오버행 경고 비율 (%)'), '27.5');
-    expect(
-      within(dialog).getByText(
-        '바꾼 항목 2개: 벽 두께 제작 불가 기준, 오버행 경고 비율',
-      ),
-    ).toBeTruthy();
-    await saveAndWaitClosed(dialog);
+    await changeAndSave(
+      dialog,
+      [
+        ['벽 두께 제작 불가 기준 (mm)', '0.5'],
+        ['오버행 경고 비율 (%)', '27.5'],
+      ],
+      '바꾼 항목 2개: 벽 두께 제작 불가 기준, 오버행 경고 비율',
+    );
     expect(bodyOf(calls, SETTING('DFM'))).toEqual({
       baseVersion: POLICY_WITH_KEYWORDS.version,
       value: saved,

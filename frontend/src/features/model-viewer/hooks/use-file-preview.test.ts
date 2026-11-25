@@ -74,31 +74,6 @@ it('업로드 중과 FILE_NOT_READY는 3초마다 확인하고 준비되면 멈�
   expect(countCalls(calls, URL_REQUEST)).toBe(2);
 });
 
-it('PREVIEW_PENDING은 3초마다 다시 묻고, 분석이 끝났는데 미리보기가 없으면(PREVIEW_UNAVAILABLE) 멈춘다', async () => {
-  let urlCount = 0;
-  const calls = fakeBackend({
-    [META]: () => json(200, previewFile),
-    [URL_REQUEST]: () =>
-      ++urlCount === 1
-        ? apiError(409, 'FILE_NOT_READY', { reason: 'PREVIEW_PENDING' })
-        : apiError(409, 'PREVIEW_UNAVAILABLE'),
-  });
-  const view = renderHook(() => useFilePreview('fil_1', 'part.obj', 'done'));
-  await tick();
-  expect(view.result.current.problem).toBe('waiting');
-  await tick(3000);
-  expect(view.result.current.problem).toBe('previewMissing');
-  expect(view.result.current.model.url).toBeNull();
-  expect(countCalls(calls, URL_REQUEST)).toBe(2);
-  // 다시 받아도 같아 3초 확인도, 창으로 돌아올 때 다시 받기도 하지 않는다
-  await tick(60_000);
-  act(() => {
-    globalThis.dispatchEvent(new Event('focus'));
-  });
-  await tick();
-  expect(countCalls(calls, URL_REQUEST)).toBe(2);
-});
-
 it('과거 파일의 늦은 응답은 현재 모델을 덮거나 서명 URL 요청을 이어가지 않는다', async () => {
   let resolveOld!: (value: Response) => void;
   const old = new Promise<Response>((resolve) => {
@@ -207,6 +182,36 @@ it('불러오지 못한 미리보기는 창으로 돌아오면 다시 받는다'
   });
   await tick();
   expect(countCalls(calls, URL_REQUEST)).toBe(2);
+  expect(view.result.current.model.url).not.toBeNull();
+});
+
+it('PREVIEW_UNAVAILABLE은 일반 실패와 따로 알리고, 창으로 돌아와도 · 기다려도 다시 받지 않다가 분석이 바뀌면 새로 받는다', async () => {
+  let missing = true;
+  const calls = fakeBackend({
+    [META]: () => json(200, previewFile),
+    [URL_REQUEST]: () =>
+      missing
+        ? apiError(409, 'PREVIEW_UNAVAILABLE')
+        : json(200, previewDownload('PREVIEW')),
+  });
+  const view = renderHook(
+    ({ revision }) => useFilePreview('fil_1', 'part.obj', revision),
+    { initialProps: { revision: 'done' } },
+  );
+  await tick();
+  expect(view.result.current.problem).toBe('noPreview');
+  expect(view.result.current.model.url).toBeNull();
+  act(() => {
+    globalThis.dispatchEvent(new Event('focus'));
+  });
+  await tick(60_000);
+  expect(countCalls(calls, URL_REQUEST)).toBe(1);
+  // 운영자가 다시 분석해 미리보기가 생기면 분석 결과(revision)가 바뀌어 새로 받는다
+  missing = false;
+  view.rerender({ revision: 'reanalyzed' });
+  await tick();
+  expect(countCalls(calls, URL_REQUEST)).toBe(2);
+  expect(view.result.current.problem).toBeNull();
   expect(view.result.current.model.url).not.toBeNull();
 });
 

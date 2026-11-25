@@ -294,18 +294,7 @@ describe('Jira 99 수동 결제 확인 — 실제 JWT·PostgreSQL·HTTP', () => 
 
   it('같은 키는 최초 응답만 재생하고 다른 내용은 거절한다', async () => {
     const f = await fixture();
-    const key = randomUUID();
-    const first = await send(f, body(), key).expect(201);
-    const before = await state(f);
-    const replay = await send(f, body(), key).expect(201);
-    expect(replay.body).toEqual(first.body);
-    expect(replay.headers['idempotent-replayed']).toBe('true');
-    expect(await state(f)).toEqual(before);
-    expectError(
-      await send(f, { ...body(), memo: '다른 내용' }, key),
-      409,
-      'IDEMPOTENCY_KEY_REUSED',
-    );
+    const { before } = await tools.expectReplayedThenKeyReused(f, body());
     expectError(
       await send(f, body(), randomUUID()),
       409,

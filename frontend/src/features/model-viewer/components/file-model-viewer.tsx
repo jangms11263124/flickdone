@@ -65,11 +65,14 @@ const PROBLEMS: Record<PreviewProblem, string> = {
   inaccessible: '이 파일을 볼 수 없어요. 접근 권한을 확인해주세요.',
   invalid: '파일을 읽지 못했어요. 다른 파일을 올려주세요.',
   unsupported: 'STL · OBJ 파일만 미리 볼 수 있어요.',
-  // 다시 불러와도 같아 버튼을 두지 않는다. 운영자가 다시 분석하면 생긴다 (S15P31D110-452)
-  previewMissing:
-    '화면용 미리보기가 아직 없어요. 운영자가 확인하면 볼 수 있어요.',
+  noPreview: '이 파일은 3D 미리보기 없이 진행해요.',
   unavailable: '미리보기를 불러오지 못했어요.',
 };
+/**
+ * 미리보기가 없는 파일인데 분석이 실패했을 때(아래 안내가 '다시 분석', 하루 3번을 다 썼으면 내일 다시).
+ * 다시 분석이 성공하면 화면용 미리보기도 함께 생겨 "진행해요"가 맞지 않는다 (docs/api.md 12.1 displayPreview)
+ */
+const NO_PREVIEW_REANALYZE = '다시 분석하면 미리보기를 볼 수 있어요.';
 /** 읽지 못한 파일의 까닭 (분석 실패 PARSE_ERROR: 파일이 깨졌거나 형식이 맞지 않음) */
 const PARSE_ERROR_REASON = '파일이 손상됐거나 STL · OBJ 형식이 아니에요.';
 
@@ -211,7 +214,14 @@ function FilePreviewSession({
     file.name,
     previewRevision(analysis),
   );
-  const waiting = preview.problem === 'waiting';
+  // 기다리는 중과 미리보기가 없는 파일(실패가 아니라 정해진 마지막 상태)은 조용히 알린다 (docs/ui-rules.md 10.4)
+  const quiet =
+    preview.problem === 'waiting' || preview.problem === 'noPreview';
+  const problemText =
+    preview.problem === 'noPreview' &&
+    analysis?.notice?.code === 'ANALYSIS_FAILED'
+      ? NO_PREVIEW_REANALYZE
+      : preview.problem && PROBLEMS[preview.problem];
   let unit: 'mm' | 'inch' | undefined;
   if (preview.file) unit = preview.file.unit === 'INCH' ? 'inch' : 'mm';
   const markers = markersInFileUnit(
@@ -220,9 +230,10 @@ function FilePreviewSession({
   );
   return (
     <>
-      {preview.problem ? (
-        <PreviewMessage error={!waiting}>
-          <Sentences text={PROBLEMS[preview.problem]} />
+      {problemText ? (
+        <PreviewMessage error={!quiet}>
+          <Sentences text={problemText} />
+          {/* 다시 받으면 달라질 수 있는 일반 실패에만 둔다. 미리보기가 없는 파일(noPreview)은 다시 눌러도 같다 */}
           {preview.problem === 'unavailable' && (
             <Button
               variant="secondary"

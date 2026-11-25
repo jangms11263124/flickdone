@@ -3,6 +3,7 @@ import request from 'supertest';
 import { quoteResponseSchema } from '../src/ai/quote-intake.schema';
 import type { ErrorBody } from '../src/common/api-error';
 import * as s from '../src/db/schema';
+import { EXHIBIT_DISPLAY_PREVIEW_SETTINGS_HASH } from '../src/files/analysis-request';
 import { writePolicySnapshot } from '../src/db/seed/import-policy';
 import {
   adminExhibitResponseSchema,
@@ -172,7 +173,7 @@ describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
       expect(code(mismatch)).toBe('UNSUPPORTED_FILE_FORMAT');
     });
 
-    it('3. 모델(OBJ) → 저작권 확인 뒤에만 공개 상세에 모델 주소·형식, 100MB 초과 413', async () => {
+    it('3. 모델(OBJ) → 저작권 확인 뒤에만 공개 상세에 화면용 미리보기(STL) 주소, 100MB 초과 413', async () => {
       const item = await exhibit(1);
       const key = await upload(item.exhibitId, 'model', 'model/obj');
       const detail = async () =>
@@ -180,11 +181,62 @@ describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
       const hidden = { modelUrl: null, modelFormat: null, orderable: false };
       expect(await detail()).toMatchObject(hidden);
       await patch(item.exhibitId, { rightsNote: '퍼블릭 도메인' }).expect(200);
+      // 기본 조건이 없어도 저작권을 확인하면 분석해 화면용 미리보기를 만든다. 분석 전에는 3D가 없다
+      // (로그인 없이 부르므로 출력용 원본은 주지 않는다, S15P31D110-452)
+      expect(await detail()).toMatchObject(hidden);
+      const [estimate] = await harness.db
+        .select()
+        .from(s.uploadedFiles)
+        .where(eq(s.uploadedFiles.uploadKey, `exhibit-estimate:${key}`));
+      const [event] = await harness.db
+        .select({ payload: s.outboxEvents.payload })
+        .from(s.outboxEvents)
+        .where(eq(s.outboxEvents.aggregateId, estimate!.currentAnalysisJobId!));
+      expect(event?.payload).toMatchObject({
+        settings: { displayPreview: true, displayPreviewFaces: 100_000 },
+      });
+      const display = `analyses/${estimate!.id}/preview-mm.stl`;
+      // 워커가 대기 작업을 끝낸 것처럼: 대기 작업을 닫고 미리보기가 있는 성공 결과를 붙인다
+      await harness.db
+        .update(s.analysisJobs)
+        .set({ status: 'FAILED', finishedAt: new Date() })
+        .where(eq(s.analysisJobs.fileId, estimate!.id));
+      await measured(harness, estimate!, { previewStorageKey: display });
       expect(await detail()).toMatchObject({
-        modelUrl: `https://storage.test/${key}?get`,
-        modelFormat: 'OBJ',
+        modelUrl: `https://storage.test/${display}?get`,
+        modelFormat: 'STL',
         orderable: false, // 기본 조건이 없다
       });
+      // 설정이 다른 옛 분석(여기서는 시험용 해시)이면 작품을 다시 저장할 때 다시 분석한다(!475 리뷰 P3).
+      // 지금 설정으로 끝난 분석이면 다시 저장해도 새로 요청하지 않는다
+      const currentJob = async () =>
+        (
+          await harness.db
+            .select({ job: s.uploadedFiles.currentAnalysisJobId })
+            .from(s.uploadedFiles)
+            .where(eq(s.uploadedFiles.id, estimate!.id))
+        )[0]?.job;
+      const measuredJob = await currentJob();
+      await patch(item.exhibitId, { title: '별이 빛나는 밤' }).expect(200);
+      const requeued = await currentJob();
+      expect(requeued).not.toBe(measuredJob);
+      const [again] = await harness.db
+        .select({ payload: s.outboxEvents.payload })
+        .from(s.outboxEvents)
+        .where(eq(s.outboxEvents.aggregateId, requeued!));
+      expect(again?.payload).toMatchObject({
+        settings: { displayPreview: true, displayPreviewFaces: 100_000 },
+      });
+      await harness.db
+        .update(s.analysisJobs)
+        .set({ status: 'FAILED', finishedAt: new Date() })
+        .where(eq(s.analysisJobs.id, requeued!));
+      const fresh = await measured(harness, estimate!, {
+        previewStorageKey: display,
+        settingsHash: EXHIBIT_DISPLAY_PREVIEW_SETTINGS_HASH,
+      });
+      await patch(item.exhibitId, { title: '별밤' }).expect(200);
+      expect(await currentJob()).toBe(fresh.job.id);
       await patch(item.exhibitId, { rightsNote: null }).expect(200);
       expect(await detail()).toMatchObject(hidden);
       const large = await uploadUrl(item.exhibitId, 'model', {
@@ -349,6 +401,23 @@ describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
           ),
         );
       expect(jobs).toHaveLength(1);
+
+      // 작품 복사본은 고객 파일이어도 원본을 주지 않는다. 화면용 PREVIEW와 운영자 받기는 그대로 (S15P31D110-452)
+      const download = (auth: string, query = '') =>
+        http()
+          .get(`/api/v1/files/${file.publicId}/download-url${query}`)
+          .set('Authorization', auth);
+      const denied = await download(customer).expect(403);
+      expect((denied.body as ErrorBody).error.code).toBe(
+        'FILE_DOWNLOAD_NOT_ALLOWED',
+      );
+      // 화면용 미리보기는 분석이 끝나야 생긴다. 그 전에는 원본 대신 기다리게 한다
+      const pending = await download(customer, '?purpose=PREVIEW').expect(409);
+      expect((pending.body as ErrorBody).error).toMatchObject({
+        code: 'FILE_NOT_READY',
+        details: { reason: 'PREVIEW_PENDING' },
+      });
+      await download(operator).expect(200);
     });
 
     it('12. 다시 주문하면 새 견적, 파일은 다시 씀 (동시에 눌러도 하나)', async () => {

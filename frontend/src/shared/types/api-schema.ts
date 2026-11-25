@@ -1202,8 +1202,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * 결과 미리보기 서명 URL (5분): 출력될 모습 preview.glb, AI가 이해한 모습 baked.glb, 그림 concept.png
-     * @description 다 만든 작업만. 정밀 편집은 GPU 단계가 없어 bakedGlbUrl·conceptImageUrl이 null이다. expiresAt 전에 다시 받는다
+     * 결과 미리보기 서명 URL (5분): 출력될 모습 preview.glb, 그림 concept.png
+     * @description 다 만든 작업만. 정밀 편집은 GPU 단계가 없어 conceptImageUrl이 null이다. 색 있는 모양(baked.glb)은 주지 않는다(S15P31D110-452). expiresAt 전에 다시 받는다
      */
     get: operations['ModelJobsController_previewUrls'];
     put?: never;
@@ -3618,7 +3618,7 @@ export interface operations {
           };
         };
       };
-      /** @description FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드·이름 바꾸기) */
+      /** @description FORBIDDEN (X-Requested-With 없음) · FILE_DOWNLOAD_NOT_ALLOWED (고객이 직접 올리지 않은 파일(말로 만든 결과 · 작품 복사본)의 원본. PREVIEW는 허용) */
       403: {
         headers: {
           [name: string]: unknown;
@@ -3652,7 +3652,7 @@ export interface operations {
           };
         };
       };
-      /** @description FILE_NOT_READY (업로드 완료 전) */
+      /** @description FILE_NOT_READY (업로드 완료 전, 또는 고객이 직접 올리지 않은 파일의 화면용 미리보기를 만드는 중 details.reason PREVIEW_PENDING) · PREVIEW_UNAVAILABLE (그 미리보기가 없고 분석도 끝남, 원본으로 넘어가지 않음) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -13901,7 +13901,6 @@ export interface operations {
         content: {
           'application/json': {
             previewGlbUrl: string;
-            bakedGlbUrl: string | null;
             conceptImageUrl: string | null;
             /** Format: date-time */
             expiresAt: string;
@@ -15315,9 +15314,12 @@ export interface operations {
             audioUrl: string | null;
             /** @description 5분짜리 사진 주소. 사진을 아직 안 올렸으면 null */
             imageUrl: string | null;
-            /** @description 5분짜리 3D 모델 주소(mm). 모델이 없거나 저작권 확인(rightsConfirmedAt) 전이면 null */
+            /** @description 5분짜리 3D 화면용 미리보기 주소(mm, 10만 면 이하 binary STL, 출력용 원본 아님). 모델이 없거나 저작권 확인(rightsConfirmedAt) 전이거나 작품 분석이 아직 미리보기를 만들지 않았으면 null (S15P31D110-452) */
             modelUrl: string | null;
-            /** @enum {string|null} */
+            /**
+             * @description 지금은 늘 STL(화면용 미리보기). modelUrl이 null이면 null
+             * @enum {string|null}
+             */
             modelFormat: 'STL' | 'OBJ' | null;
             /** @description 숨기지 않음·모델·기본 조건·저작권 확인이 다 있으면 true */
             orderable: boolean;

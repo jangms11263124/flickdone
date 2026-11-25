@@ -828,6 +828,16 @@ class LogFileTests(unittest.TestCase):
             for line in path.read_text("utf-8").splitlines():
                 self.assertEqual(json.loads(line)["result"], "RUNNING")
 
+    def test_close_removes_and_closes_every_handler(self):
+        # 핸들러가 둘 이상이어도 하나도 남기지 않는다(순회 중 삭제로 건너뛰지 않음).
+        handlers = [Mock(), Mock(), Mock()]
+        for handler in handlers:
+            worker_files._log_file.addHandler(handler)
+        worker_files.close_log_file()
+        self.assertEqual(worker_files._log_file.handlers, [])
+        for handler in handlers:
+            handler.close.assert_called_once_with()
+
     def test_unsafe_values_are_dropped(self):
         output = io.StringIO()
         with redirect_stdout(output):

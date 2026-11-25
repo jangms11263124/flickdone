@@ -1,12 +1,15 @@
 """NAT 뒤의 GPU에서 먼저 NestJS에 연결하는 순차 Pull 워커. HTTP 서버를 열지 않는다."""
 
 import argparse
+from dataclasses import dataclass
 import math
+from pathlib import Path
 import random
 import re
 import signal
 import threading
 import time
+from typing import Optional
 from uuid import UUID
 
 from .api import ApiError, NestApi, SignedTransfers
@@ -123,6 +126,39 @@ def _exception_failure(error):
     if isinstance(error, ApiError):
         return GpuFailure("GENERATION_FAILED", "전송에 실패했습니다.", transient=True)
     return classify(error)
+
+
+@dataclass
+class _Attempt:
+    """handle() 한 번의 진행 상태. 예외 처리는 예외가 난 순간의 값을 읽는다."""
+
+    folder: Optional[Path] = None
+    record: Optional[dict] = None
+    restart: bool = False
+
+
+def _complete_body(claim, record):
+    """complete 요청 본문. 형태 편집의 배율이 양의 유한수가 아니면 실패로 바꾼다."""
+    output = record["gpuOutput"]
+    body = {
+        "attemptId": claim["attemptId"],
+        "seed": claim["seed"],
+        "timingSeconds": {
+            r["stage"]: r["seconds"]
+            for r in record["stages"]
+            if type(r.get("seconds")) in {int, float}
+            and math.isfinite(r["seconds"])
+            and r["seconds"] >= 0
+        },
+    }
+    if claim["kind"] == "SHAPE_EDIT":
+        scale = output.get("mmPerUnit")
+        if type(scale) not in {int, float} or not math.isfinite(scale) or scale <= 0:
+            raise GpuFailure(
+                "GENERATION_FAILED", "형태 편집 배율을 확인할 수 없습니다."
+            )
+        body["mmPerUnit"] = scale
+    return body
 
 
 def identity(value):
@@ -299,123 +335,16 @@ class PullWorker:
 
     def handle(self, claim, sent):
         if not valid_claim(claim):
-            if identity(claim):
-                try:
-                    self.report_failure(
-                        claim, {"code": "GENERATION_FAILED", "transient": False}
-                    )
-                except JobStopped:
-                    pass
-            log_event(claim if identity(claim) else {}, None, "INVALID_CLAIM")
+            self._reject_claim(claim)
             return 0
-        folder, record, restart = None, None, False
         began = self.began = self.clock()
         log_event(claim, None, "CLAIMED", kind=claim["kind"])
         heartbeat = self.heartbeat_factory(self.api, claim, sent, clock=self.clock)
-        try:
-            heartbeat.check()
-        except JobStopped:
-            # 받은 시점에 이미 점유 기한이 지났다. 아무 일도 하지 않고 서버 감시기에 맡긴다.
-            log_event(
-                claim, None, "STOPPED", self.clock() - began, reason=heartbeat.reason
-            )
-            raise
+        self._check_lease(claim, heartbeat, began)
+        attempt = _Attempt()
         with heartbeat as monitor:
             try:
-                folder = self.folders.create(claim)
-                source = (
-                    self.download(claim, folder, monitor)
-                    if claim["kind"] == "SHAPE_EDIT"
-                    else None
-                )
-                job = GpuJob(
-                    claim["jobId"],
-                    claim["kind"],
-                    claim["generative"]["promptEn"],
-                    claim["seed"],
-                    source_path=source,
-                    source_unit=claim["source"]["unit"] if source else "MM",
-                    edit_side=claim["generative"].get("editSide"),
-                    edit_route=claim["generative"].get("editRoute") or "ALCHEMY",
-                )
-
-                record = run_job(
-                    job,
-                    folder,
-                    self.parts,
-                    lambda name: self.enter(claim, monitor, name),
-                )
-                restart = record["restartWorker"]
-                self.write_record(claim, folder, record)
-                monitor.check()
-                if restart or record["status"] != "SUCCEEDED":
-                    failure = (
-                        record.get("failure")
-                        or record.get("cleanupFailure")
-                        or {"code": "CUDA_ERROR", "transient": True}
-                    )
-                    # 보고 전에 남긴다: 보고가 실패해도 모델 단계의 실제 코드가 로그에 있다.
-                    log_event(
-                        claim,
-                        monitor.stage,
-                        "RESTART" if restart else "FAILED",
-                        self.clock() - began,
-                        **failure_fields(failure),
-                        timing=stage_timing(record.get("stages")),
-                    )
-                    self.report_failure(claim, failure, monitor)
-                    return 75 if restart else 0
-                self.upload(claim, folder, monitor)
-                monitor.renew()
-                monitor.stop_reporting()
-                output = record["gpuOutput"]
-                body = {
-                    "attemptId": claim["attemptId"],
-                    "seed": claim["seed"],
-                    "timingSeconds": {
-                        r["stage"]: r["seconds"]
-                        for r in record["stages"]
-                        if type(r.get("seconds")) in {int, float}
-                        and math.isfinite(r["seconds"])
-                        and r["seconds"] >= 0
-                    },
-                }
-                if claim["kind"] == "SHAPE_EDIT":
-                    scale = output.get("mmPerUnit")
-                    if (
-                        type(scale) not in {int, float}
-                        or not math.isfinite(scale)
-                        or scale <= 0
-                    ):
-                        raise GpuFailure(
-                            "GENERATION_FAILED", "형태 편집 배율을 확인할 수 없습니다."
-                        )
-                    body["mmPerUnit"] = scale
-                for attempt in range(2):
-                    try:
-                        self.call(claim, "complete", body, monitor)
-                        break
-                    except ApiError as error:
-                        if error.code != "GPU_OUTPUT_MISSING":
-                            raise
-                        if attempt == 1:
-                            raise GpuFailure(
-                                "GENERATION_FAILED",
-                                "결과 전송을 확인할 수 없습니다.",
-                                transient=True,
-                            ) from None
-                        self.upload(claim, folder, monitor)
-                # 성공한 폴더도 남긴다(최근 folders.keep개, prune). 편집용 렌더·FLUX 그림·배경 제거
-                # 그림·baked.glb·job.json으로 실패가 어느 단계에서 생겼는지 나중에 본다(11/16).
-                log_event(
-                    claim,
-                    "UPLOADING_RESULT",
-                    "SUCCEEDED",
-                    self.clock() - began,
-                    kind=claim["kind"],
-                    timing=stage_timing(record["stages"]),
-                    **diagnosis_fields(record),
-                )
+                code = self._process(claim, monitor, began, attempt)
             except JobStopped:
                 log_event(
                     claim,
@@ -424,51 +353,170 @@ class PullWorker:
                     self.clock() - began,
                     reason=monitor.reason,
                 )
-                return 75 if restart else (2 if monitor.fatal else 0)
+                if attempt.restart:
+                    return 75
+                return 2 if monitor.fatal else 0
             except ConfigurationError:
                 log_event(claim, monitor.stage, "AUTH_REJECTED", self.clock() - began)
-                return 75 if restart else 2
+                return 75 if attempt.restart else 2
             except Exception as error:
-                failure = _exception_failure(error)
-                restart = restart or failure.restart_worker
-                record = record or {
-                    "jobId": claim["jobId"],
-                    "status": "FAILED",
-                    "failure": failure_record(failure, error),
-                    "restartWorker": restart,
-                }
-                if folder:
-                    record["workerFailure"] = safe_failure(failure_record(failure))
-                    self.write_record(claim, folder, record)
-                # 전송·보고 오류는 종류 이름과 HTTP 상태 숫자만 남긴다(응답 본문·주소 없음).
-                log_event(
-                    claim,
-                    monitor.stage,
-                    "RESTART" if restart else "FAILED",
-                    self.clock() - began,
-                    **failure_fields(failure_record(failure)),
-                    error=type(error).__name__,
-                    httpStatus=error.status if isinstance(error, ApiError) else None,
-                    timing=stage_timing(record.get("stages")),
-                )
-                try:
-                    self.report_failure(claim, failure_record(failure), monitor)
-                except JobStopped:
-                    pass
-                except ConfigurationError:
-                    log_event(
-                        claim, monitor.stage, "AUTH_REJECTED", self.clock() - began
-                    )
-                    return 75 if restart else 2
-                except ApiError:
-                    log_event(claim, monitor.stage, "REPORT_UNCERTAIN")
-                return 75 if restart else 0
+                return self._report_exception(claim, monitor, began, attempt, error)
             finally:
-                try:
-                    self.folders.prune()
-                except (OSError, ValueError):
-                    log_event(claim, None, "CLEANUP_FAILED")
+                self._prune_folders(claim)
+        return code
+
+    def _reject_claim(self, claim):
+        """모양이 틀린 claim: 시도를 알 수 있으면 비일시 실패로 보고하고 로그를 남긴다."""
+        if identity(claim):
+            try:
+                self.report_failure(
+                    claim, {"code": "GENERATION_FAILED", "transient": False}
+                )
+            except JobStopped:
+                pass
+        log_event(claim if identity(claim) else {}, None, "INVALID_CLAIM")
+
+    def _check_lease(self, claim, heartbeat, began):
+        try:
+            heartbeat.check()
+        except JobStopped:
+            # 받은 시점에 이미 점유 기한이 지났다. 아무 일도 하지 않고 서버 감시기에 맡긴다.
+            log_event(
+                claim, None, "STOPPED", self.clock() - began, reason=heartbeat.reason
+            )
+            raise
+
+    def _process(self, claim, monitor, began, attempt):
+        """작업 하나를 실행하고 보고한다. 모델 단계 실패를 보고했으면 그 종료 코드, 완료면 0.
+
+        예외 처리가 예외 순간의 폴더·기록·재시작 여부를 읽도록 attempt에 바로 적는다."""
+        attempt.folder = self.folders.create(claim)
+        attempt.record = record = self._run_model(claim, attempt.folder, monitor)
+        attempt.restart = record["restartWorker"]
+        self.write_record(claim, attempt.folder, record)
+        monitor.check()
+        if attempt.restart or record["status"] != "SUCCEEDED":
+            return self._report_record_failure(
+                claim, monitor, began, record, attempt.restart
+            )
+        self.upload(claim, attempt.folder, monitor)
+        monitor.renew()
+        monitor.stop_reporting()
+        body = _complete_body(claim, record)
+        self._complete(claim, attempt.folder, monitor, body)
+        # 성공한 폴더도 남긴다(최근 folders.keep개, prune). 편집용 렌더·FLUX 그림·배경 제거
+        # 그림·baked.glb·job.json으로 실패가 어느 단계에서 생겼는지 나중에 본다(11/16).
+        log_event(
+            claim,
+            "UPLOADING_RESULT",
+            "SUCCEEDED",
+            self.clock() - began,
+            kind=claim["kind"],
+            timing=stage_timing(record["stages"]),
+            **diagnosis_fields(record),
+        )
         return 0
+
+    def _run_model(self, claim, folder, monitor):
+        """형태 편집이면 원본을 받고, GpuJob을 만들어 모델 단계를 돌린 기록을 돌려준다."""
+        source = (
+            self.download(claim, folder, monitor)
+            if claim["kind"] == "SHAPE_EDIT"
+            else None
+        )
+        job = GpuJob(
+            claim["jobId"],
+            claim["kind"],
+            claim["generative"]["promptEn"],
+            claim["seed"],
+            source_path=source,
+            source_unit=claim["source"]["unit"] if source else "MM",
+            edit_side=claim["generative"].get("editSide"),
+            edit_route=claim["generative"].get("editRoute") or "ALCHEMY",
+        )
+        return run_job(
+            job,
+            folder,
+            self.parts,
+            lambda name: self.enter(claim, monitor, name),
+        )
+
+    def _report_record_failure(self, claim, monitor, began, record, restart):
+        """모델 단계 기록의 실패(또는 재시작 요청)를 보고한다. 재시작이면 75, 아니면 0."""
+        failure = (
+            record.get("failure")
+            or record.get("cleanupFailure")
+            or {"code": "CUDA_ERROR", "transient": True}
+        )
+        # 보고 전에 남긴다: 보고가 실패해도 모델 단계의 실제 코드가 로그에 있다.
+        log_event(
+            claim,
+            monitor.stage,
+            "RESTART" if restart else "FAILED",
+            self.clock() - began,
+            **failure_fields(failure),
+            timing=stage_timing(record.get("stages")),
+        )
+        self.report_failure(claim, failure, monitor)
+        return 75 if restart else 0
+
+    def _complete(self, claim, folder, monitor, body):
+        """complete를 보낸다. 서버가 결과 파일이 없다고 하면 한 번만 다시 올린다."""
+        for attempt in range(2):
+            try:
+                self.call(claim, "complete", body, monitor)
+                break
+            except ApiError as error:
+                if error.code != "GPU_OUTPUT_MISSING":
+                    raise
+                if attempt == 1:
+                    raise GpuFailure(
+                        "GENERATION_FAILED",
+                        "결과 전송을 확인할 수 없습니다.",
+                        transient=True,
+                    ) from None
+                self.upload(claim, folder, monitor)
+
+    def _report_exception(self, claim, monitor, began, attempt, error):
+        """handle() 안의 예외를 기록·보고한다. 재시작이면 75, 인증 거절이면 2, 아니면 0."""
+        failure = _exception_failure(error)
+        restart = attempt.restart or failure.restart_worker
+        record = attempt.record or {
+            "jobId": claim["jobId"],
+            "status": "FAILED",
+            "failure": failure_record(failure, error),
+            "restartWorker": restart,
+        }
+        if attempt.folder:
+            record["workerFailure"] = safe_failure(failure_record(failure))
+            self.write_record(claim, attempt.folder, record)
+        # 전송·보고 오류는 종류 이름과 HTTP 상태 숫자만 남긴다(응답 본문·주소 없음).
+        log_event(
+            claim,
+            monitor.stage,
+            "RESTART" if restart else "FAILED",
+            self.clock() - began,
+            **failure_fields(failure_record(failure)),
+            error=type(error).__name__,
+            httpStatus=error.status if isinstance(error, ApiError) else None,
+            timing=stage_timing(record.get("stages")),
+        )
+        try:
+            self.report_failure(claim, failure_record(failure), monitor)
+        except JobStopped:
+            pass
+        except ConfigurationError:
+            log_event(claim, monitor.stage, "AUTH_REJECTED", self.clock() - began)
+            return 75 if restart else 2
+        except ApiError:
+            log_event(claim, monitor.stage, "REPORT_UNCERTAIN")
+        return 75 if restart else 0
+
+    def _prune_folders(self, claim):
+        try:
+            self.folders.prune()
+        except (OSError, ValueError):
+            log_event(claim, None, "CLEANUP_FAILED")
 
     def run(self, *, once=False):
         try:

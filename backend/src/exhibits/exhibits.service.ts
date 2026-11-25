@@ -17,7 +17,9 @@ import { parseBody } from '../common/validation';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import { exhibits, uploadedFiles } from '../db/schema';
 import { enqueueAnalysis } from '../files/analysis-request';
+import { successfulResults } from '../files/analysis-results';
 import {
+  CONTENT_TYPES,
   newObjectKey,
   ObjectStorage,
   SIGNED_URL_TTL_SECONDS,
@@ -33,7 +35,10 @@ import {
   type UploadUrlRequest,
 } from './exhibits.schema';
 import { orderable, quoteDefaults, type Exhibit } from './exhibit-record';
-import { ExhibitEstimateService } from './exhibit-estimate.service';
+import {
+  ExhibitEstimateService,
+  exhibitAnalysisSource,
+} from './exhibit-estimate.service';
 
 /**
  * 공개 조회 IP당 한도 (목록·상세 같은 버킷). 전시장 관람객은 같은 와이파이(같은 공인 IP)를 나눠 쓰므로
@@ -161,12 +166,10 @@ export class ExhibitsService {
       description: row.description,
       audioUrl: await this.sign(row, 'audio'),
       imageUrl: await this.sign(row, 'image'),
-      // 출력용 원본이라 주문과 같은 기준: 저작권 확인 전·취소 뒤에는 주지 않는다 (MR !359 리뷰)
+      // 저작권 확인 전·취소 뒤에는 주지 않는다 (MR !359 리뷰). 로그인 없이 번호만으로 부르므로 출력용 원본이 아니라
+      // 작품 분석이 만든 화면용 미리보기(10만 면 STL, 분석 요청 displayPreviewFaces)만 준다. 아직 없으면 null (S15P31D110-452)
       ...(row.rightsConfirmedAt && row.modelKey
-        ? {
-            modelUrl: await this.sign(row, 'model'),
-            modelFormat: modelFormat(row.modelKey),
-          }
+        ? await this.publicModel(row, row.modelKey)
         : { modelUrl: null, modelFormat: null }),
       orderable: orderable(row),
     };
@@ -242,7 +245,7 @@ export class ExhibitsService {
       if (!file) throw new Error('작품 모델 파일 등록 실패');
       await enqueueAnalysis(
         tx,
-        { id: file.id, storageKey, unit: 'MM' },
+        { id: file.id, storageKey, unit: 'MM', uploadKey: file.uploadKey },
         'UPLOAD',
       );
       return newFileId;
@@ -398,6 +401,34 @@ export class ExhibitsService {
       .where(and(eq(exhibits.number, number), isNull(exhibits.hiddenAt)));
     if (!row) throw notFound();
     return row;
+  }
+
+  /** 공개 작품 3D: 작품 분석용 파일의 가장 최근 성공 결과의 화면용 미리보기 메시 (binary STL) */
+  private async publicModel(
+    row: Exhibit,
+    modelKey: string,
+  ): Promise<{ modelUrl: string | null; modelFormat: 'STL' | null }> {
+    const [file] = await this.db
+      .select({ id: uploadedFiles.id })
+      .from(uploadedFiles)
+      .where(
+        and(
+          eq(uploadedFiles.uploadKey, exhibitAnalysisSource(modelKey)),
+          isNull(uploadedFiles.deletedAt),
+        ),
+      );
+    const [latest] = file
+      ? await successfulResults(this.db, file.id).limit(1)
+      : [];
+    const key = latest?.mesh.previewStorageKey;
+    if (!key) return { modelUrl: null, modelFormat: null };
+    return {
+      modelUrl: await this.storage.presignGet(key, {
+        contentType: CONTENT_TYPES.STL,
+        fileName: `${row.number}.stl`,
+      }),
+      modelFormat: 'STL',
+    };
   }
 
   /** 5분짜리 GET 주소. 파일이 없으면 null */

@@ -1,6 +1,12 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -130,7 +136,12 @@ function sphere(radius: number, rings: number, sectors: number): Buffer {
 }
 
 // ---------- 업로드 완료 상태의 파일과 실제 분석 요청 ----------
-async function uploaded(owner: OrderLogin, bytes: Buffer, name: string) {
+async function uploaded(
+  owner: OrderLogin,
+  bytes: Buffer,
+  name: string,
+  uploadKey?: string,
+) {
   const id = randomUUID();
   const storageKey = `files/${id}`;
   const target = join(storage, storageKey);
@@ -147,7 +158,7 @@ async function uploaded(owner: OrderLogin, bytes: Buffer, name: string) {
       unit: 'MM',
       status: 'UPLOADED',
       originalName: name,
-      uploadKey: `uploads/${id}`,
+      uploadKey: uploadKey ?? `uploads/${id}`,
       storageKey,
       sizeBytes: bytes.length,
     })
@@ -155,7 +166,11 @@ async function uploaded(owner: OrderLogin, bytes: Buffer, name: string) {
   if (!file) throw new Error('시험 파일 생성 실패');
   // files.service의 complete와 같은 함수로 실제 분석 요청(작업·outbox)을 만든다
   const job = await context.db.transaction((tx) =>
-    enqueueAnalysis(tx, { id, storageKey, unit: 'MM' }, 'UPLOAD'),
+    enqueueAnalysis(
+      tx,
+      { id, storageKey, unit: 'MM', uploadKey: file.uploadKey },
+      'UPLOAD',
+    ),
   );
   return { ...file, job };
 }
@@ -702,6 +717,30 @@ workerDescribe(
       };
       process.stdout.write(`AI116_TIMING ${JSON.stringify(timing)}\n`);
       expect(estimate.items[0]?.analysis.status).toBe('SUCCEEDED');
+    });
+
+    it('고객이 올리지 않은 파일(말로 만든 결과)은 실제 분석기가 크기와 상관없이 2만 면 이하 화면용 미리보기를 만든다 (S15P31D110-452)', async () => {
+      const customer = await registerAndLogin(context);
+      const bytes = sphere(20, 160, 160); // 50,880면 · 약 2.5MB (10MiB 이하)
+      const generated = await uploaded(
+        customer,
+        bytes,
+        'cat.stl',
+        `model-jobs/mjb_test/${randomUUID()}/result.stl`,
+      );
+      const upload = await uploaded(customer, bytes, 'mine.stl');
+      expect(await runWorker(2)).toEqual(['SUCCEEDED', 'SUCCEEDED']);
+      const shown = await meshOf(generated.publicId);
+      expect(shown.mesh.previewStorageKey).toMatch(/^analyses\//);
+      const preview = readFileSync(
+        join(storage, shown.mesh.previewStorageKey!),
+      );
+      const faces = preview.readUInt32LE(80);
+      expect(faces).toBeGreaterThan(0);
+      expect(faces).toBeLessThanOrEqual(20_000);
+      // 측정은 원본 메시 그대로, 고객이 올린 파일은 지금처럼 미리보기를 만들지 않는다
+      expect(shown.mesh.triangleCount).toBe((bytes.length - 84) / 50);
+      expect((await meshOf(upload.publicId)).mesh.previewStorageKey).toBeNull();
     });
   },
 );

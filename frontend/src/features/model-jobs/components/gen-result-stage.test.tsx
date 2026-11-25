@@ -19,9 +19,8 @@ import type { ModelViewerProps } from './model-viewer-slot';
 
 const PREVIEW_1 = 'GET /api/v1/model-jobs/mjb_1/preview-url';
 
-const urls = (jobId: string, baked = true) => ({
+const urls = (jobId: string) => ({
   previewGlbUrl: `https://storage.example/${jobId}/preview.glb`,
-  bakedGlbUrl: baked ? `https://storage.example/${jobId}/baked.glb` : null,
   conceptImageUrl: null,
   expiresAt: '2099-01-01T00:00:00.000Z',
 });
@@ -50,8 +49,7 @@ beforeEach(() => {
   calls = fakeBackend({
     [PREVIEW_1]: () => json(200, urls('mjb_1')),
     'GET /api/v1/model-jobs/mjb_2/preview-url': () => json(200, urls('mjb_2')),
-    'GET /api/v1/model-jobs/mjb_3/preview-url': () =>
-      json(200, urls('mjb_3', false)),
+    'GET /api/v1/model-jobs/mjb_3/preview-url': () => json(200, urls('mjb_3')),
   });
 });
 afterEach(() => {

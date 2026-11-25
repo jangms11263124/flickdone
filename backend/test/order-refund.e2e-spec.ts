@@ -212,17 +212,7 @@ describe('Jira 148 전액 수동 환불 — 실제 JWT·결제·취소·PostgreS
 
   it('같은 키는 재생, 다른 본문은 충돌, 다른 키·키 생략도 재환불할 수 없다', async () => {
     const f = await fixture();
-    const key = randomUUID();
-    const first = await send(f, body(), key).expect(201);
-    const before = await state(f);
-    const replay = await send(f, body(), key).expect(201);
-    expect(replay.body).toEqual(first.body);
-    expect(replay.headers['idempotent-replayed']).toBe('true');
-    expectError(
-      await send(f, { ...body(), memo: '다른 내용' }, key),
-      409,
-      'IDEMPOTENCY_KEY_REUSED',
-    );
+    const { key, before } = await tools.expectReplayedThenKeyReused(f, body());
     expectError(await send(f, body(), randomUUID()), 409, 'REFUND_NOT_PENDING');
     expectError(await send(f, body()), 409, 'REFUND_NOT_PENDING');
     const other = await registerAndLogin(context, 'ADMIN');
