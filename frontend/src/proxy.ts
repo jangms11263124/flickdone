@@ -35,7 +35,7 @@ export const config = {
       // 링크 미리 받기는 HTML이 아니라 nonce가 필요 없어 뺀다(Next CSP 안내).
       // Next가 빌드 때 그대로 읽어야 해서 상수로 빼지 않는다
       source:
-        '/((?!api/|_next/static|_next/image|.*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|stl|obj|glb|gltf|mp3|wav|mp4|webm|woff2?|txt|xml|json|webmanifest)$).*)',
+        '/((?!api/|_next/static|_next/image|.*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|stl|obj|glb|gltf|mp3|wav|mp4|webm|woff2?|txt|xml|json|webmanifest)$).*)', // NOSONAR: String.raw(태그 템플릿)는 Next가 config를 정적으로 읽지 못한다
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },
