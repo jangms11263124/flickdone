@@ -486,7 +486,10 @@ PATCH /files/fil_8Kd2xQ0aZp
 - `source: "PREVIEW"`면 원본 `format`(OBJ 등)과 상관없이 **내용은 binary STL**이다. 3D 뷰어는 원본 형식이 아니라 `source`로 로더를 고른다.
 - 미리보기 메시와 mm 출력용 파일은 float32 저장 정밀도를 지키려고 **바운딩 박스 중심을 원점으로 옮겨** 저장한다. 치수·형상은 같지만 좌표는 원본과 다르다(원본과 겹쳐 보이거나 위치를 비교하지 않는다). 지금 API는 측정 위치 좌표를 응답에 주지 않아 어긋나는 값은 없다.
 
-**에러**: `400 VALIDATION_FAILED` · `409 FILE_NOT_READY` (업로드 완료 전) · `410 FILE_DELETED` (원본 삭제·거절된 파일) · `503 STORAGE_UNAVAILABLE`
+- **고객 원본 받기는 직접 올린 파일만** (S15P31D110-452): 고객(회원·비회원)이 `purpose` 없이(원본) 요청한 파일이 직접 올린 파일(`POST /files/upload-url`로 올린 파일, `upload_key`가 `uploads/`로 시작)이 아니면 `403 FILE_DOWNLOAD_NOT_ALLOWED`. 말로 만들기 결과(`POST /model-jobs/{jobId}/accept`, 시연 모드 결과 포함)·작품 견적 복사본(`POST /exhibits/{number}/quote`의 `exhibit-N` 파일)·작품 기부 견적용 복사본이 해당하며, 주문·결제 뒤에도 같다. 운영자·관리자는 막지 않고, MES는 이 API 대신 출력용 파일 API(`GET /orders/{orderNo}/items/{itemNo}/production-file`)를 쓴다. 판정 순서: `404` → `410` → `409` → `403`
+- `purpose=PREVIEW`(3D 뷰어)는 위 제한을 받지 않는다. **아직** 10MiB 이하 파일은 미리보기 메시 없이 원본 키를 준다 → 말로 만든 결과·작품 복사본에 줄인 미리보기 메시만 주는 일은 다음 작업에서 한다
+
+**에러**: `400 VALIDATION_FAILED` · `403 FILE_DOWNLOAD_NOT_ALLOWED` (고객이 직접 올리지 않은 파일의 원본, 위) · `409 FILE_NOT_READY` (업로드 완료 전) · `410 FILE_DELETED` (원본 삭제·거절된 파일) · `503 STORAGE_UNAVAILABLE`
 
 ### `POST /files/{fileId}/reanalyze` — 다시 분석 (고객)
 
@@ -1602,6 +1605,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 | `401 GUEST_SESSION_REQUIRED` | 로그인도 유효한 비회원 세션도 없이 비회원 가능 API(업로드 URL 발급·견적 API 등) 요청 | `POST /guest-session` 후 다시 요청 |
 | `402 PAYMENT_FAILED` | 결제 실패 (실제 PG 연동 때, P2. 미구현) | |
 | `403 FORBIDDEN` | 역할 권한 없음, 외부 시스템 허용 범위(`scopes`) 밖, `X-Requested-With` 헤더 없음 ([CSRF](#인증)) | |
+| `403 FILE_DOWNLOAD_NOT_ALLOWED` | 고객이 직접 올리지 않은 파일(말로 만든 결과 · 작품 복사본)의 원본을 받으려 함 (`GET /files/{fileId}/download-url`, `purpose=PREVIEW`는 허용, S15P31D110-452) | |
 | `403 WRONG_LOGIN_AUDIENCE` | 로그인 창(`X-Auth-Audience`)과 계정 쪽이 다름. 고객 창에 운영자 · 관리자, 관리자 창에 고객. 쿠키를 주지 않는다 | `role` |
 | `404 NOT_FOUND` | 리소스 없음. 남의 리소스, 외부 시스템 조회 범위 밖도 항상 `404` | |
 | `409 EMAIL_ALREADY_EXISTS` | 이미 가입된 이메일 | |
@@ -2180,14 +2184,13 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
 ```json
 {
   "previewGlbUrl": "https://…/model-jobs/mjb_…/…/preview.glb?…",
-  "bakedGlbUrl": "https://…/baked.glb?…",
   "conceptImageUrl": "https://…/concept.png?…",
   "expiresAt": "2026-11-05T05:05:00.000Z"
 }
 ```
 
 - 본인의 `SUCCEEDED` 작업만(`404`·`409 MODEL_JOB_NOT_SUCCEEDED`). 5분짜리 서명 GET URL이며 `expiresAt` 전에 다시 받는다.
-- `previewGlbUrl`: 출력될 모습(회색, 두께 보강·키링 구멍 반영). 아이핀 구멍(지름 1.2mm)은 잘 보이지 않아 `result.warnings`의 `KEYRING_HOLE`이 자리를 글로 알린다. `bakedGlbUrl`·`conceptImageUrl`: AI가 이해한 모습과 먼저 그린 그림(GPU 단계). 정밀 편집은 GPU 단계가 없어 `null`이다. 텍스처 색은 출력물 색이 아니다(계약 7.1).
+- `previewGlbUrl`: 출력될 모습(회색, 두께 보강·키링 구멍 반영). 아이핀 구멍(지름 1.2mm)은 잘 보이지 않아 `result.warnings`의 `KEYRING_HOLE`이 자리를 글로 알린다. `conceptImageUrl`: AI가 먼저 그린 그림(GPU 단계). 정밀 편집은 GPU 단계가 없어 `null`이다. AI가 이해한 색 있는 모양(`baked.glb`)은 화면이 쓰지 않고 형상을 그대로 담고 있어 주지 않는다(S15P31D110-452, 예전 `bakedGlbUrl`).
 - 서명만 하고 객체가 있는지는 확인하지 않는다. 저장된 결과에 미리보기 파일 항목이 없으면 `410 MODEL_JOB_RESULT_GONE`.
 - 결과 객체(`model-jobs/…`)의 보관 기간은 아직 정하지 않았다. 지금은 지우지 않는다.
 

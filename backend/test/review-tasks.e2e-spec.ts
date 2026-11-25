@@ -255,7 +255,12 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
       expect(storage.calls.at(-1)).toEqual({
         op: 'presignGet',
         key: storageKey,
-        options: { contentType: 'application/pdf', fileName: 'drawing.pdf' },
+        options: {
+          contentType: 'application/pdf',
+          fileName: 'drawing.pdf',
+          // 원본 내려받기는 1시간 (5차 QA 24번)
+          expiresInSeconds: 3600,
+        },
       });
       expect(detail.items[0]?.file.fileId).toBe(model!.publicId);
       await http()

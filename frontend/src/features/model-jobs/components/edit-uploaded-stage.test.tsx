@@ -104,7 +104,6 @@ describe('EditUploadedStage', () => {
           ? apiError(500, 'INTERNAL_ERROR')
           : json(200, {
               previewGlbUrl: 'https://storage.example/mjb_1/preview.glb',
-              bakedGlbUrl: null,
               conceptImageUrl: null,
               expiresAt: '2099-01-01T00:00:00.000Z',
             }),

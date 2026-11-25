@@ -13,6 +13,8 @@ function setup({
   preview = false,
   kind = 'MODEL',
   visible = true,
+  uploadKey = 'uploads/model.stl',
+  role = 'CUSTOMER',
 } = {}) {
   const file = {
     id: 'file-id',
@@ -21,6 +23,7 @@ function setup({
     format: 'STL',
     originalName: 'model.stl',
     storageKey: 'files/model.stl',
+    uploadKey,
     deletedAt: null,
   };
   const resultWhere = jest.fn().mockReturnValue({
@@ -57,7 +60,7 @@ function setup({
     resolve: jest.fn().mockResolvedValue({
       kind: 'USER',
       id: 'owner-id',
-      role: 'CUSTOMER',
+      role,
       tokenVersion: 0,
     }),
   } as unknown as FileActors;
@@ -145,5 +148,48 @@ describe('파일 미리보기 좌표계', () => {
     ).rejects.toMatchObject({ status: 404 });
     expect(resultWhere).not.toHaveBeenCalled();
     expect(storage.presignGet).not.toHaveBeenCalled();
+  });
+
+  describe('고객 원본 받기는 직접 올린 파일만 (S15P31D110-452)', () => {
+    // 말로 만들기 결과 · 시연 결과 · 작품 견적 복사본 · 작품 기부 견적용 복사본
+    const generated = [
+      'model-jobs/mjb_1/a1b2/result.stl',
+      'master-mode-result:model-jobs/mjb_1/a1b2/result.stl',
+      'exhibits/0123456789abcdef0123456789abcdef.stl',
+      'exhibit-estimate:exhibits/0123456789abcdef0123456789abcdef.obj',
+    ];
+
+    it.each(generated)(
+      '고객: %s의 원본은 403, 서명 주소를 만들지 않는다',
+      async (uploadKey) => {
+        const { service, storage } = setup({ uploadKey });
+        await expect(
+          service.downloadUrl({} as Request, 'fil_preview', {}),
+        ).rejects.toMatchObject({
+          status: 403,
+          code: 'FILE_DOWNLOAD_NOT_ALLOWED',
+        });
+        expect(storage.presignGet).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(['OPERATOR', 'ADMIN'])(
+      '%s는 그대로 원본을 받는다',
+      async (role) => {
+        const { service } = setup({ uploadKey: generated[0], role });
+        await expect(
+          service.downloadUrl({} as Request, 'fil_preview', {}),
+        ).resolves.toMatchObject({ source: 'ORIGINAL' });
+      },
+    );
+
+    it('뷰어용 PREVIEW는 막지 않는다', async () => {
+      const { service } = setup({ uploadKey: generated[0] });
+      await expect(
+        service.downloadUrl({} as Request, 'fil_preview', {
+          purpose: 'PREVIEW',
+        }),
+      ).resolves.toMatchObject({ upAxis: 'Z' });
+    });
   });
 });

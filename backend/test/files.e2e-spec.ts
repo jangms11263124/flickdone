@@ -1030,7 +1030,7 @@ describeIfDb('파일 업로드 API (e2e)', () => {
       await getFile(session, other).expect(200);
     });
 
-    it('원본: 5분짜리 URL, 형식별 Content-Type·원본 이름', async () => {
+    it('원본: 고객이 직접 올린 파일은 1시간짜리 URL, 형식별 Content-Type·원본 이름 (5차 QA 24번, S15P31D110-452)', async () => {
       const fileId = await completed(customer, { fileName: '브래킷.stl' });
       const before = Date.now();
       const body = downloadUrlResponseSchema.parse(
@@ -1040,12 +1040,16 @@ describeIfDb('파일 업로드 API (e2e)', () => {
       expect(body.source).toBe('ORIGINAL');
       expect(body.url).toContain(file.storageKey);
       expect(Date.parse(body.expiresAt)).toBeGreaterThanOrEqual(
-        before + 299_000,
+        before + 3_599_000,
       );
       expect(getCall()).toEqual({
         op: 'presignGet',
         key: file.storageKey,
-        options: { contentType: 'model/stl', fileName: '브래킷.stl' },
+        options: {
+          contentType: 'model/stl',
+          fileName: '브래킷.stl',
+          expiresInSeconds: 3600,
+        },
       });
     });
 
@@ -1069,7 +1073,11 @@ describeIfDb('파일 업로드 API (e2e)', () => {
       expect(getCall()).toEqual({
         op: 'presignGet',
         key: 'analyses/k/a/preview.stl',
-        options: { contentType: 'model/stl', fileName: 'part.stl' },
+        options: {
+          contentType: 'model/stl',
+          fileName: 'part.stl',
+          expiresInSeconds: 300,
+        },
       });
 
       // 이름을 비운 파일은 fileId로 이름을 만든다

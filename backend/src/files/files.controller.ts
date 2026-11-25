@@ -126,6 +126,7 @@ export class FilesController {
   })
   @ApiErrors({
     400: 'VALIDATION_FAILED (purpose)',
+    403: 'FORBIDDEN (X-Requested-With 없음) · FILE_DOWNLOAD_NOT_ALLOWED (고객이 직접 올리지 않은 파일(말로 만든 결과 · 작품 복사본)의 원본. PREVIEW는 허용)',
     409: 'FILE_NOT_READY (업로드 완료 전)',
     410: 'FILE_DELETED',
     503: 'STORAGE_UNAVAILABLE',
