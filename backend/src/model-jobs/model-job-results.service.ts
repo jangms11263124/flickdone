@@ -172,8 +172,9 @@ export class ModelJobResultsService {
   }
 
   /**
-   * GET /model-jobs/{jobId}/preview-url: 출력될 모습(preview.glb), AI가 이해한 모습(baked.glb), 그림(concept.png)의
-   * 5분짜리 서명 GET URL. 다 만든 작업만. 정밀 편집은 GPU 단계가 없어 뒤의 둘이 null이다
+   * GET /model-jobs/{jobId}/preview-url: 출력될 모습(preview.glb)과 그림(concept.png)의 5분짜리 서명 GET URL.
+   * 다 만든 작업만. 정밀 편집은 GPU 단계가 없어 그림이 null이다. 색 있는 모양(baked.glb)은 화면이 쓰지 않고
+   * 형상을 그대로 담고 있어 주지 않는다 (S15P31D110-452)
    */
   async previewUrls(
     request: Request,
