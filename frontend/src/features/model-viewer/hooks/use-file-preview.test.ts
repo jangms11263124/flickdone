@@ -185,6 +185,36 @@ it('불러오지 못한 미리보기는 창으로 돌아오면 다시 받는다'
   expect(view.result.current.model.url).not.toBeNull();
 });
 
+it('PREVIEW_UNAVAILABLE은 일반 실패와 따로 알리고, 창으로 돌아와도 · 기다려도 다시 받지 않다가 분석이 바뀌면 새로 받는다', async () => {
+  let missing = true;
+  const calls = fakeBackend({
+    [META]: () => json(200, previewFile),
+    [URL_REQUEST]: () =>
+      missing
+        ? apiError(409, 'PREVIEW_UNAVAILABLE')
+        : json(200, previewDownload('PREVIEW')),
+  });
+  const view = renderHook(
+    ({ revision }) => useFilePreview('fil_1', 'part.obj', revision),
+    { initialProps: { revision: 'done' } },
+  );
+  await tick();
+  expect(view.result.current.problem).toBe('noPreview');
+  expect(view.result.current.model.url).toBeNull();
+  act(() => {
+    globalThis.dispatchEvent(new Event('focus'));
+  });
+  await tick(60_000);
+  expect(countCalls(calls, URL_REQUEST)).toBe(1);
+  // 운영자가 다시 분석해 미리보기가 생기면 분석 결과(revision)가 바뀌어 새로 받는다
+  missing = false;
+  view.rerender({ revision: 'reanalyzed' });
+  await tick();
+  expect(countCalls(calls, URL_REQUEST)).toBe(2);
+  expect(view.result.current.problem).toBeNull();
+  expect(view.result.current.model.url).not.toBeNull();
+});
+
 it('주소를 미리 바꾸다 잠깐 실패해도 그려 둔 모델을 안내로 덮지 않는다', async () => {
   let fail = false;
   fakeBackend({

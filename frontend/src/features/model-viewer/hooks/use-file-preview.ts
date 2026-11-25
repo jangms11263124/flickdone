@@ -16,6 +16,11 @@ export type PreviewProblem =
   | 'inaccessible'
   | 'invalid'
   | 'unsupported'
+  /**
+   * 고객이 직접 올리지 않은 파일(말로 만든 결과 · 작품 복사본)에 화면용 미리보기가 없고 분석도 끝남(409 PREVIEW_UNAVAILABLE).
+   * 원본으로 넘어가지 않고 다시 받아도 같다. 분석이 다시 돌면 revision이 바뀌어 새로 받는다 (S15P31D110-454)
+   */
+  | 'noPreview'
   | 'unavailable';
 /** 만료 이만큼 전부터는 받은 주소를 낡은 것으로 보고 새로 받습니다. */
 const RENEW_BEFORE_MS = 30_000;
@@ -71,6 +76,7 @@ function problemOf(error: unknown): PreviewProblem {
     if (error.status === 410) return 'deleted';
     if ([401, 403, 404].includes(error.status)) return 'inaccessible';
     if (error.code === 'FILE_NOT_READY') return 'waiting';
+    if (error.code === 'PREVIEW_UNAVAILABLE') return 'noPreview';
   }
   return 'unavailable';
 }

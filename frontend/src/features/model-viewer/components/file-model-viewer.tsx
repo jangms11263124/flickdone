@@ -65,6 +65,7 @@ const PROBLEMS: Record<PreviewProblem, string> = {
   inaccessible: '이 파일을 볼 수 없어요. 접근 권한을 확인해주세요.',
   invalid: '파일을 읽지 못했어요. 다른 파일을 올려주세요.',
   unsupported: 'STL · OBJ 파일만 미리 볼 수 있어요.',
+  noPreview: '이 파일은 3D 미리보기 없이 진행해요.',
   unavailable: '미리보기를 불러오지 못했어요.',
 };
 /** 읽지 못한 파일의 까닭 (분석 실패 PARSE_ERROR: 파일이 깨졌거나 형식이 맞지 않음) */
@@ -220,6 +221,7 @@ function FilePreviewSession({
       {preview.problem ? (
         <PreviewMessage error={!waiting}>
           <Sentences text={PROBLEMS[preview.problem]} />
+          {/* 다시 받으면 달라질 수 있는 일반 실패에만 둔다. 미리보기가 없는 파일(noPreview)은 다시 눌러도 같다 */}
           {preview.problem === 'unavailable' && (
             <Button
               variant="secondary"

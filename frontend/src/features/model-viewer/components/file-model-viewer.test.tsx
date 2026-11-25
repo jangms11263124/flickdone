@@ -205,6 +205,25 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
     },
   );
 
+  it.each([
+    [409, 'PREVIEW_UNAVAILABLE', '이 파일은 3D 미리보기 없이 진행해요.', false],
+    [503, 'STORAGE_UNAVAILABLE', '미리보기를 불러오지 못했어요.', true],
+  ])(
+    '미리보기 주소 %i %s는 그 안내를 보이고, 다시 불러오기는 다시 받아 달라질 수 있을 때만 둔다',
+    async (status, code, message, retryable) => {
+      fakeBackend({
+        ...routes(),
+        [URL_REQUEST]: () => apiError(status, code),
+      });
+      render(<FileModelViewer {...props} />);
+      expect((await screen.findByRole('alert')).textContent).toContain(message);
+      expect(screen.queryByTestId('scene')).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: '다시 불러오기' }) !== null,
+      ).toBe(retryable);
+    },
+  );
+
   it('삭제 상태와 읽을 수 없는 파일은 저장소 URL을 받지 않는다', async () => {
     const calls = fakeBackend({
       ...routes(),
