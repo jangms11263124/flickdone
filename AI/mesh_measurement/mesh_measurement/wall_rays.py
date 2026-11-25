@@ -20,13 +20,24 @@ class HitFaceArrays:
     94 s local wall time in that check, and about 5 s after reading them once.
     The values are the same; only where they are read from changes (the same fix
     as feature_caps._MeshArrays, S15P31D110-240).
+
+    Kept apart from `_MeshArrays`: the cap helpers need vertices and faces, these
+    helpers need triangles. These are read-only views of trimesh's cached arrays
+    rather than copies (a 2,000,000-face mesh would copy about 190 MB), so a write
+    raises instead of silently changing the mesh's cache.
     """
 
     __slots__ = ("triangles", "face_normals")
 
     def __init__(self, mesh):
-        self.triangles = np.asarray(mesh.triangles)
-        self.face_normals = np.asarray(mesh.face_normals)
+        self.triangles = _read_only(mesh.triangles)
+        self.face_normals = _read_only(mesh.face_normals)
+
+
+def _read_only(values):
+    view = np.asarray(values).view()  # a new view, so the cache's own flag stays as is
+    view.flags.writeable = False
+    return view
 
 
 class WallRayScene:
