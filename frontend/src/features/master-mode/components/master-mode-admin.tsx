@@ -5,6 +5,16 @@ import { PageHeader } from '@/components/layout/page-header';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -12,6 +22,7 @@ import { putToStorage } from '@/features/files/api/files-api';
 import {
   completeDemoModel,
   DEMO_DELAY_RANGE,
+  DFM_CHECK_CHANGED,
   fetchDemoSettings,
   reanalyzeDemoModel,
   requestDemoModelUpload,
@@ -164,14 +175,21 @@ export function MasterModeAdmin() {
   const toggleDfm = (dfmCheckEnabled: boolean) =>
     run(
       'dfm',
-      async () => ({
-        settings: await updateDemoSettings({ dfmCheckEnabled }),
-        text: dfmCheckEnabled
-          ? 'DFM 검증을 켰어요. 새로 계산하는 견적부터 제작 검사 결과(통과 · 경고 · 실패)를 그대로 보여요.'
-          : 'DFM 검증을 껐어요. 새로 계산하는 견적은 제작 검사가 모두 통과로 보여요.',
-      }),
+      async () => {
+        const settings = await updateDemoSettings({ dfmCheckEnabled });
+        // 같은 탭 위쪽의 'DFM 검증 꺼짐' 배너가 바로 다시 읽게 한다
+        globalThis.dispatchEvent(new Event(DFM_CHECK_CHANGED));
+        return {
+          settings,
+          text: dfmCheckEnabled
+            ? 'DFM 검증을 켰어요. 새로 계산하는 견적부터 제작 검사 결과(통과 · 경고 · 실패)를 그대로 보여요.'
+            : 'DFM 검증을 껐어요. 새로 계산하는 견적은 제작 검사가 모두 통과로 보여요.',
+        };
+      },
       saveFailure,
     );
+  // 끄기는 모든 고객에 바로 적용되므로 한 번 묻는다. 켜기는 바로 한다
+  const [confirmDfmOff, setConfirmDfmOff] = useState(false);
 
   const reanalyze = () =>
     void run(
@@ -304,7 +322,9 @@ export function MasterModeAdmin() {
                     on={settings.dfmCheckEnabled}
                     busy={busy === 'dfm'}
                     disabled={busy !== null}
-                    onChange={(next) => void toggleDfm(next)}
+                    onChange={(next) =>
+                      next ? void toggleDfm(true) : setConfirmDfmOff(true)
+                    }
                   />
                 </div>
               </div>
@@ -445,6 +465,51 @@ export function MasterModeAdmin() {
           if (file) upload(file);
         }}
       />
+      <Dialog
+        open={confirmDfmOff}
+        onOpenChange={(next) => {
+          if (busy !== 'dfm') setConfirmDfmOff(next);
+        }}
+      >
+        <DialogContent size="confirm">
+          <DialogHeader showCloseButton={false}>
+            <DialogTitle>DFM 검증을 끌까요?</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            <DialogDescription asChild>
+              <ul className="grid list-disc gap-1 pl-5 text-label text-pretty">
+                <li>
+                  모든 고객의 새 견적에서 제작 검사 6개가 통과로 보이고, 경고 ·
+                  동의 · 제작 검사 실패 검토가 생기지 않아요.
+                </li>
+                <li>프린터보다 큰 품목도 운영자 확인 없이 견적이 나가요.</li>
+                <li>
+                  꺼져 있는 동안 백오피스 모든 화면 위에 알림이 보여요. 시연이
+                  끝나면 다시 켜 주세요.
+                </li>
+              </ul>
+            </DialogDescription>
+          </DialogBody>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="quiet" disabled={busy === 'dfm'}>
+                취소
+              </Button>
+            </DialogClose>
+            <Button
+              variant="quiet-danger"
+              loading={busy === 'dfm'}
+              loadingText="끄는 중"
+              onClick={async () => {
+                await toggleDfm(false);
+                setConfirmDfmOff(false);
+              }}
+            >
+              끄기
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

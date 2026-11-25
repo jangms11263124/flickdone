@@ -1315,6 +1315,22 @@ export interface paths {
     patch: operations['MasterModeAdminController_update'];
     trace?: never;
   };
+  '/api/v1/admin/master-mode/dfm-check': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['MasterModeAdminController_dfmCheck'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/master-mode/model-url': {
     parameters: {
       query?: never;
@@ -14825,6 +14841,67 @@ export interface operations {
       };
       /** @description MASTER_MODE_NOT_READY (details.blockers: 켤 수 없는 까닭) */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  MasterModeAdminController_dfmCheck: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 견적 DFM 검증 켜짐 여부와 마지막으로 바꾼 시각 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            dfmCheckEnabled: boolean;
+            /**
+             * Format: date-time
+             * @description 마스터 모드 설정을 마지막으로 바꾼 시각. 바꾼 적이 없으면 null
+             */
+            updatedAt: string | null;
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (관리자가 아닌 계정) */
+      403: {
         headers: {
           [name: string]: unknown;
         };

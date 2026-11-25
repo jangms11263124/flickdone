@@ -18,6 +18,16 @@ export function fetchDemoSettings(signal?: AbortSignal): Promise<DemoSettings> {
   return apiRequest('/admin/master-mode', { signal });
 }
 
+/** 견적 DFM 검증 상태 (운영자 · 관리자, 백오피스 배너용) */
+export type DfmCheckStatus = ApiResponse<'/admin/master-mode/dfm-check', 'get'>;
+
+export function fetchDfmCheck(signal?: AbortSignal): Promise<DfmCheckStatus> {
+  return apiRequest('/admin/master-mode/dfm-check', { signal });
+}
+
+/** 관리자가 DFM 검증을 바꾸면 같은 탭의 배너가 바로 다시 읽도록 알린다 */
+export const DFM_CHECK_CHANGED = 'flickdone:dfm-check-changed';
+
 /** 보낸 값만 바꾼다 */
 export function updateDemoSettings(
   body: DemoSettingsPatch,

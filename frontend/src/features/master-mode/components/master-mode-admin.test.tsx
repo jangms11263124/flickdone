@@ -7,7 +7,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DemoSettings } from '../api/master-mode-api';
+import { DFM_CHECK_CHANGED, type DemoSettings } from '../api/master-mode-api';
 import { MasterModeAdmin } from './master-mode-admin';
 
 const api = vi.hoisted(() => ({
@@ -124,15 +124,39 @@ describe('DFM 검증 스위치', () => {
     expect(dfm.getAttribute('aria-checked')).toBe('true');
     expect((dfm as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByText('검사 생략 중')).toBeNull();
+    const changed = vi.fn();
+    globalThis.addEventListener(DFM_CHECK_CHANGED, changed);
     fireEvent.click(dfm);
+    // 끄기는 한 번 묻는다
+    const dialog = await screen.findByRole('dialog', {
+      name: 'DFM 검증을 끌까요?',
+    });
+    expect(dialog.textContent).toContain('프린터보다 큰 품목도');
+    expect(api.updateDemoSettings).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '끄기' }));
     await waitFor(() => expect(dfm.getAttribute('aria-checked')).toBe('false'));
     // 마스터 모드 켜짐은 보내지 않는다
     expect(api.updateDemoSettings).toHaveBeenCalledWith({
       dfmCheckEnabled: false,
     });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(changed).toHaveBeenCalledTimes(1);
+    globalThis.removeEventListener(DFM_CHECK_CHANGED, changed);
     expect(screen.getByText('검사 생략 중')).toBeTruthy();
     expect(screen.getByText(/제작 검사 6개가 통과로 보이고/)).toBeTruthy();
     expect(screen.getByText(/DFM 검증을 껐어요/)).toBeTruthy();
+  });
+
+  it('끄기 확인 창에서 취소하면 아무것도 보내지 않는다', async () => {
+    api.fetchDemoSettings.mockResolvedValue(settings());
+    render(<MasterModeAdmin />);
+    const dfm = await screen.findByRole('switch', { name: 'DFM 검증' });
+    fireEvent.click(dfm);
+    await screen.findByRole('dialog', { name: 'DFM 검증을 끌까요?' });
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.updateDemoSettings).not.toHaveBeenCalled();
+    expect(dfm.getAttribute('aria-checked')).toBe('true');
   });
 
   it('꺼져 있으면 다시 켤 수 있다', async () => {
