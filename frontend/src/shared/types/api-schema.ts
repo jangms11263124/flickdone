@@ -15314,7 +15314,7 @@ export interface operations {
             audioUrl: string | null;
             /** @description 5분짜리 사진 주소. 사진을 아직 안 올렸으면 null */
             imageUrl: string | null;
-            /** @description 5분짜리 3D 화면용 미리보기 주소(mm, 2만 면 binary STL, 출력용 원본 아님). 모델이 없거나 저작권 확인(rightsConfirmedAt) 전이거나 작품 분석이 아직 미리보기를 만들지 않았으면 null (S15P31D110-452) */
+            /** @description 5분짜리 3D 화면용 미리보기 주소(mm, 10만 면 이하 binary STL, 출력용 원본 아님). 모델이 없거나 저작권 확인(rightsConfirmedAt) 전이거나 작품 분석이 아직 미리보기를 만들지 않았으면 null (S15P31D110-452) */
             modelUrl: string | null;
             /**
              * @description 지금은 늘 STL(화면용 미리보기). modelUrl이 null이면 null

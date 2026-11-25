@@ -4,6 +4,8 @@ import {
   analysisRequested,
   DISPLAY_PREVIEW_SETTINGS,
   DISPLAY_PREVIEW_SETTINGS_HASH,
+  EXHIBIT_DISPLAY_PREVIEW_SETTINGS,
+  EXHIBIT_DISPLAY_PREVIEW_SETTINGS_HASH,
   SETTINGS_HASH,
 } from './analysis-request';
 
@@ -37,8 +39,6 @@ describe('analysisRequested', () => {
     'model-jobs/mjb_1/a/result.stl',
     'master-mode-result:model-jobs/mjb_1/a/result.stl',
     'master-mode-source:master-mode/0123456789abcdef0123456789abcdef.stl',
-    'exhibits/0123456789abcdef0123456789abcdef.stl',
-    'exhibit-estimate:exhibits/0123456789abcdef0123456789abcdef.obj',
   ])(
     '고객이 올리지 않은 파일(%s)은 화면용 미리보기를 요구한다 (S15P31D110-452)',
     (uploadKey) => {
@@ -52,6 +52,28 @@ describe('analysisRequested', () => {
       });
       expect(request.settings).toBe(DISPLAY_PREVIEW_SETTINGS);
       expect(request.settingsHash).toBe(DISPLAY_PREVIEW_SETTINGS_HASH);
+    },
+  );
+
+  it.each([
+    'exhibits/0123456789abcdef0123456789abcdef.stl',
+    'exhibit-estimate:exhibits/0123456789abcdef0123456789abcdef.obj',
+  ])(
+    '작품 파일(%s)은 결을 남기려고 10만 면 화면용 미리보기를 요구한다',
+    (uploadKey) => {
+      const request = analysisRequested(
+        { id: 'job-1', analyzerVersion: '0.2.8' },
+        { id: 'file-1', storageKey: 'files/a.stl', unit: 'MM', uploadKey },
+      );
+      expect(request.settings).toEqual({
+        ...ANALYSIS_SETTINGS,
+        displayPreview: true,
+        displayPreviewFaces: 100_000,
+      });
+      expect(request.settingsHash).toBe(EXHIBIT_DISPLAY_PREVIEW_SETTINGS_HASH);
+      expect(EXHIBIT_DISPLAY_PREVIEW_SETTINGS_HASH).toBe(
+        sha256(EXHIBIT_DISPLAY_PREVIEW_SETTINGS),
+      );
     },
   );
 

@@ -192,7 +192,7 @@ describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
         .from(s.outboxEvents)
         .where(eq(s.outboxEvents.aggregateId, estimate!.currentAnalysisJobId!));
       expect(event?.payload).toMatchObject({
-        settings: { displayPreview: true },
+        settings: { displayPreview: true, displayPreviewFaces: 100_000 },
       });
       const display = `analyses/${estimate!.id}/preview-mm.stl`;
       await measured(harness, estimate!, { previewStorageKey: display });

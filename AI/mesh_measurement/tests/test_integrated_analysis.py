@@ -477,6 +477,27 @@ class IntegratedAnalysisTests(unittest.TestCase):
         # 요청이 없으면 10MiB 이하 원본은 지금처럼 미리보기를 만들지 않는다
         self.assertIsNone(self.run_mesh(mesh)["previewPath"])
 
+    def test_display_preview_faces_sets_the_preview_budget(self):
+        # 작품(촉각 부조)은 BE가 10만 면을 보낸다. 요청한 상한까지만 줄인다 (S15P31D110-452)
+        mesh = trimesh.creation.icosphere(subdivisions=4, radius=5)  # 5,120면
+        settings = SETTINGS | {"displayPreview": True, "displayPreviewFaces": 1000}
+        self.assertEqual(request_settings(settings).repair, True)
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            source = directory / "source.stl"
+            mesh.export(source)
+            result = analyze_file(
+                source,
+                "MM",
+                settings,
+                directory,
+                budget=AnalysisBudget(time.monotonic() + 120),
+            )
+            display, _ = load_geometry_file(directory / result["previewPath"], "MM")
+            display, _ = normalize_geometry_mm(display, "MM")
+            self.assertLessEqual(len(display.faces), 1000)
+            self.assertGreater(len(display.faces), 500)
+
     def test_decimated_preview_does_not_change_selected_mesh_or_measurements(self):
         mesh = trimesh.creation.torus(
             major_radius=5, minor_radius=1, major_sections=20, minor_sections=10
@@ -618,6 +639,12 @@ class IntegratedAnalysisTests(unittest.TestCase):
             # 화면용 미리보기 요청은 참일 때만 넣는다 (S15P31D110-452)
             SETTINGS | {"displayPreview": False},
             SETTINGS | {"displayPreview": 1},
+            # 면 수 상한은 displayPreview와 함께, 정한 범위의 정수만
+            SETTINGS | {"displayPreviewFaces": 100_000},
+            SETTINGS | {"displayPreview": True, "displayPreviewFaces": 999},
+            SETTINGS | {"displayPreview": True, "displayPreviewFaces": 200_001},
+            SETTINGS | {"displayPreview": True, "displayPreviewFaces": True},
+            SETTINGS | {"displayPreview": True, "displayPreviewFaces": 1500.0},
         ):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 request_settings(value)

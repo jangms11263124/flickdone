@@ -167,7 +167,7 @@ export class ExhibitsService {
       audioUrl: await this.sign(row, 'audio'),
       imageUrl: await this.sign(row, 'image'),
       // 저작권 확인 전·취소 뒤에는 주지 않는다 (MR !359 리뷰). 로그인 없이 번호만으로 부르므로 출력용 원본이 아니라
-      // 작품 분석이 만든 화면용 미리보기(2만 면 STL)만 준다. 아직 없으면 null (S15P31D110-452)
+      // 작품 분석이 만든 화면용 미리보기(10만 면 STL, 분석 요청 displayPreviewFaces)만 준다. 아직 없으면 null (S15P31D110-452)
       ...(row.rightsConfirmedAt && row.modelKey
         ? await this.publicModel(row, row.modelKey)
         : { modelUrl: null, modelFormat: null }),

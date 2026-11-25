@@ -487,7 +487,7 @@ PATCH /files/fil_8Kd2xQ0aZp
 - 미리보기 메시와 mm 출력용 파일은 float32 저장 정밀도를 지키려고 **바운딩 박스 중심을 원점으로 옮겨** 저장한다. 치수·형상은 같지만 좌표는 원본과 다르다(원본과 겹쳐 보이거나 위치를 비교하지 않는다). 지금 API는 측정 위치 좌표를 응답에 주지 않아 어긋나는 값은 없다.
 
 - **고객 원본 받기는 직접 올린 파일만** (S15P31D110-452): 고객(회원·비회원)이 `purpose` 없이(원본) 요청한 파일이 직접 올린 파일(`POST /files/upload-url`로 올린 파일, `upload_key`가 `uploads/`로 시작)이 아니면 `403 FILE_DOWNLOAD_NOT_ALLOWED`. 말로 만들기 결과(`POST /model-jobs/{jobId}/accept`, 시연 모드 결과 포함)·작품 견적 복사본(`POST /exhibits/{number}/quote`의 `exhibit-N` 파일)·작품 기부 견적용 복사본이 해당하며, 주문·결제 뒤에도 같다. 운영자·관리자는 막지 않고, MES는 이 API 대신 출력용 파일 API(`GET /orders/{orderNo}/items/{itemNo}/production-file`)를 쓴다. 판정 순서: `404` → `410` → `409` → `403`
-- **고객이 직접 올리지 않은 파일의 `purpose=PREVIEW`는 줄인 미리보기 메시만** (S15P31D110-452): 이런 파일은 분석 요청에 `displayPreview`를 넣어([12.1](#121-형상-분석--nestjs--pubsub--python-워커)) 크기와 상관없이 화면용 메시(2만 면 binary STL)를 만들고, 고객에게는 그것만 준다. 아직 없을 때 원본으로 넘어가지 않는다: 현재 분석이 `QUEUED`·`RUNNING`이면 `409 FILE_NOT_READY`(`details.reason: PREVIEW_PENDING`, 뷰어는 3초 뒤 다시 묻는다), 분석이 끝났는데 메시가 없으면(실패·이 변경 전 분석) `409 PREVIEW_UNAVAILABLE`(운영자가 다시 분석하면 생긴다). 운영자·관리자와 고객이 직접 올린 파일은 지금처럼 메시가 없으면 원본을 준다
+- **고객이 직접 올리지 않은 파일의 `purpose=PREVIEW`는 줄인 미리보기 메시만** (S15P31D110-452): 이런 파일은 분석 요청에 `displayPreview`를 넣어([12.1](#121-형상-분석--nestjs--pubsub--python-워커)) 크기와 상관없이 화면용 메시(binary STL, 2만 면 · 작품 복사본은 10만 면)를 만들고, 고객에게는 그것만 준다. 아직 없을 때 원본으로 넘어가지 않는다: 현재 분석이 `QUEUED`·`RUNNING`이면 `409 FILE_NOT_READY`(`details.reason: PREVIEW_PENDING`, 뷰어는 3초 뒤 다시 묻는다), 분석이 끝났는데 메시가 없으면(실패·이 변경 전 분석) `409 PREVIEW_UNAVAILABLE`(운영자가 다시 분석하면 생긴다). 운영자·관리자와 고객이 직접 올린 파일은 지금처럼 메시가 없으면 원본을 준다
 
 **에러**: `400 VALIDATION_FAILED` · `403 FILE_DOWNLOAD_NOT_ALLOWED` (고객이 직접 올리지 않은 파일의 원본, 위) · `409 FILE_NOT_READY` (업로드 완료 전, 또는 위 `PREVIEW_PENDING`) · `409 PREVIEW_UNAVAILABLE` (위) · `410 FILE_DELETED` (원본 삭제·거절된 파일) · `503 STORAGE_UNAVAILABLE`
 
@@ -1681,7 +1681,7 @@ POST /svc_8Kd2xQaP1z/revoke → 200
 }
 ```
 
-- **`settings.displayPreview`** (S15P31D110-452): 고객이 직접 올리지 않은 파일(`upload_key`가 `uploads/`가 아닌 말로 만든 결과·시연 원본·작품 복사본)만 `true`로 넣는다. 그 밖에는 키 자체가 없어 요청·`settingsHash`가 예전과 같다. `true`면 원본 크기와 상관없이 화면용 미리보기 메시(`PREVIEW_FACES` 2만 면)를 만들고, 없으면 `PREVIEW_ARTIFACT_REQUIRED`로 실패한다. 설정이 달라 `analysis_key`도 달라지므로 미리보기 없는 결과를 재사용하지 않는다. 값은 BE `analysisRequested`가 파일 행에서 정하고, 감시기 재발행은 저장된 payload를 그대로 쓴다.
+- **`settings.displayPreview`** (S15P31D110-452): 고객이 직접 올리지 않은 파일(`upload_key`가 `uploads/`가 아닌 말로 만든 결과·시연 원본·작품 복사본)만 `true`로 넣는다. 그 밖에는 키 자체가 없어 요청·`settingsHash`가 예전과 같다. `true`면 원본 크기와 상관없이 화면용 미리보기 메시(`PREVIEW_FACES` 2만 면)를 만들고, 없으면 `PREVIEW_ARTIFACT_REQUIRED`로 실패한다. 작품 견적 복사본·작품 기부 견적용 복사본(`upload_key`가 `exhibits/`·`exhibit-estimate:`)은 `displayPreviewFaces: 100000`도 넣어 10만 면으로 만든다(촉각 부조의 결을 남기려고, 2026-11-25 팀장 결정). `displayPreviewFaces`는 `displayPreview`와 함께만, 1,000~200,000 정수만 받는다. 설정이 달라 `analysis_key`도 달라지므로 미리보기 없는 결과를 재사용하지 않는다. 값은 BE `analysisRequested`가 파일 행에서 정하고, 감시기 재발행은 저장된 payload를 그대로 쓴다.
 - **배포 순서**: 워커(`AI/mesh_measurement`의 선택 키)를 먼저, BE를 나중에 배포한다. 옛 워커는 모르는 키를 `Unsupported analyzer settings`로 거절하고 분석 시도는 1번뿐이라 그 사이 요청은 실패로 끝난다(다시 분석으로 복구).
 - **이미 있는 파일**: 배포 전에 분석한 말로 만든 결과·작품 복사본·시연 원본에는 화면용 미리보기가 없어, 다시 분석하기 전까지 고객 뷰어는 `409 PREVIEW_UNAVAILABLE`, 공개 작품은 `modelUrl: null`이다. 배포 뒤 아래로 대상을 찾아 운영자 다시 분석(`POST /admin/files/{fileId}/reanalyze`, 시연 원본은 마스터 모드 화면의 다시 분석)을 부른다. 이미 끝난 말로 만들기 작업의 `preview.glb`는 다시 만들지 않는다(출력 형상 그대로 남음).
 
@@ -1702,7 +1702,7 @@ SELECT f.public_id, f.upload_key
 2. 점유 실패(이미 끝남, 다른 실행이 유효하게 점유 중, 재시도 대기 전, 한도·기한 초과)면 처리하지 않고 ACK
 3. 점유 문장이 **커밋된 뒤 ACK**한다 (Pub/Sub ACK 기한 연장에 기대지 않음). 분석은 DB 트랜잭션 밖 별도 프로세스로 실행하고, 점유가 유효하고 시도 기한 안일 때만 1분마다 `lease_until`을 연장한다. 연장이 0행이거나 시도 기한이 되면 분석 프로세스를 강제 종료하고 아무것도 쓰지 않는다. 시도 기한은 점유 결과의 남은 시간을 워커의 단조 시계로 잰다
 4. **불변 키**에서 파일을 읽으며 sha256 계산. 같은 `analysis_key`의 성공 결과가 있으면 측정 없이 연결, 없으면 측정. 측정 마감 시각은 min(시도 기한 − 업로드·저장 여유 60초, 시작 + 240초)이고(마감 + 30초에 강제 종료, `MODEL_TOO_COMPLEX`), 측정 함수를 부르기 직전에 잰 남은 초를 `remaining_seconds`로 넘긴다(그 인자를 선언한 함수만. 자식 프로세스 시작 시간이 빠짐). 이 값이 60초보다 적으면(자식을 띄우기 전과 측정 함수 호출 직전에 확인) 측정하지 않고 일시 오류 `ANALYSIS_TIME_EXHAUSTED`로 끝낸다 → 짧은 시간에 잰 미측정 결과가 성공으로 저장돼 같은 파일에 재사용되지 않게 (S15P31D110-221)
-5. 출력용 파일 저장: 입력 단위가 `INCH`이거나 수리했으면 **mm 기준 출력용 파일**, 원본이 10MiB를 넘거나 `settings.displayPreview`면 **간략화한 미리보기 메시**(2만 면 이하). 경로는 `analyses/{analysisKey}/{attemptId}/`(시도마다 다름)이고 결과 저장 때 그 키를 `outputStorageKey`·`previewStorageKey`로 기록. DB 커밋에 실패한 시도의 객체는 고아 객체 정리 대상
+5. 출력용 파일 저장: 입력 단위가 `INCH`이거나 수리했으면 **mm 기준 출력용 파일**, 원본이 10MiB를 넘거나 `settings.displayPreview`면 **간략화한 미리보기 메시**(2만 면 이하, `displayPreviewFaces`가 있으면 그 수 이하). 경로는 `analyses/{analysisKey}/{attemptId}/`(시도마다 다름)이고 결과 저장 때 그 키를 `outputStorageKey`·`previewStorageKey`로 기록. DB 커밋에 실패한 시도의 객체는 고아 객체 정리 대상
 6. **모든 쓰기는 짧은 한 트랜잭션**으로, 조건 `status = RUNNING AND attempt_id = 내 것 AND lease_until > 실제 시각 AND 실제 시각 < attempt_deadline_at`을 건다 (실제 시각 = `clock_timestamp()`). 갱신이 0행이면 트랜잭션 전체를 버린다
 
    | 결과 | 쓰는 내용 |
@@ -2281,7 +2281,7 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 
 로그인 없이 누구나 부른다. `number`는 1~9999 숫자(앞자리 0 허용: `007` = 7). `1e3`·`0x10`·소수·음수는 400.
 
-**응답 200**: `{ number, title, artist, description, audioUrl, imageUrl, modelUrl, modelFormat, orderable }`. `artist`는 작가이며 작자 미상이면 `null`. `audioUrl`은 5분짜리 재생 주소이며, 음성을 아직 안 올렸으면 `null`(설명 글만 보여주고 화면 낭독기가 읽게 한다). `imageUrl`·`modelUrl`도 5분짜리 주소이고 없으면 `null`. `modelUrl`은 저작권 확인(`rightsConfirmedAt`)이 있을 때만 주고, 확인 전·취소 뒤에는 `null`이다. 로그인 없이 번호만으로 부르므로 **출력용 원본이 아니라 작품 분석이 만든 화면용 미리보기 메시**(2만 면 binary STL)를 주고, 분석이 아직 없거나 메시가 없으면 `null`이다(S15P31D110-452). 작품 분석은 운영자가 모델을 올리거나 작품을 저장할 때 모델과 저작권 확인이 있으면 돈다(기본 조건이 없어도). `modelFormat`은 지금 늘 `STL`(`modelUrl`이 `null`이면 `null`)이며 단위는 mm다. 미리보기 메시는 바운딩 박스 중심을 원점으로 옮겨 저장한다. 주소가 만료된 뒤 다시 받으려면 이 API를 다시 부른다.
+**응답 200**: `{ number, title, artist, description, audioUrl, imageUrl, modelUrl, modelFormat, orderable }`. `artist`는 작가이며 작자 미상이면 `null`. `audioUrl`은 5분짜리 재생 주소이며, 음성을 아직 안 올렸으면 `null`(설명 글만 보여주고 화면 낭독기가 읽게 한다). `imageUrl`·`modelUrl`도 5분짜리 주소이고 없으면 `null`. `modelUrl`은 저작권 확인(`rightsConfirmedAt`)이 있을 때만 주고, 확인 전·취소 뒤에는 `null`이다. 로그인 없이 번호만으로 부르므로 **출력용 원본이 아니라 작품 분석이 만든 화면용 미리보기 메시**(10만 면 이하 binary STL, 약 5MB)를 주고, 분석이 아직 없거나 메시가 없으면 `null`이다(S15P31D110-452). 작품 분석은 운영자가 모델을 올리거나 작품을 저장할 때 모델과 저작권 확인이 있으면 돈다(기본 조건이 없어도). `modelFormat`은 지금 늘 `STL`(`modelUrl`이 `null`이면 `null`)이며 단위는 mm다. 미리보기 메시는 바운딩 박스 중심을 원점으로 옮겨 저장한다. 주소가 만료된 뒤 다시 받으려면 이 API를 다시 부른다.
 
 **에러**: `400 VALIDATION_FAILED` · `404 NOT_FOUND` (없는 번호와 숨긴 작품은 같은 응답) · `429 RATE_LIMITED` (목록과 같은 IP당 1분 600회. 전시장 관람객은 같은 IP를 나눠 쓴다) · `503 STORAGE_UNAVAILABLE`
 
