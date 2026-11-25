@@ -1,5 +1,8 @@
 import request from 'supertest';
-import { demoSettingsResponseSchema } from '../src/model-jobs/master-mode/master-mode-admin.schema';
+import {
+  demoSettingsResponseSchema,
+  dfmCheckStatusSchema,
+} from '../src/model-jobs/master-mode/master-mode-admin.schema';
 import { registerAndLogin } from './support/order-auth.fixture';
 import {
   createPricedHarness,
@@ -110,5 +113,32 @@ describe('관리자 마스터 모드의 DFM 검증 스위치 — 실제 HTTP·Po
       .send({ dfmCheckEnabled: false });
     expect(response.status).toBe(403);
     expect(response.body).toMatchObject({ error: { code: 'FORBIDDEN' } });
+  });
+
+  it('배너용 상태는 운영자 · 관리자가 읽고 고객은 읽을 수 없다', async () => {
+    const admin = await registerAndLogin(context, 'ADMIN');
+    const operator = await registerAndLogin(context, 'OPERATOR');
+    const customer = await registerAndLogin(context);
+    const read = (who: { authorization: string }) =>
+      request(context.app.getHttpServer())
+        .get('/api/v1/admin/master-mode/dfm-check')
+        .set('Authorization', who.authorization);
+
+    const on = await read(operator);
+    expect(on.status).toBe(200);
+    expect(dfmCheckStatusSchema.parse(on.body).dfmCheckEnabled).toBe(true);
+
+    await setDfm(admin, false);
+    try {
+      const off = dfmCheckStatusSchema.parse((await read(operator)).body);
+      expect(off.dfmCheckEnabled).toBe(false);
+      expect(off.updatedAt).not.toBeNull();
+      expect((await read(admin)).body).toMatchObject({
+        dfmCheckEnabled: false,
+      });
+    } finally {
+      await setDfm(admin, true);
+    }
+    expect((await read(customer)).status).toBe(403);
   });
 });

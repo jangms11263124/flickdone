@@ -91,3 +91,13 @@ export const demoSettingsResponseSchema = z.strictObject({
   updatedAt: z.iso.datetime().nullable(),
 });
 export type DemoSettingsResponse = z.infer<typeof demoSettingsResponseSchema>;
+
+/** 백오피스 배너용 DFM 검증 상태 (운영자 · 관리자) */
+export const dfmCheckStatusSchema = z.strictObject({
+  dfmCheckEnabled: z.boolean(),
+  updatedAt: z.iso
+    .datetime()
+    .nullable()
+    .describe('마스터 모드 설정을 마지막으로 바꾼 시각. 바꾼 적이 없으면 null'),
+});
+export type DfmCheckStatus = z.infer<typeof dfmCheckStatusSchema>;

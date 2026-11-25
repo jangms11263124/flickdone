@@ -31,6 +31,7 @@ import {
 import type {
   DemoSettingsPatch,
   DemoSettingsResponse,
+  DfmCheckStatus,
 } from './master-mode-admin.schema';
 import { MasterModeService } from './master-mode.service';
 import { parseStl, StlParseError, toGlb } from './stl-mesh';
@@ -51,6 +52,18 @@ export class MasterModeAdminService {
     private readonly storage: ObjectStorage,
     private readonly demo: MasterModeService,
   ) {}
+
+  /** 백오피스 배너용 DFM 검증 상태. 설정 행이 없으면 켜짐 */
+  async dfmCheck(): Promise<DfmCheckStatus> {
+    const settings = await this.demo.settings(this.db);
+    return {
+      dfmCheckEnabled: settings.dfmCheckEnabled,
+      updatedAt:
+        settings.updatedAt.getTime() === 0
+          ? null
+          : settings.updatedAt.toISOString(),
+    };
+  }
 
   async view(db: Db | Tx = this.db): Promise<DemoSettingsResponse> {
     const settings = await this.demo.settings(db);
