@@ -8,6 +8,7 @@ import {
   specCovered,
   specFileNames,
   specOptions,
+  parenContents,
   withoutParenGroups,
   specParseSummary,
   type SpecParsePolicy,
@@ -264,6 +265,34 @@ describe('글에서 파일 이름 뽑기 (구분 문자로 자른 뒤 낱말마�
   });
 
   it.each([
+    ['터프(Tough)', ['Tough']],
+    ['a(b)(c)', ['b', 'c']],
+    ['()(x)', ['x']],
+    ['(()x)', ['(']],
+    ['a((b)c)', ['(b']],
+    ['x(y', []],
+    ['', []],
+  ])('괄호 안 글 %j → %j (괄호 정규식 matchAll과 같은 결과)', (text, want) => {
+    expect(parenContents(text)).toEqual(want);
+  });
+
+  it('닫는 괄호 없는 "("가 10만 개여도 괄호 안 글 찾기는 바로 끝난다', () => {
+    const started = performance.now();
+    expect(parenContents('('.repeat(100_000))).toEqual([]);
+    expect(parenContents('()'.repeat(50_000))).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+
+  it('수량 뒤 공백이 길고 다른 글이 붙으면 바로 끝나고 읽지 않는다', () => {
+    const started = performance.now();
+    const result = parse([`수량: 5${' '.repeat(1_980)}x`]);
+    expect(performance.now() - started).toBeLessThan(100);
+    expect(result.rows).toEqual([]);
+    expect(parse(['수량: 5 개 (예비 포함)']).rows[0]?.quantity?.value).toBe(5);
+    expect(parse(['수량: 1,000 pcs']).rows[0]?.quantity?.value).toBe(1000);
+  });
+
+  it.each([
     ['11.27', '2026-11-27'],
     ['11.27일', '2026-11-27'],
     ['11.27 일 까지', '2026-11-27'],
@@ -286,7 +315,7 @@ describe('글에서 파일 이름 뽑기 (구분 문자로 자른 뒤 낱말마�
   // 짝 없는 CR, U+2028(줄 구분), U+2029(문단 구분). 정규식의 '.'이 넘지 못하는 줄 끝 글자다
   const LINE_ENDS = [0x0d, 0x2028, 0x2029].map((code) => [
     code.toString(16),
-    String.fromCharCode(code),
+    String.fromCodePoint(code),
   ]);
 
   it.each(LINE_ENDS)(

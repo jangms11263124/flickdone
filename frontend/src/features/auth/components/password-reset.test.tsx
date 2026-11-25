@@ -1,13 +1,8 @@
 // @vitest-environment jsdom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiError, fakeBackend } from '@/lib/api/test-backend';
+import { openedBy, resetLinkTokenTest, visit } from './link-token.fixtures';
 import { fillNewPassword } from './new-password-form.fixtures';
 import { PasswordReset } from './password-reset';
 
@@ -20,31 +15,14 @@ vi.mock('next/navigation', () => ({
 
 const KEPT = 'flickdone:link-token:password-reset';
 
-/** 메일 링크 · 주소창으로 이 주소를 연다 */
-function visit(path: string) {
-  globalThis.history.replaceState(null, '', path);
-}
-
-/** 이 문서를 연 방식과 그때 주소(브라우저의 navigation 항목). 주지 않으면 시험 환경 그대로(항목 없음 → 새로고침 아님) */
-function openedBy(type: 'reload' | 'navigate', path: string) {
-  vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
-    { type, name: new URL(path, globalThis.location.href).href },
-  ] as unknown as PerformanceEntryList);
-}
-
 const changeHeading = () =>
   screen.queryByRole('heading', { name: '새 비밀번호를 정해주세요' });
 const requestHeading = () =>
   screen.queryByRole('heading', { name: '비밀번호 찾기' });
 
 afterEach(async () => {
-  cleanup();
-  // 화면을 떠나며 예약한 잊기(다음 차례)가 돌아, 다음 시험이 이 문서에서 받은 token을 물려받지 않게
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  vi.restoreAllMocks();
+  await resetLinkTokenTest();
   vi.unstubAllGlobals();
-  sessionStorage.clear();
-  visit('/');
 });
 
 describe('PasswordReset', () => {

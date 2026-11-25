@@ -207,15 +207,15 @@ function aliasList(policy: SpecParsePolicy): Alias[] {
       material.code,
       material.name,
       // '터프(Tough)'처럼 괄호 안에 다른 이름을 둔 경우
-      ...[...material.name.matchAll(/\(([^)]+)\)/g)].map((m) => m[1]!),
-      material.name.replace(/\([^)]*\)/g, ''),
+      ...parenContents(material.name),
+      withoutParenGroups(material.name),
       ...(aliases.materials[material.code] ?? []),
     ]);
   for (const finish of policy.finishes)
     add('finish', finish.code, [
       finish.code,
       finish.name,
-      finish.name.replace(/\([^)]*\)/g, ''),
+      withoutParenGroups(finish.name),
       ...(aliases.finishes[finish.code] ?? []),
     ]);
   return list.sort((a, b) => compact(b.word).length - compact(a.word).length);
@@ -335,7 +335,10 @@ function readFinishes(raw: string, list: Alias[]) {
  */
 function readQuantity(raw: string) {
   const match =
-    /^\s*(\d{1,3}(?:,\d{3})+|\d+)\s*(?:개|ea|pcs)?\s*(?:$|[(/,])/i.exec(raw);
+    // 단위 앞뒤 공백을 한 \s*씩만 둔다. '\s*(단위)?\s*'처럼 이어 쓰면 공백이 길 때 제곱 시간이 걸린다
+    /^\s*(\d{1,3}(?:,\d{3})+|\d+)\s*(?:(?:개|ea|pcs)\s*)?(?:$|[(/,])/i.exec(
+      raw,
+    );
   if (!match) return { reason: 'UNKNOWN' as const };
   const value = Number(match[1]!.replaceAll(',', ''));
   return Number.isInteger(value) && value >= 1 && value <= 10000
@@ -362,6 +365,22 @@ export function withoutParenGroups(text: string): string {
     at = close + 1;
   }
   return out + text.slice(at);
+}
+
+/**
+ * 괄호 묶음 안의 글(빈 묶음은 뺀다). [...text.matchAll(/\(([^)]+)\)/g)].map((m) => m[1])과
+ * 같은 결과를 한 번 훑어 만든다. withoutParenGroups와 같은 이유로 정규식을 쓰지 않는다
+ */
+export function parenContents(text: string): string[] {
+  const out: string[] = [];
+  for (let open = text.indexOf('('); open >= 0;) {
+    const close = text.indexOf(')', open + 1);
+    if (close < 0) break;
+    // '()'는 정규식처럼 건너뛰고 그다음 '('부터 다시 찾는다
+    if (close > open + 1) out.push(text.slice(open + 1, close));
+    open = text.indexOf('(', close > open + 1 ? close + 1 : open + 1);
+  }
+  return out;
 }
 
 /**

@@ -94,7 +94,7 @@ class PipelineTests(unittest.TestCase):
         )
         # RENDERING_SOURCE is Blender, not the worker's GPU
         self.assertNotIn("peak_gib", record["stages"][0])
-        self.assertEqual(
+        self.assertEqual(  # NOSONAR(S5906) mmPerUnit은 source.py가 round(..., 6)로 정한 결정적 계약값이라 정확히 같아야 한다(근사 비교는 반올림 누락을 못 잡음)
             record["gpuOutput"]["mmPerUnit"],
             round(40 / GpuSettings().normalised_longest, 6),
         )
@@ -201,7 +201,7 @@ class PipelineTests(unittest.TestCase):
         source = box_stl(self.dir / "inch.stl", extents=(2.0, 1.0, 0.5))
         record = self.edit(source, unit="INCH")
         self.assertEqual(record["source"]["longestMm"], 50.8)
-        self.assertEqual(
+        self.assertEqual(  # NOSONAR(S5906) mmPerUnit은 source.py가 round(..., 6)로 정한 결정적 계약값이라 정확히 같아야 한다(근사 비교는 반올림 누락을 못 잡음)
             record["gpuOutput"]["mmPerUnit"],
             round(50.8 / GpuSettings().normalised_longest, 6),
         )

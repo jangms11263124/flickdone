@@ -7,8 +7,10 @@ from nl3d_cpu.stage import StageRequest, run_stage
 ANALYZER_VERSION = STAGE_VERSION
 
 
-def analyze(source, unit, settings, directory, *, remaining_seconds=None):
+def analyze(source, unit, settings, directory):
     # 외부 문자열을 실행하지 않는다. 검증된 계획을 순수 CPU 함수에 넘긴다.
+    # 남은 시간(remaining_seconds)은 받지 않는다. 실행기는 이 인자를 선언한 분석기에만 넘기고,
+    # 마감이 지났는지는 부르기 전에 실행기가 따로 확인한다(analysis_worker/child.py)
     request = StageRequest(
         source_path=source,
         source_kind=settings["sourceKind"],

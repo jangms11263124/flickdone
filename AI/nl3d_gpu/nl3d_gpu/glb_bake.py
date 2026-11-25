@@ -17,13 +17,37 @@ into prepare / rasterize / sample / assemble steps that can record their GPU tim
 
 Bundle 22: `fill="nearest"` fills texels outside the UV charts with the nearest covered texel
 (one distance transform shared by all maps) instead of OpenCV inpainting each map.
+
+11/25(Sonar S107): 상류 to_glb가 낱개 인자로 받던 굽기 설정(decimation_target·texture_size·
+remesh·remesh_band·remesh_project·fill·face_cap·mesh_cluster_*)을 `BakeOptions` 하나로 묶었다.
+기본값과 굽기 단계·계산은 그대로다. 호출부는 저장소 안 bake.bake() 하나뿐이다.
 """
 
+from dataclasses import dataclass
 import time
-from typing import Dict, Union
+from typing import Dict, Optional, Union
 
 import numpy as np
 import torch
+
+
+@dataclass(frozen=True)
+class BakeOptions:
+    """굽기 설정 묶음. 기본값은 o_voxel.postprocess.to_glb(TRELLIS.2 @ 75fbf018)의 기본값과 같다.
+
+    fill·face_cap은 이 모듈에서 더한 설정이다(sample_maps, bake.remesh_side 참고)."""
+
+    decimation_target: int = 1000000
+    texture_size: int = 2048
+    remesh: bool = True
+    remesh_band: float = 1
+    remesh_project: float = 0
+    fill: str = "inpaint"
+    face_cap: Optional[int] = None
+    mesh_cluster_threshold_cone_half_angle_rad: float = np.radians(90.0)
+    mesh_cluster_refine_iterations: int = 0
+    mesh_cluster_global_iterations: int = 1
+    mesh_cluster_smooth_strength: float = 1
 
 
 def _lap(timings, name, clock):
@@ -227,26 +251,24 @@ def prepare_uv_mesh(
     faces: torch.Tensor,
     aabb,
     voxel_size: Union[float, list, tuple, np.ndarray, torch.Tensor],
-    decimation_target: int = 1000000,
-    remesh: bool = True,
-    remesh_band: float = 1,
-    remesh_project: float = 0,
-    mesh_cluster_threshold_cone_half_angle_rad=np.radians(90.0),
-    mesh_cluster_refine_iterations=0,
-    mesh_cluster_global_iterations=1,
-    mesh_cluster_smooth_strength=1,
+    options: BakeOptions = BakeOptions(),
     timings=None,
-    face_cap=None,
     info=None,
 ):
     """Cleanup, remesh/simplify and UV unwrap, unchanged from TRELLIS.2. Returns what baking needs.
 
-    A decoder mesh over `face_cap` faces is remeshed on a coarser grid (bake.remesh_side);
+    A decoder mesh over `options.face_cap` faces is remeshed on a coarser grid (bake.remesh_side);
     `info` (dict) receives the decoder grid side, the remesh grid side, the remeshed faces and
-    any bake.remesh_warnings codes, which are also printed before the simplify."""
+    any bake.remesh_warnings codes, which are also printed before the simplify.
+    설정값(decimation_target·remesh·remesh_band·remesh_project·face_cap·mesh_cluster_*)은
+    `options`(BakeOptions, 바꿀 수 없는 값이라 기본 인자로 둔다)에서 읽는다."""
     from .bake import remesh_side, remesh_warnings
 
     import cumesh
+
+    decimation_target, remesh = options.decimation_target, options.remesh
+    remesh_band, remesh_project = options.remesh_band, options.remesh_project
+    face_cap = options.face_cap
 
     clock = _lap(None, "", time.perf_counter())
     aabb = torch.tensor(np.asarray(aabb), dtype=torch.float32, device="cuda")
@@ -325,10 +347,10 @@ def prepare_uv_mesh(
 
     out_vertices, out_faces, out_uvs, out_vmaps = mesh.uv_unwrap(
         compute_charts_kwargs={
-            "threshold_cone_half_angle_rad": mesh_cluster_threshold_cone_half_angle_rad,
-            "refine_iterations": mesh_cluster_refine_iterations,
-            "global_iterations": mesh_cluster_global_iterations,
-            "smooth_strength": mesh_cluster_smooth_strength,
+            "threshold_cone_half_angle_rad": options.mesh_cluster_threshold_cone_half_angle_rad,
+            "refine_iterations": options.mesh_cluster_refine_iterations,
+            "global_iterations": options.mesh_cluster_global_iterations,
+            "smooth_strength": options.mesh_cluster_smooth_strength,
         },
         return_vmaps=True,
     )
@@ -485,37 +507,27 @@ def to_glb(
     attr_layout: Dict[str, slice],
     aabb,
     voxel_size: Union[float, list, tuple, np.ndarray, torch.Tensor],
-    decimation_target: int = 1000000,
-    texture_size: int = 2048,
-    remesh: bool = True,
-    remesh_band: float = 1,
-    remesh_project: float = 0,
+    options: BakeOptions = BakeOptions(),
     timings=None,
     raster_stats=None,
-    fill="inpaint",
-    face_cap=None,
     info=None,
-    **cluster_kwargs,
 ):
-    """Same arguments and output as o_voxel.postprocess.to_glb for the remesh/simplify paths.
+    """Same output as o_voxel.postprocess.to_glb for the remesh/simplify paths.
 
+    상류의 낱개 설정 인자는 `options`(BakeOptions, 기본값 같음)로 받는다.
     `timings` (dict) receives seconds per step; `raster_stats` (dict) receives candidate counts;
-    `fill` chooses how texels outside the UV charts are filled (see sample_maps);
-    `face_cap` and `info` are passed to prepare_uv_mesh.
+    `options.fill` chooses how texels outside the UV charts are filled (see sample_maps);
+    `options` and `info` are passed to prepare_uv_mesh.
     """
+    texture_size = options.texture_size
     prepared = prepare_uv_mesh(
         vertices,
         faces,
         aabb,
         voxel_size,
-        decimation_target,
-        remesh,
-        remesh_band,
-        remesh_project,
+        options,
         timings=timings,
-        face_cap=face_cap,
         info=info,
-        **cluster_kwargs,
     )
     clock = _lap(None, "", time.perf_counter())
     face_id, weights = rasterize_uv(
@@ -539,6 +551,6 @@ def to_glb(
         mask,
         positions,
         timings=timings,
-        fill=fill,
+        fill=options.fill,
     )
     return assemble(prepared, maps, timings=timings)

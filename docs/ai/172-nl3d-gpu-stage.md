@@ -26,7 +26,7 @@
 | 노트북 첫 셀에서 GPU 1번 지정 | `CUDA_VISIBLE_DEVICES`가 없으면 실행하지 않음(`chosen_gpus`) | 공유 서버에서 다른 사람이 쓰는 GPU를 건드리지 않게 한다. 사이드카·Blender도 같은 값을 물려받는다 |
 | `Image.open` 파일을 열어 둔 채 사용 | 읽고 바로 닫는다 | 작업 폴더를 지우거나 다시 쓸 때 걸리지 않게 |
 
-굽기(`glb_bake.py`)와 Blender 렌더(`blender_render.py`)는 코드를 바꾸지 않고 서식만 맞췄다.
+굽기(`glb_bake.py`)는 11/25 Sonar 정리(S107)에서 설정 인자를 `BakeOptions`로 묶었고 계산은 그대로다. Blender 렌더(`blender_render.py`)는 코드를 바꾸지 않고 서식만 맞췄다.
 
 ## 계약과의 대응
 

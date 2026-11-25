@@ -51,7 +51,7 @@ def remesh_warnings(grid, side, remeshed_faces):
 
 def bake(mesh, folder, settings):
     """Write folder/baked.glb (and raw.glb when settings.export_raw). Returns timing fields."""
-    from .glb_bake import to_glb
+    from .glb_bake import BakeOptions, to_glb
 
     if settings.export_raw:
         import trimesh
@@ -71,15 +71,17 @@ def bake(mesh, folder, settings):
         attr_layout=mesh.layout,
         voxel_size=mesh.voxel_size,
         aabb=AABB,
-        decimation_target=settings.decimation_target,
-        texture_size=settings.texture_size,
-        remesh=True,
-        remesh_band=1,
-        remesh_project=0,
+        options=BakeOptions(
+            decimation_target=settings.decimation_target,
+            texture_size=settings.texture_size,
+            remesh=True,
+            remesh_band=1,
+            remesh_project=0,
+            fill=settings.fill,
+            face_cap=settings.bake_face_cap,
+        ),
         timings=timings,
         raster_stats=raster,
-        fill=settings.fill,
-        face_cap=settings.bake_face_cap,
         info=remesh,
     )
     clock = time.perf_counter()
