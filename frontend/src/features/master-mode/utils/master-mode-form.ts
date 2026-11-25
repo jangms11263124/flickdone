@@ -50,7 +50,7 @@ export const BLOCKER_TEXT: Record<DemoBlocker, string> = {
   NO_MODEL: '시연 모델을 올려주세요.',
   ANALYZING: '모델을 분석하고 있어요. 끝나면 켤 수 있어요.',
   ANALYSIS_OUTDATED:
-    "분석기 버전이 바뀌어 모델을 다시 분석해야 해요. '다시 분석'을 눌러주세요.",
+    "분석기 버전이 바뀌었거나 화면용 미리보기가 없는 옛 분석이에요. '다시 분석'을 눌러주세요.",
   ANALYSIS_FAILED:
     '모델 분석 결과를 쓸 수 없어요. 다시 분석하거나 다른 모델을 올려주세요.',
   NO_NAME: '보일 이름을 저장해주세요.',

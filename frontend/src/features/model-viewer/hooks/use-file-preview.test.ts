@@ -74,6 +74,31 @@ it('업로드 중과 FILE_NOT_READY는 3초마다 확인하고 준비되면 멈�
   expect(countCalls(calls, URL_REQUEST)).toBe(2);
 });
 
+it('PREVIEW_PENDING은 3초마다 다시 묻고, 분석이 끝났는데 미리보기가 없으면(PREVIEW_UNAVAILABLE) 멈춘다', async () => {
+  let urlCount = 0;
+  const calls = fakeBackend({
+    [META]: () => json(200, previewFile),
+    [URL_REQUEST]: () =>
+      ++urlCount === 1
+        ? apiError(409, 'FILE_NOT_READY', { reason: 'PREVIEW_PENDING' })
+        : apiError(409, 'PREVIEW_UNAVAILABLE'),
+  });
+  const view = renderHook(() => useFilePreview('fil_1', 'part.obj', 'done'));
+  await tick();
+  expect(view.result.current.problem).toBe('waiting');
+  await tick(3000);
+  expect(view.result.current.problem).toBe('previewMissing');
+  expect(view.result.current.model.url).toBeNull();
+  expect(countCalls(calls, URL_REQUEST)).toBe(2);
+  // 다시 받아도 같아 3초 확인도, 창으로 돌아올 때 다시 받기도 하지 않는다
+  await tick(60_000);
+  act(() => {
+    globalThis.dispatchEvent(new Event('focus'));
+  });
+  await tick();
+  expect(countCalls(calls, URL_REQUEST)).toBe(2);
+});
+
 it('과거 파일의 늦은 응답은 현재 모델을 덮거나 서명 URL 요청을 이어가지 않는다', async () => {
   let resolveOld!: (value: Response) => void;
   const old = new Promise<Response>((resolve) => {

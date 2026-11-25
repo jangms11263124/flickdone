@@ -205,6 +205,20 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
     },
   );
 
+  it('화면용 미리보기가 없으면(PREVIEW_UNAVAILABLE) 다시 불러오기 없이 안내만 둔다', async () => {
+    const calls = fakeBackend({
+      ...routes(),
+      [URL_REQUEST]: () => apiError(409, 'PREVIEW_UNAVAILABLE'),
+    });
+    render(<FileModelViewer {...props} />);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('화면용 미리보기가 아직 없어요.');
+    expect(alert.textContent).toContain('운영자가 확인하면 볼 수 있어요.');
+    expect(screen.queryByRole('button', { name: '다시 불러오기' })).toBeNull();
+    expect(screen.queryByTestId('scene')).toBeNull();
+    expect(countCalls(calls, URL_REQUEST)).toBe(1);
+  });
+
   it('삭제 상태와 읽을 수 없는 파일은 저장소 URL을 받지 않는다', async () => {
     const calls = fakeBackend({
       ...routes(),

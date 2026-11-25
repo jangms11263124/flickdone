@@ -65,6 +65,9 @@ const PROBLEMS: Record<PreviewProblem, string> = {
   inaccessible: '이 파일을 볼 수 없어요. 접근 권한을 확인해주세요.',
   invalid: '파일을 읽지 못했어요. 다른 파일을 올려주세요.',
   unsupported: 'STL · OBJ 파일만 미리 볼 수 있어요.',
+  // 다시 불러와도 같아 버튼을 두지 않는다. 운영자가 다시 분석하면 생긴다 (S15P31D110-452)
+  previewMissing:
+    '화면용 미리보기가 아직 없어요. 운영자가 확인하면 볼 수 있어요.',
   unavailable: '미리보기를 불러오지 못했어요.',
 };
 /** 읽지 못한 파일의 까닭 (분석 실패 PARSE_ERROR: 파일이 깨졌거나 형식이 맞지 않음) */
