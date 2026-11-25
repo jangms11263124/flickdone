@@ -19,6 +19,26 @@ export function customerMayDownload(
   return file.uploadKey.startsWith(CUSTOMER_UPLOAD_PREFIX);
 }
 
+/**
+ * 고객이 직접 올리지 않은 파일의 화면용 미리보기 메시(분석 displayPreview)가 아직 없고 분석이 도는 중.
+ * 뷰어는 FILE_NOT_READY를 받으면 잠시 뒤 다시 묻는다 (S15P31D110-452)
+ */
+export const previewPending = () =>
+  new ApiError(
+    HttpStatus.CONFLICT,
+    'FILE_NOT_READY',
+    '화면용 미리보기를 만드는 중입니다',
+    { reason: 'PREVIEW_PENDING' },
+  );
+
+/** 분석이 끝났는데(실패 · 옛 분석) 화면용 미리보기 메시가 없다. 원본으로 넘어가지 않는다. 운영자가 다시 분석하면 생긴다 */
+export const previewUnavailable = () =>
+  new ApiError(
+    HttpStatus.CONFLICT,
+    'PREVIEW_UNAVAILABLE',
+    '화면용 미리보기가 없습니다',
+  );
+
 /** 고객이 직접 올리지 않은 모델(말로 만든 결과 · 작품 복사본)의 원본을 받으려 할 때 */
 export const fileDownloadNotAllowed = () =>
   new ApiError(

@@ -382,6 +382,20 @@ class ServiceTests(unittest.TestCase):
             self.repository.fail.call_args.args[1], "PREVIEW_ARTIFACT_REQUIRED"
         )
 
+    def test_display_preview_request_requires_preview_for_small_files(self):
+        # 말로 만든 결과 · 작품 복사본은 크기와 상관없이 화면용 미리보기가 있어야 한다 (S15P31D110-452)
+        request = self.claim.request
+        self.repository.claim.return_value = replace(
+            self.claim,
+            request=replace(
+                request, settings={**request.settings, "displayPreview": True}
+            ),
+        )
+        self.assertEqual(self.worker.handle(message()), "QUEUED")
+        self.assertEqual(
+            self.repository.fail.call_args.args[1], "PREVIEW_ARTIFACT_REQUIRED"
+        )
+
     def test_artifacts_are_namespaced_by_attempt_and_do_not_trust_plugin_keys(self):
         def execute(_, source, claim, directory, lease, deadline, **__):
             (directory / "output.stl").write_bytes(b"output")

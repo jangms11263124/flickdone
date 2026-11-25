@@ -48,6 +48,10 @@ import {
   type DemoMesh,
   type DemoSnapshot,
 } from './master-mode';
+import { parseStl, toGlb } from './stl-mesh';
+
+/** 분석 화면용 미리보기 STL 읽기 상한. 2만 면 binary STL은 약 1MB */
+const DISPLAY_STL_MAX_BYTES = 8 * 1024 * 1024;
 
 type Settings = typeof masterModeSettings.$inferSelect;
 type ModelJob = typeof modelJobs.$inferSelect;
@@ -181,6 +185,15 @@ export class MasterModeService extends PeriodicService {
         blocker = 'ANALYZING';
       else if (await this.outdated(db, source)) blocker = 'ANALYSIS_OUTDATED';
       blockers.push(blocker);
+      return { blockers, analysisStatus };
+    }
+    // 결과 화면의 preview.glb는 이 분석의 화면용 미리보기(2만 면)로 만든다. 그 전 분석이면 다시 분석하게 한다 (S15P31D110-452)
+    if (!evaluated.candidate.analysis.previewStorageKey) {
+      blockers.push(
+        analysisStatus === 'QUEUED' || analysisStatus === 'RUNNING'
+          ? 'ANALYZING'
+          : 'ANALYSIS_OUTDATED',
+      );
       return { blockers, analysisStatus };
     }
     if (blockers.length) return { blockers, analysisStatus };
@@ -407,9 +420,19 @@ export class MasterModeService extends PeriodicService {
     const source = await this.sourceFile(this.db, snapshot.sourceFileId);
     const { mesh } = snapshot;
     const evaluated = source ? await this.evaluate(this.db, source) : null;
-    if (!source?.storageKey || !source.sha256 || !evaluated)
+    const display = evaluated?.candidate.analysis.previewStorageKey;
+    if (!source?.storageKey || !source.sha256 || !evaluated || !display)
       throw new Error('시연 모델 또는 형상 분석을 찾을 수 없습니다');
     const prefix = `model-jobs/${job.publicId}/${job.attemptId}`;
+    // preview.glb는 고객 브라우저로 가므로 관리자 원본(snapshot.previewKey) 대신 분석이 만든 화면용 미리보기(2만 면 STL)를
+    // GLB로 바꿔 둔다. 실제 CPU 단계의 preview.glb와 같은 면 수 기준 (S15P31D110-452)
+    const displayStl = await this.storage.read(display, DISPLAY_STL_MAX_BYTES);
+    if (!displayStl) throw new Error('시연 화면용 미리보기 없음');
+    await this.storage.write(
+      `${prefix}/preview.glb`,
+      toGlb(parseStl(displayStl)),
+      'model/gltf-binary',
+    );
     const files = [
       {
         name: 'result.stl',
@@ -422,14 +445,14 @@ export class MasterModeService extends PeriodicService {
         name: 'preview.glb',
         role: 'PREVIEW',
         contentType: 'model/gltf-binary',
-        from: snapshot.previewKey,
+        from: null,
         sha256: null,
       },
     ];
     const stored = [];
     for (const file of files) {
       const key = `${prefix}/${file.name}`;
-      if (!(await this.storage.copy(file.from, key)))
+      if (file.from && !(await this.storage.copy(file.from, key)))
         throw new Error(`시연 파일 없음: ${file.name}`);
       const head = await this.storage.head(key);
       if (!head) throw new Error(`시연 파일 복사 확인 실패: ${file.name}`);

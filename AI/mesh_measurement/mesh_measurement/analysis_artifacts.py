@@ -10,6 +10,8 @@ from .measurement import Limits, MeasurementError
 from .output_files import write_output
 
 PREVIEW_REQUIRED_BYTES = 10 * 1024 * 1024
+# 화면용 미리보기 면 수 상한. 10MiB 초과 원본과, 고객에게 원본을 주지 않는 파일(말로 만든 결과 · 작품 복사본,
+# 분석 요청 displayPreview)에 쓴다. 말로 만들기 CPU 단계의 preview.glb도 같은 값으로 줄인다 (S15P31D110-452)
 PREVIEW_FACES = 20_000
 
 
@@ -31,7 +33,42 @@ def _write(mesh, path, budget):
     return info
 
 
-def create_artifacts(mesh, inspection, metadata, directory, budget):
+def display_mesh(mesh, budget=None):
+    """화면 전용 메시: 면이 PREVIEW_FACES보다 많으면 open3d quadric으로 줄인다. 측정 · 출력에는 쓰지 않는다.
+
+    자기 교차 등은 화면용이라 상관없다. 결과가 비었거나 상한을 넘거나 좌표가 깨지면 PREVIEW_SIMPLIFICATION_FAILED.
+    """
+    if len(mesh.faces) <= PREVIEW_FACES:
+        return mesh
+    import open3d as o3d
+
+    if budget is not None:
+        budget.remaining()
+    legacy = o3d.geometry.TriangleMesh(
+        o3d.utility.Vector3dVector(np.asarray(mesh.vertices).copy()),
+        o3d.utility.Vector3iVector(np.asarray(mesh.faces).copy()),
+    )
+    simplified = legacy.simplify_quadric_decimation(PREVIEW_FACES)
+    if budget is not None:
+        budget.remaining()
+    display = trimesh.Trimesh(
+        vertices=np.asarray(simplified.vertices).copy(),
+        faces=np.asarray(simplified.triangles).copy(),
+        process=False,
+    )
+    if (
+        not len(display.faces)
+        or len(display.faces) > PREVIEW_FACES
+        or not np.isfinite(display.vertices).all()
+    ):
+        raise MeasurementError("PREVIEW_SIMPLIFICATION_FAILED")
+    return display
+
+
+def create_artifacts(
+    mesh, inspection, metadata, directory, budget, *, display_preview=False
+):
+    """display_preview: 원본 크기와 상관없이 화면용 미리보기를 만든다(분석 요청 displayPreview)"""
     output, preview = None, None
     evidence = {}
     directory = Path(directory)
@@ -40,30 +77,9 @@ def create_artifacts(mesh, inspection, metadata, directory, budget):
     if inspection["outputRequired"]:
         output = directory / "analysis-mm.stl"
         evidence["output"] = _write(mesh, output, budget)
-    if metadata["sourceSizeBytes"] > PREVIEW_REQUIRED_BYTES:
+    if display_preview or metadata["sourceSizeBytes"] > PREVIEW_REQUIRED_BYTES:
         preview = directory / "preview-mm.stl"
-        display = mesh
-        if len(mesh.faces) > PREVIEW_FACES:
-            import open3d as o3d
-
-            budget.remaining()
-            legacy = o3d.geometry.TriangleMesh(
-                o3d.utility.Vector3dVector(np.asarray(mesh.vertices).copy()),
-                o3d.utility.Vector3iVector(np.asarray(mesh.faces).copy()),
-            )
-            simplified = legacy.simplify_quadric_decimation(PREVIEW_FACES)
-            budget.remaining()
-            display = trimesh.Trimesh(
-                vertices=np.asarray(simplified.vertices).copy(),
-                faces=np.asarray(simplified.triangles).copy(),
-                process=False,
-            )
-            if (
-                not len(display.faces)
-                or len(display.faces) > PREVIEW_FACES
-                or not np.isfinite(display.vertices).all()
-            ):
-                raise MeasurementError("PREVIEW_SIMPLIFICATION_FAILED")
+        display = display_mesh(mesh, budget)
         evidence["preview"] = _write(display, preview, budget) | {
             "triangleCount": len(display.faces),
             "displayOnly": True,

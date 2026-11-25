@@ -172,7 +172,7 @@ describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
       expect(code(mismatch)).toBe('UNSUPPORTED_FILE_FORMAT');
     });
 
-    it('3. 모델(OBJ) → 저작권 확인 뒤에만 공개 상세에 모델 주소·형식, 100MB 초과 413', async () => {
+    it('3. 모델(OBJ) → 저작권 확인 뒤에만 공개 상세에 화면용 미리보기(STL) 주소, 100MB 초과 413', async () => {
       const item = await exhibit(1);
       const key = await upload(item.exhibitId, 'model', 'model/obj');
       const detail = async () =>
@@ -180,9 +180,25 @@ describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
       const hidden = { modelUrl: null, modelFormat: null, orderable: false };
       expect(await detail()).toMatchObject(hidden);
       await patch(item.exhibitId, { rightsNote: '퍼블릭 도메인' }).expect(200);
+      // 기본 조건이 없어도 저작권을 확인하면 분석해 화면용 미리보기를 만든다. 분석 전에는 3D가 없다
+      // (로그인 없이 부르므로 출력용 원본은 주지 않는다, S15P31D110-452)
+      expect(await detail()).toMatchObject(hidden);
+      const [estimate] = await harness.db
+        .select()
+        .from(s.uploadedFiles)
+        .where(eq(s.uploadedFiles.uploadKey, `exhibit-estimate:${key}`));
+      const [event] = await harness.db
+        .select({ payload: s.outboxEvents.payload })
+        .from(s.outboxEvents)
+        .where(eq(s.outboxEvents.aggregateId, estimate!.currentAnalysisJobId!));
+      expect(event?.payload).toMatchObject({
+        settings: { displayPreview: true },
+      });
+      const display = `analyses/${estimate!.id}/preview-mm.stl`;
+      await measured(harness, estimate!, { previewStorageKey: display });
       expect(await detail()).toMatchObject({
-        modelUrl: `https://storage.test/${key}?get`,
-        modelFormat: 'OBJ',
+        modelUrl: `https://storage.test/${display}?get`,
+        modelFormat: 'STL',
         orderable: false, // 기본 조건이 없다
       });
       await patch(item.exhibitId, { rightsNote: null }).expect(200);
@@ -359,7 +375,12 @@ describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
       expect((denied.body as ErrorBody).error.code).toBe(
         'FILE_DOWNLOAD_NOT_ALLOWED',
       );
-      await download(customer, '?purpose=PREVIEW').expect(200);
+      // 화면용 미리보기는 분석이 끝나야 생긴다. 그 전에는 원본 대신 기다리게 한다
+      const pending = await download(customer, '?purpose=PREVIEW').expect(409);
+      expect((pending.body as ErrorBody).error).toMatchObject({
+        code: 'FILE_NOT_READY',
+        details: { reason: 'PREVIEW_PENDING' },
+      });
       await download(operator).expect(200);
     });
 

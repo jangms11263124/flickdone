@@ -125,6 +125,7 @@ describeIfDb('분석 요청 발행기·감시기 (e2e)', () => {
       id: file!.id,
       storageKey: file!.storageKey!,
       unit: 'MM',
+      uploadKey: file!.uploadKey,
     };
     const created = await harness.db.transaction((tx) =>
       enqueueAnalysis(tx, target, 'UPLOAD'),

@@ -27,6 +27,23 @@ RULES = {
 }
 
 
+class DisplayPreviewTests(unittest.TestCase):
+    def test_preview_glb_is_decimated_but_result_stl_keeps_print_geometry(self):
+        # preview.glb는 고객 브라우저로 가므로 면 수를 줄이고, result.stl은 그대로 (S15P31D110-452)
+        mesh = trimesh.creation.icosphere(subdivisions=4, radius=10)
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch("mesh_measurement.analysis_artifacts.PREVIEW_FACES", 500),
+        ):
+            files = stage.write_outputs(mesh, Path(folder))
+            paths = {f["name"]: Path(f["path"]) for f in files}
+            printed = trimesh.load(paths["result.stl"], force="mesh")
+            shown = trimesh.load(paths["preview.glb"], force="mesh")
+            self.assertEqual(len(printed.faces), len(mesh.faces))
+            self.assertLessEqual(len(shown.faces), 500)
+            self.assertGreater(len(shown.faces), 0)
+
+
 class StageTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

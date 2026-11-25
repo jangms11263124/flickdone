@@ -15,6 +15,7 @@ import {
   type OrderLogin,
 } from './support/order-auth.fixture';
 import { createOrderFixture } from './support/order-creation.fixture';
+import { measured } from './support/quote-calculation.fixture';
 
 const describeIfDb = process.env.DATABASE_URL ? describe : describe.skip;
 
@@ -22,7 +23,7 @@ type File = typeof s.uploadedFiles.$inferSelect;
 
 /**
  * 고객은 직접 올린 파일만 원본을 받는다. 말로 만든 결과는 주문 · 결제 뒤에도 원본을 주지 않는다 (S15P31D110-452).
- * 운영자는 그대로 받고, 뷰어용 PREVIEW는 막지 않는다. 작품 복사본은 exhibit-model-quote, 시연 결과는 model-job-master-mode
+ * 운영자는 그대로 받고, 뷰어용 PREVIEW는 줄인 미리보기 메시만 준다. 작품 복사본은 exhibit-model-quote, 시연 결과는 model-job-master-mode
  */
 describeIfDb('고객 원본 받기 제한 (e2e)', () => {
   const storage = new FakeObjectStorage();
@@ -103,7 +104,22 @@ describeIfDb('고객 원본 받기 제한 (e2e)', () => {
       (await download(staff, generated).expect(200)).body,
     );
     expect(original.source).toBe('ORIGINAL');
-    await download(customer, generated, '?purpose=PREVIEW').expect(200);
+    // 화면용 PREVIEW: 줄인 미리보기 메시가 없으면 원본 대신 409, 생기면 그것만 준다 (S15P31D110-452)
+    const unavailable = await download(
+      customer,
+      generated,
+      '?purpose=PREVIEW',
+    ).expect(409);
+    expect(errorCode(unavailable)).toBe('PREVIEW_UNAVAILABLE');
+    await download(customer, uploaded, '?purpose=PREVIEW').expect(200);
+    const display = `analyses/${generated.id}/preview-mm.stl`;
+    await measured(harness, generated, { previewStorageKey: display });
+    const shown = downloadUrlResponseSchema.parse(
+      (await download(customer, generated, '?purpose=PREVIEW').expect(200))
+        .body,
+    );
+    expect(shown.source).toBe('PREVIEW');
+    expect(shown.url).toContain(display);
 
     // 주문하고 결제가 확인돼도 고객에게는 원본을 주지 않는다
     const created = await as(http().post('/api/v1/orders'), customer)

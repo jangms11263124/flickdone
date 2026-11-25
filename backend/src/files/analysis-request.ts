@@ -3,6 +3,7 @@ import { eq, sql } from 'drizzle-orm';
 import type { Tx } from '../common/idempotency.service';
 import { uuidv7 } from '../common/uuid';
 import { analysisJobs, outboxEvents, uploadedFiles } from '../db/schema';
+import { customerMayDownload } from './download-lock';
 
 /**
  * 분석 요청에 담는 분석기 버전·설정 (docs/api.md 12.1). 같은 값이면 워커가 기존 결과를 재사용한다 (ERD 3.7).
@@ -21,18 +22,32 @@ export const ANALYSIS_SETTINGS = {
  * DB 기본값(3)은 그대로 두고 새 작업에만 적용한다
  */
 export const ANALYSIS_MAX_ATTEMPTS = 1;
-export const SETTINGS_HASH = createHash('sha256')
-  .update(JSON.stringify(ANALYSIS_SETTINGS))
-  .digest('hex');
+const settingsHash = (settings: object) =>
+  createHash('sha256').update(JSON.stringify(settings)).digest('hex');
+export const SETTINGS_HASH = settingsHash(ANALYSIS_SETTINGS);
+/**
+ * 고객에게 원본을 주지 않는 파일(말로 만든 결과 · 작품 복사본 · 시연 원본, download-lock)의 분석 설정.
+ * 크기와 상관없이 화면용 미리보기 메시(2만 면)를 만들게 한다 → download-url PREVIEW가 원본 대신 준다 (S15P31D110-452).
+ * 설정이 다르면 해시 · 분석 키가 달라 미리보기 없는 결과를 재사용하지 않는다. 고객이 올린 파일은 지금 설정 그대로다.
+ * 워커(AI/mesh_measurement OPTIONAL_REQUEST_KEYS)를 먼저 배포해야 한다: 옛 워커는 모르는 키를 거절한다
+ */
+export const DISPLAY_PREVIEW_SETTINGS = {
+  ...ANALYSIS_SETTINGS,
+  displayPreview: true,
+} as const;
+export const DISPLAY_PREVIEW_SETTINGS_HASH = settingsHash(
+  DISPLAY_PREVIEW_SETTINGS,
+);
 
 type AnalysisJob = typeof analysisJobs.$inferSelect;
 type Trigger = AnalysisJob['trigger'];
 
-/** 분석할 파일: 불변 키와 입력 단위 */
+/** 분석할 파일: 불변 키와 입력 단위, 출처(upload_key: 화면용 미리보기를 요구할지 정한다) */
 export type AnalysisTarget = {
   id: string;
   storageKey: string;
   unit: 'MM' | 'INCH';
+  uploadKey: string;
 };
 
 /** Pub/Sub 분석 요청 메시지 (docs/api.md 12.1) */
@@ -42,7 +57,7 @@ export type AnalysisRequested = {
   storageKey: string;
   unit: 'MM' | 'INCH';
   analyzerVersion: string;
-  settings: typeof ANALYSIS_SETTINGS;
+  settings: typeof ANALYSIS_SETTINGS | typeof DISPLAY_PREVIEW_SETTINGS;
   settingsHash: string;
 };
 
@@ -60,8 +75,12 @@ export function analysisRequested(
     storageKey: file.storageKey,
     unit: file.unit,
     analyzerVersion: job.analyzerVersion,
-    settings: ANALYSIS_SETTINGS,
-    settingsHash: SETTINGS_HASH,
+    ...(customerMayDownload(file)
+      ? { settings: ANALYSIS_SETTINGS, settingsHash: SETTINGS_HASH }
+      : {
+          settings: DISPLAY_PREVIEW_SETTINGS,
+          settingsHash: DISPLAY_PREVIEW_SETTINGS_HASH,
+        }),
   };
 }
 

@@ -159,7 +159,7 @@ export class ModelJobResultsService {
       if (!attached)
         await enqueueAnalysis(
           tx,
-          { id: file.id, storageKey, unit: 'MM' },
+          { id: file.id, storageKey, unit: 'MM', uploadKey: file.uploadKey },
           'UPLOAD',
         );
       await tx
