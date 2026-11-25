@@ -84,7 +84,7 @@ describe('마스터 모드 켜기 · 끄기 스위치', () => {
     );
   });
 
-  it('켜져 있는데 분석기 버전이 바뀌었으면 경고하고, 다시 분석을 요청한다', async () => {
+  it('켜져 있는데 옛 분석(분석기 버전 변경 · 화면용 미리보기 없음)이면 경고하고, 다시 분석을 요청한다', async () => {
     api.fetchDemoSettings.mockResolvedValue(
       settings({ enabled: true, blockers: ['ANALYSIS_OUTDATED'] }),
     );
@@ -98,7 +98,9 @@ describe('마스터 모드 켜기 · 끄기 스위치', () => {
     render(<MasterModeAdmin />);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('평소대로 만들어요');
-    expect(alert.textContent).toContain('분석기 버전이 바뀌어');
+    expect(alert.textContent).toContain(
+      '분석기 버전이 바뀌었거나 화면용 미리보기가 없는 옛 분석이에요.',
+    );
     expect(screen.getByText('다시 분석 필요')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '다시 분석' }));
     await waitFor(() => expect(api.reanalyzeDemoModel).toHaveBeenCalled());
