@@ -5,7 +5,7 @@ import time
 import numpy as np
 
 from .wall_pins import PinSplitAbandoned, PinSplitter
-from .wall_rays import WallRayScene, ray_thickness
+from .wall_rays import HitFaceArrays, WallRayScene, ray_thickness
 from .wall_settings import (
     LOCAL_PROBE_WEIGHTS,
     LOCAL_WALL_METHOD,
@@ -17,14 +17,16 @@ from .wall_thickness import _precondition
 WEIGHTS = np.asarray(LOCAL_PROBE_WEIGHTS, dtype=np.float64)
 
 
-def face_probes(mesh, start=0, stop=None):
+def face_probes(mesh, start=0, stop=None, face_arrays=None):
+    """face_arrays: WallRayScene.face_arrays, so a batch does not hash the mesh."""
+    faces = HitFaceArrays(mesh) if face_arrays is None else face_arrays
     stop = len(mesh.faces) if stop is None else stop
     ids = np.repeat(np.arange(start, stop), len(WEIGHTS))
-    points = np.einsum("pi,fij->fpj", WEIGHTS, mesh.triangles[start:stop]).reshape(
+    points = np.einsum("pi,fij->fpj", WEIGHTS, faces.triangles[start:stop]).reshape(
         -1, 3
     )
-    normals = np.asarray(mesh.face_normals[ids])
-    error = np.einsum("ij,ij->i", mesh.triangles[ids, 0] - points, normals)
+    normals = np.asarray(faces.face_normals[ids])
+    error = np.einsum("ij,ij->i", faces.triangles[ids, 0] - points, normals)
     points += error[:, None] * normals
     return points, normals, ids
 
@@ -139,7 +141,7 @@ def _probe_again(mesh, scene, settings, point, normal, face_id):
 
 
 def _batch_observations(mesh, settings, start, stop, scene, candidates=None):
-    points, normals, ids = face_probes(mesh, start, stop)
+    points, normals, ids = face_probes(mesh, start, stop, scene.face_arrays)
     evidence = {}
     values, resolution = ray_thickness(
         mesh,

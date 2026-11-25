@@ -10,6 +10,25 @@ from .vertex_faces import vertex_face_neighbors
 ROW_DOT = "ij,ij->i"  # 행마다 내적 (np.einsum)
 
 
+class HitFaceArrays:
+    """`mesh.triangles` and `mesh.face_normals` read once as plain numpy arrays.
+
+    Every read of a trimesh cached property hashes the whole mesh to check its
+    cache. `_candidate_distances` runs once per probe whose float32 face is not
+    confirmed, so reading the properties there grew with such probes x faces: a
+    65 degree frustum at 0.25 mm edges (123,000 faces) spent almost all of its
+    94 s local wall time in that check, and about 5 s after reading them once.
+    The values are the same; only where they are read from changes (the same fix
+    as feature_caps._MeshArrays, S15P31D110-240).
+    """
+
+    __slots__ = ("triangles", "face_normals")
+
+    def __init__(self, mesh):
+        self.triangles = np.asarray(mesh.triangles)
+        self.face_normals = np.asarray(mesh.face_normals)
+
+
 class WallRayScene:
     """One immutable-mesh BVH reused by bounded local batches, not global state."""
 
@@ -20,6 +39,7 @@ class WallRayScene:
             _prepare_scene(mesh, settings)
         )
         self.edge_tolerance_mm = edge_tolerance_mm(mesh)  # once per mesh, not per batch
+        self.face_arrays = HitFaceArrays(mesh)  # once per mesh, not per probe
 
 
 def _prepare_scene(mesh, settings):
@@ -101,7 +121,10 @@ def ray_thickness(
     _check_hits(distances, hit_ids, source_ids, len(mesh.faces))
     approximate = (distances + offset) * scale
     tolerance = prepared.edge_tolerance_mm
-    values, unresolved = _refine_hits(mesh, points, directions, hit_ids, tolerance)
+    face_arrays = prepared.face_arrays
+    values, unresolved = _refine_hits(
+        mesh, points, directions, hit_ids, tolerance, face_arrays=face_arrays
+    )
     if np.any(unresolved) and not defer_refinement_check:
         raise WallMeasurementError("RAY_REFINEMENT_OUTSIDE_TRIANGLE")
     # Deferred: an unresolved probe keeps the float32 value; the local path fails
@@ -126,6 +149,7 @@ def ray_thickness(
                 _candidate_distances,
                 edge_tolerance_mm=tolerance,
                 unresolved=unresolved,
+                face_arrays=face_arrays,
             )
         )
         if defer_refinement_check:
@@ -179,14 +203,18 @@ def edge_tolerance_mm(mesh):
     return tolerance if tolerance <= EDGE_TOLERANCE_MAX_MM else 0.0
 
 
-def _refine_hits(mesh, points, directions, hit_ids, edge_tolerance=0.0):
+def _refine_hits(
+    mesh, points, directions, hit_ids, edge_tolerance=0.0, *, face_arrays=None
+):
     """Float64 distance per probe and a mask of probes no candidate face explains.
 
     Strict containment first (the float32 face, then its vertex neighbors, since
     the BVH can choose the triangle across a shared edge); only then the same faces
     with the edge tolerance, so every value that resolved before stays the same.
+    face_arrays: WallRayScene.face_arrays of this mesh; read here when omitted.
     """
-    distances, valid = _candidate_distances(mesh, points, directions, hit_ids)
+    arrays = HitFaceArrays(mesh) if face_arrays is None else face_arrays
+    distances, valid = _candidate_distances(arrays, points, directions, hit_ids)
     unresolved = np.zeros(len(points), dtype=bool)
     for index in np.flatnonzero(~valid):
         neighbors = vertex_face_neighbors(mesh, mesh.faces[hit_ids[index]])
@@ -195,11 +223,11 @@ def _refine_hits(mesh, points, directions, hit_ids, edge_tolerance=0.0):
             directions[index : index + 1], len(neighbors), axis=0
         )
         options, accepted = _candidate_distances(
-            mesh, repeated_points, repeated_directions, neighbors
+            arrays, repeated_points, repeated_directions, neighbors
         )
         if not np.any(accepted) and edge_tolerance > 0:
             options, accepted = _candidate_distances(
-                mesh, repeated_points, repeated_directions, neighbors, edge_tolerance
+                arrays, repeated_points, repeated_directions, neighbors, edge_tolerance
             )
         if not np.any(accepted):
             unresolved[index] = True
@@ -208,9 +236,10 @@ def _refine_hits(mesh, points, directions, hit_ids, edge_tolerance=0.0):
     return distances, unresolved
 
 
-def _candidate_distances(mesh, points, directions, hit_ids, edge_tolerance=0.0):
-    triangles = mesh.triangles[hit_ids]
-    normals = mesh.face_normals[hit_ids]
+def _candidate_distances(faces, points, directions, hit_ids, edge_tolerance=0.0):
+    """faces: HitFaceArrays (a trimesh mesh also works but is hashed every call)."""
+    triangles = faces.triangles[hit_ids]
+    normals = faces.face_normals[hit_ids]
     denominator = np.einsum(ROW_DOT, directions, normals)
     numerator = np.einsum(ROW_DOT, triangles[:, 0] - points, normals)
     distances = np.divide(

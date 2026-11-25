@@ -106,8 +106,10 @@ def _unexplained(which):
     """Mark one probe as unexplained by any face, as a float32 BVH pick can be."""
     real = wall_rays._refine_hits
 
-    def refine(mesh, points, directions, hit_ids, edge_tolerance=0.0):
-        values, unresolved = real(mesh, points, directions, hit_ids, edge_tolerance)
+    def refine(mesh, points, directions, hit_ids, edge_tolerance=0.0, **kwargs):
+        values, unresolved = real(
+            mesh, points, directions, hit_ids, edge_tolerance, **kwargs
+        )
         dots = np.einsum("ij,ij->i", -directions, mesh.face_normals[hit_ids])
         opposing = dots <= WallSettings().local_normal_dot_max
         chosen = np.flatnonzero(opposing if which == "accepted" else ~opposing)
