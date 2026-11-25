@@ -205,6 +205,81 @@ describe('파일 API와 실제 뷰어 로딩 연결', () => {
     },
   );
 
+  it.each([
+    [
+      409,
+      'PREVIEW_UNAVAILABLE',
+      'status',
+      '이 파일은 3D 미리보기 없이 진행해요.',
+      false,
+    ],
+    [
+      503,
+      'STORAGE_UNAVAILABLE',
+      'alert',
+      '미리보기를 불러오지 못했어요.',
+      true,
+    ],
+  ] as const)(
+    '미리보기 주소 %i %s는 %s로 안내하고, 다시 불러오기는 다시 받아 달라질 수 있을 때만 둔다',
+    async (status, code, role, message, retryable) => {
+      fakeBackend({
+        ...routes(),
+        [URL_REQUEST]: () => apiError(status, code),
+      });
+      render(<FileModelViewer {...props} />);
+      // 미리보기가 없는 파일은 실패가 아니라 정해진 상태라 화면 읽기에 끼어들지 않는다 (docs/ui-rules.md 10.4)
+      const notice = (await screen.findByText(message)).closest('[role]');
+      expect(notice?.getAttribute('role')).toBe(role);
+      expect(screen.queryByTestId('scene')).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: '다시 불러오기' }) !== null,
+      ).toBe(retryable);
+    },
+  );
+
+  it.each([
+    // 다시 분석할 수 있으면 아래에 '다시 분석', 하루 3번을 다 썼으면 아래가 내일 다시 하라고 안내한다
+    ['ANALYSIS_FAILED', true, '다시 분석하면 미리보기를 볼 수 있어요.'],
+    ['ANALYSIS_FAILED', false, '다시 분석하면 미리보기를 볼 수 있어요.'],
+    // 다시 분석해도 같은 실패(검토로 진행)
+    ['COMPLEX_MODEL', false, '이 파일은 3D 미리보기 없이 진행해요.'],
+  ] as const)(
+    '미리보기가 없는 파일의 분석 안내가 %s(다시 분석 %s)면 그에 맞춰 알린다',
+    async (code, canRetry, message) => {
+      fakeBackend({
+        ...routes(),
+        [URL_REQUEST]: () => apiError(409, 'PREVIEW_UNAVAILABLE'),
+      });
+      render(
+        <FileModelViewer
+          {...props}
+          analysis={{
+            ...previewAnalysis,
+            status: 'FAILED',
+            failureReason: 'WORKER_ERROR',
+            computable: false,
+            notice: { code, message: '분석 안내' },
+            canRetry,
+          }}
+          reanalyze={{
+            pending: false,
+            error: null,
+            onReanalyze: () => Promise.resolve(true),
+          }}
+        />,
+      );
+      expect(await screen.findByText(message)).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: '다시 불러오기' }),
+      ).toBeNull();
+      expect(screen.queryByRole('button', { name: '다시 분석' }) !== null).toBe(
+        canRetry,
+      );
+    },
+  );
+
   it('삭제 상태와 읽을 수 없는 파일은 저장소 URL을 받지 않는다', async () => {
     const calls = fakeBackend({
       ...routes(),
