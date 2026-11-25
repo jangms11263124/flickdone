@@ -2250,8 +2250,8 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
 
 | 메서드·경로 | 요청 | 응답 |
 |---|---|---|
-| `GET /admin/master-mode` | | `200 { enabled, delaySeconds, subjectKo, customers: [{ email, name }], model: { fileName, bboxMm, triangleCount, analysisStatus } \| null, blockers, updatedAt }` |
-| `PATCH /admin/master-mode` | `{ enabled?, delaySeconds?(5~600), subjectKo?(1~40자), customerEmails?(고객 계정, 20개까지) }` 보낸 값만 | 위와 같은 설정. 고객이 아닌 이메일은 `400 VALIDATION_FAILED`(`details.fields[].path: customerEmails.N`). 켤 수 없으면 `409 MASTER_MODE_NOT_READY`(`details.blockers`) |
+| `GET /admin/master-mode` | | `200 { enabled, dfmCheckEnabled, delaySeconds, subjectKo, customers: [{ email, name }], model: { fileName, bboxMm, triangleCount, analysisStatus } \| null, blockers, updatedAt }` |
+| `PATCH /admin/master-mode` | `{ enabled?, dfmCheckEnabled?, delaySeconds?(5~600), subjectKo?(1~40자), customerEmails?(고객 계정, 20개까지) }` 보낸 값만 | 위와 같은 설정. 고객이 아닌 이메일은 `400 VALIDATION_FAILED`(`details.fields[].path: customerEmails.N`). 켤 수 없으면 `409 MASTER_MODE_NOT_READY`(`details.blockers`). `dfmCheckEnabled`만 보내면 시연 준비를 묻지 않는다 |
 | `POST /admin/master-mode/model-url` | `{ sizeBytes }`(50MB 이하) | `200 { uploadKey: master-mode/<32hex>.stl, uploadUrl, contentType: model/stl, expiresAt }` 5분짜리 서명 PUT |
 | `POST /admin/master-mode/model/complete` | `{ uploadKey, fileName }` | 위와 같은 설정. STL을 읽어 크기를 재고(가장 긴 변 5~200mm, 아니면 `422 FILE_INVALID`) 화면용 `preview.glb`(Y가 위)를 만들고, 관리자 소유 분석용 `MODEL` 파일로 복사해 형상 분석을 건다. 분석이 끝날 때까지 쓸 수 없으므로 **마스터 모드를 끈다** |
 | `POST /admin/master-mode/model/reanalyze` | | 위와 같은 설정. 지금 시연 모델을 STL 없이 다시 분석한다(배포로 분석기 버전이 바뀌었을 때). 이미 분석 중이면 그대로, 켜짐 · 꺼짐은 바꾸지 않는다. 올린 모델이 없으면 `409 MASTER_MODE_NO_MODEL` |
@@ -2263,6 +2263,7 @@ SSAFY GPU 서버는 NAT 뒤라 서버가 먼저 부를 수 없다. GPU 워커가
   - `POST /model-jobs/{jobId}/accept`: 고객 파일(`uploadKey`가 `master-mode-result:`로 시작)에 미리 돌린 분석을 완료된 분석 작업(`reused: true`)으로 바로 붙인다. 쓸 수 있는 분석이 없으면 평소처럼 분석을 건다.
   - 견적 계산: 이 파일 품목 중 형상 분석을 끝까지 마친 것은 제작 검사를 모두 `PASS`(규칙별 통과 문구, 기준값 `null`)로 두어 견적서 · 주문 확정에 주의 · 불가와 경고 동의가 나오지 않는다(저장되는 `dfm_results`도 같다). 말로 만들기 결과 카드의 `result.dfmPreview`도 같다. 모델에서 나온 운영자 확인 사유(`DFM_FAIL`·`COMPLEX_MODEL`)도 더하지 않는다. 미리 돌린 분석을 붙이지 못해 일반 분석으로 넘어갔다가 실패 · 미완료가 되면 평소처럼 운영자 확인(`ANALYSIS_FAILED`·`COMPLEX_MODEL`)으로 보낸다. 고객 선택에서 나온 사유(고액·수량·납기·미등록 재질 등)는 그대로다. 주문 · 결제는 평소대로 이어진다.
 - 화면의 예상 시간 안내("보통 2~3분")는 바꾸지 않는다.
+- **DFM 검증 스위치**(`dfmCheckEnabled`, 기본 `true`, `master_mode_settings.dfm_check_enabled`): 마스터 모드 켜짐 · 지정 고객과 따로 동작하고 **모든 고객**에 적용된다. `false`면 견적 계산(미리보기 · 견적 받기 · 운영자 조정 · 전시 견적)의 제작 검사 6개(`MESH_ERROR`·`BUILD_VOLUME`·`MIN_WALL`·`MIN_FEATURE`·`ENCLOSED_CAVITY`·`OVERHANG`)를 측정값 · 기준값 없이 `PASS`("운영 설정으로 자동 제작 검사를 생략해 통과로 표시했어요.")로 두고, 경고 · 안내 · 경고 동의와 운영자 확인 사유 `DFM_FAIL`(금액 엔진의 장비 크기 판정 포함) · 측정 상한 `COMPLEX_MODEL`을 만들지 않는다. 부피 · 크기 · 면적 · 방향을 못 재거나 메시를 고치지 못해 **금액을 낼 수 없는 품목은 그대로 운영자 확인**(`ANALYSIS_FAILED`·`COMPLEX_MODEL`)으로 간다. 이미 계산해 저장한 견적(`dfm_results`)은 바뀌지 않고, 바꾼 뒤 새로 계산하는 견적부터 적용된다. 고객 선택에서 나온 사유(고액 · 수량 · 납기 등)는 그대로다.
 
 ## 15. 작품 안내·주문
 
