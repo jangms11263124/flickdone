@@ -141,6 +141,28 @@ export function createOrderPaymentTestTools(
     expectPaymentError(await send(f, valid), 409, code);
     expect(await state(f)).toEqual(before);
   }
+  /**
+   * 같은 키·같은 본문은 최초 응답을 그대로 재생하고 업무 데이터를 바꾸지 않으며,
+   * 같은 키·다른 본문은 409로 거절한다. 이어지는 확인에 쓸 키와 처리 직후 상태를 돌려준다
+   */
+  async function expectReplayedThenKeyReused(
+    f: AuthenticatedOrder,
+    valid: Record<string, unknown>,
+  ) {
+    const key = randomUUID();
+    const first = await send(f, valid, key).expect(201);
+    const before = await state(f);
+    const replay = await send(f, valid, key).expect(201);
+    expect(replay.body).toEqual(first.body);
+    expect(replay.headers['idempotent-replayed']).toBe('true');
+    expect(await state(f)).toEqual(before);
+    expectPaymentError(
+      await send(f, { ...valid, memo: '다른 내용' }, key),
+      409,
+      'IDEMPOTENCY_KEY_REUSED',
+    );
+    return { key, before };
+  }
   return {
     url,
     send,
@@ -150,6 +172,7 @@ export function createOrderPaymentTestTools(
     expectInvalidBodyReplayed,
     expectRawJsonRejected,
     expectPaymentStatusRejected,
+    expectReplayedThenKeyReused,
   };
 }
 
