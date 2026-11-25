@@ -58,7 +58,7 @@ export function MasterModeAdmin() {
   const [errors, setErrors] = useState<DemoFormErrors>({});
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState<
-    'save' | 'toggle' | 'upload' | 'reanalyze' | null
+    'save' | 'toggle' | 'dfm' | 'upload' | 'reanalyze' | null
   >(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -160,6 +160,19 @@ export function MasterModeAdmin() {
       saveFailure,
     );
 
+  // 마스터 모드 켜짐 · 시연 준비와 상관없이 바꾼다(서버도 이 값만 보내면 준비를 묻지 않는다)
+  const toggleDfm = (dfmCheckEnabled: boolean) =>
+    run(
+      'dfm',
+      async () => ({
+        settings: await updateDemoSettings({ dfmCheckEnabled }),
+        text: dfmCheckEnabled
+          ? 'DFM 검증을 켰어요. 새로 계산하는 견적부터 제작 검사 결과(통과 · 경고 · 실패)를 그대로 보여요.'
+          : 'DFM 검증을 껐어요. 새로 계산하는 견적은 제작 검사가 모두 통과로 보여요.',
+      }),
+      saveFailure,
+    );
+
   const reanalyze = () =>
     void run(
       'reanalyze',
@@ -206,6 +219,7 @@ export function MasterModeAdmin() {
         actions={
           settings && (
             <ModeSwitch
+              label="마스터 모드"
               on={settings.enabled}
               busy={busy === 'toggle'}
               // 켜기는 막는 까닭이 없을 때만. 끄기는 언제나 된다
@@ -275,6 +289,36 @@ export function MasterModeAdmin() {
                 </ul>
               </div>
             )}
+
+            <section aria-labelledby="dfm-check" className={SECTION}>
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 id="dfm-check" className="text-title font-semibold">
+                  DFM 검증
+                </h2>
+                {!settings.dfmCheckEnabled && (
+                  <Badge tone="warning">검사 생략 중</Badge>
+                )}
+                <div className="ml-auto">
+                  <ModeSwitch
+                    label="DFM 검증"
+                    on={settings.dfmCheckEnabled}
+                    busy={busy === 'dfm'}
+                    disabled={busy !== null}
+                    onChange={(next) => void toggleDfm(next)}
+                  />
+                </div>
+              </div>
+              <p className="text-label">
+                {settings.dfmCheckEnabled
+                  ? '켜져 있어요. 견적의 제작 검사(장비 크기 · 메시 · 벽 두께 · 돌출부 · 빈 공간 · 오버행)를 형상 분석대로 판정해 통과 · 경고 · 실패와 안내를 보여요.'
+                  : '꺼져 있어요. 모든 고객의 새 견적에서 제작 검사 6개가 통과로 보이고 경고 · 안내 · 제작 검사 실패 검토가 생기지 않아요.'}
+              </p>
+              <p className="text-caption text-muted-foreground">
+                마스터 모드 켜짐과 따로 동작해요. 이미 계산한 견적은 그대로이고,
+                바꾼 뒤 새로 계산하는 견적부터 적용돼요. 끈 상태에서도 부피 ·
+                크기를 재지 못해 금액을 낼 수 없는 품목은 운영자 확인으로 가요.
+              </p>
+            </section>
 
             <section aria-labelledby="demo-model" className={SECTION}>
               <div className="flex flex-wrap items-center gap-3">
@@ -411,13 +455,15 @@ function switchLabel(on: boolean, busy: boolean) {
   return on ? '켜짐' : '꺼짐';
 }
 
-/** 마스터 모드 켜기 · 끄기 스위치. 지금 상태를 글자(켜짐 · 꺼짐)로도 보인다 */
+/** 켜기 · 끄기 스위치(마스터 모드 · DFM 검증). 지금 상태를 글자(켜짐 · 꺼짐)로도 보인다 */
 function ModeSwitch({
+  label,
   on,
   busy,
   disabled,
   onChange,
 }: Readonly<{
+  label: string;
   on: boolean;
   busy: boolean;
   disabled: boolean;
@@ -432,7 +478,7 @@ function ModeSwitch({
         type="button"
         role="switch"
         aria-checked={on}
-        aria-label="마스터 모드"
+        aria-label={label}
         disabled={disabled}
         onClick={() => onChange(!on)}
         className={cn(
