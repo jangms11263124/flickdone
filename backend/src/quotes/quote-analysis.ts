@@ -107,13 +107,17 @@ export function selectQuoteAnalysis(
   };
 }
 
-/** 견적 계산과 운영자 조정 화면이 같은 분석 결과와 진행 상태를 사용한다. */
+/**
+ * 견적 계산과 운영자 조정 화면이 같은 분석 결과와 진행 상태를 사용한다.
+ * options는 DFM 검증 스위치(dfmEvaluationOptions)를 넘긴다
+ */
 export function resolveQuoteAnalysis(
   policy: PolicySnapshot,
   item: AnalysisItem,
   file: ModelFile,
   current: AnalysisCandidate['job'] | null | undefined,
   candidates: readonly AnalysisCandidate[],
+  options?: DfmEvaluationOptions,
 ) {
   const material = policy.materials.find(
     (m) => m.active && m.code === item.materialCode,
@@ -128,6 +132,7 @@ export function resolveQuoteAnalysis(
     { ...item, materialCode: supported },
     file,
     candidates,
+    options,
   );
   const job = current ?? candidates.find((c) => c.job.fileId === file.id)?.job;
   const pending =

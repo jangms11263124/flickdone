@@ -1,0 +1,1 @@
+ALTER TABLE "master_mode_settings" ADD COLUMN "dfm_check_enabled" boolean DEFAULT true NOT NULL;

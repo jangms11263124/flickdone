@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Tx } from '../common/idempotency.service';
 import * as s from '../db/schema';
 import { ApiError } from '../common/api-error';
+import { dfmEvaluationOptions } from '../dfm/dfm-check-setting';
 import { policySnapshotSchema } from '../policy/policy.schema';
 import {
   selectQuoteAnalysis,
@@ -89,6 +90,7 @@ export async function computableAnalyses(tx: Tx, items: QuoteItem[]) {
   const files = await quoteFiles(tx, ids);
   const { policy } = await activeQuotePolicy(tx);
   const candidates = await analysisCandidates(tx, ids);
+  const options = await dfmEvaluationOptions(tx);
   const rows = items.flatMap((item) => {
     const file = files.find((f) => f.id === item.fileId);
     const material = policy.materials.find(
@@ -96,7 +98,13 @@ export async function computableAnalyses(tx: Tx, items: QuoteItem[]) {
     );
     if (!file || !material || file.deletedAt || file.status !== 'UPLOADED')
       return [];
-    const selected = selectQuoteAnalysis(policy, item, file, candidates);
+    const selected = selectQuoteAnalysis(
+      policy,
+      item,
+      file,
+      candidates,
+      options,
+    );
     return selected.complete && selected.analysis ? [selected.analysis] : [];
   });
   return [...new Map(rows.map((r) => [r.id, r])).values()];

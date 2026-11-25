@@ -406,6 +406,70 @@ function activeMaterialAndMachine(
   return { material, machine };
 }
 
+type DfmReviewReason = 'ANALYSIS_FAILED' | 'COMPLEX_MODEL' | 'DFM_FAIL';
+/** 판정 결과 중 DFM 검증을 끄면 바뀌는 값 */
+type Judgement<Issue> = {
+  verdict: DfmVerdict | null;
+  complete: boolean;
+  canCalculate: boolean;
+  autoQuoteAllowed: boolean;
+  checks: DfmCheck[];
+  warnRuleCodes: DfmCheck['ruleCode'][];
+  reviewReasons: DfmReviewReason[];
+  incompleteMeasurements: string[];
+  measurementIssues: Issue[];
+};
+
+/** 화면 순서와 같은 제작 검사 6개 (inspectAnalysis가 넣는 순서) */
+const DFM_RULES: DfmCheck['ruleCode'][] = [
+  'MESH_ERROR',
+  'BUILD_VOLUME',
+  'MIN_WALL',
+  'MIN_FEATURE',
+  'ENCLOSED_CAVITY',
+  'OVERHANG',
+];
+const SKIPPED_EXPLANATION =
+  '운영 설정으로 자동 제작 검사를 생략해 통과로 표시했어요.';
+
+/**
+ * DFM 검증을 끈 판정 (관리자 마스터 모드의 DFM 검증 스위치). 제작 검사 6개를 측정값 없이 PASS로 보이고
+ * 경고 · 안내 · 동의 · 제작 검사 실패 검토를 없앤다. 금액을 계산할 형상(부피 · 크기 · 면적 · 방향)이 없거나
+ * 메시를 고치지 못한 품목은 PASS로 보여도 금액을 낼 수 없으므로 지금처럼 운영자 확인으로 보낸다
+ */
+function withoutDfmChecks<Issue>(
+  judged: Judgement<Issue>,
+  pricingReady: boolean,
+): Judgement<Issue> {
+  const checks = DFM_RULES.map((rule) =>
+    checkResult(rule, 'PASS', SKIPPED_EXPLANATION),
+  );
+  if (!pricingReady)
+    return {
+      ...judged,
+      verdict: null,
+      complete: false,
+      canCalculate: false,
+      autoQuoteAllowed: false,
+      checks,
+      warnRuleCodes: [],
+      reviewReasons: judged.reviewReasons.filter(
+        (reason) => reason !== 'DFM_FAIL',
+      ),
+    };
+  return {
+    verdict: 'PASS',
+    complete: true,
+    canCalculate: true,
+    autoQuoteAllowed: true,
+    checks,
+    warnRuleCodes: [],
+    reviewReasons: [],
+    incompleteMeasurements: [],
+    measurementIssues: [],
+  };
+}
+
 /** 운영자 확인 사유. 순서: 측정 실패 → 복잡한 모델 → 제작 검사 실패 */
 function dfmReviewReasons(
   complete: boolean,
@@ -413,8 +477,7 @@ function dfmReviewReasons(
   complexModel: boolean,
   verdict: DfmVerdict | null,
 ) {
-  const reviewReasons: ('ANALYSIS_FAILED' | 'COMPLEX_MODEL' | 'DFM_FAIL')[] =
-    [];
+  const reviewReasons: DfmReviewReason[] = [];
   if (!complete && !limitIncomplete) reviewReasons.push('ANALYSIS_FAILED');
   if (complexModel) reviewReasons.push('COMPLEX_MODEL');
   if (verdict === 'FAIL') reviewReasons.push('DFM_FAIL');
@@ -475,14 +538,7 @@ export function evaluateDfm(
     complexModel,
     verdict,
   );
-  return {
-    itemNo,
-    materialCode,
-    pricingPolicyVersion: policy.version,
-    machineProfileCode: machine.code,
-    source: source
-      ? { ...source, measuredTarget: analysis?.measuredTarget ?? null }
-      : null,
+  const judged: Judgement<(typeof issues)[number]> = {
     verdict,
     complete,
     canCalculate: complete,
@@ -494,6 +550,20 @@ export function evaluateDfm(
     reviewReasons,
     incompleteMeasurements: [...missing],
     measurementIssues: issues,
+  };
+  return {
+    itemNo,
+    materialCode,
+    pricingPolicyVersion: policy.version,
+    machineProfileCode: machine.code,
+    source: source
+      ? { ...source, measuredTarget: analysis?.measuredTarget ?? null }
+      : null,
+    ...(options?.dfmCheckEnabled === false
+      ? withoutDfmChecks(judged, pricingReady)
+      : judged),
+    /** DFM 검증 스위치. 금액 엔진도 이 값으로 장비 크기 판정을 검토 사유에 넣을지 정한다 */
+    dfmCheckEnabled: options?.dfmCheckEnabled !== false,
     buildLimitMm: {
       x: machine.buildXMm,
       y: machine.buildYMm,

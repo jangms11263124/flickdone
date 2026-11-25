@@ -14,6 +14,7 @@ import {
 import { ApiErrors, openApiSchema } from '../../common/openapi';
 import { ZodBody } from '../../common/validation';
 import {
+  dfmCheckStatusSchema,
   demoModelCompleteSchema,
   demoModelUrlRequestSchema,
   demoModelUrlResponseSchema,
@@ -46,6 +47,17 @@ export class MasterModeAdminController {
   )
   view() {
     return this.admin.view();
+  }
+
+  /** 백오피스 모든 화면의 'DFM 검증 꺼짐' 배너용. 운영자도 읽는다(바꾸기는 관리자 PATCH만) */
+  @Get('dfm-check')
+  @RequireRoles('OPERATOR', 'ADMIN')
+  @ApiOkResponse({
+    description: '견적 DFM 검증 켜짐 여부와 마지막으로 바꾼 시각',
+    schema: openApiSchema(dfmCheckStatusSchema, 'output'),
+  })
+  dfmCheck() {
+    return this.admin.dfmCheck();
   }
 
   @Patch()

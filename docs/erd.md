@@ -2292,6 +2292,7 @@ RECEIVED·REVIEWING·QUEUED → CANCELLED
 | `preview_key` | varchar(64) | 화면 미리보기 `master-mode/<32hex>.glb` |
 | `model_name` | varchar(255) | 올린 파일 이름 |
 | `mesh` | jsonb | 서버가 STL에서 잰 `bboxMm`·`volumeMm3`·`triangleCount`·`components` |
+| `dfm_check_enabled` | boolean, 기본 `true` | 견적 DFM 검증. `false`면 모든 고객의 새 견적 계산에서 제작 검사 6개를 `PASS`로 둔다(마스터 모드 켜짐과 별개, API 14.3) |
 | `updated_by`·`updated_at` | uuid FK `users`·timestamptz | |
 
 - 시연 작업은 접수 때 `gpu_output.demo`(`sourceFileId`·`previewKey`·`delaySeconds`·`mesh`)를 남겨, 진행 중에 모델을 바꿔도 그 값으로 끝낸다.

@@ -27,6 +27,12 @@ export const demoSettingsPatchSchema = z.strictObject({
     .max(20)
     .optional()
     .describe('시연 결과를 받을 고객 계정 이메일. 고객 계정만'),
+  dfmCheckEnabled: z
+    .boolean()
+    .optional()
+    .describe(
+      '견적 DFM 검증. false면 모든 고객의 새 견적 계산에서 제작 검사 6개를 PASS로 보인다. 마스터 모드 켜짐과 따로 바꾼다',
+    ),
 });
 export type DemoSettingsPatch = z.infer<typeof demoSettingsPatchSchema>;
 
@@ -61,6 +67,11 @@ const blocker = z
 
 export const demoSettingsResponseSchema = z.strictObject({
   enabled: z.boolean(),
+  dfmCheckEnabled: z
+    .boolean()
+    .describe(
+      '견적 DFM 검증 켜짐. false면 새 견적의 제작 검사를 모두 PASS로 보인다',
+    ),
   delaySeconds: z.int(),
   subjectKo: z.string().nullable(),
   customers: z.array(
@@ -80,3 +91,13 @@ export const demoSettingsResponseSchema = z.strictObject({
   updatedAt: z.iso.datetime().nullable(),
 });
 export type DemoSettingsResponse = z.infer<typeof demoSettingsResponseSchema>;
+
+/** 백오피스 배너용 DFM 검증 상태 (운영자 · 관리자) */
+export const dfmCheckStatusSchema = z.strictObject({
+  dfmCheckEnabled: z.boolean(),
+  updatedAt: z.iso
+    .datetime()
+    .nullable()
+    .describe('마스터 모드 설정을 마지막으로 바꾼 시각. 바꾼 적이 없으면 null'),
+});
+export type DfmCheckStatus = z.infer<typeof dfmCheckStatusSchema>;

@@ -4671,7 +4671,7 @@
             }
           },
           "403": {
-            "description": "FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드·이름 바꾸기)",
+            "description": "FORBIDDEN (X-Requested-With 없음) · FILE_DOWNLOAD_NOT_ALLOWED (고객이 직접 올리지 않은 파일(말로 만든 결과 · 작품 복사본)의 원본. PREVIEW는 허용)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4745,7 +4745,7 @@
             }
           },
           "409": {
-            "description": "FILE_NOT_READY (업로드 완료 전)",
+            "description": "FILE_NOT_READY (업로드 완료 전, 또는 고객이 직접 올리지 않은 파일의 화면용 미리보기를 만드는 중 details.reason PREVIEW_PENDING) · PREVIEW_UNAVAILABLE (그 미리보기가 없고 분석도 끝남, 원본으로 넘어가지 않음)",
             "content": {
               "application/json": {
                 "schema": {
@@ -34647,7 +34647,7 @@
     },
     "/api/v1/model-jobs/{jobId}/preview-url": {
       "get": {
-        "description": "다 만든 작업만. 정밀 편집은 GPU 단계가 없어 bakedGlbUrl·conceptImageUrl이 null이다. expiresAt 전에 다시 받는다",
+        "description": "다 만든 작업만. 정밀 편집은 GPU 단계가 없어 conceptImageUrl이 null이다. 색 있는 모양(baked.glb)은 주지 않는다(S15P31D110-452). expiresAt 전에 다시 받는다",
         "operationId": "ModelJobsController_previewUrls",
         "parameters": [
           {
@@ -34670,10 +34670,6 @@
                     "previewGlbUrl": {
                       "type": "string"
                     },
-                    "bakedGlbUrl": {
-                      "nullable": true,
-                      "type": "string"
-                    },
                     "conceptImageUrl": {
                       "nullable": true,
                       "type": "string"
@@ -34686,7 +34682,6 @@
                   },
                   "required": [
                     "previewGlbUrl",
-                    "bakedGlbUrl",
                     "conceptImageUrl",
                     "expiresAt"
                   ],
@@ -34923,7 +34918,7 @@
             "bearer": []
           }
         ],
-        "summary": "결과 미리보기 서명 URL (5분): 출력될 모습 preview.glb, AI가 이해한 모습 baked.glb, 그림 concept.png",
+        "summary": "결과 미리보기 서명 URL (5분): 출력될 모습 preview.glb, 그림 concept.png",
         "tags": [
           "자연어 3D 작업"
         ]
@@ -36294,6 +36289,1598 @@
         ]
       }
     },
+    "/api/v1/admin/master-mode": {
+      "get": {
+        "operationId": "MasterModeAdminController_view",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "마스터 모드 설정 · 모델 · 미리 돌린 형상 분석 판정 · 켤 수 없는 까닭",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "dfmCheckEnabled": {
+                      "type": "boolean",
+                      "description": "견적 DFM 검증 켜짐. false면 새 견적의 제작 검사를 모두 PASS로 보인다"
+                    },
+                    "delaySeconds": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "subjectKo": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "customers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "email": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "email",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "model": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "fileName": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "bboxMm": {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number"
+                            },
+                            "y": {
+                              "type": "number"
+                            },
+                            "z": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y",
+                            "z"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "triangleCount": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "analysisStatus": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "QUEUED",
+                            "RUNNING",
+                            "SUCCEEDED",
+                            "FAILED"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "fileName",
+                        "bboxMm",
+                        "triangleCount",
+                        "analysisStatus"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "blockers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "NO_MODEL",
+                          "ANALYZING",
+                          "ANALYSIS_OUTDATED",
+                          "ANALYSIS_FAILED",
+                          "NO_NAME",
+                          "NO_CUSTOMERS"
+                        ],
+                        "description": "NO_MODEL 모델 없음 · ANALYZING 형상 분석 중 · ANALYSIS_OUTDATED 옛 분석기 버전 결과뿐이라 다시 분석 필요 · ANALYSIS_FAILED 분석 결과를 쓸 수 없음 · NO_NAME 이름 없음 · NO_CUSTOMERS 고객 없음"
+                      },
+                      "description": "켤 수 없는 까닭. 비어 있으면 켤 수 있다"
+                    },
+                    "updatedAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "dfmCheckEnabled",
+                    "delaySeconds",
+                    "subjectKo",
+                    "customers",
+                    "model",
+                    "blockers",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "LOGIN_REQUIRED · UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (관리자가 아닌 계정)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "자연어 3D 작업"
+        ]
+      },
+      "patch": {
+        "operationId": "MasterModeAdminController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "delaySeconds": {
+                    "description": "결과를 띄우기까지 기다릴 초 (5~600)",
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 600
+                  },
+                  "subjectKo": {
+                    "description": "확인 카드 · 요약 · 모델 칩 · 등록 파일 이름에 보일 이름 (예: 자동차)",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "customerEmails": {
+                    "description": "시연 결과를 받을 고객 계정 이메일. 고객 계정만",
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "email",
+                      "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                    }
+                  },
+                  "dfmCheckEnabled": {
+                    "description": "견적 DFM 검증. false면 모든 고객의 새 견적 계산에서 제작 검사 6개를 PASS로 보인다. 마스터 모드 켜짐과 따로 바꾼다",
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "켜기 · 끄기, 기다릴 초, 이름, 고객 (보낸 값만)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "dfmCheckEnabled": {
+                      "type": "boolean",
+                      "description": "견적 DFM 검증 켜짐. false면 새 견적의 제작 검사를 모두 PASS로 보인다"
+                    },
+                    "delaySeconds": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "subjectKo": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "customers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "email": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "email",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "model": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "fileName": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "bboxMm": {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number"
+                            },
+                            "y": {
+                              "type": "number"
+                            },
+                            "z": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y",
+                            "z"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "triangleCount": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "analysisStatus": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "QUEUED",
+                            "RUNNING",
+                            "SUCCEEDED",
+                            "FAILED"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "fileName",
+                        "bboxMm",
+                        "triangleCount",
+                        "analysisStatus"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "blockers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "NO_MODEL",
+                          "ANALYZING",
+                          "ANALYSIS_OUTDATED",
+                          "ANALYSIS_FAILED",
+                          "NO_NAME",
+                          "NO_CUSTOMERS"
+                        ],
+                        "description": "NO_MODEL 모델 없음 · ANALYZING 형상 분석 중 · ANALYSIS_OUTDATED 옛 분석기 버전 결과뿐이라 다시 분석 필요 · ANALYSIS_FAILED 분석 결과를 쓸 수 없음 · NO_NAME 이름 없음 · NO_CUSTOMERS 고객 없음"
+                      },
+                      "description": "켤 수 없는 까닭. 비어 있으면 켤 수 있다"
+                    },
+                    "updatedAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "dfmCheckEnabled",
+                    "delaySeconds",
+                    "subjectKo",
+                    "customers",
+                    "model",
+                    "blockers",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED (고객 계정이 아닌 이메일 포함)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "LOGIN_REQUIRED · UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (관리자가 아닌 계정)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "MASTER_MODE_NOT_READY (details.blockers: 켤 수 없는 까닭)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "자연어 3D 작업"
+        ]
+      }
+    },
+    "/api/v1/admin/master-mode/dfm-check": {
+      "get": {
+        "operationId": "MasterModeAdminController_dfmCheck",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "견적 DFM 검증 켜짐 여부와 마지막으로 바꾼 시각",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dfmCheckEnabled": {
+                      "type": "boolean"
+                    },
+                    "updatedAt": {
+                      "nullable": true,
+                      "description": "마스터 모드 설정을 마지막으로 바꾼 시각. 바꾼 적이 없으면 null",
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "dfmCheckEnabled",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "LOGIN_REQUIRED · UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (관리자가 아닌 계정)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "자연어 3D 작업"
+        ]
+      }
+    },
+    "/api/v1/admin/master-mode/model-url": {
+      "post": {
+        "operationId": "MasterModeAdminController_modelUrl",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sizeBytes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "maximum": 52428800
+                  }
+                },
+                "required": [
+                  "sizeBytes"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "mm STL(50MB 이하)을 올릴 5분짜리 서명 PUT 주소",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uploadKey": {
+                      "type": "string",
+                      "description": "PUT 뒤 complete에 그대로 보낸다"
+                    },
+                    "uploadUrl": {
+                      "type": "string"
+                    },
+                    "contentType": {
+                      "type": "string",
+                      "description": "PUT에 그대로 쓸 Content-Type"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "uploadKey",
+                    "uploadUrl",
+                    "contentType",
+                    "expiresAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "LOGIN_REQUIRED · UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (관리자가 아닌 계정)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "STORAGE_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "자연어 3D 작업"
+        ]
+      }
+    },
+    "/api/v1/admin/master-mode/model/complete": {
+      "post": {
+        "operationId": "MasterModeAdminController_completeModel",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "uploadKey": {
+                    "type": "string",
+                    "pattern": "^master-mode\\/[0-9a-f]{32}\\.stl$"
+                  },
+                  "fileName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  }
+                },
+                "required": [
+                  "uploadKey",
+                  "fileName"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "올린 STL로 시연 모델을 바꾼다: 크기 측정 · 미리보기 생성 · 형상 분석 요청. 분석이 끝날 때까지 마스터 모드는 꺼진다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "dfmCheckEnabled": {
+                      "type": "boolean",
+                      "description": "견적 DFM 검증 켜짐. false면 새 견적의 제작 검사를 모두 PASS로 보인다"
+                    },
+                    "delaySeconds": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "subjectKo": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "customers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "email": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "email",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "model": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "fileName": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "bboxMm": {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number"
+                            },
+                            "y": {
+                              "type": "number"
+                            },
+                            "z": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y",
+                            "z"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "triangleCount": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "analysisStatus": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "QUEUED",
+                            "RUNNING",
+                            "SUCCEEDED",
+                            "FAILED"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "fileName",
+                        "bboxMm",
+                        "triangleCount",
+                        "analysisStatus"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "blockers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "NO_MODEL",
+                          "ANALYZING",
+                          "ANALYSIS_OUTDATED",
+                          "ANALYSIS_FAILED",
+                          "NO_NAME",
+                          "NO_CUSTOMERS"
+                        ],
+                        "description": "NO_MODEL 모델 없음 · ANALYZING 형상 분석 중 · ANALYSIS_OUTDATED 옛 분석기 버전 결과뿐이라 다시 분석 필요 · ANALYSIS_FAILED 분석 결과를 쓸 수 없음 · NO_NAME 이름 없음 · NO_CUSTOMERS 고객 없음"
+                      },
+                      "description": "켤 수 없는 까닭. 비어 있으면 켤 수 있다"
+                    },
+                    "updatedAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "dfmCheckEnabled",
+                    "delaySeconds",
+                    "subjectKo",
+                    "customers",
+                    "model",
+                    "blockers",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "LOGIN_REQUIRED · UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (관리자가 아닌 계정)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "UPLOAD_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "FILE_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "FILE_INVALID (STL이 아니거나 가장 긴 변이 5~200mm 밖)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "STORAGE_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "자연어 3D 작업"
+        ]
+      }
+    },
+    "/api/v1/admin/master-mode/model/reanalyze": {
+      "post": {
+        "operationId": "MasterModeAdminController_reanalyze",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "지금 시연 모델을 다시 분석한다(배포로 분석기 버전이 바뀌었을 때). 이미 분석 중이면 그대로. 켜짐 · 꺼짐은 바꾸지 않는다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "dfmCheckEnabled": {
+                      "type": "boolean",
+                      "description": "견적 DFM 검증 켜짐. false면 새 견적의 제작 검사를 모두 PASS로 보인다"
+                    },
+                    "delaySeconds": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "subjectKo": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "customers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "email": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "email",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "model": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "fileName": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "bboxMm": {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number"
+                            },
+                            "y": {
+                              "type": "number"
+                            },
+                            "z": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y",
+                            "z"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "triangleCount": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "analysisStatus": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "QUEUED",
+                            "RUNNING",
+                            "SUCCEEDED",
+                            "FAILED"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "fileName",
+                        "bboxMm",
+                        "triangleCount",
+                        "analysisStatus"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "blockers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "NO_MODEL",
+                          "ANALYZING",
+                          "ANALYSIS_OUTDATED",
+                          "ANALYSIS_FAILED",
+                          "NO_NAME",
+                          "NO_CUSTOMERS"
+                        ],
+                        "description": "NO_MODEL 모델 없음 · ANALYZING 형상 분석 중 · ANALYSIS_OUTDATED 옛 분석기 버전 결과뿐이라 다시 분석 필요 · ANALYSIS_FAILED 분석 결과를 쓸 수 없음 · NO_NAME 이름 없음 · NO_CUSTOMERS 고객 없음"
+                      },
+                      "description": "켤 수 없는 까닭. 비어 있으면 켤 수 있다"
+                    },
+                    "updatedAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "dfmCheckEnabled",
+                    "delaySeconds",
+                    "subjectKo",
+                    "customers",
+                    "model",
+                    "blockers",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "LOGIN_REQUIRED · UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN (관리자가 아닌 계정)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "MASTER_MODE_NO_MODEL (올린 시연 모델이 없음)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "details"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "자연어 3D 작업"
+        ]
+      }
+    },
     "/api/v1/exhibits": {
       "get": {
         "operationId": "PublicExhibitsController_list",
@@ -36472,11 +38059,12 @@
                     },
                     "modelUrl": {
                       "nullable": true,
-                      "description": "5분짜리 3D 모델 주소(mm). 모델이 없거나 저작권 확인(rightsConfirmedAt) 전이면 null",
+                      "description": "5분짜리 3D 화면용 미리보기 주소(mm, 10만 면 이하 binary STL, 출력용 원본 아님). 모델이 없거나 저작권 확인(rightsConfirmedAt) 전이거나 작품 분석이 아직 미리보기를 만들지 않았으면 null (S15P31D110-452)",
                       "type": "string"
                     },
                     "modelFormat": {
                       "nullable": true,
+                      "description": "지금은 늘 STL(화면용 미리보기). modelUrl이 null이면 null",
                       "type": "string",
                       "enum": [
                         "STL",

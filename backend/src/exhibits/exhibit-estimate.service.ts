@@ -11,6 +11,7 @@ import {
   meshAnalyses,
   uploadedFiles,
 } from '../db/schema';
+import { dfmEvaluationOptions } from '../dfm/dfm-check-setting';
 import {
   ANALYZER_VERSION,
   analysisSettingsFor,
@@ -202,6 +203,7 @@ export class ExhibitEstimateService {
       file,
       current,
       candidates,
+      await dfmEvaluationOptions(tx),
     );
     if (!selected.complete || !selected.analysis) {
       return pending

@@ -535,3 +535,107 @@ describe('evaluateDfm 경계 (특성 시험)', () => {
     });
   });
 });
+
+describe('DFM 검증 끄기 (관리자 마스터 모드 스위치)', () => {
+  const off = (patch: Partial<DfmMeasurements> = {}) =>
+    evaluateDfm(policy, dfmInput({ ...dfmAnalysis(), ...patch }), {
+      dfmCheckEnabled: false,
+    });
+  const RULES = [
+    'MESH_ERROR',
+    'BUILD_VOLUME',
+    'MIN_WALL',
+    'MIN_FEATURE',
+    'ENCLOSED_CAVITY',
+    'OVERHANG',
+  ];
+  const passedAll = {
+    verdict: 'PASS',
+    complete: true,
+    canCalculate: true,
+    autoQuoteAllowed: true,
+    warnRuleCodes: [],
+    reviewReasons: [],
+    incompleteMeasurements: [],
+    measurementIssues: [],
+  };
+
+  it('켜짐(기본값)과 dfmCheckEnabled: true는 지금 판정과 같다', () => {
+    const patch = {
+      wallThicknessP01Mm: 0.45,
+      overhangRatio: 0.45,
+      orientations: sixOrientations(undefined, 0.45),
+    };
+    const on = evaluateDfm(policy, dfmInput({ ...dfmAnalysis(), ...patch }), {
+      dfmCheckEnabled: true,
+    });
+    expect(on).toEqual(run(patch));
+    expect(on.verdict).toBe('WARN');
+  });
+
+  it('경고(벽 · 돌출부 · 오버행)를 모두 PASS로 보이고 동의 · 안내 표시를 없앤다', () => {
+    const result = off({
+      wallThicknessP01Mm: 0.45,
+      minFeatureMm: 0.2,
+      overhangRatio: 0.45,
+      orientations: sixOrientations(undefined, 0.45),
+    });
+    expect(result).toMatchObject(passedAll);
+    expect(result.checks.map((c) => [c.ruleCode, c.verdict])).toEqual(
+      RULES.map((rule) => [rule, 'PASS']),
+    );
+    for (const c of result.checks) {
+      expect(c).not.toHaveProperty('pinSplit');
+      expect(c).not.toHaveProperty('wallNotice');
+      // 측정값과 기준을 함께 보이면 '0.45mm · 기준 0.6mm 통과'처럼 앞뒤가 맞지 않는다
+      expect(c).toMatchObject({ measured: null, threshold: null });
+    }
+    expect(result.geometry).not.toBeNull();
+  });
+
+  it('장비 크기 초과 · 벽 FAIL도 PASS로 보이고 제작 검사 실패 검토(DFM_FAIL)를 만들지 않는다', () => {
+    const bbox = { x: 480, y: 460, z: 470 };
+    const result = off({
+      bboxMm: bbox,
+      orientations: sixOrientations(bbox),
+      wallThicknessP01Mm: 0.1,
+    });
+    expect(
+      run({ bboxMm: bbox, orientations: sixOrientations(bbox) }),
+    ).toMatchObject({
+      verdict: 'FAIL',
+      reviewReasons: ['DFM_FAIL'],
+    });
+    expect(result).toMatchObject(passedAll);
+    expect(result.selectedOrientation).not.toBeNull();
+  });
+
+  it('제작 검사 측정만 빠졌으면 금액을 낼 수 있어 PASS로 계산한다', () => {
+    expect(
+      off({
+        wallThicknessP01Mm: null,
+        minFeatureMm: null,
+        hasEnclosedCavity: null,
+      }),
+    ).toMatchObject(passedAll);
+  });
+
+  it('금액을 낼 수 없는 품목(형상 미측정 · 수리 실패 · 분석 없음)은 지금처럼 운영자 확인으로 보낸다', () => {
+    for (const result of [
+      off({ volumeMm3: null }),
+      off({ repairStatus: 'FAILED', volumeMm3: null }),
+      evaluateDfm(policy, dfmInput(null), { dfmCheckEnabled: false }),
+    ]) {
+      expect(result).toMatchObject({
+        verdict: null,
+        complete: false,
+        canCalculate: false,
+        autoQuoteAllowed: false,
+        warnRuleCodes: [],
+        reviewReasons: ['ANALYSIS_FAILED'],
+        geometry: null,
+      });
+      expect(result.checks.every((c) => c.verdict === 'PASS')).toBe(true);
+    }
+  });
+});

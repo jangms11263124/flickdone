@@ -1315,6 +1315,22 @@ export interface paths {
     patch: operations['MasterModeAdminController_update'];
     trace?: never;
   };
+  '/api/v1/admin/master-mode/dfm-check': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['MasterModeAdminController_dfmCheck'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/master-mode/model-url': {
     parameters: {
       query?: never;
@@ -14629,6 +14645,8 @@ export interface operations {
         content: {
           'application/json': {
             enabled: boolean;
+            /** @description 견적 DFM 검증 켜짐. false면 새 견적의 제작 검사를 모두 PASS로 보인다 */
+            dfmCheckEnabled: boolean;
             delaySeconds: number;
             subjectKo: string | null;
             customers: {
@@ -14718,6 +14736,8 @@ export interface operations {
           subjectKo?: string;
           /** @description 시연 결과를 받을 고객 계정 이메일. 고객 계정만 */
           customerEmails?: string[];
+          /** @description 견적 DFM 검증. false면 모든 고객의 새 견적 계산에서 제작 검사 6개를 PASS로 보인다. 마스터 모드 켜짐과 따로 바꾼다 */
+          dfmCheckEnabled?: boolean;
         };
       };
     };
@@ -14730,6 +14750,8 @@ export interface operations {
         content: {
           'application/json': {
             enabled: boolean;
+            /** @description 견적 DFM 검증 켜짐. false면 새 견적의 제작 검사를 모두 PASS로 보인다 */
+            dfmCheckEnabled: boolean;
             delaySeconds: number;
             subjectKo: string | null;
             customers: {
@@ -14819,6 +14841,67 @@ export interface operations {
       };
       /** @description MASTER_MODE_NOT_READY (details.blockers: 켤 수 없는 까닭) */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+    };
+  };
+  MasterModeAdminController_dfmCheck: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 견적 DFM 검증 켜짐 여부와 마지막으로 바꾼 시각 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            dfmCheckEnabled: boolean;
+            /**
+             * Format: date-time
+             * @description 마스터 모드 설정을 마지막으로 바꾼 시각. 바꾼 적이 없으면 null
+             */
+            updatedAt: string | null;
+          };
+        };
+      };
+      /** @description LOGIN_REQUIRED · UNAUTHORIZED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            error: {
+              code: string;
+              message: string;
+              details: {
+                [key: string]: unknown;
+              };
+            };
+          };
+        };
+      };
+      /** @description FORBIDDEN (관리자가 아닌 계정) */
+      403: {
         headers: {
           [name: string]: unknown;
         };
@@ -14962,6 +15045,8 @@ export interface operations {
         content: {
           'application/json': {
             enabled: boolean;
+            /** @description 견적 DFM 검증 켜짐. false면 새 견적의 제작 검사를 모두 PASS로 보인다 */
+            dfmCheckEnabled: boolean;
             delaySeconds: number;
             subjectKo: string | null;
             customers: {
@@ -15136,6 +15221,8 @@ export interface operations {
         content: {
           'application/json': {
             enabled: boolean;
+            /** @description 견적 DFM 검증 켜짐. false면 새 견적의 제작 검사를 모두 PASS로 보인다 */
+            dfmCheckEnabled: boolean;
             delaySeconds: number;
             subjectKo: string | null;
             customers: {

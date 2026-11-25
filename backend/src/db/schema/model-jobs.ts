@@ -94,6 +94,8 @@ export const masterModeSettings = pgTable(
     previewKey: varchar({ length: 64 }), // master-mode/<32hex>.glb, 화면 미리보기(Y가 위)
     modelName: varchar({ length: 255 }), // 올린 파일 이름 (관리자 화면 표시용)
     mesh: jsonb().$type<Record<string, unknown>>(), // 서버가 STL에서 잰 크기·부피·삼각형 수·덩어리 수
+    // 견적 DFM 검증. 끄면 모든 고객의 새 견적 계산에서 제작 검사 6개를 PASS로 보인다(마스터 모드와 따로 켜고 끈다)
+    dfmCheckEnabled: boolean().notNull().default(true),
     updatedBy: uuid().references(() => users.id),
     updatedAt: ts().notNull().defaultNow(),
   },
