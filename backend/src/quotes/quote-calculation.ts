@@ -237,6 +237,7 @@ export function calculateQuoteResult(
       layerHeightMm: options.layer,
       geometry: dfm.geometry,
       dfmVerdict: dfm.verdict ?? 'PASS',
+      dfmCheckEnabled: dfm.dfmCheckEnabled,
       ragMatches: entry.rag.matches,
     });
   }

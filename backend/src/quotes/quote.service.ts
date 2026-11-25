@@ -15,6 +15,8 @@ import { IdempotencyService, type Tx } from '../common/idempotency.service';
 import { parseBody } from '../common/validation';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import { PgListener } from '../db/pg-listener';
+import { dfmEvaluationOptions } from '../dfm/dfm-check-setting';
+import type { DfmEvaluationOptions } from '../dfm/measurement-status.schema';
 import * as s from '../db/schema';
 import {
   issuedQuote,
@@ -661,8 +663,9 @@ export class QuoteService {
           .from(s.analysisJobs)
           .where(inArray(s.analysisJobs.id, currentIds))
       : [];
+    const options = await dfmEvaluationOptions(tx);
     const entries = items.map((item) =>
-      this.measurement(policy, item, files, jobs, candidates),
+      this.measurement(policy, item, files, jobs, candidates, options),
     );
     const pending = entries
       .filter((entry) => entry.analysisPending)
@@ -683,6 +686,7 @@ export class QuoteService {
     files: ModelFile[],
     jobs: (typeof s.analysisJobs.$inferSelect)[],
     candidates: Awaited<ReturnType<typeof analysisCandidates>>,
+    options: DfmEvaluationOptions,
   ): CalculationItem {
     const file = files.find((f) => f.id === item.fileId)!;
     const { selected, material, job, pending, complexModel } =
@@ -692,6 +696,7 @@ export class QuoteService {
         file,
         jobs.find((j) => j.id === file.currentAnalysisJobId),
         candidates,
+        options,
       );
     return {
       item,

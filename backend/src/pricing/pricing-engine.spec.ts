@@ -160,6 +160,20 @@ describe('calculateLine — 경계', () => {
     });
   });
 
+  it('DFM 검증을 끄면 장비보다 커도 금액은 내고 DFM_FAIL로 보내지 않는다', () => {
+    const r = line({
+      geometry: { ...P01.geometry, bboxXMm: 250, bboxYMm: 250, bboxZMm: 250 },
+      dfmCheckEnabled: false,
+    });
+    expect(r).toMatchObject({
+      orientation: 'ORIGINAL',
+      buildVolume: 'FAIL', // 계산 내역에는 실제 방향 판정을 그대로 남긴다
+      dfmVerdict: 'PASS',
+      reviewReasons: [],
+    });
+    expect(r.lineTotal).toBeGreaterThan(0);
+  });
+
   it('분석 쪽 DFM 판정이 FAIL이면 DFM_FAIL, WARN이면 사유 없음', () => {
     expect(line({ dfmVerdict: 'FAIL' }).reviewReasons).toEqual(['DFM_FAIL']);
     expect(line({ dfmVerdict: 'WARN' })).toMatchObject({

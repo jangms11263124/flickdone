@@ -23,6 +23,7 @@ import {
   uploadedFiles,
   users,
 } from '../db/schema';
+import { dfmEvaluationOptions } from '../dfm/dfm-check-setting';
 import { readWallExcludedObservation } from '../dfm/wall-local-measurement';
 import {
   readMeshErrors,
@@ -430,6 +431,7 @@ export class ReviewTaskService {
       this.db,
       usable.map(({ file }) => file.id),
     );
+    const options = await dfmEvaluationOptions(this.db);
     for (const { item, file, job } of usable) {
       const { selected, pending } = resolveQuoteAnalysis(
         active.policy,
@@ -437,6 +439,7 @@ export class ReviewTaskService {
         file,
         job,
         candidates,
+        options,
       );
       const previousAnalysisId =
         item.outputMeshAnalysisId ?? item.meshAnalysisId;

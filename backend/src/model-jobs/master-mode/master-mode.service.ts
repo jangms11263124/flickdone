@@ -87,6 +87,7 @@ export const DEFAULT_SETTINGS: Settings = {
   previewKey: null,
   modelName: null,
   mesh: null,
+  dfmCheckEnabled: true,
   updatedBy: null,
   updatedAt: new Date(0),
 };

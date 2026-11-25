@@ -64,6 +64,7 @@ export class MasterModeAdminService {
     const mesh = demoMeshSchema.safeParse(settings.mesh);
     return {
       enabled: settings.enabled,
+      dfmCheckEnabled: settings.dfmCheckEnabled,
       delaySeconds: settings.delaySeconds,
       subjectKo: settings.subjectKo,
       // 저장한 순서대로 (지운 계정은 빠진다)
@@ -92,7 +93,10 @@ export class MasterModeAdminService {
     };
   }
 
-  /** 보낸 값만 바꾼다. 켜기는 막는 까닭이 없을 때만 (모델 분석이 끝났고 이름 · 고객이 있음) */
+  /**
+   * 보낸 값만 바꾼다. 켜기는 막는 까닭이 없을 때만 (모델 분석이 끝났고 이름 · 고객이 있음).
+   * DFM 검증만 바꾸는 요청은 시연 준비와 상관없이 저장한다(시연 모델이 없어도 끄고 켤 수 있다)
+   */
   async update(user: AuthUser, patch: DemoSettingsPatch) {
     return this.db.transaction(async (tx) => {
       await lockActor(tx, user);
@@ -105,8 +109,12 @@ export class MasterModeAdminService {
         delaySeconds: patch.delaySeconds ?? current.delaySeconds,
         subjectKo: patch.subjectKo ?? current.subjectKo,
         customerIds,
+        dfmCheckEnabled: patch.dfmCheckEnabled ?? current.dfmCheckEnabled,
       };
-      if (next.enabled) {
+      const demoChanged = Object.keys(patch).some(
+        (key) => key !== 'dfmCheckEnabled',
+      );
+      if (next.enabled && demoChanged) {
         const state = await this.demo.readiness(tx, { ...current, ...next });
         if ('blockers' in state)
           throw new ApiError(
