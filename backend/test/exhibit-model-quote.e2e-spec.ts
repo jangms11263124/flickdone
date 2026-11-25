@@ -3,6 +3,7 @@ import request from 'supertest';
 import { quoteResponseSchema } from '../src/ai/quote-intake.schema';
 import type { ErrorBody } from '../src/common/api-error';
 import * as s from '../src/db/schema';
+import { EXHIBIT_DISPLAY_PREVIEW_SETTINGS_HASH } from '../src/files/analysis-request';
 import { writePolicySnapshot } from '../src/db/seed/import-policy';
 import {
   adminExhibitResponseSchema,
@@ -195,12 +196,47 @@ describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
         settings: { displayPreview: true, displayPreviewFaces: 100_000 },
       });
       const display = `analyses/${estimate!.id}/preview-mm.stl`;
+      // 워커가 대기 작업을 끝낸 것처럼: 대기 작업을 닫고 미리보기가 있는 성공 결과를 붙인다
+      await harness.db
+        .update(s.analysisJobs)
+        .set({ status: 'FAILED', finishedAt: new Date() })
+        .where(eq(s.analysisJobs.fileId, estimate!.id));
       await measured(harness, estimate!, { previewStorageKey: display });
       expect(await detail()).toMatchObject({
         modelUrl: `https://storage.test/${display}?get`,
         modelFormat: 'STL',
         orderable: false, // 기본 조건이 없다
       });
+      // 설정이 다른 옛 분석(여기서는 시험용 해시)이면 작품을 다시 저장할 때 다시 분석한다(!475 리뷰 P3).
+      // 지금 설정으로 끝난 분석이면 다시 저장해도 새로 요청하지 않는다
+      const currentJob = async () =>
+        (
+          await harness.db
+            .select({ job: s.uploadedFiles.currentAnalysisJobId })
+            .from(s.uploadedFiles)
+            .where(eq(s.uploadedFiles.id, estimate!.id))
+        )[0]?.job;
+      const measuredJob = await currentJob();
+      await patch(item.exhibitId, { title: '별이 빛나는 밤' }).expect(200);
+      const requeued = await currentJob();
+      expect(requeued).not.toBe(measuredJob);
+      const [again] = await harness.db
+        .select({ payload: s.outboxEvents.payload })
+        .from(s.outboxEvents)
+        .where(eq(s.outboxEvents.aggregateId, requeued!));
+      expect(again?.payload).toMatchObject({
+        settings: { displayPreview: true, displayPreviewFaces: 100_000 },
+      });
+      await harness.db
+        .update(s.analysisJobs)
+        .set({ status: 'FAILED', finishedAt: new Date() })
+        .where(eq(s.analysisJobs.id, requeued!));
+      const fresh = await measured(harness, estimate!, {
+        previewStorageKey: display,
+        settingsHash: EXHIBIT_DISPLAY_PREVIEW_SETTINGS_HASH,
+      });
+      await patch(item.exhibitId, { title: '별밤' }).expect(200);
+      expect(await currentJob()).toBe(fresh.job.id);
       await patch(item.exhibitId, { rightsNote: null }).expect(200);
       expect(await detail()).toMatchObject(hidden);
       const large = await uploadUrl(item.exhibitId, 'model', {

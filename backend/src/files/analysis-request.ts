@@ -55,7 +55,7 @@ const isExhibitSource = (uploadKey: string) =>
   uploadKey.startsWith('exhibit-estimate:');
 
 /** 파일 출처별 분석 설정: 고객 업로드는 그대로, 그 밖은 화면용 미리보기(작품은 10만 면) */
-function settingsFor(file: Pick<AnalysisTarget, 'uploadKey'>) {
+export function analysisSettingsFor(file: Pick<AnalysisTarget, 'uploadKey'>) {
   if (customerMayDownload(file))
     return { settings: ANALYSIS_SETTINGS, settingsHash: SETTINGS_HASH };
   if (isExhibitSource(file.uploadKey))
@@ -108,7 +108,7 @@ export function analysisRequested(
     storageKey: file.storageKey,
     unit: file.unit,
     analyzerVersion: job.analyzerVersion,
-    ...settingsFor(file),
+    ...analysisSettingsFor(file),
   };
 }
 

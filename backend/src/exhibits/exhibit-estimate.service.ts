@@ -5,8 +5,17 @@ import type { AuthUser } from '../auth/auth.guard';
 import { ApiError } from '../common/api-error';
 import type { Tx } from '../common/idempotency.service';
 import { uuidv7 } from '../common/uuid';
-import { analysisJobs, exhibits, uploadedFiles } from '../db/schema';
-import { ANALYZER_VERSION, enqueueAnalysis } from '../files/analysis-request';
+import {
+  analysisJobs,
+  exhibits,
+  meshAnalyses,
+  uploadedFiles,
+} from '../db/schema';
+import {
+  ANALYZER_VERSION,
+  analysisSettingsFor,
+  enqueueAnalysis,
+} from '../files/analysis-request';
 import { resolveQuoteAnalysis, type QuoteItem } from '../quotes/quote-analysis';
 import {
   calculateQuoteResult,
@@ -72,11 +81,23 @@ export class ExhibitEstimateService {
             .from(analysisJobs)
             .where(eq(analysisJobs.id, kept.currentAnalysisJobId))
         : [];
+      // 성공한 결과의 설정이 지금 보낼 설정과 다르면(화면용 미리보기 없는 옛 분석, 면 수 변경) 다시 분석한다
+      // → 작품을 다시 저장하면 복구된다 (S15P31D110-452, !475 리뷰 P3)
+      const [mesh] =
+        job?.status === 'SUCCEEDED' && job.meshAnalysisId
+          ? await tx
+              .select({ settingsHash: meshAnalyses.settingsHash })
+              .from(meshAnalyses)
+              .where(eq(meshAnalyses.id, job.meshAnalysisId))
+          : [];
+      const outdated =
+        job?.analyzerVersion !== ANALYZER_VERSION ||
+        job.status !== 'SUCCEEDED' ||
+        mesh?.settingsHash !== analysisSettingsFor(kept).settingsHash;
       if (
         kept.storageKey &&
         (!job || !['QUEUED', 'RUNNING'].includes(job.status)) &&
-        (job?.analyzerVersion !== ANALYZER_VERSION ||
-          job.status !== 'SUCCEEDED')
+        outdated
       ) {
         await enqueueAnalysis(
           tx,
