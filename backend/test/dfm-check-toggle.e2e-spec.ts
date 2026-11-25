@@ -35,6 +35,8 @@ async function setDfm(admin: { authorization: string }, enabled: boolean) {
 }
 
 describe('관리자 마스터 모드의 DFM 검증 스위치 — 실제 HTTP·PostgreSQL', () => {
+  // 로그인 · 견적 계산을 여러 번 해서 다른 e2e와 함께 돌면 기본 5초를 넘는다
+  jest.setTimeout(30_000);
   beforeAll(async () => {
     context = await createPricedHarness(withFixedEmbedding);
   }, 30000);
