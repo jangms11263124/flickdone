@@ -172,7 +172,10 @@ def open_log_file(path):
 
 
 def close_log_file():
-    for handler in list(_log_file.handlers):
+    # removeHandler는 _log_file.handlers 목록에서 바로 빼므로, 그 목록을 돌면서 떼면
+    # 하나씩 건너뛴다. 목록이 빌 때까지 맨 앞 핸들러를 떼고 닫는다.
+    while _log_file.handlers:
+        handler = _log_file.handlers[0]
         _log_file.removeHandler(handler)
         handler.close()
 
