@@ -13,6 +13,32 @@ PC 127.0.0.1:8080 → Nginx:80
 
 ## 파일과 설정
 
+### CSP 저장소 출처와 HSTS
+
+FE CSP는 요청마다 nonce를 발급한다. QA·버전 태그 배포 전 해당 BE의
+`STORAGE_PUBLIC_ENDPOINT`(없으면 `STORAGE_ENDPOINT`)에서 출처(`https://호스트:포트`)를 확인한다.
+기본 허용 출처는 `https://objectstorage.kr-central-2.kakaocloud.com`이다.
+다르면 Compose가 읽는 `dev.compose.env` 또는 QA용 입력 파일에
+`CSP_STORAGE_ORIGINS=https://storage.example.com`을 설정한다.
+여러 출처는 공백 또는 쉼표로 구분하고 버킷 경로·서명 쿼리·접근 키는 넣지 않는다.
+이 값은 기본 목록을 대체하므로 필요한 출처를 모두 적는다.
+`backend.env`만 수정하면 FE에 전달되지 않는다. 비워 두면 기본 출처를 사용한다.
+
+FE 이미지를 다시 빌드할 필요는 없지만, 환경변수 변경 뒤 FE 컨테이너를 재생성해야 한다.
+정식 배포 스크립트는 Compose 입력 파일에서 이미지 값만 교체하므로 이 설정을 보존한다.
+
+HTTPS server에는 `Strict-Transport-Security: max-age=31536000`을 추가한다.
+`includeSubDomains`·`preload`는 적용하지 않는다. HTTP 리다이렉트와 ACME 경로는 유지한다.
+반영 전 `nginx -t`, 반영 후 HTML·API·오류 응답의 HSTS와 HTML의 CSP를 확인한다.
+향후 location에 별도 `add_header`를 추가하면 상위 HSTS 상속 여부도 확인한다.
+HSTS는 브라우저에 최대 1년 남으므로 코드 revert만으로 즉시 해제되지 않는다.
+
+nonce 도입 후 부하는 같은 요청량의 FE CPU·메모리와 페이지 응답 시간을 비교한다.
+Nginx 전체 응답 시간이나 blackbox 사이트 점검 시간은 FE 렌더 시간과 동일하지 않다.
+트래픽·비교 시점이 없으면 로컬 렌더 시간이나 순간 CPU만으로 성능 영향을 결론 내리지 않는다.
+
+### Compose 구성 파일
+
 - `compose.base.yml`: 공통 서비스·상태 검사·재시작 정책·Nginx 설정 연결
 - `compose.local.yml`: 로컬 이미지 빌드·8080 포트·루트 .env·로컬 DB 네트워크
 - `compose.server.yml`: 서버 이미지 이름·80/443 포트·인증서·BE 환경변수 파일 연결
