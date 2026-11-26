@@ -251,49 +251,72 @@ export class FilesService {
     // 고객은 직접 올린 파일만 원본을 받는다(말로 만든 결과 · 작품 복사본 거절). 뷰어용 PREVIEW는 막지 않는다
     if (purpose !== 'PREVIEW' && !isStaff(actor) && !customerMayDownload(file))
       throw fileDownloadNotAllowed();
+    const preview =
+      purpose === 'PREVIEW' ? await this.previewFor(actor, row) : null;
+    const modelResult =
+      purpose === 'PREVIEW' ? await this.isModelResult(file) : false;
+    const { url, expiresAt } = await this.signedGet(
+      file,
+      preview ?? file.storageKey,
+      Boolean(preview),
+      purpose,
+    );
+    return {
+      url,
+      expiresAt,
+      source: preview ? 'PREVIEW' : 'ORIGINAL',
+      ...(modelResult && { upAxis: 'Z' as const }),
+    } as const;
+  }
+
+  /**
+   * PREVIEW로 줄 미리보기 메시 키. null이면 원본을 준다.
+   * 고객이 직접 올리지 않은 파일은 고객에게 원본으로 넘어가지 않고 409를 던진다(분석 중 FILE_NOT_READY, 끝났는데 메시 없음 PREVIEW_UNAVAILABLE)
+   */
+  private async previewFor(
+    actor: FileActor,
+    row: { file: UploadedFile; job: AnalysisJob | null },
+  ): Promise<string | null> {
+    const { file } = row;
     // 운영자·관리자는 고객이 직접 올리지 않은 파일도 원본을 받을 수 있어, 이 파일들은 지금처럼 원본으로 본다.
     // 분석 미리보기는 중심을 원점으로 옮겨 저장해 검토 화면의 측정 위치 점(원본 좌표)과 어긋나기 때문이다 (S15P31D110-452)
-    const staffOriginal = isStaff(actor) && !customerMayDownload(file);
-    const preview =
-      purpose === 'PREVIEW' && !staffOriginal
-        ? await this.previewKey(file.id)
-        : null;
-    if (
-      purpose === 'PREVIEW' &&
-      !preview &&
-      !isStaff(actor) &&
-      !customerMayDownload(file)
-    ) {
-      const status = row.job?.status;
-      throw status === 'QUEUED' || status === 'RUNNING'
-        ? previewPending()
-        : previewUnavailable();
-    }
-    // 원본·분석 미리보기 모두 같은 Z-up 좌표를 쓴다. 이름이나 저장소 키로 출처를 추측하지 않는다.
-    const [modelResult] =
-      purpose === 'PREVIEW' && file.kind === 'MODEL'
-        ? await this.db
-            .select({ id: modelJobs.id })
-            .from(modelJobs)
-            .where(eq(modelJobs.resultFileId, file.id))
-            .limit(1)
-        : [];
+    if (isStaff(actor) && !customerMayDownload(file)) return null;
+    const preview = await this.previewKey(file.id);
+    if (preview || isStaff(actor) || customerMayDownload(file)) return preview;
+    const status = row.job?.status;
+    throw status === 'QUEUED' || status === 'RUNNING'
+      ? previewPending()
+      : previewUnavailable();
+  }
+
+  /** 말로 만들기 결과 모델이면 Z-up을 알린다. 원본·분석 미리보기 모두 같은 Z-up 좌표를 쓴다. 이름이나 저장소 키로 출처를 추측하지 않는다 */
+  private async isModelResult(file: UploadedFile): Promise<boolean> {
+    if (file.kind !== 'MODEL') return false;
+    const [modelResult] = await this.db
+      .select({ id: modelJobs.id })
+      .from(modelJobs)
+      .where(eq(modelJobs.resultFileId, file.id))
+      .limit(1);
+    return modelResult !== undefined;
+  }
+
+  /** 서명 GET URL. 미리보기 메시는 원본 형식과 상관없이 binary STL이다 (docs/api.md 3장, AI 112) */
+  private async signedGet(
+    file: UploadedFile,
+    key: string,
+    previewMesh: boolean,
+    purpose: 'PREVIEW' | undefined,
+  ) {
     // 뷰어가 바로 여는 미리보기는 5분, 사람이 내려받는 원본은 큰 파일·다시 열기를 생각해 1시간
     const ttlSeconds =
       purpose === 'PREVIEW' ? SIGNED_URL_TTL_SECONDS : DOWNLOAD_URL_TTL_SECONDS;
     const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
-    // 미리보기 메시는 원본 형식과 상관없이 binary STL이다 (docs/api.md 3장, AI 112)
-    const url = await this.storage.presignGet(preview ?? file.storageKey, {
-      contentType: preview ? CONTENT_TYPES.STL : CONTENT_TYPES[file.format],
-      fileName: preview ? previewName(file) : downloadName(file),
+    const url = await this.storage.presignGet(key, {
+      contentType: previewMesh ? CONTENT_TYPES.STL : CONTENT_TYPES[file.format],
+      fileName: previewMesh ? previewName(file) : downloadName(file),
       expiresInSeconds: ttlSeconds,
     });
-    return {
-      url,
-      expiresAt: expiresAt.toISOString(),
-      source: preview ? 'PREVIEW' : 'ORIGINAL',
-      ...(modelResult && { upAxis: 'Z' as const }),
-    } as const;
+    return { url, expiresAt: expiresAt.toISOString() };
   }
 
   /** 가장 최근 성공 결과의 미리보기 메시 키 */
