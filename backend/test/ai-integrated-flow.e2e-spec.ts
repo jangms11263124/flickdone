@@ -280,12 +280,17 @@ const patchItem = (q: Quote, itemNo: number, body: object) =>
     .set('Authorization', q.customer.authorization)
     .send(body);
 /** quote-calculation.fixture의 quoteRequest와 같은 요청. 이 파일의 견적에는 파일 목록이 없어 따로 둔다 */
-function quoteRequest(q: Quote, action: 'estimate' | 'finalize', key?: string) {
+function quoteRequest(
+  q: Quote,
+  action: 'estimate' | 'finalize',
+  key?: string,
+  body: { acceptReview?: boolean } = {},
+) {
   const pending = http()
     .post(`/api/v1/quotes/${q.quoteNo}/${action}`)
     .set('Authorization', q.customer.authorization)
     .set('Content-Type', 'application/json')
-    .send('{}');
+    .send(JSON.stringify(body));
   return key ? pending.set('Idempotency-Key', key) : pending;
 }
 async function detail(q: Quote) {
@@ -642,7 +647,10 @@ workerDescribe(
         (await quoteRequest(q, 'estimate').expect(200)).body,
       );
       expect(estimate.reviewRequired).toBe(true);
-      await quoteRequest(q, 'finalize', randomUUID()).expect(201);
+      // 검토로 가는 견적 받기는 고객 확인(acceptReview)이 있어야 한다 (S15P31D110-286)
+      await quoteRequest(q, 'finalize', randomUUID(), {
+        acceptReview: true,
+      }).expect(201);
       const task = await openTask(q.quoteNo);
       // 분석은 성공했고 DFM 검토 사유가 없어 검토 사유는 AI 미해결만 남는다 (S15P31D110-243·441)
       expect(task?.reasonCodes).toEqual(['AI_UNRESOLVED']);
