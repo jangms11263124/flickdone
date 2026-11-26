@@ -234,7 +234,7 @@ describe('자연어 3D 결과 등록·미리보기 (e2e)', () => {
     const [event] = await context.db
       .select({ payload: s.outboxEvents.payload })
       .from(s.outboxEvents)
-      .where(eq(s.outboxEvents.aggregateId, registered!.currentAnalysisJobId!));
+      .where(eq(s.outboxEvents.aggregateId, registered!.currentAnalysisJobId!)); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
     expect(event?.payload).toMatchObject({
       settings: { displayPreview: true },
     });

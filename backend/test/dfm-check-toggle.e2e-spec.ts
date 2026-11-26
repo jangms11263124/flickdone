@@ -49,7 +49,7 @@ describe('관리자 마스터 모드의 DFM 검증 스위치 — 실제 HTTP·Po
     const admin = await registerAndLogin(context, 'ADMIN');
     const f = await quoteFixture(context);
     // 얇은 벽(재질 기준 0.6mm 미만) → 켜져 있으면 MIN_WALL WARN
-    await measured(context, f.files[0]!, { wallThicknessP01Mm: '0.45' });
+    await measured(context, f.files[0]!, { wallThicknessP01Mm: '0.45' }); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
 
     const before = estimateResult(
       (await quoteRequest(context, f, 'estimate').expect(200)).body,
@@ -82,7 +82,7 @@ describe('관리자 마스터 모드의 DFM 검증 스위치 — 실제 HTTP·Po
     const admin = await registerAndLogin(context, 'ADMIN');
     const f = await quoteFixture(context, 1, { quantity: 1 });
     const bbox = { x: 480, y: 460, z: 470 };
-    await measured(context, f.files[0]!, geometryMeasurement(bbox));
+    await measured(context, f.files[0]!, geometryMeasurement(bbox)); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
 
     const before = estimateResult(
       (await quoteRequest(context, f, 'estimate').expect(200)).body,

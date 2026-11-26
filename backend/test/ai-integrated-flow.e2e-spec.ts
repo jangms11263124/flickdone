@@ -733,7 +733,7 @@ workerDescribe(
       const shown = await meshOf(generated.publicId);
       expect(shown.mesh.previewStorageKey).toMatch(/^analyses\//);
       const preview = readFileSync(
-        join(storage, shown.mesh.previewStorageKey!),
+        join(storage, shown.mesh.previewStorageKey!), // NOSONAR 단언을 빼면 tsc 오류(TS2345, null 불가)
       );
       const faces = preview.readUInt32LE(80);
       expect(faces).toBeGreaterThan(0);

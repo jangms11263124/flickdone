@@ -191,7 +191,7 @@ describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
       const [event] = await harness.db
         .select({ payload: s.outboxEvents.payload })
         .from(s.outboxEvents)
-        .where(eq(s.outboxEvents.aggregateId, estimate!.currentAnalysisJobId!));
+        .where(eq(s.outboxEvents.aggregateId, estimate!.currentAnalysisJobId!)); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
       expect(event?.payload).toMatchObject({
         settings: { displayPreview: true, displayPreviewFaces: 100_000 },
       });
@@ -201,7 +201,7 @@ describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
         .update(s.analysisJobs)
         .set({ status: 'FAILED', finishedAt: new Date() })
         .where(eq(s.analysisJobs.fileId, estimate!.id));
-      await measured(harness, estimate!, { previewStorageKey: display });
+      await measured(harness, estimate!, { previewStorageKey: display }); // NOSONAR 단언을 빼면 tsc 오류(TS2345 undefined)
       expect(await detail()).toMatchObject({
         modelUrl: `https://storage.test/${display}?get`,
         modelFormat: 'STL',
@@ -223,18 +223,22 @@ describeIfDb('작품 사진·모델·주문하기 API (e2e)', () => {
       const [again] = await harness.db
         .select({ payload: s.outboxEvents.payload })
         .from(s.outboxEvents)
-        .where(eq(s.outboxEvents.aggregateId, requeued!));
+        .where(eq(s.outboxEvents.aggregateId, requeued!)); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
       expect(again?.payload).toMatchObject({
         settings: { displayPreview: true, displayPreviewFaces: 100_000 },
       });
       await harness.db
         .update(s.analysisJobs)
         .set({ status: 'FAILED', finishedAt: new Date() })
-        .where(eq(s.analysisJobs.id, requeued!));
-      const fresh = await measured(harness, estimate!, {
-        previewStorageKey: display,
-        settingsHash: EXHIBIT_DISPLAY_PREVIEW_SETTINGS_HASH,
-      });
+        .where(eq(s.analysisJobs.id, requeued!)); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
+      const fresh = await measured(
+        harness,
+        estimate! /* NOSONAR 빼면 tsc 오류(TS2345) */,
+        {
+          previewStorageKey: display,
+          settingsHash: EXHIBIT_DISPLAY_PREVIEW_SETTINGS_HASH,
+        },
+      );
       await patch(item.exhibitId, { title: '별밤' }).expect(200);
       expect(await currentJob()).toBe(fresh.job.id);
       await patch(item.exhibitId, { rightsNote: null }).expect(200);
