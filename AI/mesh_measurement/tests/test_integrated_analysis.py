@@ -452,7 +452,7 @@ class IntegratedAnalysisTests(unittest.TestCase):
     def test_display_preview_request_makes_preview_for_small_files(self):
         # 말로 만든 결과 · 작품 복사본은 크기와 상관없이 줄인 미리보기를 만든다 (S15P31D110-452)
         mesh = trimesh.creation.icosphere(subdivisions=3, radius=5)
-        self.assertEqual(
+        self.assertIs(
             request_settings(SETTINGS | {"displayPreview": True}).repair, True
         )
         with (
@@ -481,7 +481,7 @@ class IntegratedAnalysisTests(unittest.TestCase):
         # 작품(촉각 부조)은 BE가 10만 면을 보낸다. 요청한 상한까지만 줄인다 (S15P31D110-452)
         mesh = trimesh.creation.icosphere(subdivisions=4, radius=5)  # 5,120면
         settings = SETTINGS | {"displayPreview": True, "displayPreviewFaces": 1000}
-        self.assertEqual(request_settings(settings).repair, True)
+        self.assertIs(request_settings(settings).repair, True)
         with tempfile.TemporaryDirectory() as folder:
             directory = Path(folder)
             source = directory / "source.stl"
