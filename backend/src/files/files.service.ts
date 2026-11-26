@@ -1,6 +1,7 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { and, count, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import type { Request } from 'express';
+import type { z } from 'zod';
 import { AuthKeys, publicId } from '../auth/auth-crypto';
 import { RateLimitService } from '../auth/rate-limit.service';
 import { ApiError } from '../common/api-error';
@@ -257,8 +258,8 @@ export class FilesService {
       purpose === 'PREVIEW' ? await this.isModelResult(file) : false;
     const { url, expiresAt } = await this.signedGet(
       file,
-      preview ?? file.storageKey,
-      Boolean(preview),
+      file.storageKey,
+      preview,
       purpose,
     );
     return {
@@ -300,18 +301,22 @@ export class FilesService {
     return modelResult !== undefined;
   }
 
-  /** 서명 GET URL. 미리보기 메시는 원본 형식과 상관없이 binary STL이다 (docs/api.md 3장, AI 112) */
+  /**
+   * 서명 GET URL. 미리보기 메시 키가 있으면 그것, 없으면 원본(storageKey)을 준다.
+   * 미리보기 메시는 원본 형식과 상관없이 binary STL이다 (docs/api.md 3장, AI 112)
+   */
   private async signedGet(
     file: UploadedFile,
-    key: string,
-    previewMesh: boolean,
-    purpose: 'PREVIEW' | undefined,
+    storageKey: string,
+    preview: string | null,
+    purpose: z.infer<typeof downloadUrlQuerySchema>['purpose'],
   ) {
+    const previewMesh = Boolean(preview);
     // 뷰어가 바로 여는 미리보기는 5분, 사람이 내려받는 원본은 큰 파일·다시 열기를 생각해 1시간
     const ttlSeconds =
       purpose === 'PREVIEW' ? SIGNED_URL_TTL_SECONDS : DOWNLOAD_URL_TTL_SECONDS;
     const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
-    const url = await this.storage.presignGet(key, {
+    const url = await this.storage.presignGet(preview ?? storageKey, {
       contentType: previewMesh ? CONTENT_TYPES.STL : CONTENT_TYPES[file.format],
       fileName: previewMesh ? previewName(file) : downloadName(file),
       expiresInSeconds: ttlSeconds,
