@@ -309,13 +309,13 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 - 212 2차 구현: CPU 전용 토픽 `PUBSUB_MODEL_JOB_TOPIC_ID`·구독 `PUBSUB_MODEL_JOB_SUBSCRIPTION_ID`를 형상 분석과 분리한다. Nest 발행기는 1초/10건, 발행 점유 30초, 발행 오류 재시도 5·30·60초다. `WAITING_CPU`·`CPU_RUNNING` 작업의 해당 이벤트만 발행한다.
 - 워커는 동시 1건, 점유 90초·별도 하트비트 20초·총 3회·시도 최대 600초와 작업 마감 중 이른 쪽·잠정 RSS 7GiB다(컨테이너 한도 8GiB, `infra/compose.worker.yml`). 실제 VM의 동시 실행 메모리/CPU 한도는 C10에서 추가 합의한다.
 - 진행 콜백이 없어 점유 시 `MAKING_PRINTABLE`, 업로드 전 `UPLOADING_RESULT`만 알린다. `pg_notify` 채널은 `model_job_events`이며 기존 Nest LISTEN에 연결한다.
-- 입력의 배율·재질별 WARN 두께를 추측하지 않는다. 형태 편집 `mmPerUnit` 부재는 `SOURCE_UNREADABLE`·`retryable=false`. 최소 벽은 `output.minWallMm`(없으면 0.6), 판정 정책은 DB 활성 스냅샷의 DFM·기본 장비를 사용한다. 활성 정책이 없을 때만 CPU 모듈 기본값을 쓴다.
+- 입력의 배율·재질별 WARN 두께를 추측하지 않는다. 형태 편집 `mmPerUnit` 부재는 `SOURCE_UNREADABLE`·`retryable=false`. 최소 벽은 `output.minWallMm`(없으면 0.6)다. 생성·형태 편집 결과도 지금은 이 값으로 보강·판정한다. 견적은 고객이 고른 재질 기준으로 판정하므로, 더 두꺼운 재질(예: 0.8mm)을 고르면 견적 규칙대로 벽 경고가 나올 수 있다. 활성 재질의 최댓값을 모든 생성물에 적용하는 변경(DFM 담당 제안)은 팀 결정 뒤 검토한다. 판정 정책은 DB 활성 스냅샷의 DFM·기본 장비를 사용한다. 활성 정책이 없을 때만 CPU 모듈 기본값을 쓴다.
 
 - 받는 방식: Pub/Sub 메시지 `{ "jobPublicId": "mjb_…" }`. **메시지는 "다시 확인하라"는 알림이고 `attemptId`를 싣지 않는다.**
 - 점유: CPU 워커가 DB에서 `WAITING_CPU`인 그 작업을 `CPU_RUNNING`으로 바꾸며 새 `attemptId`·`leaseUntil`을 쓴다(조건부 한 문장). 같은 문장에서 `started_at = COALESCE(started_at, now())`도 쓴다(정밀 편집은 여기가 처음 점유다). 바꾼 행이 없으면(이미 점유됐거나 끝났거나 취소됨) 처리하지 않고 ACK만 한다. 같은 메시지가 여러 번 와도 한 번만 점유된다.
 - 처리 중 하트비트로 `leaseUntil`을 늘리고, 결과 저장 때는 자기 `attemptId`가 DB의 현재 값과 같을 때만 저장한다.
 - 입력: `baked.glb`(생성·형태 편집) 또는 원본 파일(정밀 편집만).
-- 처리: 5.2 순서. DFM 미리 판정은 서비스 측정 코드(`AI/mesh_measurement`)와 `dfm_rules`를 쓴다.
+- 처리: 5.2 순서. DFM 미리 판정은 결과 등록 뒤 형상 분석 워커가 돌리는 통합 분석기(`mesh_measurement.integrated_analysis`, BE `DISPLAY_PREVIEW_SETTINGS`와 같은 설정)로 재고 NestJS(`evaluate-dfm.ts`)와 같은 규칙으로 판정한다(`nl3d_cpu/official_dfm.py`). 통합 분석기가 끝내지 못하면(입력 상한·기한) 예전 부분 판정(`dfm_preview.py`)으로 판정하고 `source: partial`과 `fallbackReason`을 남긴다. 분석 기한은 판정마다 `min(240초, 작업 마감까지 남은 시간 − 대체 판정·저장 여유 60초)`다. 워커가 CPU 자식 프로세스에 넘기는 남은 시간(`remaining_seconds`, 작업 마감 − 30초)으로 마감 시각을 정한다. 기한이 75초 미만이면 통합 분석을 건너뛰고 바로 부분 판정을 쓴다(`fallbackReason: TIME_BUDGET`). 분석기는 기한을 단계 사이에서만 확인해 짧은 기한에서는 넘길 수 있고, 실제 생성물 분석은 최대 70.8초였다.
 - 결과: `result.stl`·`preview.glb`를 Object Storage에 올리고 `model_jobs.result`와 상태를 짧은 트랜잭션으로 저장한다. 같은 트랜잭션에서 `pg_notify`로 NestJS에 알린다(형상 분석의 `analysis_events`와 같은 방식, C3).
 - Pub/Sub ACK는 DB 저장이 끝난 **뒤에** 보낸다. 처리 중에 죽으면 ACK가 없어 메시지가 다시 온다.
 - 점유가 만료되면 NestJS 감시기가 `WAITING_CPU`로 되돌리면서 **같은 문장에서** 그 작업의 outbox 행을 다시 `PENDING`으로 바꾼다. 발행기가 새 메시지를 보내므로, 옛 메시지가 모두 ACK된 뒤에도 작업이 멈추지 않는다(6.3).
@@ -382,12 +382,12 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
   "appliedPlan": { "generative": {}, "operations": [] },
   "dfmPreview": {
     "verdict": "WARN",
-    "unmeasured": ["MIN_FEATURE"],
+    "unmeasured": [],
     "checks": [
       { "ruleCode": "BUILD_VOLUME", "verdict": "PASS", "autoFixed": false },
       { "ruleCode": "MESH_ERROR", "verdict": "PASS", "autoFixed": true },
       { "ruleCode": "MIN_WALL", "verdict": "PASS", "measured": 0.62, "threshold": 0.6, "autoFixed": true },
-      { "ruleCode": "MIN_FEATURE", "verdict": "UNMEASURED", "threshold": 0.3, "autoFixed": false },
+      { "ruleCode": "MIN_FEATURE", "verdict": "PASS", "measured": 0.85, "threshold": 0.3, "autoFixed": false },
       { "ruleCode": "ENCLOSED_CAVITY", "verdict": "PASS", "autoFixed": true },
       { "ruleCode": "OVERHANG", "verdict": "WARN", "measured": 0.36, "threshold": 0.3, "autoFixed": false }
     ]
@@ -403,14 +403,17 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 - 색 있는 미리보기는 GPU 단계의 `baked.glb`다(생성·형태 편집만, `gpuOutput`). 화면은 "AI가 이해한 모습"을 `baked.glb`·`concept.png`로, "출력될 모습"을 `preview.glb`로 보여 준다. 텍스처 색은 출력물 색이 아니다.
 - `concept.png`: 생성·형태 편집에서 만든 2D 그림(`gpuOutput`). 정밀 편집에는 없다.
 - `mesh`는 AI 서버 측정값이다. 견적은 등록 후 NestJS의 기존 분석 결과를 쓴다.
-- `dfmPreview`는 서비스 DFM과 같은 규칙 코드·기준(`pricing_policy` `dfm_rules`)으로 미리 판정한 값이다. **판정 값 목록은 서비스 DFM과 다르다.**
+- `dfmPreview`는 서비스 DFM과 같은 분석기·규칙 코드·기준(`pricing_policy` `dfm_rules`)으로 미리 판정한 값이다(`nl3d-cpu-0.5.0`부터 견적과 같은 통합 분석기). **판정 값 목록은 서비스 DFM과 다르다.**
+  - 견적과 맞춘 규칙: 미세 피처 `NOT_RUN`은 값 없는 WARN, 오버행은 견적이 고르는 출력 방향의 값, 장비 크기는 6방향 측정으로 PASS(원래 방향)·WARN(회전)·FAIL, 제외한 짧은 벽 관측은 안내 WARN(`wallNotice: EXCLUDED_SHORT`, 동의 불필요라 2차 보강 대상 아님). `wallNotice`는 공개 응답에도 남아, 화면이 이 WARN을 "얇은 부분"이 아니라 안내("벽 두께는 기준을 충족해요 · 뾰족한 끝이나 접힌 모서리는 조금 둥글게 나올 수 있어요")로 보인다(견적 `checkMinWallNotice`와 같은 뜻). `MIN_WALL`이 `UNMEASURED`면 화면 판정 줄은 "출력할 수 있는지는 견적 단계에서 확인해요"다.
+  - 내부 키 `source`(`official`·`partial`)·`fallbackReason`·`analysis`(분석기 버전·설정·잰 파일 SHA-256·`minFeatureSource`)는 NestJS가 응답에서 뺀다. `analysis`는 나중에 등록 파일의 분석으로 다시 쓸 때 같은 파일인지 확인하는 데 쓴다.
+  - `fallbackReason`(`source: partial`일 때만): 통합 분석기가 끝내지 못한 이유. 분석기의 `MeasurementError` 코드(예: `OUTPUT_PRECISION_LOSS`, `LIMIT_EXCEEDED`), 기한 초과면 `TimeoutError`, 작업 마감까지 남은 시간으로 준 분석 기한이 75초 미만이라 통합 분석을 시작하지 않았으면 `TIME_BUDGET`이다. 부분 판정에서 측정하지 못한 규칙은 `UNMEASURED`로 남는다.
   - 규칙별 `checks[].verdict`: `PASS`·`WARN`·`FAIL`·`UNMEASURED`. `UNMEASURED`는 측정을 끝내지 못한 규칙이다(예: 국소 벽 측정 미완료, 미세 피처 전체 최소값 미확정). `unmeasured`에 모으고 `note`에 이유를 적는다. 서비스 `dfm_verdict` enum(`PASS`·`WARN`·`FAIL`)에는 없으므로 FE·BE는 서비스 DFM 타입을 그대로 쓰지 않는다.
   - 전체 `verdict`: `PASS`·`WARN`·`FAIL`만 나온다. **측정한 규칙만으로** 가장 나쁜 값(`PASS` < `WARN` < `FAIL`)을 고르고, `UNMEASURED` 규칙은 순위에 넣지 않고 `unmeasured` 목록에 따로 둔다. 측정하지 못한 것을 PASS로 추정하지 않기 위해서다.
   - 화면 문구: 규칙별 `UNMEASURED`는 "확인하지 못함", `unmeasured`가 있으면 "일부 항목은 견적 단계에서 다시 확인해요".
   - `autoFixed: true`는 AI 서버가 고친 항목이다.
   - 최종 판정은 등록 후 NestJS DFM이 한다. 화면은 이 값으로 출력 가능 여부를 미리 보여 줄 수 있다.
   - `FAIL`인 결과는 만들지 않는다. 고칠 수 없으면 작업이 실패한다.
-  - `MIN_FEATURE`는 서비스와 같은 미세 피처 측정(110, `AI/mesh_measurement` `feature_analysis`)의 `measurementStatus.minFeatureMm`을 NestJS(`min-feature-measurement.ts`)처럼 읽는다. `MEASURED`일 때만 `min_feature_warn_mm`(0.3mm) 미만을 WARN으로 판정하고, `NOT_RUN`·`FAILED`·부재 후보(`NONE_DETECTED`, 승인은 NestJS)는 `UNMEASURED`다. 현재 110(`feature-0.2.2`)은 전체 최소값을 확정하지 않으므로 일부 관측에서 얇은 핀이 보여도 `UNMEASURED`다. CPU 단계는 미세 피처를 고치지 않아 `autoFixed`는 항상 `false`다.
+  - `MIN_FEATURE`는 통합 분석기의 `minFeatureMm`·`measurementStatus.minFeatureMm`을 NestJS(`min-feature-measurement.ts`)처럼 읽는다. `MEASURED`면 `min_feature_warn_mm`(0.3mm) 미만을 WARN, `NOT_RUN`은 값 없는 WARN(견적과 같음), `FAILED`·부재 후보(`NONE_DETECTED`, 승인은 NestJS)는 `UNMEASURED`다. CPU 단계는 미세 피처를 고치지 않아 `autoFixed`는 항상 `false`다.
 
 | 경고 코드 | 뜻 |
 | --- | --- |
@@ -427,7 +430,7 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 ### 7.2 `failure`
 
 ```json
-{ "code": "NOT_REPAIRABLE", "message": "출력 가능한 형태로 고치지 못했어요. 문장을 바꿔 다시 시도해 주세요.", "retryable": true, "details": {} }
+{ "code": "NOT_REPAIRABLE", "message": "출력 가능한 형태로 고치지 못했어요. 다시 만들면 다른 모양으로 만들어져요.", "retryable": true, "details": { "cause": "NOT_CLOSED" } }
 ```
 
 | `code` | 뜻 | `retryable` |
@@ -435,7 +438,7 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 | `SOURCE_UNREADABLE` | 원본을 읽지 못함(파싱 실패, 빈 메시) | false |
 | `PLAN_INVALID` | 계획이 5.4 규칙을 어김. `details.fields` | false |
 | `OPERATION_FAILED` | 정밀 연산 실패(예: 구멍이 물체를 벗어남). `details.operationIndex` | false |
-| `NOT_REPAIRABLE` | 수밀로 만들지 못함, 또는 DFM FAIL 항목을 고치지 못함 | true |
+| `NOT_REPAIRABLE` | 수밀로 만들지 못함, DFM FAIL 항목을 고치지 못함, 또는 새로 만든 모델이 정리 중에 모양 일부를 잃음. CPU 단계가 `details.cause`를 남긴다(아래) | GPU 결과만 true |
 | `OUT_OF_BUILD_VOLUME` | 결과가 빌드 볼륨을 넘음. `RESIZE`로 직접 키운 경우만이고, 생성형 결과는 자동으로 줄인다 | false |
 | `OUTPUT_TOO_LARGE` | 결과 STL이 100MiB를 넘음 | false |
 | `GENERATION_FAILED` | 생성 모델 오류 | true |
@@ -446,6 +449,16 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
   - `reason: QUEUE`: `TIMEOUT` 중 GPU를 한 번도 쓰지 못하고 마감이 지난 경우. 화면이 코드별 문구를 쓰므로 대기열 문구는 이 값으로 고른다.
   - `fields`: `PLAN_INVALID`에서 어긴 계획 위치 `[{ "path": "plan.operations.1.holeDiameterMm", "reason": "2~10mm여야 합니다." }]`. API의 `400 VALIDATION_FAILED`와 같은 모양이다. `nl3d_cpu`의 `validate_plan`은 (경로, 사유) 쌍을 돌려주므로 워커 연결 층(212 2차)이 이 모양으로 바꿔 저장한다.
   - `operationIndex`: `OPERATION_FAILED`에서 실패한 연산의 순서(0부터).
+- `NOT_REPAIRABLE`의 `details.cause`(CPU 단계 `nl3d-cpu-0.5.0`부터): 결과를 막은 원인. 지금은 CPU 단계 결과에만 있고 워커·NestJS가 아직 고객에게 내보내지 않는다(워커 `sanitized_failure`가 버림). 공개와 화면 문구는 후속이다.
+
+  | `cause` | 뜻 |
+  | --- | --- |
+  | `SHAPE_LOST` | 새로 만든 모델을 출력용으로 정리하다 모양 일부를 잃음. `details.signals`: `HOLLOW`(닫힌 물체인데 속이 빔), `BODY_BROKEN`(껍데기가 깨져 큰 몫을 버림), `PART_LOST`(떨어진 부품을 버림), `PART_DETACHED`(부피가 커서 남긴 부품이 몸과 떨어져 있음) |
+  | `NOT_CLOSED` | 닫힌 모양으로 만들지 못함 |
+  | `MIN_WALL` | 벽 두께 FAIL을 고치지 못함 |
+  | `MESH_ERROR` | 서비스 메시 검사를 통과하지 못함 |
+  | `BUILD_VOLUME` | 장비 크기 FAIL |
+  | `WALL_UNMEASURED` | 업로드 정밀 편집이 벽 두께를 잴 수 없는 모양을 만듦 |
 
 `retryable: true`이면 고객이 같은 계획으로 새 작업을 접수할 수 있다는 뜻이다. NestJS가 자동으로 다시 접수하지는 않는다(새 접수도 대기열 상한을 거친다). seed는 점유할 때마다 새로 정한다.
 
@@ -543,6 +556,7 @@ GPU 서버는 NAT 뒤에 있어 들어오는 연결이 안 된다(1.1). 그래�
 
 | 버전 | 날짜 | 내용 |
 | --- | --- | --- |
+| v0.4.0 | 2026-11-26 | `nl3d-cpu-0.5.0`: CPU 단계 DFM 미리 판정을 견적과 같은 통합 분석기·NestJS 규칙으로(`official_dfm.py`, DFM 담당 작업), 분석 기한을 작업 마감에 맞춤. 40mm 넘는 새로 만들기는 40mm에서 정리 후 확대, 형상 손실 검사(`SHAPE_LOST`: HOLLOW·BODY_BROKEN·PART_LOST·PART_DETACHED), 실패 원인 `details.cause`(7.2). 최소 벽은 0.6 유지(가장 두꺼운 재질 적용은 보류). 7.1 `dfmPreview` 설명 갱신 |
 | v0.3.12 | 2026-11-12 | 키링 구멍 `KEYRING_HOLE`(40번 규칙: 아이핀 막힌 구멍·납작하면 3mm 관통) 추가, 해석 프롬프트 r5는 키링에 이것만 냄(r4에서 고리 낱말만 바꿈, 11/13 전체 회귀 76/76), 키링 구멍만 뚫는 편집 요약은 서버 고정 문장, `KEYRING_LOOP`는 예전 작업용. 2차 보강 뒤 키링 구멍 재확인·다시 뚫기. 경고 `KEYRING_HOLE`(S15P31D110-371, `nl3d-cpu-0.4.0`) |
 | v0.3.11 | 2026-11-12 | 다 만든 결과를 고칠 때 해석 `source.subject`(원본 대상)를 넘김, 프롬프트는 r4 유지(8.2 '원본 대상'). 원본을 고치는 중 새로 만들기는 `NEW_MODEL_NEEDS_RESET` 안내(3.1) |
 | v0.3.10 | 2026-11-05 | 178 다 만든 결과 다시 고치기(`sourceJobId`) 구현: 해석·접수·조회·GPU claim·transfer-urls·CPU 워커, 원본은 `result.stl`(mm), C12 해결 |

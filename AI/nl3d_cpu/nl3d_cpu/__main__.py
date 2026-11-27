@@ -9,7 +9,10 @@ import json
 from pathlib import Path
 import sys
 
-from .stage import SOURCE_KINDS, StageRequest, run_stage
+from .printable import PrintableSettings
+from .stage import CLEANUP_LONGEST_MM, SOURCE_KINDS, StageRequest, run_stage
+
+WALL_RULES = ("CURRENT", "FINAL", "CELL_FLOOR")
 
 
 def main(argv=None):
@@ -24,6 +27,25 @@ def main(argv=None):
     parser.add_argument("--mm-per-unit", type=float)
     parser.add_argument("--max-dimension-mm", type=float)
     parser.add_argument("--min-wall-mm", type=float, default=0.6)
+    parser.add_argument(
+        "--cleanup-longest-mm",
+        type=float,
+        default=CLEANUP_LONGEST_MM,
+        help="새로 만들기를 이 크기에서 정리하고 키움. 0이면 목표 크기에서 정리(0.4.x 방식)",
+    )
+    parser.add_argument(
+        "--wall-rule",
+        default="CURRENT",
+        choices=WALL_RULES,
+        help="작게 정리한 뒤 키울 때 벽 목표(73번 후보 A=CURRENT, B·C=FINAL, D=CELL_FLOOR)",
+    )
+    parser.add_argument("--final-wall-mm", type=float, default=1.0)
+    parser.add_argument("--wall-floor-cells", type=float, default=4.0)
+    parser.add_argument(
+        "--failing-full-ball",
+        action="store_true",
+        help="추가 회차 기준보다 얇은 점은 CURRENT 크기의 공으로 보강(73번 D')",
+    )
     args = parser.parse_args(argv)
     request = StageRequest(
         source_path=args.source,
@@ -33,6 +55,13 @@ def main(argv=None):
         mm_per_unit=args.mm_per_unit,
         max_dimension_mm=args.max_dimension_mm,
         min_wall_mm=args.min_wall_mm,
+        cleanup_longest_mm=args.cleanup_longest_mm or None,
+        printable=PrintableSettings(
+            wall_rule=args.wall_rule,
+            final_wall_mm=args.final_wall_mm,
+            wall_floor_cells=args.wall_floor_cells,
+            failing_full_ball=args.failing_full_ball,
+        ),
     )
     outcome = run_stage(request, args.out)
     text = json.dumps(outcome, ensure_ascii=False, indent=2)

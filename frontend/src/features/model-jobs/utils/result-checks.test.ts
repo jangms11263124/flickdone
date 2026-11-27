@@ -115,6 +115,85 @@ describe('resultChecks', () => {
     ]);
   });
 
+  it('벽 안내(EXCLUDED_SHORT)는 얇다고 말하지 않고 안내 줄로, 진짜 얇은 벽은 그대로 경고', () => {
+    const notice = jobResult({
+      dfmPreview: {
+        verdict: 'WARN',
+        unmeasured: [],
+        checks: [
+          {
+            ruleCode: 'MIN_WALL',
+            verdict: 'WARN',
+            measured: 1.737,
+            threshold: 0.6,
+            wallNotice: 'EXCLUDED_SHORT',
+          },
+        ],
+      },
+      warnings: [],
+    });
+    expect(resultChecks(notice)).toEqual([
+      { key: 'verdict', tone: 'ok', text: '출력할 수 있는 모양이에요' },
+      {
+        key: 'rule-MIN_WALL',
+        tone: 'info',
+        text: '벽 두께는 기준을 충족해요 · 뾰족한 끝이나 접힌 모서리는 조금 둥글게 나올 수 있어요',
+      },
+    ]);
+    // 0.6mm는 넘지만 0.65mm 아래인 안내도 안내다(75번 보관 결과 4건)
+    const nearLine = jobResult({
+      dfmPreview: {
+        verdict: 'WARN',
+        unmeasured: [],
+        checks: [
+          {
+            ruleCode: 'MIN_WALL',
+            verdict: 'WARN',
+            measured: 0.62,
+            threshold: 0.6,
+            wallNotice: 'EXCLUDED_SHORT',
+          },
+        ],
+      },
+      warnings: [],
+    });
+    expect(resultChecks(nearLine)[1].tone).toBe('info');
+    const thin = jobResult({
+      dfmPreview: {
+        verdict: 'WARN',
+        unmeasured: [],
+        checks: [{ ruleCode: 'MIN_WALL', verdict: 'WARN', measured: 0.45 }],
+      },
+      warnings: [],
+    });
+    expect(resultChecks(thin)[1]).toEqual({
+      key: 'rule-MIN_WALL',
+      tone: 'warn',
+      text: '얇은 부분이 있어요 · 가장 얇은 곳 0.45mm',
+    });
+  });
+
+  it('벽 두께를 재지 못하면 출력할 수 있다고 미리 말하지 않는다', () => {
+    const result = jobResult({
+      dfmPreview: {
+        verdict: 'PASS',
+        unmeasured: ['MIN_WALL'],
+        checks: [{ ruleCode: 'MIN_WALL', verdict: 'UNMEASURED' }],
+      },
+      warnings: [],
+    });
+    expect(resultChecks(result)[0]).toEqual({
+      key: 'verdict',
+      tone: 'info',
+      text: '출력할 수 있는지는 견적 단계에서 확인해요',
+    });
+    expect(verdictLine(result)).toBe(
+      '출력할 수 있는지는 견적 단계에서 확인해요',
+    );
+    // 미세 피처만 못 재면 지금처럼 출력할 수 있다고 말하고 아래 줄에 확인하지 못함을 둔다
+    expect(verdictLine(jobResult())).toBe('출력할 수 있는 모양이에요');
+  });
+
   it('WARN 규칙마다 고객 문구, 측정값이 없으면 숫자 없이', () => {
     const result = jobResult({
       dfmPreview: {

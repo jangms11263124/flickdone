@@ -12814,6 +12814,8 @@ export interface operations {
                   threshold?: number;
                   autoFixed?: boolean;
                   note?: string;
+                  /** @enum {string} */
+                  wallNotice?: 'EXCLUDED_SHORT';
                 }[];
               };
               warnings: {
@@ -13120,6 +13122,8 @@ export interface operations {
                   threshold?: number;
                   autoFixed?: boolean;
                   note?: string;
+                  /** @enum {string} */
+                  wallNotice?: 'EXCLUDED_SHORT';
                 }[];
               };
               warnings: {
@@ -13350,6 +13354,8 @@ export interface operations {
                   threshold?: number;
                   autoFixed?: boolean;
                   note?: string;
+                  /** @enum {string} */
+                  wallNotice?: 'EXCLUDED_SHORT';
                 }[];
               };
               warnings: {
@@ -13645,6 +13651,8 @@ export interface operations {
                   threshold?: number;
                   autoFixed?: boolean;
                   note?: string;
+                  /** @enum {string} */
+                  wallNotice?: 'EXCLUDED_SHORT';
                 }[];
               };
               warnings: {

@@ -1003,5 +1003,25 @@ class CpuDatabaseTests(unittest.TestCase):
             )
 
 
+class CpuChildDeadlineTests(unittest.TestCase):
+    def test_remaining_time_becomes_the_stage_deadline(self):
+        # 실행기는 remaining_seconds를 선언한 분석기에만 넘긴다(analysis_worker/child.py).
+        # CPU 단계는 이 마감으로 판정마다 정식 분석 기한을 줄인다(nl3d_cpu stage.analysis_seconds)
+        from nl3d_worker import child
+
+        settings = {"sourceKind": "GPU_BAKED", "plan": {}, "minWallMm": 0.6}
+        with patch.object(child, "run_stage", return_value={}) as run:
+            before = time.monotonic()
+            child.analyze(
+                Path("a.glb"), "MM", settings, Path("."), remaining_seconds=300
+            )
+            request = run.call_args.args[0]
+        self.assertGreaterEqual(request.deadline, before + 300)
+        self.assertLess(request.deadline, time.monotonic() + 300.5)
+        with patch.object(child, "run_stage", return_value={}) as run:
+            child.analyze(Path("a.glb"), "MM", settings, Path("."))
+        self.assertIsNone(run.call_args.args[0].deadline)
+
+
 if __name__ == "__main__":
     unittest.main()

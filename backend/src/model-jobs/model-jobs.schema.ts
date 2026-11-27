@@ -178,6 +178,12 @@ const dfmCheckSchema = z.object({
   threshold: z.number().optional(),
   autoFixed: z.boolean().optional(),
   note: z.string().optional(),
+  /**
+   * MIN_WALL 안내: 벽 두께는 기준을 넘지만 뾰족한 끝 · 접힌 모서리의 짧은 관측을 측정에서 뺐다
+   * (견적 dfm-rules.ts checkMinWallNotice와 같은 뜻, 동의 불필요). 화면은 '얇은 부분'으로 보이지 않는다
+   */
+  // 모르는 값이 와도 결과 전체를 숨기지 않고 이 항목만 버린다(publicResult가 safeParse 실패면 결과를 숨긴다)
+  wallNotice: z.enum(['EXCLUDED_SHORT']).optional().catch(undefined),
 });
 /** 고객에게 보이는 결과. 저장소 키·로컬 경로·내부 보고서는 빼고 계약 7.1의 공개 항목만 */
 export const modelJobResultSchema = z.object({

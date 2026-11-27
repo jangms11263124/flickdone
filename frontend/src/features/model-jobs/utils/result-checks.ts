@@ -27,6 +27,32 @@ const HIDDEN_CODES = new Set(['DIMENSIONS_APPROXIMATE']);
 
 const DECIMAL = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 });
 
+/**
+ * MIN_WALL 안내(wallNotice EXCLUDED_SHORT): 벽 두께는 기준을 넘고, 뾰족한 끝 · 접힌 모서리의 짧은 관측만 측정에서 뺐다.
+ * 견적(dfm-rules.ts checkMinWallNotice)처럼 '얇은 부분'으로 말하지 않고 동의 없는 안내로 둔다
+ */
+const WALL_NOTICE_TEXT =
+  '벽 두께는 기준을 충족해요 · 뾰족한 끝이나 접힌 모서리는 조금 둥글게 나올 수 있어요';
+/** 벽 두께를 재지 못하면 출력할 수 있다고 미리 말하지 않는다 (견적이 자동 견적을 보류한다) */
+const WALL_UNMEASURED_TEXT = '출력할 수 있는지는 견적 단계에서 확인해요';
+
+type DfmCheck = ModelJobResult['dfmPreview']['checks'][number];
+
+const isWallNotice = (check: DfmCheck) =>
+  check.ruleCode === 'MIN_WALL' &&
+  check.verdict === 'WARN' &&
+  check.wallNotice === 'EXCLUDED_SHORT';
+
+function wallUnmeasured(result: ModelJobResult) {
+  const { dfmPreview } = result;
+  return (
+    dfmPreview.unmeasured.includes('MIN_WALL') ||
+    dfmPreview.checks.some(
+      (c) => c.ruleCode === 'MIN_WALL' && c.verdict === 'UNMEASURED',
+    )
+  );
+}
+
 const numberOf = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null;
 
@@ -38,10 +64,7 @@ export function overhangPercent(result: ModelJobResult): number | null {
 }
 
 /** 미리 판정에서 WARN인 규칙의 고객 문구 (와이어프레임 GenResult "받침이 필요한 면이 36%예요 · …") */
-function warnText(
-  check: ModelJobResult['dfmPreview']['checks'][number],
-  result: ModelJobResult,
-): string {
+function warnText(check: DfmCheck, result: ModelJobResult): string {
   const measured = numberOf(check.measured);
   switch (check.ruleCode) {
     case 'OVERHANG': {
@@ -70,15 +93,7 @@ function warnText(
  */
 export function resultChecks(result: ModelJobResult): ResultCheck[] {
   const { dfmPreview } = result;
-  const checks: ResultCheck[] = [
-    dfmPreview.verdict === 'FAIL'
-      ? {
-          key: 'verdict',
-          tone: 'warn',
-          text: '출력하기 어려운 부분이 있어요 · 견적 단계에서 다시 확인해요',
-        }
-      : { key: 'verdict', tone: 'ok', text: '출력할 수 있는 모양이에요' },
-  ];
+  const checks: ResultCheck[] = [verdictCheck(result)];
   const warnings = result.warnings.filter((w) => !HIDDEN_CODES.has(w.code));
   for (const w of warnings) {
     if (FIXED_CODES.has(w.code)) {
@@ -86,7 +101,13 @@ export function resultChecks(result: ModelJobResult): ResultCheck[] {
     }
   }
   for (const check of dfmPreview.checks) {
-    if (check.verdict === 'WARN') {
+    if (isWallNotice(check)) {
+      checks.push({
+        key: `rule-${check.ruleCode}`,
+        tone: 'info',
+        text: WALL_NOTICE_TEXT,
+      });
+    } else if (check.verdict === 'WARN') {
       checks.push({
         key: `rule-${check.ruleCode}`,
         tone: 'warn',
@@ -122,11 +143,27 @@ export function resultChecks(result: ModelJobResult): ResultCheck[] {
   return checks;
 }
 
+/** 확인 줄 맨 위의 판정 한 줄 */
+function verdictCheck(result: ModelJobResult): ResultCheck {
+  if (result.dfmPreview.verdict === 'FAIL') {
+    return {
+      key: 'verdict',
+      tone: 'warn',
+      text: '출력하기 어려운 부분이 있어요 · 견적 단계에서 다시 확인해요',
+    };
+  }
+  if (wallUnmeasured(result)) {
+    return { key: 'verdict', tone: 'info', text: WALL_UNMEASURED_TEXT };
+  }
+  return { key: 'verdict', tone: 'ok', text: '출력할 수 있는 모양이에요' };
+}
+
 /** 알림 · 요약에 쓰는 판정 한 줄 (와이어프레임 "2분 08초 · 출력할 수 있는 모양이에요") */
 export function verdictLine(result: ModelJobResult): string {
-  return result.dfmPreview.verdict === 'FAIL'
-    ? '견적 단계에서 다시 확인해요'
-    : '출력할 수 있는 모양이에요';
+  if (result.dfmPreview.verdict === 'FAIL')
+    return '견적 단계에서 다시 확인해요';
+  if (wallUnmeasured(result)) return WALL_UNMEASURED_TEXT;
+  return '출력할 수 있는 모양이에요';
 }
 
 /** 치수는 소수 한 자리 ("26.1", "5.0") */
