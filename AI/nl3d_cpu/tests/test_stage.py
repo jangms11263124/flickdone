@@ -83,7 +83,10 @@ class StageTests(unittest.TestCase):
         self.assertEqual({c["ruleCode"] for c in dfm["checks"]}, RULES)
         self.assertTrue(all("autoFixed" in c for c in dfm["checks"]))
         self.assertIn(dfm["verdict"], ("PASS", "WARN"))
-        self.assertIn("MIN_FEATURE", dfm["unmeasured"])
+        # The quote's integrated analyzer judged it, so the fine feature is measured too
+        # (the partial preview always left it unmeasured).
+        self.assertEqual(dfm["source"], "official")
+        self.assertNotIn("MIN_FEATURE", dfm["unmeasured"])
         stl = trimesh.load(self.dir / "out" / "result.stl")
         self.assertAlmostEqual(stl.extents[0], 30.0, delta=0.001)
 

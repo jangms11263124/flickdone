@@ -24,7 +24,8 @@ import numpy as np
 import trimesh
 
 from . import STAGE_VERSION
-from .dfm_preview import RANK, DfmRules, preview
+from .dfm_preview import RANK, DfmRules
+from .official_dfm import ANALYSIS_SECONDS, preview
 from .limits import MAX_STL_BYTES, fit_factor, fits_build_volume
 from .plan import validate_plan
 from .keyring_hole import keep_holes_open
@@ -117,6 +118,23 @@ class StageRequest:
     cleanup_longest_mm: float | None = CLEANUP_LONGEST_MM
     printable: PrintableSettings = field(default_factory=PrintableSettings)
     rules: DfmRules = field(default_factory=DfmRules)
+    # time.monotonic() by which the stage must be done (the worker's job deadline less its own
+    # margin); None: no deadline (local runs). It sets each DFM analysis's time budget
+    deadline: float | None = None
+
+
+# what a DFM judgement leaves after the integrated analysis for the partial preview it may fall
+# back to and for writing the result (official_dfm)
+JUDGE_RESERVE_SECONDS = 60.0
+
+
+def analysis_seconds(request):
+    """Time for one integrated analysis: ANALYSIS_SECONDS, or less when the job's deadline is
+    nearer (a second grid pass judges two or three times)."""
+    if request.deadline is None:
+        return ANALYSIS_SECONDS
+    left = request.deadline - time.monotonic() - JUDGE_RESERVE_SECONDS
+    return max(0.0, min(ANALYSIS_SECONDS, left))
 
 
 def _warn(code, message):
@@ -255,8 +273,16 @@ def needs_repair(dfm):
 
 def thin_only(dfm):
     """Printable but a wall under the material minimum: a WARN the customer must accept before
-    ordering (orders.acknowledgedWarnRules), on a result we say we thickened."""
-    return not needs_repair(dfm) and _verdicts(dfm)["MIN_WALL"] == "WARN"
+    ordering (orders.acknowledgedWarnRules), on a result we say we thickened.
+
+    The notice for a short excluded observation (sharp tips, folded edges) is a WARN too, but
+    the wall meets the minimum there and thickening does not reach those spots."""
+    wall = next(c for c in dfm["checks"] if c["ruleCode"] == "MIN_WALL")
+    return (
+        not needs_repair(dfm)
+        and wall["verdict"] == "WARN"
+        and wall.get("wallNotice") is None
+    )
 
 
 def _wall_mm(dfm):
@@ -273,7 +299,13 @@ def improved(before, after):
 def judge(result, workdir, request, report, timing):
     files = write_outputs(result, workdir)
     clock = time.perf_counter()
-    dfm = preview(workdir / RESULT_STL, request.min_wall_mm, request.rules)
+    dfm = preview(
+        workdir / RESULT_STL,
+        request.min_wall_mm,
+        request.rules,
+        workdir=workdir,
+        seconds=analysis_seconds(request),
+    )
     timing["dfm"] = round(timing.get("dfm", 0) + time.perf_counter() - clock, 2)
     return files, mark_auto_fixed(dfm, report)
 
@@ -284,7 +316,13 @@ def baseline(mesh, workdir, request, report, timing):
     before.mkdir(exist_ok=True)
     mesh.export(before / "before.stl", file_type="stl")
     clock = time.perf_counter()
-    dfm = preview(before / "before.stl", request.min_wall_mm, request.rules)
+    dfm = preview(
+        before / "before.stl",
+        request.min_wall_mm,
+        request.rules,
+        workdir=before,
+        seconds=analysis_seconds(request),
+    )
     timing["dfm"] = round(timing.get("dfm", 0) + time.perf_counter() - clock, 2)
     return mark_auto_fixed(dfm, report)
 
