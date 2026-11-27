@@ -39,7 +39,11 @@ ANALYSIS_DIR = "official-analysis"
 ANALYSIS_SECONDS = 240.0
 # Below this the integrated analysis is not started: the partial preview judges at once
 # (fallbackReason TIME_BUDGET). The stage passes what is left before the job's deadline.
-MIN_ANALYSIS_SECONDS = 30.0
+# The analyzer checks its budget only between its stages and gives every stage a minimum, so
+# a short budget can run over: with 30-70 s it could finish late, and the partial preview after
+# it (40.7 s at most on 801 results) would overrun the stage's 60 s reserve. 792 generated
+# results took 70.8 s at most (MR !484 review P4).
+MIN_ANALYSIS_SECONDS = 75.0
 
 # backend/src/dfm/dfm.schema.ts orientationCodes (tie-break order) and build-orientation.ts axes
 ORIENTATION_CODES = (

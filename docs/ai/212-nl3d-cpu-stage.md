@@ -147,7 +147,7 @@ DFM 담당(이상민)이 만든 판정 교체를 CPU 작업본에 합쳤다(전�
 
 - 결과를 견적과 같은 통합 분석기(`mesh_measurement.integrated_analysis` 0.2.8, BE `DISPLAY_PREVIEW_SETTINGS`)로 재고 NestJS 규칙(`evaluate-dfm.ts`)을 옮긴 `official_dfm.judge`로 판정한다. 아래 절의 `dfm_preview`는 통합 분석기가 끝내지 못할 때의 대체(`source: partial`, `fallbackReason`)로 남는다.
 - 제외한 짧은 관측 안내 WARN(`wallNotice: EXCLUDED_SHORT`)은 2차 보강(`thin_only`) 대상이 아니다.
-- **분석 기한:** 판정마다 `min(240초, 마감까지 남은 시간 − 60초)`. 마감은 워커가 CPU 자식 프로세스에 넘기는 `remaining_seconds`(작업 마감 − 30초)로 `StageRequest.deadline`(monotonic)에 정한다. 기한이 30초 미만이면 통합 분석을 건너뛰고 바로 부분 판정(`fallbackReason: TIME_BUDGET`)이다. 2차 보강이 돌면 판정이 두세 번이라, 판정마다 240초를 새로 주면 워커 600초를 넘을 수 있었다(Codex 지적).
+- **분석 기한:** 판정마다 `min(240초, 마감까지 남은 시간 − 60초)`. 마감은 워커가 CPU 자식 프로세스에 넘기는 `remaining_seconds`(작업 마감 − 30초)로 `StageRequest.deadline`(monotonic)에 정한다. 기한이 75초 미만이면 통합 분석을 건너뛰고 바로 부분 판정(`fallbackReason: TIME_BUDGET`)이다. 분석기는 기한을 단계 사이에서만 확인해 짧은 기한에서는 넘길 수 있고, 실제 결과 792건의 분석은 최대 70.8초였다(MR !484 리뷰 P4). 2차 보강이 돌면 판정이 두세 번이라, 판정마다 240초를 새로 주면 워커 600초를 넘을 수 있었다(Codex 지적).
 - 보고서 `dfmPreview.analysis.minFeatureSource`: 미세 피처 값의 출처(국소 벽·핀 폭·검출 피처). 국소 벽이면 `MIN_WALL`과 같은 값이 나올 수 있다(Codex 확인).
 - **최소 벽은 0.6mm 유지.** 담당 제안의 "활성 재질 중 가장 두꺼운 값(0.8mm)으로 모든 생성물 보강"(`backend/worker/nl3d_worker/execution.py`)은 넣지 않았다. 40mm 정리 뒤 확대와 겹쳐 100mm 벽이 약 2.25mm가 되고 틈이 더 막혀, 팀 결정 뒤 검토한다. 견적은 고객이 고른 재질 기준으로 판정한다.
 - 실제 생성 결과 8개 확인(정리 재실행 없이 분석·판정만): 분석 8~42초, 메모리 1GiB 미만, 미세 피처 8개 모두 측정, 0.6mm에서 2개(40mm 드론·헬멧)가 벽 안내 WARN(`orinu3d_69_cpu_gap_diag_20261126/official_on_real.jsonl`).

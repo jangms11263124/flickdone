@@ -231,11 +231,19 @@ class OfficialAnalyzerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             stl = Path(folder) / "result.stl"
             box(20.0, 20.0, 10.0).export(stl)
-            with mock.patch.object(official_dfm, "analyze") as analyze:
-                dfm = preview(stl, 0.6, workdir=Path(folder), seconds=5.0)
-            analyze.assert_not_called()
-            self.assertEqual(dfm["source"], "partial")
-            self.assertEqual(dfm["fallbackReason"], "TIME_BUDGET")
+            # MR !484 P4: the analyzer can overrun a 30-70 s budget (it checks only between its
+            # stages), and generated results took up to 70.8 s, so under 75 s it is not started
+            for seconds in (5.0, 70.0):
+                with mock.patch.object(official_dfm, "analyze") as analyze:
+                    dfm = preview(stl, 0.6, workdir=Path(folder), seconds=seconds)
+                analyze.assert_not_called()
+                self.assertEqual(dfm["source"], "partial")
+                self.assertEqual(dfm["fallbackReason"], "TIME_BUDGET")
+            with mock.patch.object(
+                official_dfm, "analyze", side_effect=TimeoutError
+            ) as analyze:
+                preview(stl, 0.6, workdir=Path(folder), seconds=75.0)
+            analyze.assert_called_once()
 
 
 class AnalysisBudgetTests(unittest.TestCase):
