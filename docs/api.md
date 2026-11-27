@@ -2148,7 +2148,7 @@ BE e2e는 실제 PostgreSQL 일회용 DB로 돈다. 워커 시험은 `backend/wo
 
 - 본인 작업만. 없는 작업과 남의 작업은 같은 `404 NOT_FOUND`.
 - `status`: `WAITING_GPU` → `GPU_RUNNING` → `WAITING_CPU` → `CPU_RUNNING` → `SUCCEEDED` / `FAILED` / `CANCELED`. `stage`는 화면 진행 문구용(계약 4.2).
-- `result`(성공): 파일 목록(`name`·`role`·`contentType`·`sizeBytes`), `mesh`, `dfmPreview`(규칙별 `verdict`·`autoFixed`, 측정 못 한 규칙은 `unmeasured`), `warnings`. **저장소 키·내부 경로·정리 보고서는 내보내지 않는다.** 미리보기는 `GET /model-jobs/{jobId}/preview-url`, 견적용 등록은 `POST /model-jobs/{jobId}/accept`(등록하면 `resultFileId`가 채워진다).
+- `result`(성공): 파일 목록(`name`·`role`·`contentType`·`sizeBytes`), `mesh`, `dfmPreview`(규칙별 `verdict`·`autoFixed`, 측정 못 한 규칙은 `unmeasured`, 벽 안내 `MIN_WALL` WARN은 `wallNotice: EXCLUDED_SHORT`), `warnings`. **저장소 키·내부 경로·정리 보고서는 내보내지 않는다.** 미리보기는 `GET /model-jobs/{jobId}/preview-url`, 견적용 등록은 `POST /model-jobs/{jobId}/accept`(등록하면 `resultFileId`가 채워진다).
 - `failure`(실패): `code`·`message`·`retryable`·`details`. 코드는 계약 7.2. `details`는 아는 키만 담고 없으면 `{}`다.
   - `reason: QUEUE`: `TIMEOUT` 중 GPU를 한 번도 쓰지 못하고 마감이 지난 경우(대기열이 밀림). 화면이 코드별 문구를 쓸 때 이 값으로 대기열 문구를 고른다.
   - `fields`(`PLAN_INVALID`, 어긴 계획 위치 `[{ path, reason }]`, `400 VALIDATION_FAILED`와 같은 모양)·`operationIndex`(`OPERATION_FAILED`, 실패한 연산 순서, 0부터): CPU 단계(212)가 채운다.
