@@ -11,6 +11,8 @@ import { uuidv7 } from '../src/common/uuid';
 import { PG_POOL } from '../src/db/drizzle.module';
 import * as s from '../src/db/schema';
 import { orderCreatedResponseSchema } from '../src/orders/order-creation.schema';
+import { paymentDueDate } from '../src/orders/order-creation.service';
+import { quoteListResponseSchema } from '../src/quotes/quote.schema';
 import {
   orderDetailResponseSchema,
   orderEventsResponseSchema,
@@ -174,6 +176,247 @@ describe('Jira 42 주문 목록·상세·상태 이력 실제 인증·DB 조회'
     ).toEqual([]);
   });
 
+  it('목록 요약에 첫 파일 이름·수량 합계·예상 납기를 주고, 출고하면 출고 시각으로 바꾼다 (S15P31D110-286)', async () => {
+    const f = await fixture();
+    // 금요일 09:00 KST 주문 + 리드타임 5영업일 → 다음 주 금요일. 휴일 하루가 끼면 그다음 월요일
+    await context.db
+      .update(s.orders)
+      .set({ createdAt: new Date('2026-11-06T00:00:00Z') })
+      .where(eq(s.orders.id, f.order.id));
+    const first = orderListResponseSchema.parse(
+      (await get('', f.customer.authorization).expect(200)).body,
+    ).items[0];
+    expect(first).toMatchObject({
+      firstFileName: 'fixture-0.stl',
+      totalQuantity: 20,
+      expectedDueDate: '2026-11-13',
+      shippedAt: null,
+    });
+    // 견적 목록 요약에는 그 견적으로 한 주문 번호
+    const quotes = quoteListResponseSchema.parse(
+      (
+        await request(context.app.getHttpServer())
+          .get('/api/v1/quotes')
+          .set('Authorization', f.customer.authorization)
+          .expect(200)
+      ).body,
+    );
+    expect(quotes.items.map((q) => [q.quoteNo, q.orderNo])).toEqual([
+      [f.quote.command.quoteNo, f.order.orderNo],
+    ]);
+    await context.db
+      .update(s.policySettings)
+      .set({ value: { holidays: ['2026-11-11'] } })
+      .where(eq(s.policySettings.key, 'CALENDAR'));
+    expect(
+      orderListResponseSchema.parse(
+        (await get('', f.customer.authorization).expect(200)).body,
+      ).items[0],
+    ).toMatchObject({ expectedDueDate: '2026-11-16' });
+
+    const shippedAt = new Date('2026-11-12T03:00:00Z');
+    await context.db
+      .update(s.orders)
+      .set({ status: 'SHIPPED', statusOccurredAt: shippedAt })
+      .where(eq(s.orders.id, f.order.id));
+    expect(
+      orderListResponseSchema.parse(
+        (await get('', f.customer.authorization).expect(200)).body,
+      ).items[0],
+    ).toMatchObject({
+      expectedDueDate: null,
+      shippedAt: shippedAt.toISOString(),
+    });
+  });
+
+  it('입금 기한은 주문 때 3영업일로 저장하고, 미입금 주문만 기한 다음 날부터 기한 지남으로 준다', async () => {
+    const staff = await registerAndLogin(context, 'OPERATOR');
+    const f = await fixture();
+    // 이 suite의 달력은 휴일 없음 → 주문일(KST) 다음 영업일부터 3영업일째
+    const due = paymentDueDate(await koreanDay(), []);
+    expect(f.created.paymentDueDate).toBe(due);
+    const [stored] = (
+      await pool().query<{ due: string }>(
+        'SELECT payment_due_date::text AS due FROM orders WHERE id = $1',
+        [f.order.id],
+      )
+    ).rows;
+    expect(stored?.due).toBe(due);
+
+    const listed = async (authorization: string) =>
+      orderListResponseSchema
+        .parse((await get('', authorization).expect(200)).body)
+        .items.find((r) => r.orderNo === f.order.orderNo);
+    const detail = async (authorization: string) =>
+      orderDetailResponseSchema.parse(
+        (await get(`/${f.order.orderNo}`, authorization).expect(200)).body,
+      );
+    const views = async () => [
+      await listed(f.customer.authorization),
+      await detail(f.customer.authorization),
+      await listed(staff.authorization),
+      await detail(staff.authorization),
+    ];
+    for (const view of await views())
+      expect(view).toMatchObject({
+        paymentDueDate: due,
+        paymentOverdue: false,
+      });
+
+    // 달력이 바뀌어도 저장한 기한은 그대로다
+    await context.db
+      .update(s.policySettings)
+      .set({ value: { holidays: [await koreanDay(1), await koreanDay(2)] } })
+      .where(eq(s.policySettings.key, 'CALENDAR'));
+    expect(await detail(f.customer.authorization)).toMatchObject({
+      paymentDueDate: due,
+    });
+
+    const setDue = (day: string) =>
+      pool().query('UPDATE orders SET payment_due_date = $1 WHERE id = $2', [
+        day,
+        f.order.id,
+      ]);
+    // 기한 당일(23:59:59 KST)까지는 지나지 않았다
+    await setDue(await koreanDay());
+    for (const view of await views())
+      expect(view).toMatchObject({ paymentOverdue: false });
+    const yesterday = await koreanDay(-1);
+    await setDue(yesterday);
+    for (const view of await views())
+      expect(view).toMatchObject({
+        paymentDueDate: yesterday,
+        paymentOverdue: true,
+      });
+
+    // 입금을 확인하면 기한이 지났어도 표시하지 않는다. MES 응답에는 입금 기한이 없다
+    await queue(f, staff);
+    for (const view of await views())
+      expect(view).toMatchObject({
+        paymentStatus: 'PAID',
+        paymentDueDate: yesterday,
+        paymentOverdue: false,
+      });
+    const mes = await service();
+    const production = (
+      await get(`/${f.order.orderNo}`, mes.authorization).expect(200)
+    ).body as Record<string, unknown>;
+    expect(production).not.toHaveProperty('paymentDueDate');
+    expect(production).not.toHaveProperty('paymentOverdue');
+  });
+
+  it('주문 생성은 그때의 달력 휴일을 빼고 입금 기한을 정한다', async () => {
+    const today = await koreanDay();
+    const holidays = [
+      await koreanDay(1),
+      await koreanDay(2),
+      await koreanDay(3),
+    ];
+    await context.db
+      .update(s.policySettings)
+      .set({ value: { holidays } })
+      .where(eq(s.policySettings.key, 'CALENDAR'));
+    const f = await fixture();
+    expect(f.created.paymentDueDate).toBe(paymentDueDate(today, holidays));
+    expect(f.created.paymentDueDate).not.toBe(paymentDueDate(today, []));
+  });
+
+  it('취소·반려된 미입금 주문은 기한이 지나도 기한 지남이 아니고, 기한이 저장되지 않은 옛 주문은 조회 때 같은 규칙으로 계산한다', async () => {
+    const cancelled = await fixture();
+    const legacy = await fixture();
+    const yesterday = await koreanDay(-1);
+    await pool().query(
+      "UPDATE orders SET payment_due_date = $1, status = 'CANCELLED' WHERE id = $2",
+      [yesterday, cancelled.order.id],
+    );
+    expect(
+      orderDetailResponseSchema.parse(
+        (
+          await get(
+            `/${cancelled.order.orderNo}`,
+            cancelled.customer.authorization,
+          ).expect(200)
+        ).body,
+      ),
+    ).toMatchObject({
+      paymentStatus: 'UNPAID',
+      paymentDueDate: yesterday,
+      paymentOverdue: false,
+    });
+    await pool().query("UPDATE orders SET status = 'REJECTED' WHERE id = $1", [
+      cancelled.order.id,
+    ]);
+    expect(
+      orderListResponseSchema.parse(
+        (await get('', cancelled.customer.authorization).expect(200)).body,
+      ).items[0],
+    ).toMatchObject({ paymentOverdue: false });
+
+    // 칸이 생기기 전 주문: 2026-10-02(금) 09:00 KST 주문, 10-05(월) 휴일 → 10-08(목)
+    await context.db
+      .update(s.policySettings)
+      .set({ value: { holidays: ['2026-10-05'] } })
+      .where(eq(s.policySettings.key, 'CALENDAR'));
+    await pool().query(
+      'UPDATE orders SET payment_due_date = NULL, created_at = $1 WHERE id = $2',
+      ['2026-10-02T00:00:00Z', legacy.order.id],
+    );
+    const expected = { paymentDueDate: '2026-10-08', paymentOverdue: true };
+    expect(
+      orderDetailResponseSchema.parse(
+        (
+          await get(
+            `/${legacy.order.orderNo}`,
+            legacy.customer.authorization,
+          ).expect(200)
+        ).body,
+      ),
+    ).toMatchObject(expected);
+    expect(
+      orderListResponseSchema.parse(
+        (await get('', legacy.customer.authorization).expect(200)).body,
+      ).items[0],
+    ).toMatchObject(expected);
+  });
+
+  it('회원·직원은 품목 파일 이름으로도 찾고, MES는 파일 이름으로 찾지 못한다 (S15P31D110-286)', async () => {
+    const customer = await registerAndLogin(context);
+    const f = await fixture(customer);
+    const other = await fixture(customer);
+    await context.db
+      .update(s.uploadedFiles)
+      .set({ originalName: '아기 고양이 피규어.STL' })
+      .where(eq(s.uploadedFiles.id, f.quote.files[0]!.id));
+    const found = (authorization: string) =>
+      get(`?q=${encodeURIComponent('고양이 피규어.stl')}`, authorization);
+    expect(
+      orderListResponseSchema
+        .parse((await found(customer.authorization).expect(200)).body)
+        .items.map((r) => r.orderNo),
+    ).toEqual([f.order.orderNo]);
+    const staff = await registerAndLogin(context, 'OPERATOR');
+    expect(
+      orderListResponseSchema
+        .parse((await found(staff.authorization).expect(200)).body)
+        .items.map((r) => r.orderNo),
+    ).toEqual([f.order.orderNo]);
+    expect(other.order.orderNo).not.toBe(f.order.orderNo);
+
+    await queue(f, staff);
+    const mes = await service();
+    expect(
+      orderListResponseSchema.parse(
+        (await found(mes.authorization).expect(200)).body,
+      ).items,
+    ).toEqual([]);
+    const listed = orderListResponseSchema.parse(
+      (await get('', mes.authorization).expect(200)).body,
+    ).items[0];
+    expect(listed).toBeDefined();
+    expect(listed).not.toHaveProperty('firstFileName');
+    expect(listed).not.toHaveProperty('expectedDueDate');
+  });
+
   it.each(['OPERATOR', 'ADMIN'] as const)(
     '%s 기본은 오늘 이후 납기·미입력의 미종료 주문, 과거 납기는 별도 조회',
     async (role) => {
@@ -309,7 +552,8 @@ describe('Jira 42 주문 목록·상세·상태 이력 실제 인증·DB 조회'
     );
     expect(byItem.items.map((r) => r.orderNo)).toEqual([f.order.orderNo]);
     expect(byItem.total).toBe(1);
-    for (const q of ['%', '_', "' OR 1=1 --", 'fixture-0.stl'])
+    // 품목 파일 이름 검색은 아래 S15P31D110-286 시험에서 본다
+    for (const q of ['%', '_', "' OR 1=1 --"])
       expect(
         orderListResponseSchema.parse(
           (
@@ -704,6 +948,87 @@ describe('Jira 42 주문 목록·상세·상태 이력 실제 인증·DB 조회'
     ])
       expect(JSON.stringify(employee)).not.toContain(secret);
     expect(await state(f)).toEqual(before);
+  });
+
+  it('받는 분·배송지는 고객·직원 상세에만 주고, 진행 알림을 끈 주문은 출력 시작 메일을 만들지 않는다 (S15P31D110-287)', async () => {
+    const f = await fixture();
+    const plain = await fixture();
+    const staff = await registerAndLogin(context, 'OPERATOR');
+    const agreedAt = new Date('2026-11-07T01:00:00.000Z');
+    await context.db
+      .update(s.orders)
+      .set({
+        recipientName: '홍길동',
+        recipientPhone: '01012345678',
+        shippingPostalCode: '06236',
+        shippingAddress1: '서울 강남구 테헤란로 212',
+        shippingPrivacyAgreedAt: agreedAt,
+        statusNotifications: false,
+      })
+      .where(eq(s.orders.id, f.order.id));
+    const expected = {
+      shipping: {
+        recipientName: '홍길동',
+        phone: '01012345678',
+        postalCode: '06236',
+        address1: '서울 강남구 테헤란로 212',
+        address2: null,
+        note: null,
+      },
+      consents: {
+        shippingPrivacyAgreedAt: agreedAt.toISOString(),
+        statusNotifications: false,
+      },
+    };
+    for (const login of [f.customer, staff])
+      expect(
+        orderDetailResponseSchema.parse(
+          (await get(`/${f.order.orderNo}`, login.authorization).expect(200))
+            .body,
+        ),
+      ).toMatchObject(expected);
+    expect(
+      orderDetailResponseSchema.parse(
+        (
+          await get(
+            `/${plain.order.orderNo}`,
+            plain.customer.authorization,
+          ).expect(200)
+        ).body,
+      ),
+    ).toMatchObject({
+      shipping: null,
+      consents: { shippingPrivacyAgreedAt: null, statusNotifications: true },
+    });
+
+    const printed = async (target: Awaited<ReturnType<typeof fixture>>) => {
+      await queue(target, staff);
+      await request(context.app.getHttpServer())
+        .post(`${base}/${target.order.orderNo}/status-events`)
+        .set('Authorization', staff.authorization)
+        .send({ toStatus: 'PRINTING' })
+        .expect(201);
+      return (
+        await context.db
+          .select({ template: s.notifications.template })
+          .from(s.notifications)
+          .where(eq(s.notifications.orderId, target.order.id))
+      ).map((n) => n.template);
+    };
+    const muted = await printed(f);
+    expect(muted).not.toContain('ORDER_PRINTING');
+    // 결제 확인 같은 거래 안내는 그대로 보낸다
+    expect(muted).toContain('PAYMENT_CONFIRMED');
+    expect(await printed(plain)).toContain('ORDER_PRINTING');
+
+    // MES 상세에는 개인정보가 없다
+    const mes = await service();
+    const production = (
+      await get(`/${f.order.orderNo}`, mes.authorization).expect(200)
+    ).body as Record<string, unknown>;
+    expect(production).not.toHaveProperty('shipping');
+    expect(production).not.toHaveProperty('consents');
+    expect(JSON.stringify(production)).not.toContain('홍길동');
   });
 
   it('고객은 타인 주문·이력을 존재하지 않는 주문과 같은 404로 받고 잘못된 페이지로 존재를 추론할 수 없다', async () => {

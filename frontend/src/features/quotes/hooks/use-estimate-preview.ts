@@ -10,6 +10,7 @@ import {
 } from '../api/quotes-api';
 import { canFinalize, type ItemReadiness } from '../utils/item-readiness';
 import { isServerAnalyzing, itemSignature } from '../utils/live-estimate';
+import type { ReviewReason } from '../utils/review-reasons';
 
 /** 마지막으로 바꾼 뒤 미리보기를 부르기까지 기다리는 시간. 연달아 고치는 동안은 부르지 않는다 (미리보기 호출 한도, docs/api.md 0장) */
 export const ESTIMATE_DELAY_MS = 500;
@@ -26,11 +27,13 @@ export const REVIEW_CHECK_TIMEOUT_MS = 10_000;
 /** 견적 받기를 누를 때 판정을 받지 못함 (오류 · 시간 초과) */
 export const CHECK_FAILED = 'failed';
 
-/** 지금 조건으로 견적을 받으면 운영자 확인으로 간다. 안내는 서버 문구만 쓰고 내부 사유 코드는 받지 않는다 */
+/** 지금 조건으로 견적을 받으면 운영자 확인으로 간다. 안내는 서버 문구, 사유는 서버가 고객용으로 보낸 것만 쓴다 */
 export type ReviewPreview = {
   notice: string | null;
   /** 검토 대상 품목. 견적 전체에 대한 사유만 있으면 비어 있다 */
   itemNos: ReadonlySet<number>;
+  /** 고객 화면 태그용 사유 (docs/api.md 5장 estimate reviewReasons, 2026-11-19) */
+  reasons: readonly ReviewReason[];
 };
 
 /** 받은 미리보기 하나 */
@@ -140,6 +143,7 @@ async function requestEstimate(
       ? {
           notice: estimate.reviewNotice,
           itemNos: new Set(estimate.reviewItemNos),
+          reasons: estimate.reviewReasons,
         }
       : null,
     analyzingItemNos: new Set(
@@ -159,6 +163,12 @@ const recheckAgain =
     key,
     tries: previous?.key === key ? previous.tries + 1 : 0,
   });
+
+/** 같은 값으로 다시 묻던 중이면 이어서 묻고(횟수를 올린다), 아니면 그대로 둔다 */
+const recheckIfAsking =
+  (key: string) =>
+  (previous: Recheck | null): Recheck | null =>
+    previous?.key === key ? recheckAgain(key)(previous) : previous;
 
 /**
  * 받은 결과에 맞춰 다시 부르기를 정한다: stale이면 이어서 묻고, 아니면 그친다.
@@ -206,8 +216,15 @@ export function useEstimatePreview(
   enabled: boolean,
   /** 견적에 저장 중인 값이 있음. 재질 · 수량이 빈 품목이 있으면 저장이 끝난 뒤 부른다 */
   saving = false,
+  /**
+   * 견적 값에는 없지만 검토 판정을 바꾸는 것. 바뀌면 다시 부른다.
+   * 예: 붙인 사양서 · AI 해석 회차 (사양서를 붙이고 읽지 않으면 운영자 확인, docs/api.md 5장 finalize)
+   */
+  reviewInputs = '',
 ): EstimatePreviewState {
-  const key = quote && enabled ? previewKey(quote, readiness) : null;
+  const reviewSuffix = reviewInputs ? `|${reviewInputs}` : '';
+  const key =
+    quote && enabled ? `${previewKey(quote, readiness)}${reviewSuffix}` : null;
   // 기다리는 동안은 계산하는 중으로 보이고, 저장이 끝나면 같은 값이어도 부른다
   const waiting = quote !== null && waitsForSave(quote, saving);
   const [last, setLast] = useState<(EstimateResult & { key: string }) | null>(
@@ -286,9 +303,7 @@ export function useEstimatePreview(
           }
           setFailedKey(key);
           // 다시 묻던 중이면 실패해도 이어서 묻는다. 멈추면 받은 결과의 '분석 중'이 그대로 남는다
-          setRecheck((previous) =>
-            previous?.key === key ? recheckAgain(key)(previous) : previous,
-          );
+          setRecheck(recheckIfAsking(key));
         },
       );
     }, ESTIMATE_DELAY_MS);
@@ -300,7 +315,7 @@ export function useEstimatePreview(
 
   // 서버가 아직 다 계산하지 못했으면 잠시 뒤 다시 부른다. 받은 결과가 있어도 다시 부르게 받은 표시를 지운다
   useEffect(() => {
-    if (!recheck || recheck.key !== key) return;
+    if (recheck?.key !== key) return;
     const timer = setTimeout(
       () => {
         settledKey.current = null;

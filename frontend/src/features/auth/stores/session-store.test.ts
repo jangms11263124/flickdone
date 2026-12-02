@@ -5,8 +5,9 @@ import {
   fakeBackend,
   json,
 } from '@/lib/api/test-backend';
+import type { SessionUser } from '../types/session';
 
-const me = {
+const me: SessionUser = {
   publicId: 'usr_1',
   email: 'test@example.com',
   role: 'CUSTOMER',
@@ -43,6 +44,10 @@ afterEach(() => vi.unstubAllGlobals());
 function stubTabStorage() {
   const items = new Map<string, string>();
   vi.stubGlobal('sessionStorage', {
+    get length() {
+      return items.size;
+    },
+    key: (index: number) => [...items.keys()][index] ?? null,
     getItem: (key: string) => items.get(key) ?? null,
     setItem: (key: string, value: string) => items.set(key, value),
     removeItem: (key: string) => items.delete(key),
@@ -52,6 +57,14 @@ function stubTabStorage() {
 
 const PENDING_CLAIM = 'flickdone:pending-claim';
 const FAILED_CLAIM = 'flickdone:failed-claim';
+
+/** 앞 사람이 이 탭에 남긴 기록(말로 만들기 글 · 해석 · 파일 id · 이름 등)과 이 서비스 것이 아닌 키 */
+function leaveRecords(tab: Map<string, string>) {
+  tab.set('flickdone:model-jobs:new', '{"versions":[{"jobId":"job_1"}]}');
+  tab.set('flickdone:model-jobs:Q-1:model', '{"fileId":"f_1","name":"고양이"}');
+  tab.set('flickdone:login-email', 'test@example.com');
+  tab.set('other-app:key', 'keep');
+}
 
 describe('restoreSession', () => {
   it('refresh 401(비회원)이면 guest', async () => {
@@ -257,6 +270,161 @@ describe('startSession', () => {
   });
 });
 
+/** 손으로 끝낼 수 있는 응답. 앞 쪽 되살리기가 늦게 끝나는 경우를 만든다 */
+function deferred() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+describe('고객 · 관리자 로그인 쪽 (X-Auth-Audience)', () => {
+  const staff: SessionUser = { ...me, role: 'ADMIN' };
+
+  it('처음에는 고객 쪽으로 되살리고, 관리자 쪽으로 넘어가면 loading으로 돌린 뒤 관리자 쿠키로 다시 되살린다', async () => {
+    let refreshed = 0;
+    const calls = fakeBackend({
+      'POST /api/v1/auth/refresh': (call) => {
+        refreshed += 1;
+        return call.headers.get('X-Auth-Audience') === 'backoffice'
+          ? json(200, { accessToken: 'staff-token', expiresIn: 900 })
+          : apiError(401, 'UNAUTHORIZED');
+      },
+      'GET /api/v1/me': () => json(200, staff),
+    });
+    const {
+      restoreSession,
+      switchSessionAudience,
+      status,
+      getAccessToken,
+      useSessionStore,
+    } = await load();
+
+    await restoreSession();
+    expect(status()).toBe('guest');
+    expect(calls[0]?.headers.get('X-Auth-Audience')).toBe('customer');
+
+    expect(switchSessionAudience('backoffice')).toBe(true);
+    expect(status()).toBe('loading');
+    expect(getAccessToken()).toBeNull();
+
+    await restoreSession();
+    expect(refreshed).toBe(2);
+    expect(calls.at(-1)?.headers.get('X-Auth-Audience')).toBe('backoffice');
+    expect(status()).toBe('authenticated');
+    expect(useSessionStore.getState().user?.role).toBe('ADMIN');
+    expect(getAccessToken()).toBe('staff-token');
+  });
+
+  it('고객 쪽 refresh가 관리자 쪽 로그인보다 늦게 끝나도 관리자 로그인을 지우지 않는다 (MR !451 리뷰 P3)', async () => {
+    const customerRefresh = deferred();
+    fakeBackend({
+      'POST /api/v1/auth/refresh': (call) =>
+        call.headers.get('X-Auth-Audience') === 'backoffice'
+          ? json(200, { accessToken: 'staff-token', expiresIn: 900 })
+          : customerRefresh.promise,
+      'GET /api/v1/me': () => json(200, staff),
+    });
+    const {
+      restoreSession,
+      switchSessionAudience,
+      status,
+      getAccessToken,
+      useSessionStore,
+    } = await load();
+
+    const stale = restoreSession(); // 고객 쪽 refresh가 아직 끝나지 않음
+    switchSessionAudience('backoffice');
+    await restoreSession();
+    expect(status()).toBe('authenticated');
+
+    customerRefresh.resolve(apiError(401, 'UNAUTHORIZED'));
+    await stale;
+
+    expect(status()).toBe('authenticated');
+    expect(useSessionStore.getState().user?.role).toBe('ADMIN');
+    expect(getAccessToken()).toBe('staff-token');
+  });
+
+  it('고객 쪽 /me가 관리자 쪽 로그인보다 늦게 끝나도 화면의 사용자를 고객으로 덮지 않는다 (MR !451 리뷰 P3)', async () => {
+    const customerMe = deferred();
+    fakeBackend({
+      'POST /api/v1/auth/refresh': (call) =>
+        json(200, {
+          accessToken:
+            call.headers.get('X-Auth-Audience') === 'backoffice'
+              ? 'staff-token'
+              : 'customer-token',
+          expiresIn: 900,
+        }),
+      'GET /api/v1/me': (call) =>
+        call.headers.get('Authorization') === 'Bearer staff-token'
+          ? json(200, staff)
+          : customerMe.promise,
+    });
+    const {
+      restoreSession,
+      switchSessionAudience,
+      status,
+      getAccessToken,
+      useSessionStore,
+    } = await load();
+
+    const stale = restoreSession();
+    // 고객 쪽 /me를 보낼 때까지 기다린다
+    await vi.waitFor(() => expect(getAccessToken()).toBe('customer-token'));
+    switchSessionAudience('backoffice');
+    await restoreSession();
+    expect(useSessionStore.getState().user?.role).toBe('ADMIN');
+
+    customerMe.resolve(json(200, me));
+    await stale;
+
+    expect(status()).toBe('authenticated');
+    expect(useSessionStore.getState().user?.role).toBe('ADMIN');
+    expect(getAccessToken()).toBe('staff-token');
+  });
+
+  it('앞 쪽 되살리기가 늦게 실패해도 새 쪽 되살리기를 지우지 않고 오류도 던지지 않는다', async () => {
+    const customerRefresh = deferred();
+    const calls = fakeBackend({
+      'POST /api/v1/auth/refresh': (call) =>
+        call.headers.get('X-Auth-Audience') === 'backoffice'
+          ? json(200, { accessToken: 'staff-token', expiresIn: 900 })
+          : customerRefresh.promise,
+      'GET /api/v1/me': () => json(200, staff),
+    });
+    const { restoreSession, switchSessionAudience, status } = await load();
+
+    const stale = restoreSession();
+    switchSessionAudience('backoffice');
+    const current = restoreSession();
+    customerRefresh.resolve(apiError(503, 'INTERNAL_ERROR'));
+    await expect(stale).resolves.toBeUndefined();
+    await current;
+    // 새 쪽 되살리기는 한 번만 갔고, 다시 불러도 끝난 결과를 그대로 쓴다
+    await restoreSession();
+    expect(
+      calls.filter(
+        (c) =>
+          c.path === '/api/v1/auth/refresh' &&
+          c.headers.get('X-Auth-Audience') === 'backoffice',
+      ),
+    ).toHaveLength(1);
+    expect(status()).toBe('authenticated');
+  });
+
+  it('같은 쪽으로 다시 부르면 아무것도 바꾸지 않는다', async () => {
+    const { switchSessionAudience, startSession, status } = await signedIn(() =>
+      json(204),
+    );
+    await startSession('token');
+    expect(switchSessionAudience('customer')).toBe(false);
+    expect(status()).toBe('authenticated');
+  });
+});
+
 describe('signOut', () => {
   it('서버가 쿠키를 지우면 guest, 토큰도 지운다', async () => {
     const { signOut, status, getAccessToken } = await signedIn(() => json(204));
@@ -284,6 +452,39 @@ describe('signOut', () => {
     expect(status()).toBe('authenticated');
   });
 
+  it('로그아웃하면 이 탭 저장소의 flickdone: 기록을 모두 지우고 다른 키는 둔다', async () => {
+    const tab = stubTabStorage();
+    const { signOut } = await signedIn(() => json(204));
+    leaveRecords(tab);
+
+    await signOut();
+
+    expect([...tab.keys()]).toEqual(['other-app:key']);
+  });
+
+  it('leave를 주면 떠나기 전에 기록을 지운다', async () => {
+    const tab = stubTabStorage();
+    const { signOut } = await signedIn(() => json(204));
+    leaveRecords(tab);
+    const leave = vi.fn(() => {
+      expect([...tab.keys()]).toEqual(['other-app:key']);
+    });
+
+    await signOut(leave);
+
+    expect(leave).toHaveBeenCalledOnce();
+  });
+
+  it('서버 요청이 실패해 로그인이 남으면 기록도 둔다', async () => {
+    const tab = stubTabStorage();
+    const { signOut } = await signedIn(() => apiError(500, 'INTERNAL_ERROR'));
+    leaveRecords(tab);
+
+    await expect(signOut()).rejects.toMatchObject({ code: 'INTERNAL_ERROR' });
+
+    expect(tab.has('flickdone:model-jobs:new')).toBe(true);
+  });
+
   it('leave를 줘도 서버 요청이 실패하면 떠나지 않는다', async () => {
     const { signOut, getAccessToken } = await signedIn(() =>
       apiError(500, 'INTERNAL_ERROR'),
@@ -294,5 +495,131 @@ describe('signOut', () => {
     });
     expect(leave).not.toHaveBeenCalled();
     expect(getAccessToken()).toBe('token');
+  });
+});
+
+describe('endWithdrawnSession', () => {
+  it('로그아웃 요청 없이(서버가 이미 쿠키를 지움) 토큰만 지우고 화면 상태는 둔 채 떠난다', async () => {
+    const { endWithdrawnSession, status, getAccessToken } = await signedIn(() =>
+      json(204),
+    );
+    const calls = fakeBackend({});
+    const leave = vi.fn(() => {
+      expect(getAccessToken()).toBeNull();
+    });
+    endWithdrawnSession(leave);
+    expect(leave).toHaveBeenCalledOnce();
+    expect(calls).toHaveLength(0);
+    // 비회원으로 먼저 바꾸면 내 정보 화면이 /login?next=로 보내 홈 이동과 겹친다
+    expect(status()).toBe('authenticated');
+  });
+
+  it('탈퇴한 뒤에도 이 탭 저장소의 flickdone: 기록을 지운다', async () => {
+    const tab = stubTabStorage();
+    const { endWithdrawnSession } = await signedIn(() => json(204));
+    leaveRecords(tab);
+
+    endWithdrawnSession(vi.fn());
+
+    expect([...tab.keys()]).toEqual(['other-app:key']);
+  });
+});
+
+describe('쓰는 도중 로그인이 끝남', () => {
+  it('회원으로 쓰던 탭에서 로그인이 폐기되면(GET /me · refresh 401) 비회원으로 바꾸고 기록을 지운다', async () => {
+    const tab = stubTabStorage();
+    const { recheckSession, status } = await signedIn(() => json(204));
+    leaveRecords(tab);
+    fakeBackend({
+      'GET /api/v1/me': () => apiError(401, 'UNAUTHORIZED'),
+      'POST /api/v1/auth/refresh': () => apiError(401, 'UNAUTHORIZED'),
+    });
+
+    await recheckSession();
+
+    expect(status()).toBe('guest');
+    expect([...tab.keys()]).toEqual(['other-app:key']);
+  });
+
+  it('로그인했던 탭을 만료 뒤 새로고침해 되살리기가 401로 끝나도 앞 회원의 기록을 지운다', async () => {
+    const tab = stubTabStorage();
+    await signedIn(() => json(204));
+    expect(tab.get('flickdone:member:customer')).toBe('1');
+    leaveRecords(tab);
+
+    // 새로고침: 모듈을 새로 불러오고 탭 저장소는 그대로다
+    vi.resetModules();
+    fakeBackend({
+      'POST /api/v1/auth/refresh': () => apiError(401, 'UNAUTHORIZED'),
+    });
+    const { restoreSession, status } = await load();
+    await restoreSession();
+
+    expect(status()).toBe('guest');
+    expect([...tab.keys()]).toEqual(['other-app:key']);
+  });
+
+  it('앱을 열 때 로그인이 없던 비회원 탭은 비회원이 쓰던 기록(첫 화면 말로 만들기 등)을 둔다', async () => {
+    const tab = stubTabStorage();
+    leaveRecords(tab);
+    fakeBackend({
+      'POST /api/v1/auth/refresh': () => apiError(401, 'UNAUTHORIZED'),
+    });
+    const { restoreSession, status } = await load();
+
+    await restoreSession();
+
+    expect(status()).toBe('guest');
+    expect(tab.has('flickdone:model-jobs:new')).toBe(true);
+  });
+});
+
+describe('updateSessionUser · refreshSessionUser', () => {
+  it('고친 내 정보로 화면의 사용자를 바꾸고, 다른 계정 응답은 두지 않는다', async () => {
+    const { updateSessionUser, useSessionStore } = await signedIn(() =>
+      json(204),
+    );
+    updateSessionUser({ ...me, name: '김오리' });
+    expect(useSessionStore.getState().user?.name).toBe('김오리');
+    updateSessionUser({ ...me, publicId: 'usr_2', name: '다른 사람' });
+    expect(useSessionStore.getState().user?.name).toBe('김오리');
+  });
+
+  it('다시 받은 GET /me로 맞추되, 기다리는 동안 저장한 정보는 앞 응답으로 덮지 않는다', async () => {
+    const { refreshSessionUser, updateSessionUser, useSessionStore } =
+      await signedIn(() => json(204));
+    const held: { answer?: (response: Response) => void } = {};
+    fakeBackend({
+      'GET /api/v1/me': () =>
+        new Promise<Response>((resolve) => {
+          held.answer = resolve;
+        }),
+    });
+    const refreshing = refreshSessionUser();
+    await vi.waitFor(() => expect(held.answer).toBeDefined());
+    updateSessionUser({ ...me, name: '방금 저장' });
+    held.answer?.(json(200, { ...me, name: '예전 이름' }));
+    await refreshing;
+    expect(useSessionStore.getState().user?.name).toBe('방금 저장');
+
+    fakeBackend({
+      'GET /api/v1/me': () => json(200, { ...me, phone: '010-1111-2222' }),
+    });
+    await refreshSessionUser();
+    expect(useSessionStore.getState().user?.phone).toBe('010-1111-2222');
+  });
+
+  it('다시 받기가 실패하면 보이던 정보를 둔다', async () => {
+    const { refreshSessionUser, useSessionStore } = await signedIn(() =>
+      json(204),
+    );
+    fakeBackend({
+      'GET /api/v1/me': () => apiError(500, 'INTERNAL_ERROR'),
+    });
+    await refreshSessionUser();
+    expect(useSessionStore.getState()).toMatchObject({
+      status: 'authenticated',
+      user: me,
+    });
   });
 });

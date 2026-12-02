@@ -18,6 +18,7 @@ def refined_target_dots(
     *,
     edge_tolerance_mm=0.0,
     unresolved=None,
+    face_arrays=None,
 ):
     evidence = recover_hit_evidence(
         mesh,
@@ -29,6 +30,7 @@ def refined_target_dots(
         wall_rays._candidate_distances,
         edge_tolerance_mm=edge_tolerance_mm,
         unresolved=unresolved,
+        face_arrays=face_arrays,
     )
     normals = np.asarray(mesh.face_normals)
     initial = np.einsum("ij,ij->i", normals[source_ids], normals[hit_ids])
@@ -65,9 +67,16 @@ class LocalRayTrace:
         self.data, self.error = None, None
         original_refine = wall_rays._refine_hits
 
-        def refine(target, origins, directions, hits, edge_tolerance=0.0):
+        def refine(
+            target, origins, directions, hits, edge_tolerance=0.0, face_arrays=None
+        ):
             values, unresolved = original_refine(
-                target, origins, directions, hits, edge_tolerance
+                target,
+                origins,
+                directions,
+                hits,
+                edge_tolerance,
+                face_arrays=face_arrays,
             )
             try:
                 data = refined_target_dots(
@@ -79,6 +88,7 @@ class LocalRayTrace:
                     values,
                     edge_tolerance_mm=edge_tolerance,
                     unresolved=unresolved,
+                    face_arrays=face_arrays,
                 )
                 data.update(
                     values=values.copy(),

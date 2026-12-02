@@ -11,7 +11,7 @@ from unittest.mock import patch
 import trimesh
 
 import _paths  # noqa: F401
-from fixtures import FAST, box, box_with_fin, to_gltf_y_up
+from fixtures import FAST, box, box_with_fin, open_side_box, to_gltf_y_up
 from nl3d_cpu.__main__ import main
 from nl3d_cpu import stage
 from nl3d_cpu.stage import StageRequest, run_stage
@@ -25,6 +25,23 @@ RULES = {
     "ENCLOSED_CAVITY",
     "OVERHANG",
 }
+
+
+class DisplayPreviewTests(unittest.TestCase):
+    def test_preview_glb_is_decimated_but_result_stl_keeps_print_geometry(self):
+        # preview.glb는 고객 브라우저로 가므로 면 수를 줄이고, result.stl은 그대로 (S15P31D110-452)
+        mesh = trimesh.creation.icosphere(subdivisions=4, radius=10)
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch("mesh_measurement.analysis_artifacts.PREVIEW_FACES", 500),
+        ):
+            files = stage.write_outputs(mesh, Path(folder))
+            paths = {f["name"]: Path(f["path"]) for f in files}
+            printed = trimesh.load(paths["result.stl"], force="mesh")
+            shown = trimesh.load(paths["preview.glb"], force="mesh")
+            self.assertEqual(len(printed.faces), len(mesh.faces))
+            self.assertLessEqual(len(shown.faces), 500)
+            self.assertGreater(len(shown.faces), 0)
 
 
 class StageTests(unittest.TestCase):
@@ -66,7 +83,10 @@ class StageTests(unittest.TestCase):
         self.assertEqual({c["ruleCode"] for c in dfm["checks"]}, RULES)
         self.assertTrue(all("autoFixed" in c for c in dfm["checks"]))
         self.assertIn(dfm["verdict"], ("PASS", "WARN"))
-        self.assertIn("MIN_FEATURE", dfm["unmeasured"])
+        # The quote's integrated analyzer judged it, so the fine feature is measured too
+        # (the partial preview always left it unmeasured).
+        self.assertEqual(dfm["source"], "official")
+        self.assertNotIn("MIN_FEATURE", dfm["unmeasured"])
         stl = trimesh.load(self.dir / "out" / "result.stl")
         self.assertAlmostEqual(stl.extents[0], 30.0, delta=0.001)
 
@@ -194,6 +214,123 @@ class StageTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(outcome["failure"]["code"], "NOT_REPAIRABLE")
         self.assertIn("위치나 크기", outcome["failure"]["message"])
+
+    def test_generated_keyring_hole_keeps_the_usual_checks(self):
+        # bundle 46: on nl3d-cpu-0.3.0 some eye pin holes pass the first check, so skipping it
+        # forced a remesh the shape did not need; the hole goes through the usual flow
+        real = stage.preview
+        calls = []
+
+        def counted(*args, **kwargs):
+            calls.append(1)
+            return real(*args, **kwargs)
+
+        source = to_gltf_y_up(box(1, 1, 0.5), self.dir / "baked.glb")
+        plan = {"generative": DRAGON, "operations": [{"op": "KEYRING_HOLE"}]}
+        with patch.object(stage, "preview", side_effect=counted):
+            outcome = self.run_request(
+                source_path=source,
+                source_kind="GPU_BAKED",
+                plan=plan,
+                max_dimension_mm=30.0,
+            )
+        result = outcome["result"]
+        self.assertEqual(len(calls), 2 if result["printable"]["repair_pass"] else 1)
+        self.assertEqual(result["operations"][0]["kind"], "BLIND")
+        notes = [w for w in result["warnings"] if w["code"] == "KEYRING_HOLE"]
+        self.assertEqual(len(notes), 1)
+        self.assertIn("아이핀", notes[0]["message"])
+        # an upload keeps the usual flow: judged as it is, never remeshed behind its back
+        calls.clear()
+        plan = {"generative": None, "operations": [{"op": "KEYRING_HOLE"}]}
+        dense = trimesh.Trimesh(
+            *trimesh.remesh.subdivide_to_size(
+                box(20, 20, 30).vertices, box(20, 20, 30).faces, max_edge=0.5
+            )
+        )
+        with patch.object(stage, "preview", side_effect=counted):
+            outcome = self.run_request(
+                source_path=self.upload(dense), source_kind="UPLOAD", plan=plan
+            )
+        self.assertEqual(outcome["result"]["operations"][0]["kind"], "BLIND")
+        self.assertNotIn("repair", outcome["result"]["timingSeconds"])
+
+    def test_second_grid_pass_keeps_a_blind_hole_the_customer_asked_for(self):
+        # MR !317 review: the repair pass runs after the operations, so filling open shells
+        # there would fill a blind HOLE back in (open one way only, not in openings)
+        real = stage.preview
+        calls = []
+
+        def flaky(*args, **kwargs):
+            dfm = real(*args, **kwargs)
+            calls.append(dfm)
+            if len(calls) == 1:
+                mesh_check = next(
+                    c for c in dfm["checks"] if c["ruleCode"] == "MESH_ERROR"
+                )
+                mesh_check["verdict"] = "FAIL"
+                dfm["verdict"] = "FAIL"
+            return dfm
+
+        cylinder = trimesh.creation.cylinder(radius=20.0, height=40.0, sections=96)
+        cylinder.apply_scale(1 / 40)
+        source = to_gltf_y_up(cylinder, self.dir / "baked.glb")
+        generative = {
+            "mode": "GENERATE",
+            "promptEn": "A plain solid cylinder.",
+            "openings": [],
+        }
+        hole = {"op": "HOLE", "face": "TOP", "diameterMm": 30.0, "depthMm": 30.0}
+        plan = {"generative": generative, "operations": [hole]}
+        with patch.object(stage, "preview", side_effect=flaky):
+            result = self.run_request(
+                source_path=source,
+                source_kind="GPU_BAKED",
+                plan=plan,
+                max_dimension_mm=40.0,
+            )["result"]
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(result["printable"]["repair_pass"]["kept"])
+        self.assertEqual(result["printable"]["repair_pass"]["hollow_filled_mm3"], 0)
+        stl = trimesh.load(
+            next(f["path"] for f in result["files"] if f["name"] == "result.stl")
+        )
+        full = 3.14159 * 20.0**2 * 40.0  # 50,265 mm³; the hole takes about 21,200 of it
+        self.assertLess(stl.volume, 0.75 * full)
+
+    def test_shape_edit_fills_an_open_shell_with_the_generation_openings(self):
+        """dev 11/16: one opening in an edit's baked shell left a 0.7 mm hollow shell (89.4 ->
+        19.8 cm3). A shape edit is filled like a generation, keeping the openings the original
+        generation declared; unknown (None) keeps the default, which leaves a side door."""
+        mesh = open_side_box()
+        longest = float(mesh.extents.max())
+        mesh.apply_scale(1 / longest)  # normalised like Alchemy3D output
+        source = to_gltf_y_up(mesh, self.dir / "baked.glb")
+        plan = {
+            "generative": {
+                "mode": "SHAPE_EDIT",
+                "promptEn": "Add a small round knob on top.",
+            },
+            "operations": [],
+        }
+        filled = {}
+        for openings in ((), None, ("SIDE",)):
+            with self.subTest(openings=openings):
+                result = run_stage(
+                    StageRequest(
+                        source_path=source,
+                        source_kind="GPU_BAKED",
+                        plan=plan,
+                        mm_per_unit=longest,
+                        source_openings=openings,
+                        printable=FAST,
+                    ),
+                    self.dir / f"out_{openings}",
+                )["result"]
+                filled[openings] = result["printable"]["hollow_filled_mm3"]
+        self.assertGreater(filled[()], 0)
+        self.assertEqual(filled[None], 0)
+        self.assertEqual(filled[("SIDE",)], 0)
 
     def test_thin_wall_after_cleanup_gets_a_second_pass_only_if_it_helps(self):
         # bundle 26: the service measured 0.59 mm (WARN) on walls our cleanup had thickened

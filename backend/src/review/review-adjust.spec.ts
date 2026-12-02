@@ -49,7 +49,7 @@ const entry = (
     deletedAt: null,
     purgedAt: null,
   },
-  analysis: (options.analysis as AnalysisRow | undefined) ?? null,
+  analysis: (options.analysis as AnalysisRow | undefined) ?? null, // NOSONAR: Partial 값이라 단언을 지우면 tsc 오류(TS2322)
   analysisComplete: complete,
   dfm: null,
   analysisStatus: complete ? 'SUCCEEDED' : 'FAILED',

@@ -7,7 +7,9 @@ import { App } from 'supertest/types';
 import { DRIZZLE } from '../src/db/drizzle.module';
 import * as s from '../src/db/schema';
 import { Mailer, type Mail } from '../src/mail/mailer';
+import { NotificationDocumentCleanup } from '../src/notifications/notification-document-cleanup';
 import { NotificationSender } from '../src/notifications/notification-sender';
+import { QuoteService } from '../src/quotes/quote.service';
 import { createLocalTestDatabase } from './support/local-test-database';
 import { createOrderFixture } from './support/order-creation.fixture';
 
@@ -67,6 +69,14 @@ describeIfDb('이메일 알림 발송기 (e2e)', () => {
     if (!row) throw new Error('알림 생성 실패');
     return row;
   }
+  /** 견적 검토 결과 알림. 한 번에 하나만 만든다 (끝 칸 = 리비전 1) */
+  const review = (template: string) =>
+    notification({
+      template,
+      orderId: null,
+      quoteId: fixture.quote.id,
+      dedupeKey: `QUOTE_REVIEWED:${fixture.quote.id}:1`,
+    });
   const past = sql`now() - interval '1 second'`;
   const future = sql`now() + interval '1 minute'`;
   const smtpError = (code: string, responseCode?: number) =>
@@ -397,6 +407,36 @@ describeIfDb('이메일 알림 발송기 (e2e)', () => {
       );
     });
 
+    it('시나리오 7: 발송기 A가 멈춘 사이 B가 같은 알림을 다시 집어 보내면, A의 늦은 결과는 0행이고 B의 결과만 남는다', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      const row = await notification();
+      const b = new NotificationSender(
+        db(),
+        app.get(Mailer),
+        app.get(ConfigService),
+      );
+      let tokenA: string | null = null;
+      let afterB: Row | undefined;
+      during = async () => {
+        during = undefined; // B가 보낼 때는 다시 끼어들지 않는다
+        tokenA = (await get(row.id)).sendToken;
+        // A가 보내는 도중 멈춰 점유가 끝났다
+        await db()
+          .update(s.notifications)
+          .set({ leaseUntil: past })
+          .where(eq(s.notifications.id, row.id));
+        expect(await b.runOnce()).toBe(true);
+        afterB = await get(row.id);
+      };
+      await sender.runOnce();
+      expect(afterB).toMatchObject({ status: 'SENT', attempts: 2 });
+      expect(afterB!.sendToken).not.toBe(tokenA);
+      expect(await get(row.id)).toEqual(afterB);
+      expect(warn).toHaveBeenCalledWith(
+        `알림이 취소됐거나 점유를 잃음(보냈지만 SENT로 기록하지 못함) ${row.id} ORDER_PRINTING`,
+      );
+    });
+
     it('모르는 종류(template)면 참조 행을 읽지 않고 보내지 않으며, 배포 중일 수 있어 재시도한다', async () => {
       jest.spyOn(Logger.prototype, 'warn').mockImplementation();
       const render = jest.spyOn(sender, 'render');
@@ -504,14 +544,6 @@ describeIfDb('이메일 알림 발송기 (e2e)', () => {
   });
 
   describe('빈 값 메일을 보내지 않는다 (리뷰 반영)', () => {
-    const review = (template: string) =>
-      notification({
-        template,
-        orderId: null,
-        quoteId: fixture.quote.id,
-        dedupeKey: `QUOTE_REVIEWED:${fixture.quote.id}:1`, // 한 번에 하나만 만든다 (끝 칸 = 리비전 1)
-      });
-
     it('가격이 없는 견적: 반려 메일은 나가고, 승인 메일은 0원으로 보내지 않고 재시도', async () => {
       jest.spyOn(Logger.prototype, 'warn').mockImplementation();
       await db()
@@ -689,6 +721,157 @@ describeIfDb('이메일 알림 발송기 (e2e)', () => {
       await sender.runOnce();
       expect(sent[0]?.text).toContain('30,000원 + 부가세 3,000원 = 33,000원');
       expect(sent[0]?.text).toContain('새 예상 납기: 2026-11-02');
+    });
+  });
+
+  describe('견적서·주문서 PDF 첨부와 저장본 (S15P31D110-362)', () => {
+    const documentOf = async (id: string) =>
+      (
+        await db()
+          .select()
+          .from(s.notificationDocuments)
+          .where(eq(s.notificationDocuments.notificationId, id))
+      )[0];
+
+    it('승인 메일에 견적서를 붙여 저장하고, 재시도 때는 저장본을 그대로 보낸다', async () => {
+      jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      const row = await review('QUOTE_APPROVED');
+      failWith = smtpError('ECONNECTION');
+      await sender.runOnce();
+      const saved = await documentOf(row.id);
+      expect(saved?.fileName).toBe(`quote-${fixture.quote.quoteNo}-r1.pdf`);
+      expect(saved?.content.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+
+      // 저장본을 바꿔 두면 다시 만들지 않고 그 파일이 나간다
+      const stored = Buffer.from('%PDF-stored');
+      await db()
+        .update(s.notificationDocuments)
+        .set({ content: stored })
+        .where(eq(s.notificationDocuments.notificationId, row.id));
+      await db()
+        .update(s.notifications)
+        .set({ nextAttemptAt: past })
+        .where(eq(s.notifications.id, row.id));
+      failWith = undefined;
+      await sender.runOnce();
+      expect((await get(row.id)).status).toBe('SENT');
+      expect(sent[0]?.attachments).toEqual([
+        {
+          filename: `quote-${fixture.quote.quoteNo}-r1.pdf`,
+          content: stored,
+          contentType: 'application/pdf',
+        },
+      ]);
+    });
+
+    it('조정 메일에도 견적서, 주문 접수 메일에는 주문서를 붙인다', async () => {
+      const adjusted = await review('QUOTE_ADJUSTED');
+      await sender.runOnce();
+      await db().delete(s.notifications);
+      const received = await notification({
+        template: 'ORDER_RECEIVED',
+        dedupeKey: `ORDER:${order.id}:1`,
+      });
+      await sender.runOnce();
+      expect(sent.map((m) => m.attachments?.map((a) => a.filename))).toEqual([
+        [`quote-${fixture.quote.quoteNo}-r1.pdf`],
+        ['order-ORD-261023-0001.pdf'],
+      ]);
+      expect(await documentOf(adjusted.id)).toBeUndefined(); // 알림을 지우면 저장본도 함께
+      expect((await documentOf(received.id))?.fileName).toBe(
+        'order-ORD-261023-0001.pdf',
+      );
+    });
+
+    it('다른 종류와 가격이 확정되지 않은 견적은 붙이지 않고 저장하지 않는다', async () => {
+      const printing = await notification();
+      await db()
+        .update(s.quotes)
+        .set({ status: 'IN_REVIEW' })
+        .where(eq(s.quotes.id, fixture.quote.id));
+      try {
+        const approved = await review('QUOTE_APPROVED');
+        await sender.runOnce();
+        await sender.runOnce();
+        expect(sent).toHaveLength(2);
+        expect(sent.map((m) => m.attachments)).toEqual([undefined, undefined]);
+        for (const id of [printing.id, approved.id])
+          expect(await documentOf(id)).toBeUndefined();
+      } finally {
+        await db()
+          .update(s.quotes)
+          .set({ status: 'QUOTED' })
+          .where(eq(s.quotes.id, fixture.quote.id));
+      }
+    });
+
+    it('PDF를 만드는 사이 탈퇴로 취소되면 저장하지 않고 보내지 않는다', async () => {
+      jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      const row = await review('QUOTE_APPROVED');
+      const render = sender.render.bind(sender);
+      jest.spyOn(sender, 'render').mockImplementationOnce(async (claimed) => {
+        const mail = await render(claimed);
+        await db()
+          .update(s.notifications)
+          .set({ status: 'CANCELLED' })
+          .where(eq(s.notifications.id, row.id));
+        return mail;
+      });
+      await sender.runOnce();
+      expect(sent).toHaveLength(0);
+      expect(await documentOf(row.id)).toBeUndefined();
+    });
+
+    it('PDF를 못 만들면 실패 코드를 남기고 다시 시도하고, 2번째도 못 만들면 첨부 없이 보낸다', async () => {
+      jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      jest
+        .spyOn(QuoteService, 'documentPdf')
+        .mockRejectedValue(
+          Object.assign(new Error('글꼴 없음'), { code: 'ENOENT' }),
+        );
+      const row = await review('QUOTE_APPROVED');
+      await sender.runOnce();
+      const first = await get(row.id);
+      expect([first.status, first.lastError]).toEqual([
+        'PENDING',
+        'ATTACHMENT_FAILED ENOENT',
+      ]);
+      expect(sent).toHaveLength(0);
+
+      await db()
+        .update(s.notifications)
+        .set({ nextAttemptAt: past })
+        .where(eq(s.notifications.id, row.id));
+      await sender.runOnce();
+      const second = await get(row.id);
+      expect([second.status, second.attempts]).toEqual(['SENT', 2]);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]?.attachments).toBeUndefined();
+      expect(await documentOf(row.id)).toBeUndefined();
+    });
+
+    it('정리: 만든 지 30일 지난 저장본만 지운다', async () => {
+      const old = await notification({ status: 'SENT' });
+      const fresh = await notification({ status: 'SENT' });
+      await db()
+        .insert(s.notificationDocuments)
+        .values([
+          {
+            notificationId: old.id,
+            fileName: 'old.pdf',
+            content: Buffer.from('%PDF-'),
+            createdAt: sql`now() - interval '30 days 1 minute'`,
+          },
+          {
+            notificationId: fresh.id,
+            fileName: 'fresh.pdf',
+            content: Buffer.from('%PDF-'),
+            createdAt: sql`now() - interval '29 days'`,
+          },
+        ]);
+      expect(await app.get(NotificationDocumentCleanup).runOnce()).toBe(1);
+      expect(await documentOf(old.id)).toBeUndefined();
+      expect((await documentOf(fresh.id))?.fileName).toBe('fresh.pdf');
     });
   });
 });

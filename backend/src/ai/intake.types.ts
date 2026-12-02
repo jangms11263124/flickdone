@@ -1,6 +1,7 @@
 import { findKeywords } from './intake-keywords';
 import { z } from 'zod';
-export const PROMPT_VERSION = 'intake-r5-be-diag-ctx-r1';
+// r7(2026-11-13, S15P31D110-399, QA #31): 추천·성질 요청의 재질 질문에서 후보를 고르거나 나열하지 않는다
+export const PROMPT_VERSION = 'intake-r7-be-diag-ctx-r1';
 export type Fields = {
   materialCode?: string;
   quantity?: number;

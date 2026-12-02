@@ -97,7 +97,7 @@ export class ReviewTasksController {
   @ApiErrors({
     400: 'VALIDATION_FAILED (비활성화된 재질·후공정 품목, details.itemNos)',
     404: 'NOT_FOUND',
-    409: 'QUOTE_PRICE_REQUIRED (details.itemNos) · REVIEW_ALREADY_RESOLVED',
+    409: 'QUOTE_PRICE_REQUIRED (details.itemNos) · REVIEW_ALREADY_RESOLVED · PROHIBITED_KEYWORD_REJECT_ONLY (금지 키워드 사유, 반려만 가능) · FILE_NOT_READY (details.itemNo)',
     410: 'FILE_DELETED (details.itemNo)',
     422: 'FILE_INVALID (details.itemNo)',
   })
@@ -121,7 +121,7 @@ export class ReviewTasksController {
   @ApiErrors({
     400: 'VALIDATION_FAILED (품목 번호·옵션·수동 입력, details.itemNo) · MATERIAL_FINISH_INCOMPATIBLE',
     404: 'NOT_FOUND',
-    409: 'REVIEW_ALREADY_RESOLVED · QUOTE_NOT_READY (분석 중, details.itemNos) · UNIT_CONVERSION_REQUIRED (details.itemNo)',
+    409: 'REVIEW_ALREADY_RESOLVED · PROHIBITED_KEYWORD_REJECT_ONLY (금지 키워드 사유, 반려만 가능) · QUOTE_NOT_READY (분석 중, details.itemNos) · UNIT_CONVERSION_REQUIRED (details.itemNo)',
     410: 'FILE_DELETED (details.itemNo)',
     422: 'FILE_INVALID (details.itemNo)',
     503: 'POLICY_UNAVAILABLE',

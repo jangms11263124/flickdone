@@ -160,6 +160,20 @@ describe('calculateLine — 경계', () => {
     });
   });
 
+  it('DFM 검증을 끄면 장비보다 커도 금액은 내고 DFM_FAIL로 보내지 않는다', () => {
+    const r = line({
+      geometry: { ...P01.geometry, bboxXMm: 250, bboxYMm: 250, bboxZMm: 250 },
+      dfmCheckEnabled: false,
+    });
+    expect(r).toMatchObject({
+      orientation: 'ORIGINAL',
+      buildVolume: 'FAIL', // 계산 내역에는 실제 방향 판정을 그대로 남긴다
+      dfmVerdict: 'PASS',
+      reviewReasons: [],
+    });
+    expect(r.lineTotal).toBeGreaterThan(0);
+  });
+
   it('분석 쪽 DFM 판정이 FAIL이면 DFM_FAIL, WARN이면 사유 없음', () => {
     expect(line({ dfmVerdict: 'FAIL' }).reviewReasons).toEqual(['DFM_FAIL']);
     expect(line({ dfmVerdict: 'WARN' })).toMatchObject({
@@ -239,7 +253,7 @@ describe('calculateLine — 경계', () => {
     });
   });
 
-  it('RAG 계수 원값이 경계와 같아도 RAG_BOUNDARY', () => {
+  it('RAG 계수 원값이 경계와 같아도 boundary(계산 내역용, 검토 사유 아님)', () => {
     expect(rag([[1, 0.8, 1]])).toMatchObject({
       timeFactor: 0.8,
       boundary: true,
@@ -312,14 +326,15 @@ describe('calculateQuote — 경계', () => {
     expect(calculateQuote(limit(1655700), Q02).reviewReasonCodes).toEqual([]);
   });
 
-  it('견적 합계가 최소 주문 금액과 같으면 주문 가능', () => {
+  it('부가세 포함 합계가 최소 주문 금액과 같으면 주문 가능 (4차 QA 7번)', () => {
     const min = (krw: number) =>
       policyWith((p) => (p.settings.PRICING.minimum_order_krw = krw));
-    expect(calculateQuote(min(1655600), Q02)).toMatchObject({
+    // Q02 공급가 1,655,600 + 부가세 165,560 = 1,821,160
+    expect(calculateQuote(min(1821160), Q02)).toMatchObject({
       minimumOrderMet: true,
       shortfallKrw: 0,
     });
-    expect(calculateQuote(min(1655700), Q02)).toMatchObject({
+    expect(calculateQuote(min(1821260), Q02)).toMatchObject({
       minimumOrderMet: false,
       shortfallKrw: 100,
     });

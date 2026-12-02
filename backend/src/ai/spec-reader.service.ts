@@ -1,6 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, desc, eq } from 'drizzle-orm';
-import { z } from 'zod';
+import { and, desc, eq, like } from 'drizzle-orm';
 import { uuidv7 } from '../common/uuid';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import * as s from '../db/schema';
@@ -11,6 +10,8 @@ import {
   SPEC_PROMPT_VERSION,
   SpecReadError,
   splitPages,
+  storedSpecPages,
+  type SpecImage,
   type SpecPage,
 } from './spec-document';
 import { renderSpec } from './spec-renderer';
@@ -19,25 +20,6 @@ import { SpecTranscriber } from './spec-transcriber';
 export type SpecReading =
   { status: 'READ'; pages: SpecPage[] } | { status: 'UNREAD'; reason: string };
 
-const dimensionsSchema = z
-  .strictObject({
-    x: z.number().positive(),
-    y: z.number().positive(),
-    z: z.number().positive(),
-    quote: z.string(),
-  })
-  .nullable();
-const storedPagesSchema = z.strictObject({
-  pages: z
-    .array(
-      z.strictObject({
-        page: z.number().int().min(1),
-        text: z.string(),
-        dimensions: dimensionsSchema,
-      }),
-    )
-    .min(1),
-});
 // 모델 예외 메시지에는 주소·키가 섞일 수 있어 알려진 코드만 남긴다
 const KNOWN_MODEL_ERRORS = new Set([
   'MODEL_DISABLED',
@@ -72,12 +54,13 @@ export class SpecReaderService {
           eq(s.aiCallLogs.kind, 'SPEC_READ'),
           eq(s.aiCallLogs.inputFileId, fileId),
           eq(s.aiCallLogs.schemaValid, true),
+          // 같은 SPEC_READ의 규칙 파싱 기록(spec-parse-*)은 전사 캐시가 아니다 (2차 QA 39)
+          like(s.aiCallLogs.promptVersion, 'spec-ocr%'),
         ),
       )
       .orderBy(desc(s.aiCallLogs.createdAt))
       .limit(1);
-    const parsed = storedPagesSchema.safeParse(row?.result);
-    return parsed.success ? parsed.data.pages : null;
+    return storedSpecPages(row?.result);
   }
 
   async read(
@@ -102,6 +85,15 @@ export class SpecReaderService {
       });
       return { status: 'UNREAD', reason };
     }
+    return this.transcribePages(quoteId, file.id, images);
+  }
+
+  /** 쪽 이미지를 전사한다. 쪽 구분이 틀렸거나 모델 서버 오류면 한 번 더 부른다 */
+  private async transcribePages(
+    quoteId: string,
+    fileId: string,
+    images: SpecImage[],
+  ): Promise<SpecReading> {
     const inputText = `[사양서 ${images.length}쪽, 이미지·URL 로그 제외]`;
     let errors: string[] = [];
     for (let attemptNo = 1; attemptNo <= 2; attemptNo++) {
@@ -119,7 +111,7 @@ export class SpecReaderService {
           maskIntakeLog(rawOutput),
           images.map((image) => image.page),
         );
-        await this.log(quoteId, file.id, attemptNo, {
+        await this.log(quoteId, fileId, attemptNo, {
           inputText,
           rawOutput,
           result: { pages },
@@ -135,7 +127,7 @@ export class SpecReaderService {
             ? `보낸 ${images.length}쪽을 ===PAGE_n=== 구분선으로 모두 전사하지 않음`
             : reason,
         ];
-        await this.log(quoteId, file.id, attemptNo, {
+        await this.log(quoteId, fileId, attemptNo, {
           inputText,
           rawOutput,
           schemaValid: false,

@@ -15,6 +15,8 @@ import {
   interpretErrorMessage,
   interpretNotice,
   listSuggestions,
+  needsTextAnswer,
+  textAskPlaceholder,
 } from './interpret';
 import {
   FUTURE_DATE,
@@ -207,7 +209,7 @@ describe('appliedChange · appliedMessage', () => {
 });
 
 describe('describeSuggestion', () => {
-  it('재질 · 후처리는 이름으로, 고정밀 적층은 따로 보여 준다', () => {
+  it('재질 · 후처리는 이름으로, 적층 두께는 고르는 칸과 같은 고정밀 출력 사용 여부로 보여 준다', () => {
     const row = { key: 'k', itemNo: 1, usable: true };
     expect(
       describeSuggestion(
@@ -226,9 +228,12 @@ describe('describeSuggestion', () => {
         .value,
     ).toBe('기본 후처리만');
     expect(
-      describeSuggestion({ ...row, field: 'layerHeightMm', value: 0.05 }, null)
+      describeSuggestion({ ...row, field: 'layerHeightMm', value: 0.05 }, null),
+    ).toEqual({ label: '고정밀 출력', value: '사용' });
+    expect(
+      describeSuggestion({ ...row, field: 'layerHeightMm', value: 0.1 }, null)
         .value,
-    ).toBe('고정밀 (0.05mm)');
+    ).toBe('사용 안 함');
   });
 });
 
@@ -300,6 +305,41 @@ describe('buildAsks', () => {
     expect(asks.every((a) => a.answer === null)).toBe(true);
   });
 
+  it('재질이 애매하다는 물음(선택지 없음)은 재질 이름으로 고르게 하고, 고른 재질이 저장돼야 답으로 친다', () => {
+    const ambiguous = interpretResult({
+      conflicts: [
+        {
+          itemNo: 1,
+          field: 'material',
+          message: '요청하신 재질 조건을 다시 확인해 주세요.',
+          options: [],
+          choices: [],
+        },
+      ],
+    });
+    const quote = draftQuote();
+    const [ask] = buildAsks(ambiguous, quote, materials, new Map());
+    expect(ask.choices.map((c) => c.label)).toEqual(
+      materials.map((m) => m.name),
+    );
+    // 지금 재질(스탠다드 그레이)이어도 고르기 전에는 답이 아니다
+    expect(ask.answer).toBeNull();
+    expect(ask.choices[1].patch).toEqual({
+      materialCode: 'STD_WHITE',
+      finishCodes: ['PAINTING'],
+      layerHeightMm: 0.05,
+    });
+
+    quote.items[0].options.materialCode = 'STD_WHITE';
+    const [answered] = buildAsks(
+      ambiguous,
+      quote,
+      materials,
+      new Map([['conflict:0', '스탠다드 화이트']]),
+    );
+    expect(answered.answer).toBe('bracket.stl: 스탠다드 화이트');
+  });
+
   it('고른 선택지와 채운 칸이 답이 되고, 직접 쓴 답과 함께 보낸다', () => {
     const quote = draftQuote();
     quote.items[1].options.materialCode = 'STD_WHITE';
@@ -365,17 +405,49 @@ describe('buildAsks', () => {
   });
 });
 
+describe('textAskPlaceholder', () => {
+  const quote = draftQuote();
+  const asksOf = (result: Parameters<typeof interpretResult>[0]) =>
+    buildAsks(interpretResult(result), quote, materials, new Map());
+
+  it('수량 물음은 칸으로 답해 글 물음으로 치지 않고, 글 물음이 하나면 마침표를 뺀 그 물음이다', () => {
+    const asks = asksOf({
+      missing: [{ itemNo: 2, field: 'quantity' }],
+      questions: ['제작할 품목의 요청 내용을 입력해 주세요.'],
+    });
+    expect(asks.map(needsTextAnswer)).toEqual([false, true]);
+    expect(textAskPlaceholder(asks)).toBe(
+      '제작할 품목의 요청 내용을 입력해 주세요',
+    );
+  });
+
+  it('글 물음이 없거나 둘 이상이면 바꾸지 않는다', () => {
+    expect(
+      textAskPlaceholder(
+        asksOf({ missing: [{ itemNo: 2, field: 'quantity' }] }),
+      ),
+    ).toBeNull();
+    expect(
+      textAskPlaceholder(
+        asksOf({
+          questions: ['도색 색상을 알려 주세요.', '용도를 알려 주세요.'],
+        }),
+      ),
+    ).toBeNull();
+  });
+});
+
 describe('interpretNotice', () => {
   it('회차 한도면 직접 고르라고 하고 검토가 켜졌을 때만 운영자 확인을, 해석 실패 · 판 바뀜이면 직접 입력을 안내한다', () => {
     const limit = { roundLimitReached: true, manualInputRequired: true };
     // 한도에 닿아도 서버가 검토를 켜지 않을 수 있다 (키워드 · 사양서가 없으면)
     expect(interpretNotice(interpretResult(limit))?.body).toBe(
-      '남은 칸은 직접 골라주세요.',
+      '남은 칸은 ‘제작 조건’ 탭에서 골라주세요.',
     );
     expect(
       interpretNotice(interpretResult({ ...limit, needsReview: true }))?.body,
     ).toBe(
-      '남은 칸은 직접 골라주세요. 견적을 받으면 운영자가 한 번 더 확인해요.',
+      '남은 칸은 ‘제작 조건’ 탭에서 골라주세요. 견적을 받으면 운영자가 한 번 더 확인해요.',
     );
     expect(
       interpretNotice(
@@ -391,14 +463,22 @@ describe('interpretNotice', () => {
     expect(interpretNotice(interpretResult())).toBeNull();
   });
 
-  it('새로고침 뒤 되살린 결과에는 보낸 요청 글이 칸에 남아 있지 않아 그 말을 뺀다', () => {
-    const failed = interpretResult({ manualInputRequired: true });
-    expect(interpretNotice(failed)?.body).toBe(
-      '아래 칸을 직접 골라주세요. 써주신 요청 글은 그대로 있어요.',
-    );
-    expect(interpretNotice(failed, { restored: true })?.body).toBe(
-      '아래 칸을 직접 골라주세요.',
-    );
+  it('대화 탭에 보이므로 고를 곳을 제작 조건 탭으로 안내하고, 글을 다시 보낼 수 있다고 알린다', () => {
+    expect(
+      interpretNotice(interpretResult({ manualInputRequired: true }))?.body,
+    ).toBe('글을 다시 보내거나 ‘제작 조건’ 탭에서 골라주세요.');
+    expect(
+      interpretNotice(
+        interpretResult({ stale: true, manualInputRequired: true }),
+      )?.body,
+    ).toBe('글을 다시 보내거나 ‘제작 조건’ 탭에서 골라주세요.');
+    // 회차를 다 써 입력창이 막혔으면 다시 보내라고 하지 않는다
+    expect(
+      interpretNotice(
+        interpretResult({ stale: true, manualInputRequired: true }),
+        { canResend: false },
+      )?.body,
+    ).toBe('‘제작 조건’ 탭에서 골라주세요.');
   });
 
   it('아래 바가 운영자 확인 안내를 보이는 중이면 같은 안내를 빼고, 회차 한도 안내는 둔다', () => {
@@ -412,6 +492,19 @@ describe('interpretNotice', () => {
         shown,
       )?.title,
     ).toBe('AI 제안은 여기까지예요.');
+  });
+
+  it('사양서를 읽지 못하면, 아래 바가 운영자 확인을 보여도 따로 알린다', () => {
+    const shown = { reviewShown: true };
+    expect(
+      interpretNotice(
+        interpretResult({ specUnreviewed: true, needsReview: true }),
+        shown,
+      ),
+    ).toEqual({
+      title: '사양서를 읽지 못했어요.',
+      body: '견적을 받으면 운영자가 사양서를 확인해요.',
+    });
   });
 });
 

@@ -70,6 +70,9 @@ describe('OpenAPI 문서 (e2e)', () => {
     expect(body('/api/v1/auth/signup')?.required).toEqual([
       'email',
       'password',
+      'name',
+      'phone',
+      'agreements',
     ]);
     expect(body('/api/v1/orders/{orderNo}/status-events')?.required).toEqual([
       'toStatus',
@@ -105,10 +108,11 @@ describe('OpenAPI 문서 (e2e)', () => {
         }
         for (const status of success.filter((s) => !bodyless(path, s))) {
           const content = op.responses[status]?.content;
-          // SSE(GET /quotes/{quoteNo}/events)는 JSON 대신 이벤트 스트림
+          // SSE(GET /quotes/{quoteNo}/events)는 JSON 대신 이벤트 스트림, 견적서·주문서는 PDF
           if (
             !content?.['application/json']?.schema &&
-            !content?.['text/event-stream']?.schema
+            !content?.['text/event-stream']?.schema &&
+            !content?.['application/pdf']?.schema
           ) {
             missing.push(`${method} ${path} ${status}`);
           }

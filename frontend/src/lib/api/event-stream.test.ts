@@ -124,4 +124,22 @@ describe('openEventStream', () => {
 
     expect(messages).toEqual(['첫 줄\n둘째 줄']);
   });
+
+  it('주석 줄(: ping)만 와도 받은 것으로 알린다 (연결 감시, 견적 신호는 주석 줄로 연결을 유지한다)', async () => {
+    fakeBackend({
+      'GET /api/v1/quotes/Q-1/events': () =>
+        stream(
+          ': ping\n\n',
+          ': ping\n\n',
+          'data: {"type":"QUOTE_UPDATED"}\n\n',
+        ),
+    });
+    const { messages, options } = handlers();
+    const onActivity = vi.fn();
+
+    await openEventStream('/quotes/Q-1/events', { ...options, onActivity });
+
+    expect(onActivity).toHaveBeenCalledTimes(3);
+    expect(messages).toEqual(['{"type":"QUOTE_UPDATED"}']);
+  });
 });

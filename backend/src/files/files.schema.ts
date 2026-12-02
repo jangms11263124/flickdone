@@ -46,12 +46,24 @@ export function fileFormatOf(
   return format && KIND_FORMATS[kind].includes(format) ? format : null;
 }
 
-// 줄바꿈 같은 제어문자는 다운로드 헤더·로그를 깨므로 받지 않는다
-const printable = (value: string) =>
-  [...value].every((c) => {
+/**
+ * 파일 이름에 섞인 제어문자(줄바꿈 등). 다운로드 헤더·로그를 깨므로 파일 이름에 받지 않는다.
+ * 업로드가 쓰고, 말로 만들기 결과 이름·파일 이름 바꾸기는 `hasForbiddenFileNameChar`로 함께 본다
+ */
+export const hasControlChar = (value: string) =>
+  [...value].some((c) => {
     const code = c.codePointAt(0) ?? 0;
-    return code >= 0x20 && code !== 0x7f;
+    return code < 0x20 || code === 0x7f;
   });
+
+const RESERVED_FILE_NAME_CHARS = String.raw`\/:*?"<>|`;
+/** 파일 이름에 쓸 수 없는 글자: 경로 구분·Windows 예약 문자·제어문자(업로드와 같은 규칙) */
+export function hasForbiddenFileNameChar(value: string) {
+  return (
+    hasControlChar(value) ||
+    [...value].some((c) => RESERVED_FILE_NAME_CHARS.includes(c))
+  );
+}
 
 export const uploadUrlRequestSchema = z.strictObject({
   fileName: z
@@ -59,7 +71,7 @@ export const uploadUrlRequestSchema = z.strictObject({
     .trim()
     .min(1)
     .max(255)
-    .refine(printable, '제어문자는 쓸 수 없습니다'),
+    .refine((value) => !hasControlChar(value), '제어문자는 쓸 수 없습니다'),
   // 상한 초과는 400이 아닌 413이라 서비스에서 따로 본다
   sizeBytes: z.number().int().min(1),
   kind: z.enum(fileKind.enumValues),
@@ -95,6 +107,38 @@ export const fileResponseSchema = z.strictObject({
 });
 export type FileResponse = z.infer<typeof fileResponseSchema>;
 
+/** 파일 이름 줄기(확장자 뺀 이름) 상한 (QA 8번 이름 바꾸기) */
+export const FILE_NAME_STEM_MAX = 100;
+const MODEL_EXTENSION_SUFFIX = /\.(stl|obj)$/i;
+
+/** `PATCH /files/{fileId}` 요청: 모델 파일 이름 바꾸기. 확장자는 서버가 파일 형식대로 붙인다 */
+export const fileRenameRequestSchema = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(FILE_NAME_STEM_MAX + '.stl'.length)
+    // 끝의 .stl·.obj를 한 번 떼고 줄기를 본다: ".stl"만 보내면 400, 줄기 100자 + .stl은 통과.
+    // 이어진 띄어쓰기는 한 칸으로 줄인다(QA 5차 4번). 탭·줄바꿈은 그대로 두어 아래에서 거절한다
+    .transform((value) =>
+      value.replace(MODEL_EXTENSION_SUFFIX, '').trim().replace(/ {2,}/g, ' '),
+    )
+    .pipe(
+      z
+        .string()
+        .min(1, '확장자 말고 이름이 있어야 합니다')
+        .max(FILE_NAME_STEM_MAX)
+        .refine(
+          (value) => !hasForbiddenFileNameChar(value),
+          '파일 이름에 쓸 수 없는 글자가 있습니다',
+        ),
+    )
+    .describe(
+      String.raw`새 이름(확장자를 뺀 줄기, 앞뒤 공백 제거 후 1~100자). 끝의 .stl·.obj는 있어도 없어도 되고, 서버가 파일 형식에 맞는 확장자를 붙인다. \ / : * ? " < > | 와 제어문자는 쓸 수 없다`,
+    ),
+});
+export type FileRenameCommand = z.infer<typeof fileRenameRequestSchema>;
+
 export const downloadUrlQuerySchema = z.object({
   // PREVIEW: 미리보기 메시가 있으면 그것, 없으면 원본 (docs/api.md 3장)
   purpose: z.enum(['PREVIEW']).optional(),
@@ -105,11 +149,15 @@ export const downloadUrlResponseSchema = z.strictObject({
   expiresAt: z.iso.datetime(),
   // 실제로 준 파일
   source: z.enum(['ORIGINAL', 'PREVIEW']),
+  // 모델 제작 결과의 STL은 Z-up이다. 생략하면 기존 업로드 표시 방향을 유지한다.
+  upAxis: z.enum(['Z']).optional(),
 });
 
 export const analysisNoticeCodes = [
   'SLOW',
   'ANALYSIS_FAILED',
+  // 시간 · 메모리 상한으로 분석을 끝내지 못한 복잡한 모델. 다시 분석해도 같아 재분석 대신 검토 요청을 안내한다
+  'COMPLEX_MODEL',
   'PARSE_ERROR',
   'REPAIR_FAILED',
 ] as const;

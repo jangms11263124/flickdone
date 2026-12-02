@@ -11,6 +11,7 @@ import { DRIZZLE, type Db } from '../db/drizzle.module';
 import {
   refreshFamilies,
   refreshTokens,
+  userConsents,
   userTokens,
   users,
 } from '../db/schema';
@@ -35,10 +36,12 @@ import {
 import {
   ACCEPT_INVITE_LIMIT,
   ACCESS_TOKEN_TTL_SECONDS,
+  CONSENT_VERSIONS,
   PASSWORD_RESET_LIMIT,
   PASSWORD_RESET_MAILS_PER_HOUR,
   REFRESH_GRACE_SECONDS,
   REFRESH_TOKEN_TTL_SECONDS,
+  SESSION_REFRESH_TTL_SECONDS,
   SIGNUP_LIMIT,
   TRUSTED_DEVICE_COOKIE_PREFIX,
 } from './auth.constants';
@@ -61,6 +64,7 @@ export type SessionResult = {
   accessToken: string;
   expiresIn: number;
   refreshToken: string;
+  rememberMe: boolean; // refresh 쿠키를 영속(14일)으로 줄지
   user: PublicUser;
 };
 export type Cookie = { name: string; value: string };
@@ -91,6 +95,17 @@ const invalidCredentials = () =>
   );
 const unauthorized = () =>
   new ApiError(HttpStatus.UNAUTHORIZED, 'UNAUTHORIZED', '다시 로그인하세요');
+
+/**
+ * 로그인이 어느 쪽인지. customer는 고객(/login), backoffice는 운영자 · 관리자(/backoffice/login).
+ * 쪽마다 refresh 쿠키를 따로 두어 한 브라우저에서 두 로그인을 함께 유지한다 (auth.constants STAFF_REFRESH_COOKIE)
+ */
+export type LoginAudience = 'customer' | 'backoffice';
+
+/** 그 역할이 로그인하는 쪽. 고객은 customer, 운영자 · 관리자는 backoffice */
+export function audienceOfRole(role: PublicUser['role']): LoginAudience {
+  return role === 'CUSTOMER' ? 'customer' : 'backoffice';
+}
 const tokenInvalid = (message: string) =>
   new ApiError(HttpStatus.BAD_REQUEST, 'TOKEN_INVALID', message);
 
@@ -140,20 +155,36 @@ export class AuthService {
       SIGNUP_LIMIT.windowSeconds,
     );
     const email = normalizeEmail(input.email);
-    const [user] = await this.db
-      .insert(users)
-      .values({
-        id: uuidv7(),
-        publicId: publicId('usr'),
-        email,
-        passwordHash: await hashPassword(input.password),
-        name: input.name ?? null,
-        phone: input.phone ?? null,
-        role: 'CUSTOMER',
-        status: 'ACTIVE',
-      })
-      .onConflictDoNothing({ target: users.email })
-      .returning(sessionColumns);
+    const passwordHash = await hashPassword(input.password);
+    // 회원 행과 약관 동의 기록(ERD 5.13)은 한 트랜잭션. 요청 검증이 둘 다 true를 보장한다
+    const user = await this.db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(users)
+        .values({
+          id: uuidv7(),
+          publicId: publicId('usr'),
+          email,
+          passwordHash,
+          name: input.name ?? null,
+          phone: input.phone ?? null,
+          role: 'CUSTOMER',
+          status: 'ACTIVE',
+        })
+        .onConflictDoNothing({ target: users.email })
+        .returning(sessionColumns);
+      if (!created) return undefined;
+      await tx.insert(userConsents).values(
+        (
+          Object.keys(CONSENT_VERSIONS) as (keyof typeof CONSENT_VERSIONS)[]
+        ).map((kind) => ({
+          id: uuidv7(),
+          userId: created.id,
+          kind,
+          version: CONSENT_VERSIONS[kind],
+        })),
+      );
+      return created;
+    });
     if (!user) {
       throw new ApiError(
         HttpStatus.CONFLICT,
@@ -161,18 +192,25 @@ export class AuthService {
         '이미 가입된 이메일입니다',
       );
     }
-    const session = await this.startSession(user);
+    const session = await this.startSession(user, true); // 가입 화면엔 로그인 유지 칸이 없어 예전처럼 14일 유지
     return { ...session, device: this.deviceCookie(email, user, null) };
   }
 
   /**
    * ACTIVE 계정만 로그인된다. 실패 이유와 계정 존재 여부는 응답에 드러내지 않는다 (ERD 5.4).
    * 실패 제한은 비밀번호 확인 전에 센다 (ERD 5.5).
+   * audience를 주면 그쪽 계정만 받는다. 비밀번호가 맞아도 다른 쪽 계정이면 로그인 묶음을 만들기 전에 403 WRONG_LOGIN_AUDIENCE.
+   * 쿠키를 주지 않아 그 브라우저에 이미 있는 다른 쪽 로그인을 덮어쓰지 않는다
    */
   async login(
-    input: { email: string; password: string },
+    input: {
+      email: string;
+      password: string;
+      rememberMe?: boolean | undefined;
+    },
     ip: string,
     cookies: Record<string, string>,
+    audience?: LoginAudience,
   ): Promise<SessionResult & { device: Cookie }> {
     const email = normalizeEmail(input.email);
     const [found] = await this.db
@@ -205,6 +243,16 @@ export class AuthService {
       throw invalidCredentials();
     }
     await this.throttle.onSuccess(tickets);
+    if (audience && audienceOfRole(found.role) !== audience) {
+      throw new ApiError(
+        HttpStatus.FORBIDDEN,
+        'WRONG_LOGIN_AUDIENCE',
+        audience === 'customer'
+          ? '운영자 계정은 관리자 로그인에서 로그인하세요'
+          : '고객 계정은 고객 로그인에서 로그인하세요',
+        { role: found.role },
+      );
+    }
     const user: SessionUser = {
       id: found.id,
       publicId: found.publicId,
@@ -213,7 +261,7 @@ export class AuthService {
       name: found.name,
       tokenVersion: found.tokenVersion,
     };
-    const session = await this.startSession(user);
+    const session = await this.startSession(user, input.rememberMe ?? false);
     return { ...session, device: this.deviceCookie(email, user, deviceId) };
   }
 
@@ -252,9 +300,12 @@ export class AuthService {
   /**
    * refresh 토큰 교체 (ERD 5.8). 로그인 묶음 행을 잠그고 판단한다.
    * 이미 쓴 토큰이 30초 안에 처음 다시 오면 `REFRESH_TOKEN_ROTATED`(묶음 유지), 그 밖의 재사용은 묶음 전체 폐기.
+   * audience 쪽 refresh 쿠키의 토큰으로 갱신한다. 토큰 주인의 역할이 그쪽이 아니면(관리자용 쿠키가 생기기 전에 받은
+   * 운영자의 고객 쿠키 등) 그 로그인 묶음을 끊고 401이라, 그쪽 로그인 창에서 다시 로그인한다
    */
   async refresh(
     rawToken: string | undefined,
+    audience: LoginAudience = 'customer',
   ): Promise<Omit<SessionResult, 'user'>> {
     if (!rawToken) throw unauthorized();
     const tokenHash = sha256Hex(rawToken);
@@ -274,7 +325,10 @@ export class AuthService {
         .where(eq(users.id, owner.userId))
         .for('key share');
       const [family] = await tx
-        .select({ revokedAt: refreshFamilies.revokedAt })
+        .select({
+          revokedAt: refreshFamilies.revokedAt,
+          rememberMe: refreshFamilies.rememberMe,
+        })
         .from(refreshFamilies)
         .where(eq(refreshFamilies.id, owner.familyId))
         .for('update');
@@ -325,7 +379,8 @@ export class AuthService {
       if (
         user?.status !== 'ACTIVE' ||
         user.deletedAt ||
-        user.tokenVersion !== token.tokenVersion
+        user.tokenVersion !== token.tokenVersion ||
+        audienceOfRole(user.role) !== audience
       ) {
         await this.revokeFamily(tx, token.familyId);
         return 'INVALID' as const;
@@ -338,8 +393,9 @@ export class AuthService {
         tx,
         user,
         token.familyId,
+        family.rememberMe,
       );
-      return { user, refreshToken };
+      return { user, refreshToken, rememberMe: family.rememberMe };
     });
 
     if (outcome === 'ROTATED') {
@@ -354,6 +410,7 @@ export class AuthService {
       accessToken: await this.signAccess(outcome.user),
       expiresIn: ACCESS_TOKEN_TTL_SECONDS,
       refreshToken: outcome.refreshToken,
+      rememberMe: outcome.rememberMe,
     };
   }
 
@@ -404,10 +461,10 @@ export class AuthService {
   async requestPasswordReset(rawEmail: string, ip: string): Promise<void> {
     await this.consumePasswordResetLimit(ip);
     const email = normalizeEmail(rawEmail);
-    const token = await this.db.transaction(async (tx) => {
+    const issued = await this.db.transaction(async (tx) => {
       // 같은 이메일로 동시에 와도 1시간 3번을 넘지 않게 계정 행을 잠그고 센다
       const [user] = await tx
-        .select({ id: users.id })
+        .select({ id: users.id, role: users.role })
         .from(users)
         .where(
           and(
@@ -429,11 +486,15 @@ export class AuthService {
           ),
         );
       if ((sent?.n ?? 0) >= PASSWORD_RESET_MAILS_PER_HOUR) return null;
-      return issueUserToken(tx, user.id, 'PASSWORD_RESET');
+      return {
+        token: await issueUserToken(tx, user.id, 'PASSWORD_RESET'),
+        role: user.role,
+      };
     });
-    if (!token) return;
+    if (!issued) return;
+    // 메일 링크는 역할에 맞는 재설정 화면으로 간다(고객 · 관리자 로그인이 나뉘어 있다, account-tokens passwordResetLink)
     this.mailer
-      .send(passwordResetMail(this.appOrigin, email, token))
+      .send(passwordResetMail(this.appOrigin, email, issued.role, issued.token))
       .catch((error: unknown) =>
         this.logger.error(`재설정 메일 발송 실패: ${errorCode(error)}`),
       );
@@ -467,14 +528,14 @@ export class AuthService {
   }
 
   /**
-   * 이름·연락처만 바꾼다 (null이면 비움). 계정 상태를 조건으로 건 한 문장이라 탈퇴·비활성화·강등과 동시에 오면
+   * 이름·연락처만 바꾼다(필수라 비우지 않는다, 2차 QA 24). 계정 상태를 조건으로 건 한 문장이라 탈퇴·비활성화·강등과 동시에 오면
    * 그 변경이 끝나기를 기다렸다가 다시 판단해 401 (docs/api.md 0장 동시성)
    */
   async updateMe(
     actor: AuthUser,
     patch: {
-      name?: string | null | undefined;
-      phone?: string | null | undefined;
+      name?: string | undefined;
+      phone?: string | undefined;
     },
   ) {
     const [user] = await this.db
@@ -564,18 +625,22 @@ export class AuthService {
   }
 
   /** 로그인 1번 = 묶음 1개 + refresh 토큰 1개 + access token */
-  private async startSession(user: SessionUser): Promise<SessionResult> {
+  private async startSession(
+    user: SessionUser,
+    rememberMe: boolean,
+  ): Promise<SessionResult> {
     const refreshToken = await this.db.transaction(async (tx) => {
       const familyId = uuidv7();
       await tx
         .insert(refreshFamilies)
-        .values({ id: familyId, userId: user.id });
-      return this.insertRefreshToken(tx, user, familyId);
+        .values({ id: familyId, userId: user.id, rememberMe });
+      return this.insertRefreshToken(tx, user, familyId, rememberMe);
     });
     return {
       accessToken: await this.signAccess(user),
       expiresIn: ACCESS_TOKEN_TTL_SECONDS,
       refreshToken,
+      rememberMe,
       user: {
         publicId: user.publicId,
         email: user.email,
@@ -589,6 +654,7 @@ export class AuthService {
     tx: Tx,
     user: { id: string; tokenVersion: number },
     familyId: string,
+    rememberMe: boolean,
   ): Promise<string> {
     const raw = randomToken();
     await tx.insert(refreshTokens).values({
@@ -597,7 +663,10 @@ export class AuthService {
       familyId,
       tokenVersion: user.tokenVersion,
       tokenHash: sha256Hex(raw),
-      expiresAt: sql`now() + make_interval(secs => ${REFRESH_TOKEN_TTL_SECONDS})`,
+      // 로그인 유지는 갱신마다 14일 연장. 아니면 로그인(묶음 생성) + 1일로 고정해 열어 둔 탭이 갱신해도 늘지 않는다
+      expiresAt: rememberMe
+        ? sql`now() + make_interval(secs => ${REFRESH_TOKEN_TTL_SECONDS})`
+        : sql`(SELECT ${refreshFamilies.createdAt} FROM ${refreshFamilies} WHERE ${refreshFamilies.id} = ${familyId}) + make_interval(secs => ${SESSION_REFRESH_TTL_SECONDS})`,
     });
     return raw;
   }

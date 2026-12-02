@@ -1,6 +1,12 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -45,7 +51,6 @@ import { samplePricingPolicy } from './support/pricing-policy.sample';
  * 가짜는 두 곳뿐이다. 모델(IntakeProvider)은 호출 없이 정해진 응답을 주고,
  * 객체 저장소는 임시 폴더다(실제 MinIO 경로는 218 문서). DB·HTTP·워커·측정·임베딩·검색·판정은 실제다.
  * WORKER_TEST_PYTHON: backend/worker/requirements.txt와 AI/mesh_measurement 의존성을 설치한 Python.
- * 견적 확정(finalize)은 PostgreSQL 17 전용 transaction_timeout을 쓴다(idempotency.service).
  */
 const python = process.env.WORKER_TEST_PYTHON;
 const workerDescribe = python ? describe : describe.skip;
@@ -55,7 +60,6 @@ const measurementDir = resolve(__dirname, '../../AI/mesh_measurement');
 let context: Awaited<ReturnType<typeof createOrderAuthHarness>>;
 let storage: string;
 let operator: OrderLogin;
-let pg17 = false;
 const complete = jest.fn<
   ReturnType<IntakeProvider['complete']>,
   Parameters<IntakeProvider['complete']>
@@ -132,7 +136,12 @@ function sphere(radius: number, rings: number, sectors: number): Buffer {
 }
 
 // ---------- 업로드 완료 상태의 파일과 실제 분석 요청 ----------
-async function uploaded(owner: OrderLogin, bytes: Buffer, name: string) {
+async function uploaded(
+  owner: OrderLogin,
+  bytes: Buffer,
+  name: string,
+  uploadKey?: string,
+) {
   const id = randomUUID();
   const storageKey = `files/${id}`;
   const target = join(storage, storageKey);
@@ -149,7 +158,7 @@ async function uploaded(owner: OrderLogin, bytes: Buffer, name: string) {
       unit: 'MM',
       status: 'UPLOADED',
       originalName: name,
-      uploadKey: `uploads/${id}`,
+      uploadKey: uploadKey ?? `uploads/${id}`,
       storageKey,
       sizeBytes: bytes.length,
     })
@@ -157,7 +166,11 @@ async function uploaded(owner: OrderLogin, bytes: Buffer, name: string) {
   if (!file) throw new Error('시험 파일 생성 실패');
   // files.service의 complete와 같은 함수로 실제 분석 요청(작업·outbox)을 만든다
   const job = await context.db.transaction((tx) =>
-    enqueueAnalysis(tx, { id, storageKey, unit: 'MM' }, 'UPLOAD'),
+    enqueueAnalysis(
+      tx,
+      { id, storageKey, unit: 'MM', uploadKey: file.uploadKey },
+      'UPLOAD',
+    ),
   );
   return { ...file, job };
 }
@@ -206,7 +219,7 @@ print(json.dumps(results))
 `;
   return new Promise((accept, reject) => {
     let stdout = '';
-    const child = spawn(python!, ['-c', program], {
+    const child = spawn(python! /* NOSONAR 빼면 tsc 오류 */, ['-c', program], {
       cwd: workerDir,
       env: {
         ...process.env,
@@ -267,12 +280,17 @@ const patchItem = (q: Quote, itemNo: number, body: object) =>
     .set('Authorization', q.customer.authorization)
     .send(body);
 /** quote-calculation.fixture의 quoteRequest와 같은 요청. 이 파일의 견적에는 파일 목록이 없어 따로 둔다 */
-function quoteRequest(q: Quote, action: 'estimate' | 'finalize', key?: string) {
+function quoteRequest(
+  q: Quote,
+  action: 'estimate' | 'finalize',
+  key?: string,
+  body: { acceptReview?: boolean } = {},
+) {
   const pending = http()
     .post(`/api/v1/quotes/${q.quoteNo}/${action}`)
     .set('Authorization', q.customer.authorization)
     .set('Content-Type', 'application/json')
-    .send('{}');
+    .send(JSON.stringify(body));
   return key ? pending.set('Idempotency-Key', key) : pending;
 }
 async function detail(q: Quote) {
@@ -314,11 +332,11 @@ async function meshOf(fileId: string) {
   const [job] = await context.db
     .select()
     .from(s.analysisJobs)
-    .where(eq(s.analysisJobs.id, file!.currentAnalysisJobId!));
+    .where(eq(s.analysisJobs.id, file!.currentAnalysisJobId!)); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
   const [mesh] = await context.db
     .select()
     .from(s.meshAnalyses)
-    .where(eq(s.meshAnalyses.id, job!.meshAnalysisId!));
+    .where(eq(s.meshAnalyses.id, job!.meshAnalysisId!)); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
   return { job: job!, mesh: mesh! };
 }
 
@@ -361,12 +379,6 @@ workerDescribe(
         writePolicySnapshot(tx, samplePricingPolicy, {}),
       );
       operator = await registerAndLogin(context, 'OPERATOR');
-      const [row] = (
-        await context.db.execute<{ v: string }>(
-          "SELECT current_setting('server_version_num') AS v",
-        )
-      ).rows;
-      pg17 = Number(row?.v) >= 170000;
     }, 120000);
     afterAll(async () => {
       await context?.close();
@@ -377,7 +389,7 @@ workerDescribe(
       complete.mockReset();
     });
 
-    it('다중 품목: 해석 → 되물음·후속 답변 → 고객 확정·직접 수정 → 실제 분석 → DFM·검토까지 저장·재조회된다', async () => {
+    it('다중 품목: 해석 → 되물음·후속 답변 → 고객 확정·직접 수정 → 실제 분석 → DFM·자동 견적까지 저장·재조회된다', async () => {
       const customer = await registerAndLogin(context);
       const a = await uploaded(customer, box(40, 20, 30), 'bracket.stl');
       const b = await uploaded(customer, box(12, 12, 6), 'cap.stl');
@@ -460,7 +472,7 @@ workerDescribe(
       ]);
 
       // 분석 전: 확정은 막고 미리보기는 부분 결과
-      if (pg17) await quoteRequest(q, 'finalize', randomUUID()).expect(409);
+      await quoteRequest(q, 'finalize', randomUUID()).expect(409);
       expect(
         estimateResult((await quoteRequest(q, 'estimate').expect(200)).body)
           .summary.partial,
@@ -490,24 +502,37 @@ workerDescribe(
         'SUCCEEDED',
         'SUCCEEDED',
       ]);
-      // 미세 피처는 NOT_RUN(240)이라 판정을 만들지 않는다. PASS로 채우지 않고 미측정으로 남긴다 (evaluate-dfm)
-      for (const item of estimate.items)
-        expect(item.dfm.checks.map((check) => check.ruleCode).sort()).toEqual([
+      for (const item of estimate.items) {
+        expect(
+          item.dfm.checks
+            .map((check) => check.ruleCode)
+            .sort((x, y) => x.localeCompare(y)),
+        ).toEqual([
           'BUILD_VOLUME',
           'ENCLOSED_CAVITY',
           'MESH_ERROR',
+          'MIN_FEATURE',
           'MIN_WALL',
           'OVERHANG',
         ]);
-      expect(mesh.minFeatureMm).toBeNull();
-      // 그래서 자동 가격을 내지 않고 두 품목 모두 검토로 보낸다
+      }
+      // 미세 피처는 국소 벽(모든 면 광선) 최솟값이 전체 최솟값 MEASURED다. 상자라 가장 짧은 변이다 (S15P31D110-441)
+      expect(
+        estimate.items.map((item) =>
+          item.dfm.checks.find((check) => check.ruleCode === 'MIN_FEATURE'),
+        ),
+      ).toMatchObject([
+        { verdict: 'PASS', measured: 20 },
+        { verdict: 'PASS', measured: 6 },
+      ]);
+      expect(Number(mesh.minFeatureMm)).toBe(20);
       expect(estimate.items.map((item) => item.calcStatus)).toEqual([
-        'NOT_COMPUTED',
-        'NOT_COMPUTED',
+        'COMPUTED',
+        'COMPUTED',
       ]);
       expect(estimate).toMatchObject({
-        reviewRequired: true,
-        reviewItemNos: [1, 2],
+        reviewRequired: false,
+        reviewItemNos: [],
       });
 
       // 분석 후처리가 실제 메시 특징값으로 활성 버전 임베딩을 저장했다
@@ -516,16 +541,13 @@ workerDescribe(
         context.app.get(ShapeEmbeddingProvider).embeddingVersion,
       );
 
-      if (!pg17) return;
       const finalized = quoteResult(
         (await quoteRequest(q, 'finalize', randomUUID()).expect(201)).body,
       );
-      expect(finalized).toMatchObject({ status: 'IN_REVIEW' });
-      const task = await openTask(q.quoteNo);
-      expect(task).toMatchObject({ status: 'OPEN', reviewItemNos: [1, 2] });
-      expect(task?.reasonCodes).toContain('ANALYSIS_FAILED');
+      expect(finalized).toMatchObject({ status: 'QUOTED' });
+      expect(await openTask(q.quoteNo)).toBeUndefined();
       const refreshed = await finalizedDetail(q);
-      expect(refreshed.status).toBe('IN_REVIEW');
+      expect(refreshed.status).toBe('QUOTED');
       expect(refreshed.items.map((item) => item.options.quantity)).toEqual([
         3, 5,
       ]);
@@ -589,7 +611,7 @@ workerDescribe(
         expect(result.matches).toHaveLength(2);
         const [same, larger] = result.matches.map((m) => Number(m.similarity));
         expect(same).toBeGreaterThan(0.999);
-        expect(same).toBeGreaterThan(larger!);
+        expect(same).toBeGreaterThan(larger!); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
       } finally {
         await context.db.delete(s.printHistory).where(
           inArray(
@@ -625,12 +647,13 @@ workerDescribe(
         (await quoteRequest(q, 'estimate').expect(200)).body,
       );
       expect(estimate.reviewRequired).toBe(true);
-      if (!pg17) return;
-      await quoteRequest(q, 'finalize', randomUUID()).expect(201);
+      // 검토로 가는 견적 받기는 고객 확인(acceptReview)이 있어야 한다 (S15P31D110-286)
+      await quoteRequest(q, 'finalize', randomUUID(), {
+        acceptReview: true,
+      }).expect(201);
       const task = await openTask(q.quoteNo);
-      expect(task?.reasonCodes).toEqual(
-        expect.arrayContaining(['AI_UNRESOLVED', 'ANALYSIS_FAILED']),
-      );
+      // 분석은 성공했고 DFM 검토 사유가 없어 검토 사유는 AI 미해결만 남는다 (S15P31D110-243·441)
+      expect(task?.reasonCodes).toEqual(['AI_UNRESOLVED']);
     });
 
     it('손상 메시는 실제 파싱 실패로 저장되고 재업로드 안내(422)로 견적이 막힌다', async () => {
@@ -659,7 +682,7 @@ workerDescribe(
       expect(preview.body).toMatchObject({
         error: { code: 'FILE_INVALID', details: { itemNo: 1 } },
       });
-      if (pg17) await quoteRequest(q, 'finalize', randomUUID()).expect(422);
+      await quoteRequest(q, 'finalize', randomUUID()).expect(422);
     });
 
     it('10MiB 이하 STL: 분석 요청→분석→견적 미리보기·확정 시간을 기록한다', async () => {
@@ -677,11 +700,8 @@ workerDescribe(
         (await quoteRequest(q, 'estimate').expect(200)).body,
       );
       const estimated = performance.now();
-      let finalizedAt: number | null = null;
-      if (pg17) {
-        await quoteRequest(q, 'finalize', randomUUID()).expect(201);
-        finalizedAt = performance.now();
-      }
+      await quoteRequest(q, 'finalize', randomUUID()).expect(201);
+      const finalizedAt = performance.now();
       const { job, mesh } = await meshOf(file.publicId);
       const [row] = await context.db
         .select()
@@ -697,14 +717,38 @@ workerDescribe(
             ? row.finishedAt.getTime() - row.attemptStartedAt.getTime()
             : null,
         estimateMs: Math.round(estimated - analyzed),
-        finalizeMs: finalizedAt ? Math.round(finalizedAt - estimated) : null,
-        totalMs: Math.round((finalizedAt ?? estimated) - started),
+        finalizeMs: Math.round(finalizedAt - estimated),
+        totalMs: Math.round(finalizedAt - started),
         calcStatus: estimate.items[0]?.calcStatus,
         reviewRequired: estimate.reviewRequired,
         bboxMm: [mesh.bboxXMm, mesh.bboxYMm, mesh.bboxZMm],
       };
       process.stdout.write(`AI116_TIMING ${JSON.stringify(timing)}\n`);
       expect(estimate.items[0]?.analysis.status).toBe('SUCCEEDED');
+    });
+
+    it('고객이 올리지 않은 파일(말로 만든 결과)은 실제 분석기가 크기와 상관없이 2만 면 이하 화면용 미리보기를 만든다 (S15P31D110-452)', async () => {
+      const customer = await registerAndLogin(context);
+      const bytes = sphere(20, 160, 160); // 50,880면 · 약 2.5MB (10MiB 이하)
+      const generated = await uploaded(
+        customer,
+        bytes,
+        'cat.stl',
+        `model-jobs/mjb_test/${randomUUID()}/result.stl`,
+      );
+      const upload = await uploaded(customer, bytes, 'mine.stl');
+      expect(await runWorker(2)).toEqual(['SUCCEEDED', 'SUCCEEDED']);
+      const shown = await meshOf(generated.publicId);
+      expect(shown.mesh.previewStorageKey).toMatch(/^analyses\//);
+      const preview = readFileSync(
+        join(storage, shown.mesh.previewStorageKey!), // NOSONAR 단언을 빼면 tsc 오류(TS2345, null 불가)
+      );
+      const faces = preview.readUInt32LE(80);
+      expect(faces).toBeGreaterThan(0);
+      expect(faces).toBeLessThanOrEqual(20_000);
+      // 측정은 원본 메시 그대로, 고객이 올린 파일은 지금처럼 미리보기를 만들지 않는다
+      expect(shown.mesh.triangleCount).toBe((bytes.length - 84) / 50);
+      expect((await meshOf(upload.publicId)).mesh.previewStorageKey).toBeNull();
     });
   },
 );

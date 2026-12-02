@@ -37,6 +37,7 @@ function draft(quantity = 5): DraftQuote {
     items: [1, 2].map((itemNo) => ({
       itemNo,
       file: { fileId: `fil_${itemNo}`, name: `${itemNo}.stl` },
+      draftOptions: null,
       options: {
         materialCode: 'STD_GREY',
         quantity,
@@ -44,6 +45,7 @@ function draft(quantity = 5): DraftQuote {
         layerHeightMm: null,
       },
     })),
+    specFile: null,
     interpretation: null,
   };
 }
@@ -53,7 +55,8 @@ function estimate(
   review: Pick<
     QuoteEstimate,
     'reviewRequired' | 'reviewItemNos' | 'reviewNotice'
-  >,
+  > &
+    Partial<Pick<QuoteEstimate, 'reviewReasons'>>,
   total = 0,
 ): QuoteEstimate {
   return {
@@ -70,6 +73,7 @@ function estimate(
       expectedDueDate: null,
       partial: false,
     },
+    reviewReasons: [],
     ...review,
   };
 }
@@ -121,6 +125,7 @@ function withItems(analyzing: number[] = []): QuoteEstimate {
           },
       leadTimeBusinessDays: pending ? null : 3,
       dfm: { verdict: pending ? null : ('PASS' as const), checks: [] },
+      itemTotalWithVat: pending ? null : 5500,
     };
   });
   const result = priced(5000 * (2 - analyzing.length));
@@ -205,7 +210,7 @@ describe('useEstimatePreview', () => {
   it('적층 두께 · 희망 수령일도 화면 값으로 보내고, 재질 · 수량이 빈 품목은 빼 저장된 값으로 계산하게 한다', async () => {
     const calls = fakeBackend({ [ESTIMATE]: () => json(200, NO_REVIEW) });
     const quote = draft();
-    quote.requestedDueDate = '2026-11-20';
+    quote.requestedDueDate = '2099-11-20';
     quote.items[0].options.layerHeightMm = 0.05;
     quote.items[1].options.materialCode = null;
     renderPreview({ quote });
@@ -221,7 +226,7 @@ describe('useEstimatePreview', () => {
           layerHeightMm: 0.05,
         },
       ],
-      requestedDueDate: '2026-11-20',
+      requestedDueDate: '2099-11-20',
     });
   });
 

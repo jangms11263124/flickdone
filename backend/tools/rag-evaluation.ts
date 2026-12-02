@@ -34,6 +34,8 @@ import {
 
 const { printHistory } = schema;
 type History = typeof printHistory.$inferSelect;
+/** UTF-16 코드 단위 순서(인수 없는 sort()와 같은 순서) */
+const byCodeUnit = (a: string, b: string) => (a < b ? -1 : Number(a > b));
 
 export const HOLDOUTS = ['SELF', 'SAME_SHAPE', 'PAST_ONLY'] as const;
 export type Holdout = (typeof HOLDOUTS)[number];
@@ -79,7 +81,7 @@ export function bruteForceTopK(
   return (
     rows
       .filter(
-        (r) =>
+        (r): r is History & { embedding: number[] } =>
           r.materialCode === materialCode &&
           r.embeddingVersion === version &&
           usable(r.embedding) &&
@@ -89,7 +91,7 @@ export function bruteForceTopK(
           r.actualPrintSeconds >= 0 &&
           Number(r.actualMaterialMm3) >= 0,
       )
-      .map((r) => ({ row: r, similarity: cosine(r.embedding!, query) }))
+      .map((r) => ({ row: r, similarity: cosine(r.embedding, query) }))
       // 부동소수점 반올림 차이(1e-9 이하)는 같은 거리로 보고 이력 번호 순 (BE ORDER BY distance, history_no)
       .sort((a, b) =>
         Math.abs(b.similarity - a.similarity) > TIE
@@ -246,6 +248,68 @@ export function summarize(cases: readonly RagCase[]) {
 }
 
 /**
+ * 누출 이력을 savepoint 안에서 지우고 실제 검색을 한 뒤 되돌린다. 검색 결과가 없으면 평가를 멈춘다
+ */
+async function searchWithout(
+  tx: Tx,
+  rag: QuoteRagService,
+  t: Pick<History, 'historyNo' | 'embeddingVersion' | 'materialCode'> & {
+    embedding: number[];
+  },
+  removed: string[],
+  topK: number,
+): Promise<RagResult> {
+  let search: RagResult | null = null;
+  try {
+    await tx.transaction(async (sp) => {
+      await sp.delete(printHistory).where(inArray(printHistory.id, removed));
+      search = await rag.search(
+        sp,
+        {
+          embedding: t.embedding,
+          embeddingVersion: t.embeddingVersion,
+        } as AnalysisRow,
+        t.materialCode,
+        topK,
+      );
+      sp.rollback();
+    });
+  } catch (error) {
+    if (!(error instanceof TransactionRollbackError)) throw error;
+  }
+  const result = search as RagResult | null;
+  if (!result) throw new Error(`검색 결과 없음: ${t.historyNo}`);
+  return result;
+}
+
+/** 맞힌 이력 중 누출(지운 이력·없는 이력)과 격리 위반(다른 재질·다른 임베딩 버전) 수 */
+function matchFaults(
+  matched: (History | undefined)[],
+  removed: string[],
+  materialCode: string,
+  version: string,
+) {
+  let leaked = 0;
+  let isolation = 0;
+  for (const m of matched) {
+    if (!m || removed.includes(m.id)) leaked++;
+    else if (m.materialCode !== materialCode || m.embeddingVersion !== version)
+      isolation++;
+  }
+  return { leaked, isolation };
+}
+
+/** 실제 검색 유사도가 전수 계산과 개수·값(허용 오차 안)이 같은지 */
+function sameSimilarities(expected: { similarity: number }[], sims: number[]) {
+  return (
+    expected.length === sims.length &&
+    expected.every(
+      (e, i) => Math.abs(e.similarity - sims[i]!) <= SIMILARITY_TOLERANCE,
+    )
+  );
+}
+
+/**
  * tx 안의 이력(벡터 포함)으로 평가한다. 각 사례는 savepoint 안에서 누출 이력을 지우고 실제 검색을 한 뒤 되돌린다.
  * 벡터가 있는 이력을 모두 맞히고, 요약은 정상(불량 아님) 이력 기준이다(불량 포함 오차는 114 비교용으로 따로).
  * 같은 재질 평균은 같은 누출 통제를 거친 정상 이력의 단순 평균
@@ -263,8 +327,15 @@ export async function evaluateRag(
   const byId = new Map(rows.map((r) => [r.id, r]));
   const targets = rows
     .filter(
-      (r) =>
-        r.features && r.embeddingVersion === version && usable(r.embedding),
+      (
+        r,
+      ): r is History & {
+        features: Record<string, number>;
+        embedding: number[];
+      } =>
+        r.features !== null &&
+        r.embeddingVersion === version &&
+        usable(r.embedding),
     )
     .sort((a, b) => a.historyNo.localeCompare(b.historyNo));
   const cases: RagCase[] = [];
@@ -274,31 +345,10 @@ export async function evaluateRag(
     for (const t of targets) {
       const remaining = rows.filter((r) => !leaks(mode, t, r));
       const removed = rows.filter((r) => leaks(mode, t, r)).map((r) => r.id);
-      let search: RagResult | null = null;
-      try {
-        await tx.transaction(async (sp) => {
-          await sp
-            .delete(printHistory)
-            .where(inArray(printHistory.id, removed));
-          search = await rag.search(
-            sp,
-            {
-              embedding: t.embedding,
-              embeddingVersion: t.embeddingVersion,
-            } as AnalysisRow,
-            t.materialCode,
-            topK,
-          );
-          sp.rollback();
-        });
-      } catch (error) {
-        if (!(error instanceof TransactionRollbackError)) throw error;
-      }
-      const result = search as RagResult | null;
-      if (!result) throw new Error(`검색 결과 없음: ${t.historyNo}`);
+      const result = await searchWithout(tx, rag, t, removed, topK);
       const line = calculateLine(policy, QUOTE_DATE, {
         itemNo: 1,
-        geometry: geometryOf(t.features!),
+        geometry: geometryOf(t.features),
         materialCode: t.materialCode,
         quantity: 1,
         finishCodes: [],
@@ -306,17 +356,12 @@ export async function evaluateRag(
         ragMatches: result.matches,
       });
       const matched = result.matches.map((m) => byId.get(m.historyId));
-      for (const m of matched) {
-        if (!m || removed.includes(m.id)) leakedMatches++;
-        else if (
-          m.materialCode !== t.materialCode ||
-          m.embeddingVersion !== version
-        )
-          isolationViolations++;
-      }
+      const faults = matchFaults(matched, removed, t.materialCode, version);
+      leakedMatches += faults.leaked;
+      isolationViolations += faults.isolation;
       const expected = bruteForceTopK(
         remaining,
-        t.embedding!,
+        t.embedding,
         t.materialCode,
         version,
         topK,
@@ -357,7 +402,7 @@ export async function evaluateRag(
             ratio(r.actualMaterialMm3, r.predictedMaterialMm3).toNumber(),
           ),
         ),
-        boundary: line.reviewReasons.includes('RAG_BOUNDARY'),
+        boundary: line.rag.boundary,
         predictedPrintSeconds: t.predictedPrintSeconds,
         actualPrintSeconds: t.actualPrintSeconds,
         predictedMaterialMm3: Number(t.predictedMaterialMm3),
@@ -367,11 +412,7 @@ export async function evaluateRag(
         rankMatchesBruteForce:
           expected.map((e) => e.row.id).join() ===
           result.matches.map((m) => m.historyId).join(),
-        similarityMatchesBruteForce:
-          expected.length === sims.length &&
-          expected.every(
-            (e, i) => Math.abs(e.similarity - sims[i]!) <= SIMILARITY_TOLERANCE,
-          ),
+        similarityMatchesBruteForce: sameSimilarities(expected, sims),
       });
     }
   }
@@ -389,7 +430,7 @@ export async function evaluateRag(
       defectTargets: targets.filter((r) => r.defect).length,
       materials: Object.fromEntries(
         [...new Set(rows.map((r) => r.materialCode))]
-          .sort()
+          .sort(byCodeUnit)
           .map((code) => [
             code,
             rows.filter((r) => r.materialCode === code).length,
@@ -441,7 +482,9 @@ async function main() {
       ),
     ),
   );
-  let report: Awaited<ReturnType<typeof evaluateRag>> | null = null;
+  // 트랜잭션 콜백 안에서 채운다(콜백 밖에서는 null로 좁혀지지 않게 객체에 둔다)
+  const evaluated: { report: Awaited<ReturnType<typeof evaluateRag>> | null } =
+    { report: null };
   try {
     await db.transaction(async (tx) => {
       const [existing] = await tx.select({ n: count() }).from(printHistory);
@@ -469,7 +512,7 @@ async function main() {
             })
             .where(eq(printHistory.id, row.id));
       }
-      report = await evaluateRag(tx, rag, policy);
+      evaluated.report = await evaluateRag(tx, rag, policy);
       tx.rollback();
     });
   } catch (error) {
@@ -477,7 +520,7 @@ async function main() {
   } finally {
     await pool.end();
   }
-  const done = report as Awaited<ReturnType<typeof evaluateRag>> | null;
+  const done = evaluated.report;
   if (!done) throw new Error('평가 결과가 없습니다');
   const { cases, ...summary } = done;
   const out = resolve(

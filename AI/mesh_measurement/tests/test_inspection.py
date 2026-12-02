@@ -77,6 +77,32 @@ class InspectionTests(unittest.TestCase):
                         original_check["sharedDegeneratePairsExcluded"], 0
                     )
 
+    def test_removing_many_duplicate_faces_is_not_an_area_change(self):
+        # 같은 삼각형 4개가 한 번 더 들어 있으면 예전에는 원본 넓이에 중복이 더해져 '넓이 변화'가
+        # 5%를 넘었고 EXCESSIVE_REPAIR_CHANGE로 거절됐다. 모양은 그대로다
+        cube = trimesh.creation.box(extents=[20, 20, 20])
+        mesh = trimesh.Trimesh(
+            cube.vertices, np.vstack((cube.faces, cube.faces[:4])), process=False
+        )
+        result = inspect_geometry(mesh, "MM")
+        self.assertEqual(result["repairStatus"], "SUCCEEDED")
+        self.assertIn("REMOVE_DUPLICATE_FACES", result["repairAttempt"]["operations"])
+        self.assertEqual(result["repairAttempt"]["changes"]["relativeAreaChange"], 0)
+        self.assertEqual(result["triangleCount"], 12)
+        self.assertEqual(result["volumeMm3"], 8000)
+
+    def test_filled_hole_area_is_still_compared_with_the_real_surface(self):
+        # 중복 제외는 구멍 메우기 넓이 기준을 바꾸지 않는다(12면 상자의 삼각형 1개 = 넓이 9%)
+        cube = trimesh.creation.box(extents=[20, 20, 20])
+        mesh = cube.copy()
+        mesh.update_faces(np.arange(11))
+        result = inspect_geometry(mesh, "MM")
+        self.assertEqual(result["repairStatus"], "FAILED")
+        self.assertIn("EXCESSIVE_REPAIR_CHANGE", result["repairAttempt"]["reasonCodes"])
+        self.assertAlmostEqual(
+            result["repairAttempt"]["changes"]["relativeAreaChange"], 1 / 11
+        )
+
     def test_self_intersecting_closed_shells_are_not_auto_approved(self):
         second = self.box.copy()
         second.apply_translation([5, 5, 5])
@@ -114,8 +140,8 @@ class InspectionTests(unittest.TestCase):
         self.assertFalse(result["hasSelfIntersection"])
         self.assertTrue(result["isManifold"])
         self.assertEqual(result["repairStatus"], "NOT_NEEDED")
-        self.assertIsNone(result["volumeMm3"])
-        self.assertEqual(result["volumeStatus"], "MULTIPLE_SHELLS_UNVERIFIED")
+        self.assertAlmostEqual(result["volumeMm3"], self.box.volume - 6)
+        self.assertEqual(result["volumeStatus"], "VERIFIED_SINGLE_MATERIAL_BODY")
         self.assertIn("enclosedCavity", result["unchecked"])
 
     def test_excessive_hole_filling_is_rejected(self):

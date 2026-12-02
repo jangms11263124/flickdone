@@ -53,7 +53,7 @@ const MAX_MM3 = new Decimal('1e11'); // numeric(14, 3)
 
 /** RFC 4180: 따옴표 안의 쉼표·줄바꿈, ""는 따옴표 한 개. BOM·CRLF를 허용한다. 빈 줄은 ['']로 남겨 행 번호를 지킨다 */
 export function parseCsv(text: string): string[][] {
-  const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  const src = text.codePointAt(0) === 0xfeff ? text.slice(1) : text;
   // 따옴표 칸 또는 일반 칸 하나와 그 뒤의 구분자
   const field = /(?:"((?:[^"]|"")*)"|([^,\r\n]*))(,|\r\n|\n|\r|$)/y;
   const rows: string[][] = [];

@@ -118,6 +118,8 @@ class Claim:
     file_format: str
     size_bytes: int
     deadline: float | None = None
+    attempt: int | None = None  # 이번 점유가 몇 번째 시도인지(로그용)
+    max_attempts: int | None = None  # 최대 시도 수(로그의 1/3회차 표시용)
 
 
 def _digest(value):
@@ -142,3 +144,8 @@ def finite_number(value: object, *, minimum=0, maximum=None) -> bool:
 def analysis_key(digest: str, request: AnalysisRequest) -> str:
     identity = [digest, request.unit, request.analyzer_version, request.settings_digest]
     return hashlib.sha256(compact_json(identity).encode()).hexdigest()
+
+
+def job_only_key(key: str, request: AnalysisRequest) -> str:
+    """다음 작업이 재사용하면 안 되는 결과의 저장 키. 이 작업에만 묶여 reusable(key)로 찾히지 않는다 (MR !442 리뷰)."""
+    return hashlib.sha256(compact_json([key, str(request.job_id)]).encode()).hexdigest()

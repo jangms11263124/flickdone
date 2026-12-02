@@ -8,7 +8,7 @@
 /* 테스트 파일의 클래스 문자열(예: utils.test.ts의 text-xs)은 운영 CSS에 넣지 않는다 */
 @source not '../**/*.test.{ts,tsx}';
 
-/* 다크 화면이 기본이다: 루트 레이아웃의 <html data-theme="dark"> (tokens.css). dark: 접두사도 이 속성을 본다 */
+/* 전역 테마가 정한 data-theme를 따른다. 검수 스위치가 꺼져 있거나 랜딩이면 다크 고정이다. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /*
@@ -20,6 +20,7 @@
   --font-sans: var(--sf-font-body);
   --font-heading: var(--sf-font-body);
   --font-mono: var(--sf-font-mono);
+  --font-filename: var(--sf-font-filename);
 
   /* shadcn/ui 색 이름 */
   --color-background: var(--sf-color-surface);
@@ -52,6 +53,7 @@
   /* 디자인 시스템 색 이름 (앱 바탕·뷰어·상태 배지·알림) */
   --color-canvas: var(--sf-color-canvas);
   --color-stage: var(--sf-color-stage);
+  --color-stage-border: var(--sf-color-stage-border);
   --color-primary-hover: var(--sf-color-primary-hover);
   --color-primary-active: var(--sf-color-primary-active);
   --color-success: var(--sf-color-success);
@@ -66,6 +68,8 @@
   --color-lavender-text: var(--sf-color-lavender-text);
   --color-disabled: var(--sf-color-disabled);
   --color-disabled-text: var(--sf-color-disabled-text);
+  --color-disabled-primary-text: var(--sf-color-disabled-primary-text);
+  --color-placeholder: var(--sf-color-placeholder);
   --color-glass: var(--sf-color-glass);
   --color-glass-hover: var(--sf-color-glass-hover);
   --color-scrim: var(--sf-color-scrim);
@@ -137,6 +141,37 @@
   html[data-theme='dark'] {
     color-scheme: dark;
   }
+  /* 미술관의 내부 테마와 문서 스크롤바를 맞추되 서비스의 저장된 테마는 바꾸지 않는다. */
+  html:has([data-theme='museum']) {
+    color-scheme: light;
+  }
+  html:has([data-theme='museum-contrast']) {
+    color-scheme: dark;
+  }
+  /* 미술관 대화상자 등 내부 스크롤 영역은 해당 테마 토큰을 사용한다. */
+  [data-theme='museum'],
+  [data-theme='museum-contrast'] {
+    scrollbar-color: var(--sf-color-control-border) var(--sf-color-surface);
+  }
+  /*
+   * 08은 스크롤바 자리를 늘 비워 두어 탭 전환 · 상태 칸 · 달력 · 대화상자를 열어도 화면 폭이 그대로다.
+   * 열 때만 자리를 풀면 목록이 짧아 스크롤바가 없을 때 화면이 오른쪽으로 15px 넓어졌다(QA 103).
+   * 자리를 비워 둔 동안은 Radix 스크롤 잠금(react-remove-scroll-bar)의 오른쪽 여백 보정을 끈다(두 번 밀리지 않게).
+   * 05 견적서도 같다. 품목마다 단가 내역 · 검사 길이가 달라 품목을 바꿀 때 스크롤바가 생겼다 없어지며 7px 흔들렸다(3차 QA 8번)
+   */
+  html:has([data-history-page]),
+  html:has([data-quote-sheet-page]) {
+    scrollbar-gutter: stable;
+  }
+  html:has([data-history-page]) body[data-scroll-locked],
+  html:has([data-quote-sheet-page]) body[data-scroll-locked] {
+    margin-right: 0 !important;
+  }
+  @media print {
+    html[data-theme] {
+      color-scheme: light;
+    }
+  }
   /*
    * 한국어는 낱말(띄어쓰기) 단위로만 줄을 바꾼다("시도해 / 주세요" 막기). 화면 위에 따로 뜨는 대화상자도 body 안이라 같이 적용된다.
    * 한 줄보다 긴 영문 · 파일 이름은 넘치지 않게 중간에서 끊는다. flex 안에서 끊으려면 그 칸에 min-w-0을 준다
@@ -145,8 +180,26 @@
     @apply bg-canvas text-body text-foreground break-keep wrap-break-word;
   }
   :focus-visible {
-    outline: 3px solid var(--sf-color-focus);
-    outline-offset: 3px;
+    /* 2px 선을 2px 띄운다. 3px는 버튼 · 칸보다 선이 더 눈에 띄었다 (docs/ui-rules.md 10.1, 2026-11-06 민석) */
+    outline: 2px solid var(--sf-color-focus);
+    outline-offset: 2px;
+  }
+  /*
+   * 날짜 칸은 Tab이 칸 안의 연도 · 월 · 일 · 달력 단추를 차례로 돈다. 달력 단추에 가면 칸이 :focus · :focus-visible에서 빠져
+   * 칸의 포커스 선이 사라지므로, 칸 안 어디에 있든(:focus-within) 그린다 (08 기간, 02 희망 수령일).
+   * 입력 칸처럼 바깥에 띄우지 않고 테두리 자리를 2px로 바꾼다(테두리 + 안쪽 1px, docs/ui-rules.md 2.21, S15P31D110-380)
+   */
+  input:is(
+      [type='date'],
+      [type='datetime-local'],
+      [type='month'],
+      [type='time'],
+      [type='week']
+    ):focus-within {
+    /* 투명 선: 평소엔 안 보이고, 고대비(강제 색) 모드에서는 시스템 색으로 보인다(그 모드는 그림자를 지운다) */
+    outline: 2px solid transparent;
+    border-color: var(--sf-color-focus);
+    box-shadow: inset 0 0 0 1px var(--sf-color-focus);
   }
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -157,4 +210,17 @@
       scroll-behavior: auto !important;
     }
   }
+}
+
+/*
+ * 마우스 · 터치로 누른 뒤 스크립트가 옮긴 포커스(확인 창 '취소', 처리 중 뒤 '삭제하기', 409 뒤 '닫기', 08 버린 뒤 다음 견적번호 등)에는
+ * 버튼 · 링크의 선을 숨긴다. 키를 누르면 data-input이 keyboard로 바뀌어 선이 다시 보인다(InputModalitySync, docs/ui-rules.md 10.1).
+ * 층(@layer) 밖에 두어 선 색을 유틸리티(focus-visible:outline-ring 등)로 정한 곳도 덮고, 줄 전체를 덮는 링크처럼 ::after에 그린 선도 덮는다.
+ * 투명 선이라 고대비(강제 색) 모드에서는 그대로 보인다. 입력 칸은 누른 곳에 쓰므로 그대로 둔다
+ */
+:root[data-input='pointer']
+  :is(button, a, [role='button'], [role='tab'], summary):focus-visible,
+:root[data-input='pointer']
+  :is(button, a, [role='button'], [role='tab'], summary):focus-visible::after {
+  outline-color: transparent;
 }

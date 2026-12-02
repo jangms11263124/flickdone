@@ -15,6 +15,16 @@ const namesIn = (css: string, prefix: string) =>
 const themeNames = (prefix: string) => namesIn(globals, prefix);
 
 describe('cn: 디자인 토큰 클래스', () => {
+  it.each(themeNames('font'))(
+    'font-%s는 글꼴 계열이며 굵기와 별도로 합친다',
+    (name) => {
+      expect(cn('font-mono', `font-${name}`)).toBe(`font-${name}`);
+      expect(cn('font-semibold', `font-${name}`)).toBe(
+        `font-semibold font-${name}`,
+      );
+    },
+  );
+
   it('토큰 이름은 하이픈이 든 이름까지 읽고, 보조 값은 뺀다', () => {
     const css = `
       --text-label: 14px;
@@ -35,24 +45,16 @@ describe('cn: 디자인 토큰 클래스', () => {
     },
   );
 
-  it.each(themeNames('radius'))(
-    'rounded-%s는 다른 모서리와 합쳐진다',
-    (name) => {
-      expect(cn('rounded-none', `rounded-${name}`)).toBe(`rounded-${name}`);
-    },
+  // 모서리(radius) · 그림자(shadow) · 최대 폭(container) 토큰은 같은 종류의 다른 값(-none)과 합쳐진다
+  const sameKind = [
+    ['radius', 'rounded'],
+    ['shadow', 'shadow'],
+    ['container', 'max-w'],
+  ].flatMap(([token, prefix]) =>
+    themeNames(token).map((name) => [`${prefix}-${name}`, `${prefix}-none`]),
   );
 
-  it.each(themeNames('shadow'))(
-    'shadow-%s는 다른 그림자와 합쳐진다',
-    (name) => {
-      expect(cn('shadow-none', `shadow-${name}`)).toBe(`shadow-${name}`);
-    },
-  );
-
-  it.each(themeNames('container'))(
-    'max-w-%s는 다른 최대 폭과 합쳐진다',
-    (name) => {
-      expect(cn('max-w-none', `max-w-${name}`)).toBe(`max-w-${name}`);
-    },
-  );
+  it.each(sameKind)('%s는 %s와 합쳐져 자기만 남는다', (token, none) => {
+    expect(cn(none, token)).toBe(token);
+  });
 });

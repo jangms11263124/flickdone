@@ -99,13 +99,13 @@ const TEMPLATES = {
   QUOTE_APPROVED: (f) =>
     quote(f, '견적 검토가 끝났습니다', [
       `청구 금액: ${amount(f)} (부가세 포함)`,
-      ...(f.expiresAt ? [`유효기간: ${kst(f.expiresAt)}까지`] : []),
+      ...(f.expiresAt ? [`주문 기한: ${kst(f.expiresAt)}까지`] : []),
     ]),
   QUOTE_ADJUSTED: (f) =>
     quote(f, '운영자가 견적을 조정했습니다', [
       ...reasonLine(f),
       `청구 금액: ${amount(f)} (부가세 포함)`,
-      ...(f.expiresAt ? [`유효기간: ${kst(f.expiresAt)}까지`] : []),
+      ...(f.expiresAt ? [`주문 기한: ${kst(f.expiresAt)}까지`] : []),
     ]),
   // 반려는 금액이 없는 견적(가격 미정)에도 나가야 하므로 금액을 넣지 않는다
   QUOTE_REJECTED: (f) => quote(f, '견적이 반려되었습니다', reasonLine(f)),

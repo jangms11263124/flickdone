@@ -195,6 +195,7 @@ function envConfig(maxCalls: number) {
     QWEN_API_KEY: process.env.QWEN_API_KEY,
     QWEN_MODEL: process.env.QWEN_MODEL || 'qwen3.8-27b',
     AI_MVP_MAX_MODEL_CALLS: maxCalls,
+    AI_MODEL_CALL_LIMIT_MODE: 'cumulative',
     AI_MVP_MODEL_TIMEOUT_MS: Number(
       process.env.AI_MVP_MODEL_TIMEOUT_MS || 25000,
     ),
@@ -204,8 +205,88 @@ function envConfig(maxCalls: number) {
 
 const sha256 = (path: string) =>
   createHash('sha256')
-    .update(readFileSync(path, 'utf8').replace(/\r\n/g, '\n'))
+    .update(readFileSync(path, 'utf8').replaceAll('\r\n', '\n'))
     .digest('hex');
+
+type CaseResult =
+  | ReturnType<GoldEcho['result']>
+  | Awaited<ReturnType<AiIntakeService['parseOrderRequest']>>;
+
+/** LIVE는 운영 해석 서비스를, GOLD_ECHO는 정답을 그대로 돌려주는 채점 확인용 응답기를 만든다 */
+function evaluator(
+  mode: 'LIVE' | 'GOLD_ECHO',
+  dataset: string,
+  maxCalls: number,
+): { echo?: GoldEcho; service?: AiIntakeService } {
+  if (mode === 'LIVE') {
+    if (process.env.AI_MVP_ENABLE_MODEL !== '1')
+      throw new Error('실제 호출은 AI_MVP_ENABLE_MODEL=1이 필요합니다');
+    return {
+      service: new AiIntakeService(
+        new QwenIntakeProvider(
+          envConfig(maxCalls) as unknown as ConstructorParameters<
+            typeof QwenIntakeProvider
+          >[0],
+        ),
+      ),
+    };
+  }
+  // 정답은 이 모드에서만, 출력 형식 확인용으로 읽는다
+  return {
+    echo: new GoldEcho(
+      new Map(
+        readJsonl<{ case_id: string; gold: Gold }>(
+          resolve(dataset, 'gold.jsonl'),
+        ).map((row) => [row.case_id, row.gold]),
+      ),
+    ),
+  };
+}
+
+/** attempts.jsonl에 쓸 시도별 줄 */
+function attemptLines(
+  caseId: string,
+  split: string | undefined,
+  result: CaseResult,
+) {
+  return result.attempts.map((attempt) =>
+    JSON.stringify({
+      case_id: caseId,
+      split,
+      attempt: attempt.attemptNo,
+      raw_output: attempt.rawOutput || null,
+      model: attempt.model,
+      latency_ms: attempt.latencyMs,
+      schema_valid: attempt.schemaValid,
+      error: attempt.error,
+    }),
+  );
+}
+
+/** responses.jsonl에 쓸 사례별 줄. 수동 입력이면 마지막 시도의 출력·오류를 남긴다 */
+function responseLine(
+  caseId: string,
+  split: string | undefined,
+  result: CaseResult,
+  total: number,
+  mode: 'LIVE' | 'GOLD_ECHO',
+) {
+  const last = result.attempts.at(-1);
+  return JSON.stringify({
+    case_id: caseId,
+    split,
+    raw_output: result.manualInputRequired
+      ? (last?.rawOutput ?? null) || null
+      : result.rawOutput,
+    model: last?.model ?? null,
+    latency_ms: last?.latencyMs ?? null,
+    total_latency_ms: total,
+    attempts: result.attempts.length,
+    error: result.manualInputRequired ? (last?.error ?? null) : null,
+    schema_valid: !result.manualInputRequired,
+    real_model_call: mode === 'LIVE',
+  });
+}
 
 export async function runEvaluation(options: {
   dataset: string;
@@ -231,28 +312,7 @@ export async function runEvaluation(options: {
     JSON.parse(readFileSync(POLICY, 'utf8')) as PolicyFile,
   );
   const maxCalls = planned.length * 2;
-  let echo: GoldEcho | undefined;
-  let service: AiIntakeService | undefined;
-  if (options.mode === 'LIVE') {
-    if (process.env.AI_MVP_ENABLE_MODEL !== '1')
-      throw new Error('실제 호출은 AI_MVP_ENABLE_MODEL=1이 필요합니다');
-    service = new AiIntakeService(
-      new QwenIntakeProvider(
-        envConfig(maxCalls) as unknown as ConstructorParameters<
-          typeof QwenIntakeProvider
-        >[0],
-      ),
-    );
-  } else {
-    // 정답은 이 모드에서만, 출력 형식 확인용으로 읽는다
-    echo = new GoldEcho(
-      new Map(
-        readJsonl<{ case_id: string; gold: Gold }>(
-          resolve(options.dataset, 'gold.jsonl'),
-        ).map((row) => [row.case_id, row.gold]),
-      ),
-    );
-  }
+  const { echo, service } = evaluator(options.mode, options.dataset, maxCalls);
   mkdirSync(options.out, { recursive: true });
   const manifest: Record<string, unknown> = {
     suite: 'be-intake-final-v1',
@@ -262,7 +322,7 @@ export async function runEvaluation(options: {
     realModelCall: options.mode === 'LIVE',
     promptVersion: PROMPT_VERSION,
     policyVersion: context.version,
-    datasetDir: options.dataset.replace(repo, '.').replace(/\\/g, '/'),
+    datasetDir: options.dataset.replace(repo, '.').replaceAll('\\', '/'),
     datasetSha256: Object.fromEntries(
       ['inputs.jsonl', 'gold.jsonl', 'meta.jsonl'].map((name) => [
         name,
@@ -292,35 +352,10 @@ export async function runEvaluation(options: {
         ? echo.result(row.case_id)
         : await service!.parseOrderRequest(intakeInput(row.input, context));
       const total = Math.round(performance.now() - started);
-      for (const attempt of result.attempts)
-        attempts.push(
-          JSON.stringify({
-            case_id: row.case_id,
-            split: meta.get(row.case_id),
-            attempt: attempt.attemptNo,
-            raw_output: attempt.rawOutput || null,
-            model: attempt.model,
-            latency_ms: attempt.latencyMs,
-            schema_valid: attempt.schemaValid,
-            error: attempt.error,
-          }),
-        );
-      const last = result.attempts.at(-1);
+      const split = meta.get(row.case_id);
+      attempts.push(...attemptLines(row.case_id, split, result));
       responses.push(
-        JSON.stringify({
-          case_id: row.case_id,
-          split: meta.get(row.case_id),
-          raw_output: result.manualInputRequired
-            ? (last?.rawOutput ?? null) || null
-            : result.rawOutput,
-          model: last?.model ?? null,
-          latency_ms: last?.latencyMs ?? null,
-          total_latency_ms: total,
-          attempts: result.attempts.length,
-          error: result.manualInputRequired ? (last?.error ?? null) : null,
-          schema_valid: !result.manualInputRequired,
-          real_model_call: options.mode === 'LIVE',
-        }),
+        responseLine(row.case_id, split, result, total, options.mode),
       );
       writeFileSync(
         resolve(options.out, 'responses.jsonl'),

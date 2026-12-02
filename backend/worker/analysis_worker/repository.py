@@ -9,7 +9,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from .models import AnalysisRequest, Claim, LeaseLost, WorkerError, uuid7
-from .results import row_measurements, validate_measurements
+from .results import mesh_errors, pin_split, row_measurements, validate_measurements
 
 ACTIVE = """status = 'RUNNING' AND attempt_id = %s
     AND lease_until > clock_timestamp() AND clock_timestamp() < attempt_deadline_at"""
@@ -38,7 +38,25 @@ class JobRepository:
             options="-c statement_timeout=5000 -c lock_timeout=2000",
         )
 
-    def claim(self, request: AnalysisRequest) -> Claim | None:
+    def admission(self, request: AnalysisRequest):
+        with self.connect() as conn:
+            return conn.execute(
+                """SELECT f.size_bytes, j.attempts FROM analysis_jobs j
+                JOIN uploaded_files f ON f.id = j.file_id
+                WHERE j.id = %s AND f.id = %s AND f.storage_key = %s
+                  AND f.unit = %s AND j.analyzer_version = %s""",
+                (
+                    request.job_id,
+                    request.file_id,
+                    request.storage_key,
+                    request.unit,
+                    request.analyzer_version,
+                ),
+            ).fetchone()
+
+    def claim(
+        self, request: AnalysisRequest, *, first_attempt_only=False
+    ) -> Claim | None:
         attempt_id = uuid7()
         started = time.monotonic()
         with self.connect() as conn:
@@ -54,13 +72,14 @@ class JobRepository:
                   AND f.deleted_at IS NULL AND f.status IN ('UPLOADED', 'INVALID')
                   AND f.storage_key = %s AND f.unit = %s AND j.analyzer_version = %s
                   AND j.attempts < j.max_attempts AND clock_timestamp() < j.job_deadline_at
+                  AND (NOT %s OR j.attempts = 0)
                   AND ((j.status = 'QUEUED' AND (j.next_attempt_at IS NULL OR j.next_attempt_at <= clock_timestamp())
                         AND (j.attempts > 0 OR clock_timestamp() < j.queue_deadline_at))
                        OR (j.status = 'RUNNING' AND j.lease_until < clock_timestamp()))
                   AND EXISTS (SELECT 1 FROM outbox_events e WHERE e.aggregate_id = j.id
                     AND e.event_type = 'ANALYSIS_REQUESTED' AND e.payload = %s)
                 RETURNING j.attempt_id, EXTRACT(EPOCH FROM j.attempt_deadline_at - clock_timestamp()) AS remaining,
-                    f.format, f.size_bytes
+                    f.format, f.size_bytes, j.attempts, j.max_attempts
             """,
                 (
                     attempt_id,
@@ -69,6 +88,7 @@ class JobRepository:
                     request.storage_key,
                     request.unit,
                     request.analyzer_version,
+                    first_attempt_only,
                     Jsonb(request.payload()),
                 ),
             ).fetchone()
@@ -81,6 +101,8 @@ class JobRepository:
             row["format"],
             row["size_bytes"],
             started + float(row["remaining"]),
+            row["attempts"],
+            row["max_attempts"],
         )
 
     def heartbeat(self, claim: Claim) -> None:
@@ -143,13 +165,14 @@ class JobRepository:
             )
             # Recheck the actual clock after all writes, including lock/unique-index waits.
             changed = conn.execute(
-                """UPDATE analysis_jobs SET status = 'SUCCEEDED', mesh_analysis_id = %s,
+                """UPDATE analysis_jobs SET status = 'SUCCEEDED', mesh_analysis_id = %s, analysis_key = %s,
                 reused = %s, failure_reason = NULL, last_error = NULL, finished_at = clock_timestamp(), lease_until = NULL
                 WHERE id = %s AND """
                 + ACTIVE
                 + RETURN_ID,
                 (
                     analysis_id,
+                    key,
                     reused_id is not None,
                     claim.request.job_id,
                     claim.attempt_id,
@@ -164,6 +187,24 @@ class JobRepository:
             self._notify(conn, claim)
         return analysis_id
 
+    def fill_pin_split(self, claim: Claim, analysis_id: UUID, value: dict):
+        # 다른 작업이 먼저 채웠으면 그대로 둔다
+        with self.connect() as conn, conn.transaction():
+            self._lock(conn, claim)
+            conn.execute(
+                "UPDATE mesh_analyses SET pin_split = %s WHERE id = %s AND pin_split IS NULL",
+                (Jsonb(value), analysis_id),
+            )
+
+    def fill_mesh_errors(self, claim: Claim, analysis_id: UUID, value: dict):
+        # 저장 전 분석의 빈 칸만 채운다. 다른 작업이 먼저 채웠으면 그대로 둔다 (S15P31D110-435)
+        with self.connect() as conn, conn.transaction():
+            self._lock(conn, claim)
+            conn.execute(
+                "UPDATE mesh_analyses SET mesh_errors = %s WHERE id = %s AND mesh_errors IS NULL",
+                (Jsonb(value), analysis_id),
+            )
+
     @staticmethod
     def _insert_analysis(conn, claim, key, value):
         bbox = value["bboxMm"] or {}
@@ -173,8 +214,8 @@ class JobRepository:
             output_storage_key, preview_storage_key, bbox_x_mm, bbox_y_mm, bbox_z_mm, orientations,
             volume_mm3, surface_area_mm2, overhang_ratio, is_watertight, is_manifold, has_self_intersection,
             triangle_count, wall_thickness_p01_mm, wall_local_min_mm, min_feature_mm, has_enclosed_cavity,
-            measurement_status, features)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            measurement_status, features, pin_split, mesh_errors)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             ON CONFLICT (analysis_key) DO NOTHING RETURNING id""",
             (
                 uuid7(),
@@ -203,6 +244,8 @@ class JobRepository:
                 value["hasEnclosedCavity"],
                 jsonb(value["measurementStatus"]),
                 jsonb(value.get("features")),
+                jsonb(pin_split(value)),
+                jsonb(mesh_errors(value)),
             ),
         ).fetchone()
         if row:
@@ -226,19 +269,29 @@ class JobRepository:
             raise WorkerError("ANALYSIS_KEY_CONFLICT")
         return existing["id"]
 
-    def fail(self, claim: Claim, code: str, *, parse_error=False):
+    def fail(self, claim: Claim, code: str, *, parse_error=False, extra_attempt=False):
+        """extra_attempt: 남은 시도가 없어도 한 번 더 돌릴 실패(service._extra_attempt).
+
+        분석 작업은 1번만 시도한다(BE ANALYSIS_MAX_ATTEMPTS). 동시 실행(2GiB)에서 메모리를 넘은 작은 파일과
+        첫 시도의 일시 오류(저장소 연결 등)만 최대 시도 수를 이번 시도 + 1로 늘려 단독(5GiB) 재시도를 남긴다.
+        """
+        # 한 UPDATE의 모든 식은 바뀌기 전 행을 본다. 늘린 상한을 같은 식으로 모든 판단에 쓴다
+        limit = (
+            "GREATEST(max_attempts, attempts + 1)" if extra_attempt else "max_attempts"
+        )
         with self.connect() as conn, conn.transaction():
             self._lock(conn, claim)
             row = conn.execute(
-                """UPDATE analysis_jobs SET
-                status = CASE WHEN %s OR attempts >= max_attempts THEN 'FAILED'::analysis_job_status
+                f"""UPDATE analysis_jobs SET
+                max_attempts = {limit},
+                status = CASE WHEN %s OR attempts >= {limit} THEN 'FAILED'::analysis_job_status
                               ELSE 'QUEUED'::analysis_job_status END,
                 failure_reason = CASE WHEN %s THEN 'PARSE_ERROR'::analysis_failure_reason
-                    WHEN attempts >= max_attempts THEN 'WORKER_ERROR'::analysis_failure_reason ELSE NULL END,
-                next_attempt_at = CASE WHEN NOT %s AND attempts < max_attempts
+                    WHEN attempts >= {limit} THEN 'WORKER_ERROR'::analysis_failure_reason ELSE NULL END,
+                next_attempt_at = CASE WHEN NOT %s AND attempts < {limit}
                     THEN clock_timestamp() + interval '1 minute' ELSE NULL END,
                 last_error = %s, lease_until = NULL,
-                finished_at = CASE WHEN %s OR attempts >= max_attempts THEN clock_timestamp() ELSE NULL END
+                finished_at = CASE WHEN %s OR attempts >= {limit} THEN clock_timestamp() ELSE NULL END
                 WHERE id = %s AND """
                 + ACTIVE
                 + " RETURNING status",

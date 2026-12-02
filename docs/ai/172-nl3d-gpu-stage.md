@@ -26,7 +26,7 @@
 | 노트북 첫 셀에서 GPU 1번 지정 | `CUDA_VISIBLE_DEVICES`가 없으면 실행하지 않음(`chosen_gpus`) | 공유 서버에서 다른 사람이 쓰는 GPU를 건드리지 않게 한다. 사이드카·Blender도 같은 값을 물려받는다 |
 | `Image.open` 파일을 열어 둔 채 사용 | 읽고 바로 닫는다 | 작업 폴더를 지우거나 다시 쓸 때 걸리지 않게 |
 
-굽기(`glb_bake.py`)와 Blender 렌더(`blender_render.py`)는 코드를 바꾸지 않고 서식만 맞췄다.
+굽기(`glb_bake.py`)는 11/25 Sonar 정리(S107)에서 설정 인자를 `BakeOptions`로 묶었고 계산은 그대로다. Blender 렌더(`blender_render.py`)는 코드를 바꾸지 않고 서식만 맞췄다.
 
 ## 계약과의 대응
 
@@ -96,6 +96,17 @@
 | P3 사이드카 오류 종류가 사라짐 | 사이드카가 `code`(OUT_OF_MEMORY·CUDA_ERROR·GENERATION_FAILED)를 보낸다. 워커는 아는 코드만 `GpuFailure`로 되살리고, 모르는 코드는 예전처럼 일반 실패로 둔다 | 코드별 `transient`·재시작 |
 
 GPU 없는 시험은 37개다. ruff 0.14.2 check·format을 통과했다. 서버 재확인은 아직 하지 않았다.
+
+## 생성 작업도 FLUX를 RAM으로 내림 (41번, 2026-11-10)
+
+- **문제:** 41번 GPU 시험(develop `e1f4260`, L40S GPU 1)에서 20건 중 8건이 GPU 메모리 부족으로 실패했다. 굽기 6건, 3D 세우기 2건이다.
+  - 생성은 FLUX를 GPU에 둔 채 3D·굽기를 했다. 그래서 굽기 직전 PyTorch가 약 29GiB를 잡고 있었고, 여유는 13.2~13.9GiB였다.
+  - 굽기 전 TRELLIS 메시가 약 1,300만 면을 넘으면 CuMesh 재메시가 메모리를 넘겼다. 실패 13.4M~24.8M면, 성공 4.7M~11.4M면.
+  - CuMesh가 낸 실패는 `CUDA_ERROR`라 워커가 다시 시작하고(모델 적재 약 2.5분), NestJS가 새 seed로 다시 시도한다. Dev 시험 8건 중 2건도 굽기 무렵 `WAITING_GPU`로 되돌아갔다.
+- **고친 것:** `GpuSettings.park_flux_for`에 `GENERATE`를 더했다. 형태 편집이 26번부터 쓰던 경로를 생성에도 쓴다.
+  - 배경 제거 뒤 FLUX를 RAM으로 내리고, 다음 작업 시작 때 다시 올린다.
+  - 이동 시간은 작업 기록의 `moves`(`flux -> cpu`, `flux -> gpu`)에 남는다. 27번 형태 편집에서 내림은 9.1초였다.
+- **확인할 것(42번):** 41번 실패 작업 8건이 통과하는지, 작업당 늘어나는 시간, 굽기 중 최소 GPU 여유. GPU 없는 시험은 모델 배치만 확인했다.
 
 ## 남은 일
 

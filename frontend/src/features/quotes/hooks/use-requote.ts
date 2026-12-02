@@ -37,8 +37,8 @@ export function useRequote(quote: QuoteSheet) {
         // 옮겨 가는 동안에도 버튼을 잠가 둔다
         if (shown.current)
           router.push(`/quotes/${encodeURIComponent(created.quoteNo)}/edit`);
-      } catch (failure) {
-        setError(createQuoteErrorMessage(failure));
+      } catch (error_) {
+        setError(createQuoteErrorMessage(error_));
         sending.current = false;
       }
     });

@@ -7,15 +7,17 @@ import { generativeSchema } from './model-jobs.schema';
  * 워커는 SSAFY GPU 서버(NAT 뒤)에서 서비스 토큰(`GPU_WORKER` 범위)으로 부른다
  */
 
+const GPU_OUTPUT_NAMES = ['baked.glb', 'concept.png'] as const;
+export type GpuOutputName = (typeof GPU_OUTPUT_NAMES)[number];
 /** GPU 워커가 올리는 파일. 키는 `model-jobs/{jobId}/{attemptId}/{name}` (시도별로 섞이지 않게) */
 export const GPU_OUTPUT_FILES = {
   'baked.glb': { contentType: 'model/gltf-binary', maxBytes: 100 * 1024 ** 2 },
   'concept.png': { contentType: 'image/png', maxBytes: 20 * 1024 ** 2 },
-} as const;
-export type GpuOutputName = keyof typeof GPU_OUTPUT_FILES;
-const outputName = z.enum(
-  Object.keys(GPU_OUTPUT_FILES) as [GpuOutputName, ...GpuOutputName[]],
-);
+} as const satisfies Record<
+  GpuOutputName,
+  { contentType: string; maxBytes: number }
+>;
+const outputName = z.enum(GPU_OUTPUT_NAMES);
 
 /** 화면 진행 문구용 GPU 단계 (계약 4.2) */
 export const GPU_STAGES = [
@@ -45,7 +47,12 @@ export const gpuClaimResponseSchema = z.strictObject({
   kind: z.enum(modelJobKind.enumValues),
   generative: generativeSchema,
   seed: z.int(),
-  source: z.strictObject({ format: z.enum(['STL', 'OBJ']) }).nullable(),
+  source: z
+    .strictObject({
+      format: z.enum(['STL', 'OBJ']),
+      unit: z.enum(['MM', 'INCH']),
+    })
+    .nullable(),
 });
 
 export const gpuTransferUrlsSchema = z.strictObject({

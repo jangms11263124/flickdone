@@ -43,16 +43,16 @@
 - 미리보기의 `reviewRequired`·`reviewItemNos`·`reviewNotice`는 구매 가능 결과와 검토 안내를 구분한다.
 - 확정 결과의 `review`는 IN_REVIEW일 때 `{ message, expectedReplyAt, reviewItemNos }`. 고객에게 내부 사유 코드를 반환하지 않는다. 견적 전체에 대한 사유만 있으면 대상 품목 배열은 비어 있을 수 있다.
 - DRAFT GET은 기존 `needsReview`·`baseVersion`·접수 옵션 응답을 유지하고, 마지막 AI 해석 회차 상태 `interpretation`(해석 전 `null`, [API 5장 interpret](./api.md#post-quotesquotenointerpret--사양서답변-ai-해석))을 함께 준다. 02 새로고침 때 이것으로 회차·되물음을 되살리고 `interpret`를 다시 부르지 않는다. `interpretation.baseVersion`이 견적의 `baseVersion`과 다르면 해석 뒤 견적이 바뀐 것이다(옵션·품목 수정 또는 형상 분석 결과 반영). 분석 완료·재분석만으로도 값이 달라지므로 고객 수정이나 질문 해결로 단정하지 않는다. 이때의 질문 표시 정책은 FE 연결 때 별도로 확인한다(`null`이면 알 수 없음). 확정 GET에는 `revisionNo`가 있다. 생성 타입에서 `'revisionNo' in quote`로 구분할 수 있다.
-- 현재 API는 견적서 화면용이다. PDF·SSE·견적 목록·옵션 변경 새 리비전 API는 이 구현에 포함되지 않는다. QUOTED 옵션을 기존 DRAFT PATCH로 수정하지 않는다.
+- QUOTED 옵션은 기존 DRAFT PATCH로 수정하지 않는다. 조건 바꾸기는 `POST /quotes/{quoteNo}/revisions`(S15P31D110-202)로 원하는 품목 전체와 화면의 `revisionNo`(`baseRevisionNo`)를 보낸다. 미리보기 `reviewRequired: true`였다면 `acceptReview: true`를 함께 보낸다(없으면 `409 REVIEW_CONFIRMATION_REQUIRED`, 저장 안 함). 이전 차수는 `GET /quotes/{quoteNo}/revisions`·`/revisions/{revisionNo}`로 본다 ([API 5장](./api.md#리비전-조회pdf)).
 
 ## 대기·실패·재시도
 
-### DRAFT 품목 제거·견적 버리기 (S15P31D110-203)
+### DRAFT 품목 제거·견적 버리기 (S15P31D110-203·380)
 
 - `DELETE /quotes/{quoteNo}/items/{itemNo}` → `200`, 기존 품목 PATCH와 같은 접수용 견적 전체를 반환한다. FE는 반환된 `items`로 탭·선택 상태를 갱신한다. 제거 후 번호는 다시 쓰지 않으며, 마지막 품목을 지우면 빈 DRAFT다. 품목을 추가하기 전 확정은 `400 VALIDATION_FAILED`다.
 - `DELETE /quotes/{quoteNo}` → `204`, 본문 없음. 성공 후 견적 목록 또는 새 견적 화면으로 이동한다. 버린 견적의 사양서는 새 견적에 다시 붙일 수 없으므로(`400 VALIDATION_FAILED`) 새 견적에서는 사양서를 다시 올리게 안내한다.
 - 두 API 모두 본인 고객/비회원 세션만 허용한다. 비회원은 기존 쿠키와 `X-Requested-With: XMLHttpRequest`가 필요하다. 원본 파일·분석 결과를 삭제하지 않는다.
-- `404 NOT_FOUND`: 다른 소유자·없는/버린 견적 또는 없는/제거한 품목. 같은 삭제를 재요청해도 404이며 추가 변경은 없다. `409 QUOTE_NOT_EDITABLE`: DRAFT가 아니므로 최신 견적을 다시 조회한다.
+- `404 NOT_FOUND`: 다른 소유자·없는/버린 견적 또는 없는/제거한 품목. 같은 삭제를 재요청해도 404이며 추가 변경은 없다. `409 QUOTE_NOT_EDITABLE`: 품목 제거는 DRAFT가 아닐 때, 견적 버리기는 `IN_REVIEW`·`ACCEPTED`일 때다. 최신 견적을 다시 조회한다. 견적 버리기는 `DRAFT`·`QUOTED`·`EXPIRED`·`REJECTED`에서 된다.
 
 | 응답 | 화면 처리 |
 | --- | --- |
@@ -79,7 +79,7 @@
 - `ShapeEmbeddingProvider`는 AI114의 연결 지점이다. 활성 버전과 `embedShape(features, signal)`을 제공해야 한다. 현재 기본 provider는 미연결 상태이며 임의의 버전·벡터를 만들지 않는다.
 - 준비 시 AI 생성은 업무 잠금 밖에서 최대 5초, 동시에 최대 4개다. 반환 버전·유한 벡터를 검증한다. AI provider의 모델 호출 기록은 AI12.2 계약과 함께 연동해야 한다.
 - 실제 pgvector 검색은 BE가 같은 재질·활성 버전·차원의 이력을 정확 검색한다. 불량 이력과 유사도 0 이하 이력도 근거로 보존하지만 보정계수에서는 제외한다(`excluded`).
-- 같은 재질 이력이 실제로 0건이면 정의서 6.2의 계수 1.0. 이력이 있는데 버전·벡터·검색이 준비되지 않았거나 검색 SQL이 실패하면 1.0과 RAG_UNAVAILABLE 검토 사유를 함께 적용한다. 검색 실패는 savepoint로 격리한다.
+- 같은 재질 이력이 실제로 0건이면 정의서 6.2의 계수 1.0. 이력이 있는데 버전·벡터·검색이 준비되지 않았거나 검색 SQL이 실패해도 1.0으로 계산하고 검토로 보내지 않는다(서버 경고 로그 `RAG_UNAVAILABLE`·`RAG_SEARCH_FAILED`, 2026-11-19). 검색 실패는 savepoint로 격리한다.
 - 실제 돌출부 부재 승인 프로파일은 아직 등록되지 않았다. 검증되지 않은 NONE_DETECTED를 PASS로 취급하지 않는다. 측정 알고리즘·워커 재사용·후처리의 실제 파일 통합 시험은 담당 이슈에서 수행한다.
 
 ## 타입·환경

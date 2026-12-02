@@ -142,6 +142,8 @@ export const meshAnalyses = pgTable('mesh_analyses', {
   hasEnclosedCavity: boolean(),
   measurementStatus: jsonb().$type<Record<string, unknown>>(), // DFM-02: 측정 상태·근거 보관. null을 부재 확인으로 해석하지 않는다.
   features: jsonb().$type<Record<string, number>>(), // RAG용 특징값 원본
+  pinSplit: jsonb().$type<Record<string, unknown>>(), // 핀 분리 요약(state·p01State·minimumPinWidthMm). null = 저장 전 분석 (S15P31D110-331)
+  meshErrors: jsonb().$type<Record<string, unknown>>(), // 메시 오류 개수(열린 구멍·잘못 이어진 면·교차 면, docs/ai/422). null = 저장 전 분석 (S15P31D110-435)
   embedding: vector(), // 활성 버전으로 생성
   embeddingVersion: varchar({ length: 32 }),
   createdAt: createdAt(),
@@ -152,8 +154,8 @@ export const outboxEvents = pgTable(
   'outbox_events',
   {
     id: id(),
-    eventType: varchar({ length: 40 }).notNull(), // ANALYSIS_REQUESTED
-    aggregateId: uuid().notNull(), // analysis_jobs.id
+    eventType: varchar({ length: 40 }).notNull(), // ANALYSIS_REQUESTED | MODEL_JOB_CPU_REQUESTED
+    aggregateId: uuid().notNull(), // eventType에 따라 analysis_jobs.id | model_jobs.id
     payload: jsonb().$type<Record<string, unknown>>().notNull(),
     status: outboxStatus().notNull().default('PENDING'),
     publishAttempts: integer().notNull().default(0),

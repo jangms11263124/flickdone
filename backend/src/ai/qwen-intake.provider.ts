@@ -8,79 +8,35 @@ import {
   type IntakeInput,
 } from './intake.types';
 import { aliases, intakePrompt, currentOptionsPrompt } from './intake-assets';
+import { sharedModelQueue } from './model-queue';
+import {
+  assertModelCallAllowed,
+  qwenChatResult,
+  qwenChatTarget,
+  qwenResponseSchema,
+} from './qwen-chat';
+export { ModelQueue } from './model-queue';
 
-/** 프로세스당 동시 실행 4개. 초과 요청은 FIFO로 기다리고 최대 대기시간 뒤 수동 입력으로 전환한다. */
-export class ModelQueue {
-  private active = 0;
-  private readonly waiting: (() => void)[] = [];
-  constructor(
-    private readonly limit = 4,
-    private readonly waitMs = 60000,
-  ) {}
+const responseSchema = qwenResponseSchema(100000);
 
-  async run<T>(work: () => Promise<T>): Promise<T> {
-    if (this.active >= this.limit) {
-      await new Promise<void>((resolve, reject) => {
-        const ready = () => {
-          clearTimeout(timer);
-          resolve();
-        };
-        const timer = setTimeout(() => {
-          const index = this.waiting.indexOf(ready);
-          if (index >= 0) this.waiting.splice(index, 1);
-          reject(new Error('MODEL_QUEUE_TIMEOUT'));
-        }, this.waitMs);
-        this.waiting.push(ready);
-      });
-    } else this.active++;
-    try {
-      return await work();
-    } finally {
-      const next = this.waiting.shift();
-      if (next) next();
-      else this.active--;
-    }
-  }
-}
-
-const responseSchema = z.object({
-  model: z.string().max(100).optional(),
-  choices: z
-    .array(
-      z.object({
-        finish_reason: z.literal('stop'),
-        message: z.object({ content: z.string().max(100000) }),
-      }),
-    )
-    .min(1),
-});
+const isAbort = (error: unknown) =>
+  typeof error === 'object' &&
+  error !== null &&
+  'name' in error &&
+  (error.name === 'TimeoutError' || error.name === 'AbortError');
 
 @Injectable()
 export class QwenIntakeProvider extends IntakeProvider {
-  private readonly queue = new ModelQueue();
+  private readonly queue = sharedModelQueue;
   private calls = 0;
   constructor(private readonly config: ConfigService<Env, true>) {
     super();
   }
 
   async complete(input: IntakeInput, errors: string[]) {
-    if (this.config.get('AI_MVP_ENABLE_MODEL', { infer: true }) !== '1')
-      throw new Error('MODEL_DISABLED');
-    const baseUrl = this.config.get('QWEN_BASE_URL', { infer: true });
-    const key = this.config.get('QWEN_API_KEY', { infer: true });
-    if (!baseUrl || !key) throw new Error('MODEL_NOT_CONFIGURED');
-    const target = new URL(baseUrl.replace(/\/$/, '') + '/chat/completions');
-    if (
-      !['http:', 'https:'].includes(target.protocol) ||
-      target.username ||
-      target.password
-    )
-      throw new Error('MODEL_NOT_CONFIGURED');
+    const { target, key } = qwenChatTarget(this.config);
     return this.queue.run(async () => {
-      if (
-        this.calls >= this.config.get('AI_MVP_MAX_MODEL_CALLS', { infer: true })
-      )
-        throw new Error('MODEL_CALL_LIMIT');
+      assertModelCallAllowed(this.calls, this.config);
       this.calls++;
       const anchor = new Date(input.today + 'T00:00:00Z');
       const monday = new Date(
@@ -175,42 +131,47 @@ export class QwenIntakeProvider extends IntakeProvider {
           : []),
       ];
       const started = performance.now();
-      const response = await fetch(target, {
-        method: 'POST',
-        redirect: 'error',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${key}`,
-        },
-        body: JSON.stringify({
-          model: this.config.get('QWEN_MODEL', { infer: true }),
-          messages,
-          temperature: 0,
-          top_p: 0.9,
-          max_tokens: 6000,
-          chat_template_kwargs: { enable_thinking: false },
-          response_format: {
-            type: 'json_schema',
-            json_schema: { name: 'intake', schema },
-          },
-        }),
-        signal: AbortSignal.timeout(
-          this.config.get('AI_MVP_MODEL_TIMEOUT_MS', { infer: true }),
-        ),
-      });
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw new Error('MODEL_HTTP_FAILED');
+      try {
+        return await this.send(target, key, messages, schema, started);
+      } catch (error) {
+        // 제한 시간에 끊긴 호출은 형식 오류와 구분해 남긴다 (QA-001)
+        // fetch는 DOMException(TimeoutError·AbortError)으로 끊는다. 다른 realm이면 Error가 아니다
+        if (isAbort(error)) throw new Error('MODEL_TIMEOUT');
+        throw error;
       }
-      const parsed = responseSchema.parse(await response.json());
-      return {
-        rawOutput: parsed.choices[0]!.message.content,
-        model:
-          parsed.model ??
-          this.config.get('QWEN_MODEL', { infer: true }) ??
-          'qwen3.8-27b',
-        latencyMs: Math.round(performance.now() - started),
-      };
     });
+  }
+
+  private async send(
+    target: URL,
+    key: string,
+    messages: { role: string; content: string }[],
+    schema: unknown,
+    started: number,
+  ) {
+    const response = await fetch(target, {
+      method: 'POST',
+      redirect: 'error',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        model: this.config.get('QWEN_MODEL', { infer: true }),
+        messages,
+        temperature: 0,
+        top_p: 0.9,
+        max_tokens: 6000,
+        chat_template_kwargs: { enable_thinking: false },
+        response_format: {
+          type: 'json_schema',
+          json_schema: { name: 'intake', schema },
+        },
+      }),
+      signal: AbortSignal.timeout(
+        this.config.get('AI_MVP_MODEL_TIMEOUT_MS', { infer: true }),
+      ),
+    });
+    return qwenChatResult(response, responseSchema, this.config, started);
   }
 }

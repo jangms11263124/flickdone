@@ -28,11 +28,11 @@ WorkerError = importlib.import_module("analysis_worker.models").WorkerError
 
 
 class IntegratedWorkerTests(unittest.TestCase):
-    def invoke(self, unit, check, seconds=300):
+    def invoke(self, unit, check, seconds=300, *, extents=(1, 1, 1)):
         with tempfile.TemporaryDirectory() as folder:
             directory = Path(folder)
             source = directory / "source.stl"
-            trimesh.creation.box().export(source)
+            trimesh.creation.box(extents=extents).export(source)
             settings = {"repair": True, "wallPercentile": 1, "overhangAngleDeg": 45}
             request = SimpleNamespace(
                 unit=unit, settings=settings, analyzer_version=ANALYZER_VERSION
@@ -62,20 +62,26 @@ class IntegratedWorkerTests(unittest.TestCase):
                 )
             check(result, directory)
 
-    def test_real_measurements_cross_process_accept_unfinished_feature(self):
+    def test_real_measurements_cross_process_accept_global_min_feature(self):
         def check(result, directory):
             self.assertEqual(result["analyzerVersion"], ANALYZER_VERSION)
             self.assertEqual(result["wallThicknessP01Mm"], 1.0)
             self.assertEqual(result["wallLocalMinMm"], 1.0)
             self.assertEqual(result["measurementStatus"]["schemaVersion"], 2)
-            self.assertIsNone(result["minFeatureMm"])
+            # 441: 국소 벽 광선 최솟값이 미세 피처 전체 최솟값으로 저장된다
+            self.assertEqual(result["minFeatureMm"], 1.0)
+            self.assertEqual(
+                result["measurementStatus"]["minFeatureMm"]["state"], "MEASURED"
+            )
             self.assertNotIn("quoteReady", result)
             self.assertIs(validate_measurements(result), result)
-            # The storage exception must not accept a fabricated measurement.
+            # The storage exception must not accept a value under an unmeasured state.
             from copy import deepcopy
 
             invalid = deepcopy(result)
-            invalid["minFeatureMm"] = 0.1
+            invalid["measurementStatus"]["minFeatureMm"].update(
+                state="NOT_RUN", reasonCode="PARTIAL_FEATURE_SCOPE"
+            )
             with self.assertRaises(WorkerError) as error:
                 validate_measurements(invalid)
             self.assertEqual(error.exception.code, "INVALID_MEASUREMENT_STATUS")
@@ -123,16 +129,33 @@ class IntegratedWorkerTests(unittest.TestCase):
                     source, "MM", settings, directory, remaining_seconds=1e-9
                 )
 
-    def test_inch_child_produces_real_mm_artifact_even_when_feature_unmeasured(self):
+    def test_inch_child_produces_real_mm_artifact_and_mm_feature_value(self):
         def check(result, directory):
             self.assertTrue((directory / result["outputPath"]).is_file())
             self.assertEqual(result["bboxMm"]["x"], 25.4)
             self.assertEqual(
-                result["measurementStatus"]["minFeatureMm"]["state"], "NOT_RUN"
+                result["measurementStatus"]["minFeatureMm"]["state"], "MEASURED"
             )
+            self.assertEqual(result["minFeatureMm"], 25.4)
             self.assertIs(validate_measurements(result), result)
 
         self.invoke("INCH", check)
+
+    def test_large_inch_keeps_basic_measurements_when_wall_range_is_unsupported(self):
+        def check(result, directory):
+            self.assertIs(validate_measurements(result), result)
+            self.assertAlmostEqual(result["bboxMm"]["x"], 762)
+            self.assertAlmostEqual(result["volumeMm3"], 30 * 20 * 10 * 25.4**3)
+            self.assertGreater(result["surfaceAreaMm2"], 0)
+            self.assertIsNone(result["wallThicknessP01Mm"])
+            self.assertIsNone(result["wallLocalMinMm"])
+            self.assertEqual(
+                result["measurementStatus"]["wallLocalMinMm"]["reasonCode"],
+                "NUMERIC_RANGE_UNSUPPORTED",
+            )
+            self.assertTrue((directory / result["outputPath"]).is_file())
+
+        self.invoke("INCH", check, extents=(30, 20, 10))
 
     def test_backend_and_worker_example_versions_match_real_module(self):
         source = (ROOT / "backend/src/files/analysis-request.ts").read_text(
@@ -175,8 +198,77 @@ class IntegratedWorkerTests(unittest.TestCase):
     def test_archived_v2_sample_still_passes_its_original_contract(self):
         self.check_sample("112-v2", "0.2.0")
 
-    def test_current_v2_sample_passes_real_worker_contract(self):
-        self.check_sample("218-v2", ANALYZER_VERSION)
+    def test_218_v2_sample_still_passes_its_original_contract(self):
+        self.check_sample("218-v2", "0.2.1")
+
+    def test_240_v2_sample_still_passes_its_original_contract(self):
+        self.check_sample("240-v2", "0.2.2")
+
+    def test_261_v2_sample_still_passes_its_original_contract(self):
+        self.check_sample("261-v2", "0.2.3")
+
+    def fine_pin_sample(self, name, version):
+        import hashlib
+        import json
+
+        sample = ROOT / "docs/ai/samples" / name
+        result = json.loads((sample / "result.json").read_text(encoding="utf-8"))
+        manifest = json.loads((sample / "manifest.json").read_text(encoding="utf-8"))
+        self.assertIs(validate_measurements(result), result)
+        self.assertEqual(result["analyzerVersion"], version)
+        self.assertEqual(manifest["analyzerVersion"], version)
+        self.assertEqual(
+            hashlib.sha256((sample / manifest["sourceFile"]).read_bytes()).hexdigest(),
+            manifest["sourceSha256"],
+        )
+        self.assertGreaterEqual(result["wallThicknessP01Mm"], 2.9)
+        self.assertGreaterEqual(result["wallLocalMinMm"], 2.9)
+        split = result["analysisDiagnostics"]["pinSplit"]
+        self.assertEqual((split["state"], split["p01State"]), ("APPLIED", "APPLIED"))
+        self.assertLess(split["minimumPinWidthMm"], 0.15)
+        return result
+
+    def test_441_fine_pin_sample_measures_the_pin_width(self):
+        # SHP-081: 0.15 mm pins. 핀 폭(12각 면 사이 최소 폭)이 미세 피처 전체 최솟값이 된다
+        # 보존 샘플: 0.2.6 결과(442에서 0.2.7로 올린 뒤에도 그대로 둔다)
+        result = self.fine_pin_sample("441-fine-pin", "0.2.6")
+        self.assertEqual(
+            result["measurementStatus"]["minFeatureMm"]["state"], "MEASURED"
+        )
+        self.assertEqual(result["minFeatureMm"], 0.145)
+        found = result["analysisDiagnostics"]["globalMinFeature"]
+        self.assertEqual(found["source"], "pinWidthMm")
+
+    def test_265_fine_pin_sample_splits_pins_from_the_wall(self):
+        import hashlib
+        import json
+
+        sample = ROOT / "docs/ai/samples/265-fine-pin"
+        result = json.loads((sample / "result.json").read_text(encoding="utf-8"))
+        manifest = json.loads((sample / "manifest.json").read_text(encoding="utf-8"))
+        self.assertIs(validate_measurements(result), result)
+        # 보존 샘플: 0.2.4 결과(미세 피처 NOT_RUN)를 그대로 둔다
+        self.assertEqual(result["analyzerVersion"], "0.2.4")
+        self.assertEqual(
+            hashlib.sha256((sample / manifest["sourceFile"]).read_bytes()).hexdigest(),
+            manifest["sourceSha256"],
+        )
+        # SHP-081: 0.15 mm pins on a 3 mm base. The wall inputs no longer see the
+        # pins; the fine-feature status stays NOT_RUN (BE: MIN_FEATURE WARN).
+        self.assertGreaterEqual(result["wallThicknessP01Mm"], 2.9)
+        self.assertGreaterEqual(result["wallLocalMinMm"], 2.9)
+        self.assertEqual(
+            result["measurementStatus"]["minFeatureMm"]["state"], "NOT_RUN"
+        )
+        split = result["analysisDiagnostics"]["pinSplit"]
+        self.assertEqual((split["state"], split["p01State"]), ("APPLIED", "APPLIED"))
+        self.assertLess(split["minimumPinWidthMm"], 0.15)
+
+    def test_archived_v2_sample_passes_real_worker_contract(self):
+        self.check_sample("265-v2", "0.2.4")
+
+    def test_441_v2_sample_still_passes_its_original_contract(self):
+        self.check_sample("441-v2", "0.2.6")
 
 
 if __name__ == "__main__":

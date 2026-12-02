@@ -29,14 +29,21 @@ import {
   orderItems,
   orders,
   orderStatusEvents,
-  policySettings,
+  pricingPolicies,
   quoteRevisionItems,
   quoteRevisions,
   quotes,
   uploadedFiles,
   users,
 } from '../db/schema';
+import { policySnapshotSchema } from '../policy/policy.schema';
+import { minimumOrder } from '../pricing/minimum-order';
+import {
+  calendarHolidays,
+  PAYMENT_DUE_BUSINESS_DAYS,
+} from './business-calendar';
 import { isQuoteExpired } from '../quotes/quote-expiry-rule';
+import { firstFileProblem } from '../files/file-errors';
 
 export type { OrderCreated } from './order-creation.schema';
 
@@ -51,29 +58,37 @@ function compareText(left: string, right: string): number {
   return left < right ? -1 : 1;
 }
 
-function assertFileCanBeOrdered(
-  item: RevisionItem,
-  file: UploadedFile | undefined,
+/** 품목 파일 전체: 남의 파일·3D가 아님 404 → 파일 상태(ERD 1.9 순서, 같은 종류면 앞 품목) → 출력 파일(단위 변환) */
+function assertFilesCanBeOrdered(
+  items: RevisionItem[],
+  files: Map<string, UploadedFile>,
   outputs: Map<string, MeshAnalysis>,
   customerId: string,
 ): void {
-  if (file?.ownerId !== customerId || file.kind !== 'MODEL')
-    fail(404, 'NOT_FOUND');
-  if (file.deletedAt) fail(410, 'FILE_DELETED', { itemNo: item.itemNo });
-  if (file.status !== 'UPLOADED')
-    fail(422, 'FILE_INVALID', { itemNo: item.itemNo });
-  if (!file.storageKey) fail(410, 'FILE_DELETED', { itemNo: item.itemNo });
-  const output = item.outputMeshAnalysisId
-    ? outputs.get(item.outputMeshAnalysisId)
-    : undefined;
-  if (
-    !resolveProductionFile({
-      unit: file.unit,
-      storageKey: file.storageKey,
-      outputStorageKey: output?.outputStorageKey,
-    })
-  )
-    throw unitConversionRequired({ itemNo: item.itemNo });
+  const entries = items.map((item) => {
+    const file = files.get(item.fileId);
+    if (file?.ownerId !== customerId || file.kind !== 'MODEL')
+      fail(404, 'NOT_FOUND');
+    return { item, file };
+  });
+  const problem = firstFileProblem(entries, (entry) => entry.file);
+  if (problem)
+    fail(problem.status, problem.code, { itemNo: problem.entry.item.itemNo });
+  for (const { item, file } of entries) {
+    // 원본 없음은 위 판정이 FILE_DELETED로 막는다
+    if (!file.storageKey) throw new Error('확인한 파일의 원본 키가 없습니다.');
+    const output = item.outputMeshAnalysisId
+      ? outputs.get(item.outputMeshAnalysisId)
+      : undefined;
+    if (
+      !resolveProductionFile({
+        unit: file.unit,
+        storageKey: file.storageKey,
+        outputStorageKey: output?.outputStorageKey,
+      })
+    )
+      throw unitConversionRequired({ itemNo: item.itemNo });
+  }
 }
 
 function fail(
@@ -85,12 +100,13 @@ function fail(
     UNAUTHORIZED: '인증이 필요합니다',
     FORBIDDEN: '고객만 주문할 수 있습니다',
     NOT_FOUND: '견적 또는 파일을 찾을 수 없습니다',
-    QUOTE_EXPIRED: '견적 유효기간이 지났습니다',
+    QUOTE_EXPIRED: '견적의 주문 기한이 지났습니다',
     QUOTE_NOT_PURCHASABLE: '구매할 수 없는 견적입니다',
     QUOTE_REVISION_CHANGED: '최신 견적을 다시 확인해 주세요',
     FILE_DELETED: '주문에 사용할 파일이 삭제되었습니다',
+    FILE_NOT_READY: '업로드가 끝나지 않은 파일이 있습니다',
     FILE_INVALID: '주문에 사용할 수 없는 파일입니다',
-    MINIMUM_ORDER_NOT_MET: '최소 주문 공급가에 미달합니다',
+    MINIMUM_ORDER_NOT_MET: '최소 주문 금액(부가세 포함)에 미달합니다',
     DFM_WARN_NOT_ACKNOWLEDGED: '제작 경고를 확인하고 동의해 주세요',
   };
   throw new ApiError(status, code, messages[code] ?? code, details);
@@ -114,6 +130,21 @@ function dateOnly(value: Date): string {
   return value.toISOString().slice(0, 10);
 }
 
+/** 05-3 받는 분·배송지와 동의 (S15P31D110-287). 배송 정보가 있으면 본문 검증이 동의(true)를 이미 확인했다 */
+function shippingColumns(command: CreateOrderCommand, now: Date) {
+  const { shipping, consents } = command;
+  return {
+    recipientName: shipping?.recipientName ?? null,
+    recipientPhone: shipping?.phone ?? null,
+    shippingPostalCode: shipping?.postalCode ?? null,
+    shippingAddress1: shipping?.address1 ?? null,
+    shippingAddress2: shipping?.address2 ?? null,
+    shippingNote: shipping?.note ?? null,
+    shippingPrivacyAgreedAt: consents?.shippingPrivacy ? now : null,
+    statusNotifications: consents?.statusNotifications ?? true,
+  };
+}
+
 export function expectedDueDate(
   bizDate: string,
   days: number,
@@ -129,6 +160,11 @@ export function expectedDueDate(
       counted++;
   }
   return dateOnly(d);
+}
+
+/** 무통장 입금 기한(KST 날짜). 주문일(bizDate)은 세지 않는다 — 납기와 같은 규칙 */
+export function paymentDueDate(bizDate: string, holidays: string[]): string {
+  return expectedDueDate(bizDate, PAYMENT_DUE_BUSINESS_DAYS, holidays);
 }
 
 /** 상태·만료·리비전의 오류 우선순위. 만료 작업 실행 여부에 따라 응답이 달라지지 않는다. */
@@ -282,10 +318,22 @@ export class OrderCreationService {
     await this.verifyFiles(tx, items, fileMap, account.id);
 
     const total = money(revision.totalKrw);
-    if (total < 20000)
+    // 견적 화면의 minimumOrderMet과 같은 값: 그 리비전을 계산한 정책 스냅샷, 부가세 포함 합계 기준 (quote-read.ts)
+    const [policy] = await tx
+      .select({ snapshot: pricingPolicies.snapshot })
+      .from(pricingPolicies)
+      .where(eq(pricingPolicies.id, revision.pricingPolicyId));
+    const totalWithVat = total + money(revision.vatKrw);
+    const minimum = minimumOrder(
+      policySnapshotSchema.parse(policy?.snapshot).settings.PRICING
+        .minimum_order_krw,
+      totalWithVat,
+    );
+    if (!minimum.minimumOrderMet)
       fail(409, 'MINIMUM_ORDER_NOT_MET', {
         total,
-        shortfallKrw: 20000 - total,
+        totalWithVat,
+        shortfallKrw: minimum.shortfallKrw,
       });
     const warnings = await tx
       .select()
@@ -297,6 +345,7 @@ export class OrderCreationService {
             items.map((item) => item.id),
           ),
           eq(dfmResults.verdict, 'WARN'),
+          eq(dfmResults.ackRequired, true), // 핀 없는 미세 피처 · 벽 두께 제외 관측 안내는 동의 제외 (DFM-11)
         ),
       );
     const warningItems = items
@@ -321,6 +370,11 @@ export class OrderCreationService {
       tx,
       revision,
       bizDate,
+    );
+    // 입금 기한은 표시용이라 달력 설정이 없어도 주문을 막지 않고 주말만 뺀다 (조회 쪽 대체 계산과 같은 규칙)
+    const paymentDue = paymentDueDate(
+      bizDate,
+      await calendarHolidays(tx, 'lenient'),
     );
     const [counter] = await tx
       .insert(dailySequences)
@@ -353,7 +407,9 @@ export class OrderCreationService {
       currency: revision.currency,
       reviewFlags,
       leadTimeBusinessDays: days,
+      paymentDueDate: new Date(`${paymentDue}T00:00:00Z`),
       dfmWarnAcknowledgedAt: warningItems.length ? now : null,
+      ...shippingColumns(command, now),
     });
     const storedItems = items.map((item) => ({
       id: uuidV7(),
@@ -429,6 +485,7 @@ export class OrderCreationService {
       chargeAmount,
       reviewFlags,
       leadTimeBusinessDays: days,
+      paymentDueDate: paymentDue,
     };
     return response;
   }
@@ -453,14 +510,7 @@ export class OrderCreationService {
           .where(inArray(meshAnalyses.id, outputIds))
       : [];
     const outputMap = new Map(outputs.map((output) => [output.id, output]));
-    for (const item of items) {
-      assertFileCanBeOrdered(
-        item,
-        files.get(item.fileId),
-        outputMap,
-        customerId,
-      );
-    }
+    assertFilesCanBeOrdered(items, files, outputMap, customerId);
   }
 
   private async reviewDeadline(tx: Tx, revision: Revision, bizDate: string) {
@@ -469,16 +519,7 @@ export class OrderCreationService {
       throw new Error('확정 납기 데이터가 올바르지 않습니다.');
     const reviewFlags: string[] = [];
     if (revision.requestedDueDate) {
-      const [calendar] = await tx
-        .select()
-        .from(policySettings)
-        .where(eq(policySettings.key, 'CALENDAR'));
-      const holidays = calendar?.value.holidays;
-      if (
-        !Array.isArray(holidays) ||
-        !holidays.every((h) => typeof h === 'string')
-      )
-        throw new Error('영업일 달력 설정이 없습니다.');
+      const holidays = await calendarHolidays(tx);
       if (
         expectedDueDate(bizDate, days, holidays) >
         dateOnly(revision.requestedDueDate)

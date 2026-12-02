@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Tx } from '../common/idempotency.service';
 import * as s from '../db/schema';
 import { ApiError } from '../common/api-error';
+import { dfmEvaluationOptions } from '../dfm/dfm-check-setting';
 import { policySnapshotSchema } from '../policy/policy.schema';
 import {
   selectQuoteAnalysis,
@@ -41,11 +42,11 @@ export async function quoteFiles(tx: Tx, ids: string[], lock = false) {
   return lock ? query.for('share') : query;
 }
 export async function analysisCandidates(
-  tx: Tx,
+  db: Pick<Tx, 'select'>,
   ids: string[],
 ): Promise<AnalysisCandidate[]> {
   if (!ids.length) return [];
-  return tx
+  return db
     .select({ job: s.analysisJobs, analysis: s.meshAnalyses })
     .from(s.analysisJobs)
     .innerJoin(
@@ -60,15 +61,25 @@ export async function analysisCandidates(
     )
     .orderBy(desc(s.analysisJobs.finishedAt), desc(s.analysisJobs.id));
 }
-export async function activeQuotePolicy(tx: Tx) {
-  const [row] = await tx
+export async function findActiveQuotePolicy(
+  db: Pick<Tx, 'select'>,
+  lock = false,
+) {
+  const query = db
     .select()
     .from(s.pricingPolicies)
-    .where(eq(s.pricingPolicies.status, 'ACTIVE'))
-    .for('share');
-  if (!row)
+    .where(eq(s.pricingPolicies.status, 'ACTIVE'));
+  const [row] = await (lock ? query.for('share') : query);
+  return row
+    ? { id: row.id, policy: policySnapshotSchema.parse(row.snapshot) }
+    : null;
+}
+
+export async function activeQuotePolicy(tx: Tx) {
+  const active = await findActiveQuotePolicy(tx, true);
+  if (!active)
     throw new ApiError(503, 'POLICY_UNAVAILABLE', '견적 정책을 준비 중입니다');
-  return { id: row.id, policy: policySnapshotSchema.parse(row.snapshot) };
+  return active;
 }
 /**
  * 계산에 쓸 완전한 분석 결과 (잠금 밖 RAG 임베딩 준비용, ERD 4.12).
@@ -79,6 +90,7 @@ export async function computableAnalyses(tx: Tx, items: QuoteItem[]) {
   const files = await quoteFiles(tx, ids);
   const { policy } = await activeQuotePolicy(tx);
   const candidates = await analysisCandidates(tx, ids);
+  const options = await dfmEvaluationOptions(tx);
   const rows = items.flatMap((item) => {
     const file = files.find((f) => f.id === item.fileId);
     const material = policy.materials.find(
@@ -86,16 +98,45 @@ export async function computableAnalyses(tx: Tx, items: QuoteItem[]) {
     );
     if (!file || !material || file.deletedAt || file.status !== 'UPLOADED')
       return [];
-    const selected = selectQuoteAnalysis(policy, item, file, candidates);
+    const selected = selectQuoteAnalysis(
+      policy,
+      item,
+      file,
+      candidates,
+      options,
+    );
     return selected.complete && selected.analysis ? [selected.analysis] : [];
   });
   return [...new Map(rows.map((r) => [r.id, r])).values()];
 }
-export function assertEditable(quote: QuoteRow, now: Date, finalize: boolean) {
-  if (finalize && quote.status !== 'DRAFT')
-    throw new ApiError(409, 'QUOTE_NOT_EDITABLE', '변경할 수 없는 견적입니다');
-  if (isQuoteExpired(quote, now))
-    throw new ApiError(410, 'QUOTE_EXPIRED', '견적 유효기간이 지났습니다');
-  if (quote.status !== 'DRAFT' && (finalize || quote.status !== 'QUOTED'))
+/** 요청 품목의 3D 파일 (공개 id). 잠그지 않는다 → 잠금은 quoteFiles로 기존 파일과 함께 id 순 */
+export async function filesByPublicId(tx: Tx, publicIds: string[]) {
+  if (!publicIds.length) return [];
+  return tx
+    .select()
+    .from(s.uploadedFiles)
+    .where(inArray(s.uploadedFiles.publicId, [...new Set(publicIds)]));
+}
+/** 발급된 마지막 품목 번호 (뺀 품목 포함, 번호는 다시 쓰지 않음) */
+export async function lastItemNo(tx: Tx, quoteId: string) {
+  const [row] = await tx
+    .select({
+      max: sql<number>`coalesce(max(${s.quoteItems.itemNo}), 0)::int`,
+    })
+    .from(s.quoteItems)
+    .where(eq(s.quoteItems.quoteId, quoteId));
+  return row?.max ?? 0;
+}
+const EDITABLE = {
+  estimate: ['DRAFT', 'QUOTED'],
+  finalize: ['DRAFT'],
+  revise: ['QUOTED'],
+} as const satisfies Record<string, readonly QuoteRow['status'][]>;
+export type EditMode = keyof typeof EDITABLE;
+export function assertEditable(quote: QuoteRow, now: Date, mode: EditMode) {
+  // 견적 받기는 DRAFT만 받으므로 만료(QUOTED·EXPIRED)보다 상태를 먼저 본다
+  if (mode !== 'finalize' && isQuoteExpired(quote, now))
+    throw new ApiError(410, 'QUOTE_EXPIRED', '견적의 주문 기한이 지났습니다');
+  if (!(EDITABLE[mode] as readonly string[]).includes(quote.status))
     throw new ApiError(409, 'QUOTE_NOT_EDITABLE', '변경할 수 없는 견적입니다');
 }

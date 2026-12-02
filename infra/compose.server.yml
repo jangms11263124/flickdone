@@ -10,6 +10,8 @@ services:
 
   frontend:
     image: ${FRONTEND_IMAGE:?FRONTEND_IMAGE is required}
+    environment:
+      CSP_STORAGE_ORIGINS: ${CSP_STORAGE_ORIGINS:-}
 
   backend:
     image: ${BACKEND_IMAGE:?BACKEND_IMAGE is required}

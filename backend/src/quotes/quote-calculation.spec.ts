@@ -1,5 +1,7 @@
 import { samplePricingPolicy } from '../../test/support/pricing-policy.sample';
 import { unresolvedMaterialCases } from '../../test/support/quote-review-cases';
+import { dfmAnalysis, dfmInput } from '../../test/support/dfm.fixture';
+import { evaluateDfm } from '../dfm/evaluate-dfm';
 import { calculateLine } from '../pricing/pricing-engine';
 import {
   applyManualPrices,
@@ -78,6 +80,95 @@ describe('견적 검토 사유에서 분석 완료와 재질 확정을 구분한
       expect(result.summary.partial).toBe(true);
     },
   );
+});
+
+describe('측정을 끝까지 못 한 복잡한 모델 (COMPLEX_MODEL)', () => {
+  it('재질이 미확정이라 DFM을 숨겨도 ANALYSIS_FAILED 대신 COMPLEX_MODEL 하나로 보낸다', () => {
+    const result = calculateQuoteResult(
+      samplePricingPolicy,
+      '2026-10-27',
+      null,
+      [{ ...unresolvedItem(false, false), complexModel: true }],
+      false,
+      [],
+      true, // 미리보기: 재질 미확정도 400 없이 사유만 본다
+    );
+    expect(result.reasons).toEqual([{ code: 'COMPLEX_MODEL', itemNo: 1 }]);
+  });
+
+  it('분석이 끝났어도 복잡한 모델이면 검토 사유를 더한다', () => {
+    const result = calculateQuoteResult(
+      samplePricingPolicy,
+      '2026-10-27',
+      null,
+      [{ ...unresolvedItem(false, true), complexModel: true }],
+      false,
+      [],
+      true, // 미리보기: 재질 미확정도 400 없이 사유만 본다
+    );
+    expect(result.reasons).toEqual([{ code: 'COMPLEX_MODEL', itemNo: 1 }]);
+  });
+});
+
+describe('말로 만들기 시연 결과 파일', () => {
+  const demo = (entry: CalculationItem): CalculationItem => ({
+    ...entry,
+    file: {
+      ...entry.file,
+      uploadKey: 'master-mode-result:model-jobs/mjb_1/attempt/result.stl',
+    },
+  });
+  const modelReasons = (complete: boolean): CalculationItem => ({
+    ...unresolvedItem(false, complete),
+    complexModel: true,
+    dfm: {
+      verdict: 'FAIL',
+      complete,
+      autoQuoteAllowed: false,
+      checks: [],
+      warnRuleCodes: [],
+      reviewReasons: ['DFM_FAIL', 'COMPLEX_MODEL'],
+    } as unknown as CalculationItem['dfm'],
+  });
+  const reasonsOf = (entry: CalculationItem, extra: { code: string }[] = []) =>
+    calculateQuoteResult(
+      samplePricingPolicy,
+      '2026-10-27',
+      null,
+      [entry],
+      false,
+      extra,
+      true,
+    ).reasons;
+
+  it('분석을 끝까지 마쳤으면 모델 사유(DFM 불가 · 복잡한 모델)를 운영자 확인으로 보내지 않는다', () => {
+    expect(reasonsOf(modelReasons(true)).map((r) => r.code)).toEqual([
+      'DFM_FAIL',
+      'COMPLEX_MODEL',
+    ]);
+    expect(reasonsOf(demo(modelReasons(true)))).toEqual([]);
+  });
+
+  it('분석이 실패 · 미완료면 시연 파일도 평소처럼 운영자 확인으로 보낸다(가격 없는 견적 완료 방지)', () => {
+    expect(reasonsOf(demo(modelReasons(false))).map((r) => r.code)).toEqual([
+      'DFM_FAIL',
+      'COMPLEX_MODEL',
+    ]);
+    expect(reasonsOf(demo(unresolvedItem(false, false)))).toEqual([
+      { code: 'ANALYSIS_FAILED', itemNo: 1 },
+    ]);
+  });
+
+  it('고객 선택 사유는 그대로 남긴다', () => {
+    expect(
+      reasonsOf(demo({ ...unresolvedItem(true, true) }), [
+        { code: 'HIGH_AMOUNT' },
+      ]),
+    ).toEqual([
+      { code: 'HIGH_AMOUNT' },
+      { code: 'UNKNOWN_MATERIAL_OR_FINISH', itemNo: 1 },
+    ]);
+  });
 });
 
 describe('운영자 수동 단가 (ERD 4.15 MANUAL)', () => {
@@ -223,5 +314,147 @@ describe('운영자 수동 단가 (ERD 4.15 MANUAL)', () => {
       total: Math.round(itemsTotal / 100) * 100,
       partial: false,
     });
+  });
+});
+
+describe('금액을 내는 품목과 사유 순서 (특성 시험)', () => {
+  const pricedEntry = (
+    itemNo: number,
+    analysis = dfmAnalysis(),
+    patch: Partial<CalculationItem> = {},
+  ): CalculationItem => {
+    const base = unresolvedItem(false, true);
+    return {
+      ...base,
+      item: {
+        ...base.item,
+        id: `item-${itemNo}`,
+        itemNo,
+        materialCode: 'STD_GREY',
+        finishCodes: ['SANDING'],
+      },
+      file: { ...base.file, id: `file-${itemNo}`, publicId: `fil_${itemNo}` },
+      dfm: {
+        ...evaluateDfm(samplePricingPolicy, { ...dfmInput(analysis), itemNo }),
+        context: {
+          fileId: `file-${itemNo}`,
+          quoteItemId: `item-${itemNo}`,
+          quoteRevisionId: null,
+        },
+      },
+      ...patch,
+    };
+  };
+  const price = {
+    unitPrice: 1488,
+    quantityDiscountRate: 0.85,
+    lineFixedCost: 2000,
+    lineTotal: 65240,
+  };
+
+  it('제작 검사 실패 · 측정 미완료 · 복잡한 모델 · 수량 없음 · 시연 파일을 섞어도 사유와 금액이 그대로다', () => {
+    const base = pricedEntry(5);
+    const entries: CalculationItem[] = [
+      pricedEntry(1, dfmAnalysis(), {
+        rag: { available: true, embeddingVersion: 'emb-v1', matches: [] },
+      }),
+      pricedEntry(2, { ...dfmAnalysis(), wallThicknessP01Mm: 0.2 }),
+      pricedEntry(3, { ...dfmAnalysis(), minFeatureMm: null }),
+      {
+        ...pricedEntry(4, { ...dfmAnalysis(), minFeatureMm: null }),
+        complexModel: true,
+      },
+      { ...base, item: { ...base.item, quantity: null } },
+      pricedEntry(
+        6,
+        { ...dfmAnalysis(), wallThicknessP01Mm: 0.2 },
+        {
+          file: {
+            ...base.file,
+            id: 'file-6',
+            uploadKey: 'master-mode-result:model-jobs/mjb_1/attempt/result.stl',
+          },
+        },
+      ),
+    ];
+    const result = calculateQuoteResult(
+      samplePricingPolicy,
+      '2026-10-27',
+      null,
+      entries,
+      true,
+      [{ code: 'HIGH_AMOUNT' }],
+    );
+    expect(result.reasons).toEqual([
+      { code: 'HIGH_AMOUNT' },
+      { code: 'DFM_FAIL', itemNo: 2 },
+      { code: 'ANALYSIS_FAILED', itemNo: 3 },
+      { code: 'COMPLEX_MODEL', itemNo: 4 },
+      { code: 'AI_UNRESOLVED' },
+    ]);
+    expect(
+      result.items.map((i) => ({
+        itemNo: i.item.itemNo,
+        calcStatus: i.response.calcStatus,
+        price: i.response.price,
+        dfmVerdict: i.line?.dfmVerdict ?? null,
+        responseVerdict: i.response.dfm.verdict,
+      })),
+    ).toEqual([
+      {
+        itemNo: 1,
+        calcStatus: 'COMPUTED',
+        price,
+        dfmVerdict: 'PASS',
+        responseVerdict: 'PASS',
+      },
+      {
+        itemNo: 2,
+        calcStatus: 'COMPUTED',
+        price,
+        dfmVerdict: 'FAIL',
+        responseVerdict: 'FAIL',
+      },
+      {
+        itemNo: 3,
+        calcStatus: 'COMPUTED',
+        price,
+        dfmVerdict: 'PASS',
+        responseVerdict: null,
+      },
+      {
+        itemNo: 4,
+        calcStatus: 'COMPUTED',
+        price,
+        dfmVerdict: 'PASS',
+        responseVerdict: null,
+      },
+      {
+        itemNo: 5,
+        calcStatus: 'NOT_COMPUTED',
+        price: null,
+        dfmVerdict: null,
+        responseVerdict: 'PASS',
+      },
+      {
+        itemNo: 6,
+        calcStatus: 'COMPUTED',
+        price,
+        dfmVerdict: 'PASS',
+        responseVerdict: 'PASS',
+      },
+    ]);
+    expect(result.summary).toEqual({
+      itemsTotal: 326200,
+      total: 326200,
+      vat: 32620,
+      totalWithVat: 358820,
+      minimumOrderMet: false,
+      shortfallKrw: 0,
+      leadTimeBusinessDays: 6,
+      expectedDueDate: null,
+      partial: true,
+    });
+    expect(result.embeddingVersion).toBe('emb-v1');
   });
 });

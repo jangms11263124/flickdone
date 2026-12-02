@@ -27,15 +27,16 @@ def endpoint(value: str) -> str:
     return value.rstrip("/")
 
 
-def require_local_database(database_url: str):
+def require_local_database(database_url: str, *, allow_empty_environment=False):
     """Development polling must never discover work on a remote deployment."""
     try:
         params = conninfo_to_dict(database_url)
     except Exception as exc:
         raise WorkerError("INVALID_LOCAL_DATABASE") from exc
     local = {"localhost", "127.0.0.1", "::1"}
+    node_env = os.environ.get("NODE_ENV", "development")
     if (
-        os.environ.get("NODE_ENV", "development") != "development"
+        (node_env != "development" and not (allow_empty_environment and node_env == ""))
         or params.get("host") not in local
         or (
             (params.get("hostaddr") or os.environ.get("PGHOSTADDR"))

@@ -1,7 +1,9 @@
 import * as React from 'react';
 import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 import {
   dfmCheckDisplay,
+  dfmChecklistDisplay,
   dfmVerdictDisplay,
   orderProgressDisplay,
   orderStatusDisplay,
@@ -24,12 +26,22 @@ type AudienceProps = {
   audience?: StatusAudience;
 };
 
+/**
+ * 고객 화면 상태(text)는 바탕 · 안쪽 여백 없이 글자로만 그린다. 할 일 노랑 · 문제 빨강도 글자색만 남는다 (S15P31D110-351).
+ * data-tone은 뜻(plain · muted · warning · danger)을 그대로 남긴다
+ */
 function DisplayBadge({
   display,
+  className,
   ...props
 }: BadgeProps & { display: StatusDisplay }) {
   return (
-    <Badge tone={display.tone} icon={display.icon} {...props}>
+    <Badge
+      tone={display.tone}
+      icon={display.icon}
+      className={cn(display.text && 'bg-transparent px-0 py-0', className)}
+      {...props}
+    >
       {display.label}
     </Badge>
   );
@@ -104,32 +116,46 @@ type DfmBadgeProps = BadgeProps &
     verdict: DfmVerdict | null;
     /** WARN 규칙 수. 주면 '경고 3'처럼 붙인다 */
     warnCount?: number;
+    /** WARN 규칙이 모두 동의가 필요 없음(dfmNoticeOnly). 고객 화면은 '경고' 대신 '안내' */
+    noticeOnly?: boolean;
   };
 
 /** 품목 DFM 판정 */
-function DfmBadge({ verdict, audience, warnCount, ...props }: DfmBadgeProps) {
+function DfmBadge({
+  verdict,
+  audience,
+  warnCount,
+  noticeOnly,
+  ...props
+}: DfmBadgeProps) {
   return (
     <DisplayBadge
-      display={dfmVerdictDisplay(verdict, { audience, warnCount })}
+      display={dfmVerdictDisplay(verdict, { audience, warnCount, noticeOnly })}
       data-status={verdict ?? undefined}
       {...props}
     />
   );
 }
 
-/** DFM 규칙 하나의 판정 */
+/** DFM 규칙 하나의 판정. ackRequired가 false인 WARN은 고객 화면에서 '안내' */
 function DfmCheckBadge({
   verdict,
-  audience,
+  audience = 'customer',
+  ackRequired,
+  appearance = 'default',
   ...props
-}: BadgeProps & AudienceProps & { verdict: DfmVerdict }) {
-  return (
-    <DisplayBadge
-      display={dfmCheckDisplay(verdict, audience)}
-      data-status={verdict}
-      {...props}
-    />
-  );
+}: BadgeProps &
+  AudienceProps & {
+    verdict: DfmVerdict;
+    ackRequired?: boolean;
+    /** 05 검사 목록의 색 바탕·아이콘만 명시적으로 사용한다. 운영 화면은 기존 표시를 유지한다 */
+    appearance?: 'default' | 'checklist';
+  }) {
+  const display =
+    appearance === 'checklist' && audience === 'customer'
+      ? dfmChecklistDisplay(verdict, ackRequired)
+      : dfmCheckDisplay(verdict, audience, ackRequired);
+  return <DisplayBadge display={display} data-status={verdict} {...props} />;
 }
 
 export {

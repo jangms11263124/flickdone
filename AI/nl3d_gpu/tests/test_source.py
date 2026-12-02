@@ -40,7 +40,9 @@ class SourceTests(unittest.TestCase):
         written = trimesh.load(self.dir / "edit.glb", force="mesh", process=False)
         np.testing.assert_allclose(written.extents, [0.405, 10.0, 10.0], atol=1e-5)
         self.assertEqual(len(np.unique(written.vertices, axis=0)), 8)
-        self.assertEqual(info["mmPerUnit"], round(10.0 / 0.99999, 6))
+        self.assertEqual(  # NOSONAR(S5906) mmPerUnit은 source.py가 round(..., 6)로 정한 결정적 계약값이라 정확히 같아야 한다(근사 비교는 반올림 누락을 못 잡음)
+            info["mmPerUnit"], round(10.0 / 0.99999, 6)
+        )
         self.assertAlmostEqual(info["originOffsetMm"][0], FAR, places=3)
         self.assertLess(info["glbMaxErrorMm"], 1e-4)
 

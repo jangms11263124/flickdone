@@ -106,28 +106,29 @@ export function opsOrdersHref(
     params.set(key, String(value));
   }
   const search = params.toString();
-  return `/ops/orders${search ? `?${search}` : ''}`;
+  const suffix = search ? `?${search}` : '';
+  return `/backoffice/ops/orders${suffix}`;
 }
 
 export const REFUND_PENDING_HREF =
-  '/ops/orders?status=ALL&paymentStatus=REFUND_REQUESTED&due=ALL';
+  '/backoffice/ops/orders?status=ALL&paymentStatus=REFUND_REQUESTED&due=ALL';
 
 export function opsOrderDetailHref(
   orderNo: string,
   filters: OpsOrderFilters,
 ): string {
-  return `/ops/orders/${encodeURIComponent(orderNo)}?returnTo=${encodeURIComponent(opsOrdersHref(filters))}`;
+  return `/backoffice/ops/orders/${encodeURIComponent(orderNo)}?returnTo=${encodeURIComponent(opsOrdersHref(filters))}`;
 }
 
 export function opsOrderReturnHref(value: string | null): string {
-  if (!value) return '/ops/orders';
+  if (!value) return '/backoffice/ops/orders';
   try {
     const url = new URL(value, 'https://orders.invalid');
     return url.origin === 'https://orders.invalid' &&
-      url.pathname === '/ops/orders'
+      url.pathname === '/backoffice/ops/orders'
       ? opsOrdersHref(parseOpsOrderFilters(url.searchParams))
-      : '/ops/orders';
+      : '/backoffice/ops/orders';
   } catch {
-    return '/ops/orders';
+    return '/backoffice/ops/orders';
   }
 }

@@ -17,6 +17,7 @@ import type { OrderCreated } from '../src/orders/order-creation.service';
 import { OrdersModule } from '../src/orders/orders.module';
 import { createLocalTestDatabase } from './support/local-test-database';
 import { createOrderFixture } from './support/order-creation.fixture';
+import { samplePricingPolicy } from './support/pricing-policy.sample';
 import { accountChangePatch } from './support/order-account-change';
 
 type Fixture = Awaited<ReturnType<typeof createOrderFixture>>;
@@ -215,6 +216,141 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
     expect(result.order.id).toMatch(
       /^[\da-f]{8}-[\da-f]{4}-7[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/,
     );
+  });
+
+  describe('05-3 받는 분·배송지·동의 (S15P31D110-287, 지금은 선택)', () => {
+    const shipping = {
+      recipientName: ' 홍길동 ',
+      phone: '010-1234-5678',
+      postalCode: '06236',
+      address1: '서울 강남구 테헤란로 212',
+      address2: '12층',
+      note: '문 앞에 두세요',
+    };
+
+    it('보내지 않으면 지금처럼 주문하고 진행 알림은 받는 것으로 둔다', async () => {
+      const f = await fixture();
+      expect((await send(f)).status).toBe(201);
+      expect((await saved(f)).order).toMatchObject({
+        recipientName: null,
+        shippingPrivacyAgreedAt: null,
+        statusNotifications: true,
+      });
+    });
+
+    it('배송지와 동의를 함께 보내면 저장하고, 연락처는 숫자만 둔다', async () => {
+      const f = await fixture();
+      const response = await send(f, {
+        ...f.command,
+        shipping,
+        consents: { shippingPrivacy: true, statusNotifications: false },
+      });
+      expect(response.status).toBe(201);
+      const { order } = await saved(f);
+      expect(order).toMatchObject({
+        recipientName: '홍길동',
+        recipientPhone: '01012345678',
+        shippingPostalCode: '06236',
+        shippingAddress1: '서울 강남구 테헤란로 212',
+        shippingAddress2: '12층',
+        shippingNote: '문 앞에 두세요',
+        statusNotifications: false,
+      });
+      expect(order.shippingPrivacyAgreedAt).not.toBeNull();
+    });
+
+    it('배송 요청이 빈 칸(" ")이면 없음으로 저장한다', async () => {
+      const f = await fixture();
+      const response = await send(f, {
+        ...f.command,
+        shipping: {
+          ...shipping,
+          phone: '02-123-4567',
+          note: ' ',
+        },
+        consents: { shippingPrivacy: true },
+      });
+      expect(response.status).toBe(201);
+      expect((await saved(f)).order).toMatchObject({
+        recipientPhone: '021234567',
+        shippingAddress2: '12층',
+        shippingNote: null,
+      });
+    });
+
+    it.each([
+      ['동의 없음', { shipping }, 'consents.shippingPrivacy'],
+      [
+        '동의 false',
+        { shipping, consents: { shippingPrivacy: false } },
+        'consents.shippingPrivacy',
+      ],
+      [
+        '우편번호 형식',
+        {
+          shipping: { ...shipping, postalCode: '1234' },
+          consents: { shippingPrivacy: true },
+        },
+        'shipping.postalCode',
+      ],
+      [
+        '전화번호 형식',
+        {
+          shipping: { ...shipping, phone: '1234' },
+          consents: { shippingPrivacy: true },
+        },
+        'shipping.phone',
+      ],
+      [
+        '없는 지역번호(01)',
+        {
+          shipping: { ...shipping, phone: '01-123-4567' },
+          consents: { shippingPrivacy: true },
+        },
+        'shipping.phone',
+      ],
+      [
+        '주소 빠짐',
+        {
+          shipping: { ...shipping, address1: undefined },
+          consents: { shippingPrivacy: true },
+        },
+        'shipping.address1',
+      ],
+      [
+        '상세 주소 빠짐 (2차 QA 16)',
+        {
+          shipping: { ...shipping, address2: undefined },
+          consents: { shippingPrivacy: true },
+        },
+        'shipping.address2',
+      ],
+      [
+        '상세 주소 빈 칸 (2차 QA 16)',
+        {
+          shipping: { ...shipping, address2: ' ' },
+          consents: { shippingPrivacy: true },
+        },
+        'shipping.address2',
+      ],
+    ])('%s이면 400이고 주문을 만들지 않는다', async (_label, extra, path) => {
+      const f = await fixture();
+      const response = await send(f, { ...f.command, ...extra });
+      expectError(response, 400, 'VALIDATION_FAILED');
+      expect(
+        (
+          response.body as {
+            error: { details?: { fields?: { path: string }[] } };
+          }
+        ).error.details?.fields?.map((field) => field.path),
+      ).toContain(path);
+      expect(
+        await context.db
+          .select({ id: s.orders.id })
+          .from(s.orders)
+          .where(eq(s.orders.quoteId, f.quote.id)),
+      ).toEqual([]);
+    });
   });
 
   it('변경 중인 견적 옵션이나 고객 본문의 금액을 복사하지 않는다', async () => {
@@ -450,23 +586,91 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
     );
   });
 
-  it.each([19999, 20000, 20001])(
-    '공급가 %i원의 최소 주문 경계를 확인한다',
-    async (total) => {
+  it.each([21999, 22000, 22001])(
+    '부가세 포함 합계 %i원의 최소 주문 경계를 확인한다 (4차 QA 7번)',
+    async (totalWithVat) => {
       const f = await fixture();
+      const total = totalWithVat - 2000;
       await context.db
         .update(s.quoteRevisions)
-        .set({ totalKrw: total })
+        .set({ totalKrw: total, vatKrw: 2000 })
         .where(eq(s.quoteRevisions.id, f.revision.id));
       const response = await send(f);
-      if (total < 20000) {
+      if (totalWithVat < 22000) {
         expectError(response, 409, 'MINIMUM_ORDER_NOT_MET');
         expect(response.body as unknown).toMatchObject({
-          error: { details: { total, shortfallKrw: 20000 - total } },
+          error: {
+            details: {
+              total,
+              totalWithVat,
+              shortfallKrw: 22000 - totalWithVat,
+            },
+          },
         });
       } else expect(response.status).toBe(201);
     },
   );
+
+  it.each([
+    [30000, 25000, 409],
+    [10000, 15000, 201],
+  ])(
+    '최소 주문 금액은 그 리비전 정책 값(%i원)을 따른다 (S15P31D110-282)',
+    async (minimum, total, status) => {
+      const f = await fixture();
+      await context.db
+        .update(s.pricingPolicies)
+        .set({
+          snapshot: {
+            ...samplePricingPolicy,
+            settings: {
+              ...samplePricingPolicy.settings,
+              PRICING: {
+                ...samplePricingPolicy.settings.PRICING,
+                minimum_order_krw: minimum,
+              },
+            },
+          },
+        })
+        .where(eq(s.pricingPolicies.id, f.revision.pricingPolicyId));
+      await context.db
+        .update(s.quoteRevisions)
+        .set({ totalKrw: total, vatKrw: total / 10 })
+        .where(eq(s.quoteRevisions.id, f.revision.id));
+      const response = await send(f);
+      expect(response.status).toBe(status);
+      const totalWithVat = total + total / 10;
+      if (status === 409)
+        expect(response.body as unknown).toMatchObject({
+          error: {
+            code: 'MINIMUM_ORDER_NOT_MET',
+            details: {
+              total,
+              totalWithVat,
+              shortfallKrw: minimum - totalWithVat,
+            },
+          },
+        });
+    },
+  );
+
+  it('시나리오 12: 합계 7,920원(샘플 Q01, 부가세 포함) 견적은 409, 부족액 14,080원, 견적은 QUOTED 그대로', async () => {
+    const f = await fixture();
+    await context.db
+      .update(s.quoteRevisions)
+      .set({ totalKrw: 7200, vatKrw: 720 })
+      .where(eq(s.quoteRevisions.id, f.revision.id));
+    const before = await state(f);
+    const response = await send(f);
+    expectError(response, 409, 'MINIMUM_ORDER_NOT_MET');
+    expect(response.body as unknown).toMatchObject({
+      error: {
+        details: { total: 7200, totalWithVat: 7920, shortfallKrw: 14080 },
+      },
+    });
+    expect(await state(f)).toEqual(before);
+    expect(before?.quote_status).toBe('QUOTED');
+  });
 
   it('부가세를 포함해 2만원이어도 공급가 미달이면 거부한다', async () => {
     const f = await fixture();
@@ -543,13 +747,51 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
     ]);
   });
 
-  it.each(['INVALID', 'UPLOADING', 'DELETED', 'STORAGE_MISSING'] as const)(
+  it('핀 없는 미세 피처 안내(동의 제외 WARN)만 있으면 동의 없이 주문하고 확인 목록에 넣지 않는다 (DFM-11)', async () => {
+    const f = await fixture();
+    await context.db.insert(s.dfmResults).values({
+      id: randomUUID(),
+      quoteRevisionItemId: item(f).id,
+      ruleCode: 'MIN_FEATURE',
+      verdict: 'WARN',
+      ackRequired: false,
+    });
+    await send(f).expect(201);
+    const result = await saved(f);
+    expect(result.order.dfmWarnAcknowledgedAt).toBeNull();
+    expect(
+      result.items.every((row) => row.acknowledgedWarnRules.length === 0),
+    ).toBe(true);
+  });
+
+  it('동의 제외 WARN과 다른 WARN이 함께 있으면 다른 WARN만 동의 대상이다', async () => {
+    const f = await fixture({ warn: true });
+    await context.db.insert(s.dfmResults).values({
+      id: randomUUID(),
+      quoteRevisionItemId: item(f).id,
+      ruleCode: 'MIN_FEATURE',
+      verdict: 'WARN',
+      ackRequired: false,
+    });
+    const denied = await send(f);
+    expectError(denied, 422, 'DFM_WARN_NOT_ACKNOWLEDGED');
+    expect(denied.body as unknown).toMatchObject({
+      error: { details: { items: [{ itemNo: 1, ruleCodes: ['MIN_WALL'] }] } },
+    });
+    await send(f, { ...f.command, acknowledgeDfmWarnings: true }).expect(201);
+    expect((await saved(f)).items[0]?.acknowledgedWarnRules).toEqual([
+      'MIN_WALL',
+    ]);
+  });
+
+  it.each(['INVALID', 'UPLOADING', 'DELETED', 'COPYING'] as const)(
     '두 번째 파일의 %s 오류도 주문 전체를 막는다',
     async (mode) => {
       const f = await fixture();
       let patch: Partial<typeof s.uploadedFiles.$inferInsert>;
       if (mode === 'DELETED') patch = { deletedAt: new Date() };
-      else if (mode === 'STORAGE_MISSING') patch = { storageKey: null };
+      // complete가 선점하고 복사하는 중: UPLOADED인데 키가 없다 (ERD 3.2)
+      else if (mode === 'COPYING') patch = { storageKey: null };
       else patch = { status: mode };
       await context.db
         .update(s.uploadedFiles)
@@ -557,13 +799,14 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
         .where(eq(s.uploadedFiles.id, file(f, 1).id));
       const before = await state(f);
       const response = await send(f);
-      expectError(
-        response,
-        ['DELETED', 'STORAGE_MISSING'].includes(mode) ? 410 : 422,
-        ['DELETED', 'STORAGE_MISSING'].includes(mode)
-          ? 'FILE_DELETED'
-          : 'FILE_INVALID',
-      );
+      // ERD 1.9 판정 (S15P31D110-274): 업로드 중·복사 중은 409 FILE_NOT_READY
+      const [status, code] = {
+        INVALID: [422, 'FILE_INVALID'],
+        UPLOADING: [409, 'FILE_NOT_READY'],
+        DELETED: [410, 'FILE_DELETED'],
+        COPYING: [409, 'FILE_NOT_READY'],
+      }[mode] as [number, string];
+      expectError(response, status, code);
       expect(response.body as unknown).toMatchObject({
         error: { details: { itemNo: 3 } },
       });
@@ -688,7 +931,7 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
     expect(responses.map((r) => r.status)).toEqual([201, 201]);
   });
 
-  it('다른 키의 동일 견적 동시 요청은 한 번만 구매한다', async () => {
+  it('시나리오 3: 다른 키의 동일 견적 동시 요청은 한 번만 구매한다', async () => {
     const f = await fixture();
     const responses = await Promise.all(
       Array.from({ length: 5 }, () => send(f)),
@@ -700,16 +943,78 @@ describe('Jira 29 견적 기반 주문 생성 — 실제 공통 모듈·PostgreS
     expect((await saved(f)).events).toHaveLength(1);
   });
 
-  it('같은 키 동시 요청은 처리 중 409 또는 최초 응답만 반환한다', async () => {
+  it('시나리오 3: 같은 키 동시 요청은 처리 중 409 또는 최초 응답만, 끝난 뒤 재전송은 처음 응답', async () => {
     const f = await fixture();
     const key = randomUUID();
     const responses = await Promise.all(
       Array.from({ length: 5 }, () => send(f, f.command, key)),
     );
-    expect(responses.every((r) => [201, 409].includes(r.status))).toBe(true);
-    expect(responses.some((r) => r.status === 201)).toBe(true);
+    for (const response of responses.filter((r) => r.status !== 201))
+      expectError(response, 409, 'IDEMPOTENCY_KEY_IN_PROGRESS');
+    const created = responses.filter((r) => r.status === 201);
+    const first = created.find(
+      (r) => r.headers['idempotent-replayed'] === undefined,
+    );
+    expect(first).toBeDefined();
+    for (const response of created)
+      expect(response.body as unknown).toEqual(first!.body as unknown);
+    const replay = await send(f, f.command, key).expect(201);
+    expect(replay.headers['idempotent-replayed'] as unknown).toBe('true');
+    expect(replay.body as unknown).toEqual(first!.body as unknown);
+    const orders = await context.db
+      .select({ id: s.orders.id })
+      .from(s.orders)
+      .where(eq(s.orders.quoteId, f.quote.id));
+    expect(orders).toHaveLength(1);
     expect((await saved(f)).events).toHaveLength(1);
   });
+
+  it('시나리오 3: 같은 키 요청이 처리 중이면 409 IDEMPOTENCY_KEY_IN_PROGRESS, 끝난 뒤 재전송은 처음 응답', async () => {
+    const f = await fixture();
+    const key = randomUUID();
+    // 첫 요청을 주문 저장 직전에 시험이 쥔 잠금으로 붙잡는다. 409를 확인한 뒤 풀어 시간에 기대지 않는다
+    const lock = 195003;
+    await context.pool.query(
+      `CREATE FUNCTION creation_hold() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN SET LOCAL lock_timeout = '20s'; PERFORM pg_advisory_xact_lock(${lock}); RETURN NEW; END $$`,
+    );
+    await context.pool.query(
+      'CREATE TRIGGER creation_hold BEFORE INSERT ON orders FOR EACH ROW EXECUTE FUNCTION creation_hold()',
+    );
+    const holder = await context.pool.connect();
+    let first: request.Response;
+    try {
+      await holder.query('SELECT pg_advisory_lock($1)', [lock]);
+      const pending = send(f, f.command, key).then((response) => response);
+      // 첫 요청이 키를 잡고 주문 저장에서 잠금을 기다릴 때까지
+      const waiting = async () =>
+        (
+          await context.pool.query(
+            "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND objid = $1 AND NOT granted",
+            [lock],
+          )
+        ).rowCount;
+      for (let i = 0; i < 500 && !(await waiting()); i++)
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(await waiting()).toBe(1);
+      expectError(
+        await send(f, f.command, key),
+        409,
+        'IDEMPOTENCY_KEY_IN_PROGRESS',
+      );
+      await holder.query('SELECT pg_advisory_unlock($1)', [lock]);
+      first = await pending;
+    } finally {
+      await holder.query('SELECT pg_advisory_unlock_all()');
+      holder.release();
+      await context.pool.query('DROP TRIGGER creation_hold ON orders');
+      await context.pool.query('DROP FUNCTION creation_hold()');
+    }
+    expect(first.status).toBe(201);
+    const replay = await send(f, f.command, key).expect(201);
+    expect(replay.headers['idempotent-replayed'] as unknown).toBe('true');
+    expect(replay.body as unknown).toEqual(first.body as unknown);
+    expect((await saved(f)).events).toHaveLength(1);
+  }, 30_000);
 
   it('인증과 소유 확인 후 계정이 바뀌면 잠금 단계에서 거부한다', async () => {
     const f = await fixture();

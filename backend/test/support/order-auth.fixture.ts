@@ -19,6 +19,11 @@ import { orderCreatedResponseSchema } from '../../src/orders/order-creation.sche
 import { createLocalTestDatabase } from './local-test-database';
 import { createOrderFixture } from './order-creation.fixture';
 
+/** 가입에 필수인 약관 동의 (docs/api.md 2장) */
+export const AGREEMENTS = { termsOfService: true, privacyPolicy: true };
+/** 가입 필수 항목 이름 · 연락처 (2차 QA 24) */
+export const SIGNUP_PROFILE = { name: '테스트 고객', phone: '010-1234-5678' };
+
 export type OrderTarget = 'REVIEWING' | 'QUEUED';
 export type OrderAuthHarness = Awaited<
   ReturnType<typeof createOrderAuthHarness>
@@ -91,7 +96,7 @@ export async function registerAndLogin(
   await request(harness.app.getHttpServer())
     .post('/api/v1/auth/signup')
     .set(CSRF_HEADER, 'XMLHttpRequest')
-    .send({ email, password })
+    .send({ email, password, ...SIGNUP_PROFILE, agreements: AGREEMENTS })
     .expect(201);
   const [user] = await harness.db
     .update(s.users)
@@ -108,8 +113,12 @@ export async function registerAndLogin(
   const cookies = z
     .object({ 'set-cookie': z.array(z.string()) })
     .parse(response.headers)['set-cookie'];
+  // 고객은 refresh_token, 운영자 · 관리자는 refresh_token_staff (한 브라우저에서 두 로그인을 따로 유지)
+  const audience = role === 'CUSTOMER' ? 'customer' : 'backoffice';
+  const cookieName =
+    audience === 'customer' ? 'refresh_token' : 'refresh_token_staff';
   const refreshCookie = cookies
-    .find((cookie) => cookie.startsWith('refresh_token='))
+    .find((cookie) => cookie.startsWith(`${cookieName}=`))
     ?.split(';')[0];
   if (!refreshCookie) throw new Error('로그인 refresh 쿠키 누락');
   return {
@@ -117,6 +126,8 @@ export async function registerAndLogin(
     password,
     session,
     refreshCookie,
+    /** refresh · logout에 X-Auth-Audience로 실을 로그인 쪽 */
+    audience,
     authorization: `Bearer ${session.accessToken}`,
   };
 }

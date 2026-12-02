@@ -40,6 +40,12 @@ type FakePdfOperation = {
 // pnpm test가 실행하지 않고 TypeScript 타입 검사로 확인한다 (vitest typecheck).
 // 백엔드 명세가 바뀌어 FE가 기대하는 모양과 어긋나면 테스트가 실패한다
 describe('API 타입 도우미', () => {
+  it('GPU claim 원본 단위가 MM 또는 INCH로 생성된다', () => {
+    type Claim = Exclude<ApiResponse<'/internal/gpu/jobs/claim', 'post'>, void>;
+    expectTypeOf<NonNullable<Claim['source']>['unit']>().toEqualTypeOf<
+      'MM' | 'INCH'
+    >();
+  });
   it('경로는 /api/v1을 뺀 명세 경로', () => {
     expectTypeOf<'/me'>().toExtend<ApiPath>();
     expectTypeOf<'/quotes/{quoteNo}'>().toExtend<ApiPath>();
@@ -112,6 +118,7 @@ describe('API 타입 도우미', () => {
     expectTypeOf<ApiRequestBody<'/auth/login', 'post'>>().toEqualTypeOf<{
       email: string;
       password: string;
+      rememberMe?: boolean;
     }>();
     expectTypeOf<ApiRequestBody<'/me', 'get'>>().toBeNever();
     expectTypeOf<ApiRequestBody<'/me', 'delete'>>().toEqualTypeOf<{

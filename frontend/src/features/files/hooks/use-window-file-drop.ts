@@ -43,15 +43,15 @@ export function useWindowFileDrop(
       if (enabled && files.length > 0) drop(files);
     };
 
-    window.addEventListener('dragenter', onEnter);
-    window.addEventListener('dragleave', onLeave);
-    window.addEventListener('dragover', onOver);
-    window.addEventListener('drop', onDrop);
+    globalThis.addEventListener('dragenter', onEnter);
+    globalThis.addEventListener('dragleave', onLeave);
+    globalThis.addEventListener('dragover', onOver);
+    globalThis.addEventListener('drop', onDrop);
     return () => {
-      window.removeEventListener('dragenter', onEnter);
-      window.removeEventListener('dragleave', onLeave);
-      window.removeEventListener('dragover', onOver);
-      window.removeEventListener('drop', onDrop);
+      globalThis.removeEventListener('dragenter', onEnter);
+      globalThis.removeEventListener('dragleave', onLeave);
+      globalThis.removeEventListener('dragover', onOver);
+      globalThis.removeEventListener('drop', onDrop);
     };
   }, [enabled]);
 

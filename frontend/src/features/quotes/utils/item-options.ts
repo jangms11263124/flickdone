@@ -8,6 +8,33 @@ import type {
 /** 고정밀 적층 두께. 그 재질이 지원할 때만 고를 수 있다 (정의서 6.1). 비우면 기본 0.1mm */
 export const HIGH_PRECISION_MM = 0.05;
 
+/** 고르는 칸과 같은 이름 (condition-fields.tsx PrecisionField) */
+export const HIGH_PRECISION_LABEL = '고정밀 출력';
+
+/**
+ * 고객 화면 조건 줄의 적층 두께: 고정밀이면 고를 때 본 '고정밀 출력', 아니면 줄에서 뺀다.
+ * '레이어 0.1 mm' 같은 숫자는 운영자 화면만 쓴다 (docs/ui-rules.md 8장, S15P31D110-389)
+ */
+export function precisionLabel(layerHeightMm: number | null) {
+  return layerHeightMm === HIGH_PRECISION_MM ? HIGH_PRECISION_LABEL : null;
+}
+
+/** 수량 범위 (docs/quote-api-guide.md "수량 1~10,000"). 제작 조건 수량 칸과 AI 대화 수량 칸이 함께 쓴다 */
+export const MIN_QUANTITY = 1;
+export const MAX_QUANTITY = 10_000;
+export const QUANTITY_RANGE_ERROR = `${MIN_QUANTITY} ~ ${MAX_QUANTITY.toLocaleString('ko-KR')}개로 적어주세요`;
+
+/** 칸에 적은 수량. 범위 안의 정수가 아니면 null */
+export function parseQuantity(text: string): number | null {
+  if (text === '') return null;
+  const quantity = Number(text);
+  return Number.isInteger(quantity) &&
+    quantity >= MIN_QUANTITY &&
+    quantity <= MAX_QUANTITY
+    ? quantity
+    : null;
+}
+
 type Options = DraftQuoteItem['options'];
 
 /** 그 재질에서 쓸 수 있는 후처리 · 적층 두께만 남긴다 */

@@ -57,7 +57,14 @@ class ObjectStorage:
         except (BotoCoreError, ClientError, OSError) as exc:
             raise WorkerError("STORAGE_UNAVAILABLE") from exc
 
-    def upload(self, key: str, path: Path, checkpoint):
+    def upload(
+        self,
+        key: str,
+        path: Path,
+        checkpoint,
+        *,
+        content_type="application/octet-stream",
+    ):
         checkpoint()
         size = path.stat().st_size
         if not 0 < size <= MAX_FILE_BYTES:
@@ -69,7 +76,7 @@ class ObjectStorage:
                     Key=key,
                     Body=source,
                     ContentLength=size,
-                    ContentType="application/octet-stream",
+                    ContentType=content_type,
                 )
             checkpoint()
         except (BotoCoreError, ClientError, OSError) as exc:

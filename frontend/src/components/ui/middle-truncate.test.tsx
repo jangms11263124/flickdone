@@ -3,6 +3,16 @@ import { describe, expect, it } from 'vitest';
 import { MiddleTruncate } from './middle-truncate';
 
 describe('MiddleTruncate', () => {
+  it('모델명은 뒤를 생략하고 전체 이름을 title로 남길 수 있다', () => {
+    const name = '네모 블럭ㅇㅇㅇㅇㅇㅇㅇㅇㅇㅇㅇㅇㅇ';
+    const html = renderToStaticMarkup(
+      <MiddleTruncate text={name} ellipsis="end" />,
+    );
+    expect(html).toContain(`title="${name}"`);
+    expect(html).toContain('truncate');
+    expect(html).not.toContain('shrink-0');
+    expect(html).not.toContain('sr-only');
+  });
   it('10글자 이하는 나누지 않고 그대로 한 번만 쓴다', () => {
     const html = renderToStaticMarkup(<MiddleTruncate text="a.stl" />);
 

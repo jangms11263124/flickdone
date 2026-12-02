@@ -1,10 +1,15 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from threading import Event
+import time
 import unittest
+from unittest.mock import Mock
 
 import psycopg
 
 from analysis_worker.models import AnalysisRequest, LeaseLost, WorkerError
+from analysis_worker.capacity import AnalysisCapacity, PARALLEL_RSS_BYTES
+from analysis_worker.process import MESH_ANALYZER, MESH_MAX_RSS_BYTES
 from analysis_worker.results import row_measurements, validate_measurements
 from analysis_worker.service import AnalysisWorker
 from tests.database import TestDatabase
@@ -55,6 +60,161 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual(sum(row is not None for row in rows), 1)
         self.assertEqual(self.database.row(self.request.job_id)["attempts"], 1)
 
+    def test_admission_is_read_only_and_first_attempt_guard_rejects_retry(self):
+        self.assertEqual(self.repository.admission(self.request)["attempts"], 0)
+        self.assertEqual(self.database.row(self.request.job_id)["attempts"], 0)
+        self.assertIsNone(self.repository.admission(replace(self.request, unit="INCH")))
+        first = self.repository.claim(self.request, first_attempt_only=True)
+        self.repository.fail(first, "ANALYZER_MEMORY_LIMIT")
+        self.sql(
+            "UPDATE analysis_jobs SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=%s",
+            (self.request.job_id,),
+        )
+        self.assertEqual(self.repository.admission(self.request)["attempts"], 1)
+        self.assertIsNone(self.repository.claim(self.request, first_attempt_only=True))
+        second = self.claim()
+        self.assertEqual(second.attempt, 2)
+        self.assertGreater(second.remaining, 890)
+
+    def test_capacity_wait_precedes_db_claim_and_attempt_deadline(self):
+        waiting = Event()
+        queue = FakeQueue()
+        queue.renew = Mock(side_effect=lambda _: waiting.set())
+        execute = Mock(return_value=measurement())
+        capacity = AnalysisCapacity(execute)
+        worker = AnalysisWorker(
+            self.repository,
+            queue,
+            FakeStorage(),
+            MESH_ANALYZER,
+            ANALYZER_VERSION,
+            execute=capacity,
+            capacity=capacity,
+        )
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with capacity.slot(True, Mock()):
+                future = pool.submit(worker.handle, message(self.value))
+                self.assertTrue(waiting.wait(timeout=3))
+                row = self.database.row(self.request.job_id)
+                self.assertEqual(row["attempts"], 0)
+                self.assertIsNone(row["attempt_deadline_at"])
+                released = time.monotonic()
+            self.assertEqual(future.result(timeout=5), "SUCCEEDED")
+        claimed = execute.call_args.args[2]
+        self.assertGreater(claimed.deadline, released + 890)
+        self.assertEqual(capacity.active, 0)
+
+    def test_memory_retry_starts_new_attempt_alone_with_full_budget(self):
+        execute = Mock(
+            side_effect=[WorkerError("ANALYZER_MEMORY_LIMIT"), measurement()]
+        )
+        capacity = AnalysisCapacity(execute)
+        worker = AnalysisWorker(
+            self.repository,
+            FakeQueue(),
+            FakeStorage(),
+            MESH_ANALYZER,
+            ANALYZER_VERSION,
+            execute=capacity,
+            capacity=capacity,
+        )
+        self.assertEqual(worker.handle(message(self.value)), "QUEUED")
+        self.assertEqual(self.database.count(), 0)
+        self.assertEqual(execute.call_count, 1)
+        self.sql(
+            "UPDATE analysis_jobs SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=%s",
+            (self.request.job_id,),
+        )
+        self.assertEqual(worker.handle(message(self.value)), "SUCCEEDED")
+        calls = execute.call_args_list
+        self.assertEqual([call.args[2].attempt for call in calls], [1, 2])
+        self.assertEqual(
+            [call.kwargs["memory_limit_bytes"] for call in calls],
+            [PARALLEL_RSS_BYTES, MESH_MAX_RSS_BYTES],
+        )
+        self.assertTrue(all(call.args[2].remaining > 890 for call in calls))
+
+    def single_attempt_worker(self, execute):
+        # BE는 새 분석 작업을 최대 1번만 시도하게 만든다(analysis-request.ts ANALYSIS_MAX_ATTEMPTS)
+        self.sql(
+            "UPDATE analysis_jobs SET max_attempts=1 WHERE id=%s",
+            (self.request.job_id,),
+        )
+        capacity = AnalysisCapacity(execute)
+        return AnalysisWorker(
+            self.repository,
+            FakeQueue(),
+            FakeStorage(),
+            MESH_ANALYZER,
+            ANALYZER_VERSION,
+            execute=capacity,
+            capacity=capacity,
+        )
+
+    def test_single_attempt_fails_at_once_without_retry(self):
+        execute = Mock(side_effect=WorkerError("ANALYZER_EXECUTION_FAILED"))
+        worker = self.single_attempt_worker(execute)
+        self.assertEqual(worker.handle(message(self.value)), "FAILED")
+        row = self.database.row(self.request.job_id)
+        self.assertEqual(
+            (row["attempts"], row["max_attempts"], row["failure_reason"]),
+            (1, 1, "WORKER_ERROR"),
+        )
+        self.assertIsNone(row["next_attempt_at"])
+        self.assertIsNotNone(row["finished_at"])
+
+    def test_single_attempt_keeps_one_alone_rerun_after_parallel_memory_limit(self):
+        # 작은 파일의 동시 실행(2GiB) 메모리 초과만 단독(5GiB)으로 한 번 더 돌린다
+        execute = Mock(
+            side_effect=[
+                WorkerError("ANALYZER_MEMORY_LIMIT"),
+                WorkerError("ANALYZER_MEMORY_LIMIT"),
+            ]
+        )
+        worker = self.single_attempt_worker(execute)
+        self.assertEqual(worker.handle(message(self.value)), "QUEUED")
+        row = self.database.row(self.request.job_id)
+        self.assertEqual((row["attempts"], row["max_attempts"]), (1, 2))
+        self.assertIsNone(row["failure_reason"])
+        self.sql(
+            "UPDATE analysis_jobs SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=%s",
+            (self.request.job_id,),
+        )
+        # 단독 실행에서도 넘으면 더 늘리지 않고 끝낸다
+        self.assertEqual(worker.handle(message(self.value)), "FAILED")
+        row = self.database.row(self.request.job_id)
+        self.assertEqual(
+            (row["attempts"], row["max_attempts"], row["failure_reason"]),
+            (2, 2, "WORKER_ERROR"),
+        )
+        self.assertEqual(
+            [call.kwargs["memory_limit_bytes"] for call in execute.call_args_list],
+            [PARALLEL_RSS_BYTES, MESH_MAX_RSS_BYTES],
+        )
+
+    def test_single_attempt_retries_a_transient_error_once(self):
+        # 저장소 연결 같은 일시 오류는 첫 시도에서만 한 번 더 돌린다. 장애가 이어지면 두 번째에서 끝낸다 (MR !442 리뷰)
+        execute = Mock(
+            side_effect=[
+                WorkerError("STORAGE_UNAVAILABLE"),
+                WorkerError("STORAGE_UNAVAILABLE"),
+            ]
+        )
+        worker = self.single_attempt_worker(execute)
+        self.assertEqual(worker.handle(message(self.value)), "QUEUED")
+        row = self.database.row(self.request.job_id)
+        self.assertEqual((row["attempts"], row["max_attempts"]), (1, 2))
+        self.sql(
+            "UPDATE analysis_jobs SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=%s",
+            (self.request.job_id,),
+        )
+        self.assertEqual(worker.handle(message(self.value)), "FAILED")
+        row = self.database.row(self.request.job_id)
+        self.assertEqual(
+            (row["attempts"], row["max_attempts"], row["failure_reason"]),
+            (2, 2, "WORKER_ERROR"),
+        )
+
     def test_untrusted_payload_cannot_claim(self):
         self.assertIsNone(
             self.repository.claim(replace(self.request, storage_key="files/other.stl"))
@@ -90,6 +250,7 @@ class RepositoryTests(unittest.TestCase):
     def test_retry_backoff_and_total_three_attempts(self):
         for number in (1, 2, 3):
             claim = self.claim()
+            self.assertEqual(claim.attempt, number)  # 로그의 attempt=
             status = self.repository.fail(claim, "ANALYZER_EXECUTION_FAILED")
             row = self.database.row(self.request.job_id)
             self.assertEqual(row["attempts"], number)
@@ -150,6 +311,11 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual(self.database.row(self.request.job_id)["status"], "SUCCEEDED")
 
     def test_v2_wall_local_is_stored_and_reusable(self):
+        numeric_range = measurement_v2("FAILED")
+        numeric_range["wallThicknessP01Mm"] = None
+        numeric_range["measurementStatus"]["wallLocalMinMm"]["reasonCode"] = (
+            "NUMERIC_RANGE_UNSUPPORTED"
+        )
         excluded = measurement_v2()
         excluded["measurementStatus"]["wallLocalMinMm"]["excludedObservation"] = {
             "minimumMm": 0.2,
@@ -160,6 +326,7 @@ class RepositoryTests(unittest.TestCase):
             ("probed-key", measurement_v2()),
             ("not-run-key", measurement_v2("NOT_RUN")),
             ("excluded-key", excluded),
+            ("numeric-range-key", numeric_range),
         ):
             with self.subTest(key=key):
                 claim = self.repository.claim(
@@ -172,6 +339,10 @@ class RepositoryTests(unittest.TestCase):
                 )
                 self.assertEqual(row["measurement_status"], value["measurementStatus"])
                 validate_measurements(row_measurements(row))
+                self.assertEqual(
+                    row_measurements(row)["wallThicknessP01Mm"],
+                    value["wallThicknessP01Mm"],
+                )
                 self.assertEqual(
                     self.database.row(claim.request.job_id)["status"], "SUCCEEDED"
                 )

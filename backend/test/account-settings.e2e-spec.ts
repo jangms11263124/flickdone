@@ -69,6 +69,9 @@ describeIfDb('비밀번호 재설정·내 정보 수정 (e2e)', () => {
     new URL(/https?:\/\/\S+/.exec(mail?.text ?? '')![0]).searchParams.get(
       'token',
     )!;
+  /** 메일 링크가 가리키는 프론트 화면 주소 */
+  const linkPathOf = (mail: Mail | undefined) =>
+    new URL(/https?:\/\/\S+/.exec(mail?.text ?? '')![0]).pathname;
   const resetTokens = (userId: string) =>
     harness.db
       .select()
@@ -130,10 +133,22 @@ describeIfDb('비밀번호 재설정·내 정보 수정 (e2e)', () => {
       expect(res.body).toEqual({});
       expect(mails).toHaveLength(1);
       expect(mails[0]?.text).toContain('/password-reset?token=');
+      // 고객 계정은 고객 재설정 화면으로 간다
+      expect(linkPathOf(mails[0])).toBe('/password-reset');
       const [row] = await resetTokens(account.user.id);
       expect(row?.tokenHash).toBe(sha256Hex(tokenOf(mails[0]))); // DB에는 해시만
       const ttl = row!.expiresAt.getTime() - row!.createdAt.getTime();
       expect(Math.round(ttl / 60_000)).toBe(60);
+    });
+
+    it('운영자·관리자 계정의 재설정 링크는 관리자 쪽 재설정 화면으로 간다', async () => {
+      for (const role of ['OPERATOR', 'ADMIN'] as const) {
+        const account = await registerAndLogin(harness, role);
+        await reset({ email: account.user.email }).expect(202);
+        const mail = mails.at(-1);
+        expect(mail?.to).toBe(account.user.email);
+        expect(linkPathOf(mail)).toBe('/backoffice/password-reset');
+      }
     });
 
     it('없는 이메일, INVITED·DISABLED·탈퇴 계정도 같은 202이고 메일·토큰은 없다', async () => {
@@ -411,11 +426,24 @@ describeIfDb('비밀번호 재설정·내 정보 수정 (e2e)', () => {
       expect(me.body).toEqual(res.body);
     });
 
-    it('보낸 항목만 바꾸고, null이면 비운다', async () => {
+    it('보낸 항목만 바꾸고, 이름 · 연락처는 비울 수 없다 (2차 QA 24)', async () => {
       const account = await registerAndLogin(harness);
-      await patchMe(account, { name: '이름', phone: '010' }).expect(200);
-      const res = await patchMe(account, { phone: null }).expect(200);
-      expect(res.body).toMatchObject({ name: '이름', phone: null });
+      await patchMe(account, { name: '이름', phone: '02-123-4567' }).expect(
+        200,
+      );
+      const res = await patchMe(account, { phone: '010-9876-5432' }).expect(
+        200,
+      );
+      expect(res.body).toMatchObject({ name: '이름', phone: '010-9876-5432' });
+      for (const body of [{ name: null }, { phone: null }, { phone: ' ' }]) {
+        expect(code(await patchMe(account, body).expect(400))).toBe(
+          'VALIDATION_FAILED',
+        );
+      }
+      expect(await userRow(account.user.id)).toMatchObject({
+        name: '이름',
+        phone: '010-9876-5432',
+      });
     });
 
     it('운영자·관리자도 바꿀 수 있다', async () => {
@@ -435,6 +463,9 @@ describeIfDb('비밀번호 재설정·내 정보 수정 (e2e)', () => {
         { name: '   ' },
         { name: 'a'.repeat(101) },
         { phone: '1'.repeat(31) },
+        // 주문 받는 분 연락처와 같은 형식만 받는다 (2차 QA 24)
+        { phone: '010' },
+        { phone: '01-123-4567' },
       ]) {
         expect(code(await patchMe(account, body).expect(400))).toBe(
           'VALIDATION_FAILED',

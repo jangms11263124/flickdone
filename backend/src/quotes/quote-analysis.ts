@@ -4,6 +4,8 @@ import type {
   quoteItems,
   uploadedFiles,
 } from '../db/schema';
+import { ApiError } from '../common/api-error';
+import { isComplexFailure } from '../dfm/complex-model';
 import { evaluateMeshAnalysis } from '../dfm/mesh-analysis-adapter';
 import type { DfmEvaluationOptions } from '../dfm/measurement-status.schema';
 import {
@@ -16,6 +18,7 @@ import { ANALYZER_VERSION } from '../files/analysis-request';
 import type { PolicySnapshot } from '../policy/policy.schema';
 
 export type QuoteItem = typeof quoteItems.$inferSelect;
+type AnalysisItem = Pick<QuoteItem, 'id' | 'itemNo' | 'materialCode'>;
 export type ModelFile = typeof uploadedFiles.$inferSelect;
 export type AnalysisRow = typeof meshAnalyses.$inferSelect;
 export type AnalysisCandidate = {
@@ -59,7 +62,7 @@ function safeMeasurements(a: AnalysisRow): AnalysisRow {
  */
 export function selectQuoteAnalysis(
   policy: PolicySnapshot,
-  item: QuoteItem,
+  item: AnalysisItem,
   file: ModelFile,
   candidates: readonly AnalysisCandidate[],
   options?: DfmEvaluationOptions,
@@ -102,4 +105,44 @@ export function selectQuoteAnalysis(
     dfm: fallback?.dfm ?? evaluateMeshAnalysis(policy, context, null, options),
     complete: false,
   };
+}
+
+/**
+ * 견적 계산과 운영자 조정 화면이 같은 분석 결과와 진행 상태를 사용한다.
+ * options는 DFM 검증 스위치(dfmEvaluationOptions)를 넘긴다
+ */
+export function resolveQuoteAnalysis(
+  policy: PolicySnapshot,
+  item: AnalysisItem,
+  file: ModelFile,
+  current: AnalysisCandidate['job'] | null | undefined,
+  candidates: readonly AnalysisCandidate[],
+  options?: DfmEvaluationOptions,
+) {
+  const material = policy.materials.find(
+    (m) => m.active && m.code === item.materialCode,
+  );
+  // 재질 미확정이면 완료 여부만 확인하고 해당 재질의 DFM 판정은 공개하지 않는다.
+  const supported =
+    material?.code ?? policy.materials.find((m) => m.active)?.code;
+  if (!supported)
+    throw new ApiError(503, 'POLICY_UNAVAILABLE', '활성 재질이 없습니다');
+  const selected = selectQuoteAnalysis(
+    policy,
+    { ...item, materialCode: supported },
+    file,
+    candidates,
+    options,
+  );
+  const job = current ?? candidates.find((c) => c.job.fileId === file.id)?.job;
+  const pending =
+    !selected.complete &&
+    (!job || job.status === 'QUEUED' || job.status === 'RUNNING');
+  // 측정을 끝까지 못 한 복잡한 모델: 상한으로 빠진 측정이 있거나, 분석 작업이 시간 · 메모리 상한으로 끝났다.
+  // 재질 미확정이라 DFM을 숨겨도 사유는 남긴다 (COMPLEX_MODEL, docs/ai/complex-model-review.md)
+  const complexModel =
+    !pending &&
+    (selected.dfm.reviewReasons.includes('COMPLEX_MODEL') ||
+      (!selected.complete && isComplexFailure(job)));
+  return { selected, material, job, pending, complexModel };
 }

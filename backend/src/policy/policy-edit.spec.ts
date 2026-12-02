@@ -1,15 +1,19 @@
 import { samplePolicyFile } from '../../test/support/policy-file.sample';
 import { ApiError } from '../common/api-error';
 import { toSnapshot } from '../db/seed/import-policy';
+import { policyFileSchema } from '../db/seed/policy-file';
 import {
   applyChanges,
   selectableLayerHeights,
   validatePolicy,
 } from './policy-edit';
 import {
+  machinePatchSchema,
+  POLICY_LIMITS,
   policyPatchSchema,
   policySnapshotSchema,
   settingSchemas,
+  settingWriteSchemas,
   type Material,
   type PolicyChanges,
 } from './policy.schema';
@@ -138,6 +142,17 @@ describe('정책 수정 적용·저장 시 검증 (docs/erd.md 8.2)', () => {
     );
   });
 
+  it('RAG 기본 계수가 clamp 범위 밖이면 400, 경계값은 통과 (Jira 340)', () => {
+    const rag = (v: number) => ({
+      settings: { RAG: { ...base.settings.RAG, default_when_no_match: v } },
+    });
+    const { clamp_min, clamp_max } = base.settings.RAG;
+    for (const v of [clamp_min - 0.01, clamp_max + 0.01])
+      expectInvalid(() => save(rag(v)), 'settings.RAG.default_when_no_match');
+    for (const v of [clamp_min, clamp_max])
+      expect(() => save(rag(v))).not.toThrow();
+  });
+
   it('기본 장비가 없거나 비활성이면 400, 기본 두께가 장비 두께 목록에 없으면 400', () => {
     expectInvalid(
       () =>
@@ -157,6 +172,39 @@ describe('정책 수정 적용·저장 시 검증 (docs/erd.md 8.2)', () => {
         }),
       'machineProfiles.SLA_F4.defaultLayerHeightMm',
     );
+  });
+
+  it('활성 재질의 두께가 기본 장비 두께와 하나도 안 겹치면 400 (견적이 전부 실패하므로), 비활성 재질은 허용', () => {
+    const none = { '0.30': 4 }; // 기본 장비 layerHeightsMm에 없는 값만
+    expectInvalid(
+      () =>
+        save({
+          update: { materials: [{ code: 'STD_GREY', secPerLayer: none }] },
+        }),
+      'materials.STD_GREY.secPerLayer',
+    );
+    expect(() =>
+      save({
+        add: { materials: [material({ secPerLayer: none, active: false })] },
+      }),
+    ).not.toThrow();
+  });
+
+  it('옛 스냅샷의 되물음 0회도 읽히고, 다른 항목 저장을 막지 않는다 (Jira 241)', () => {
+    const old = policySnapshotSchema.parse({
+      ...base,
+      settings: {
+        ...base.settings,
+        REVIEW: { ...base.settings.REVIEW, ai_clarification_max_rounds: 0 },
+      },
+    });
+    expect(() =>
+      validatePolicy(
+        applyChanges(old, {
+          update: { materials: [{ code: 'STD_GREY', pricePerCm3Krw: 400 }] },
+        }),
+      ),
+    ).not.toThrow();
   });
 });
 
@@ -196,6 +244,111 @@ describe('요청 형식 검증 (zod)', () => {
       '0.10': 4,
       '0.05': 3.5,
     });
+  });
+
+  it('되물음 최대 횟수는 저장 요청·시드 파일에서 AI 해석이 읽는 1~10만 받는다 (Jira 241)', () => {
+    const review = (rounds: number, extra = {}) => ({
+      ...base.settings.REVIEW,
+      ai_clarification_max_rounds: rounds,
+      ...extra,
+    });
+    const seed = (rounds: number) =>
+      policyFileSchema.safeParse({
+        ...samplePolicyFile,
+        review_rules: {
+          ...samplePolicyFile.review_rules,
+          ai_clarification_max_rounds: rounds,
+        },
+      }).success;
+    for (const rounds of [0, 11]) {
+      expect(settingWriteSchemas.REVIEW.safeParse(review(rounds)).success).toBe(
+        false,
+      );
+      expect(
+        policyPatchSchema.safeParse({
+          baseVersion: 'v',
+          settings: { REVIEW: review(rounds) },
+        }).success,
+      ).toBe(false);
+      expect(seed(rounds)).toBe(false);
+    }
+    for (const rounds of [1, 10]) {
+      expect(settingWriteSchemas.REVIEW.safeParse(review(rounds)).success).toBe(
+        true,
+      );
+      expect(seed(rounds)).toBe(true);
+    }
+    // 좁힌 형식도 모르는 필드는 그대로 거부
+    expect(
+      settingWriteSchemas.REVIEW.safeParse(review(2, { nope: 1 })).success,
+    ).toBe(false);
+  });
+
+  it('금액·장비 값은 저장할 때만 운영 상한(POLICY_LIMITS)을 넘으면 거부하고, 옛 스냅샷은 그대로 읽는다', () => {
+    const ok = (patch: object) => policyPatchSchema.safeParse(patch).success;
+    const L = POLICY_LIMITS;
+    const materialAt = (krw: number) =>
+      body([{ code: 'STD_GREY', pricePerCm3Krw: krw }]);
+    expect(ok(materialAt(L.materialPricePerCm3Krw))).toBe(true);
+    expect(ok(materialAt(L.materialPricePerCm3Krw + 1))).toBe(false);
+    const finishAt = (over: object) => ({
+      baseVersion: 'v',
+      finishes: [{ code: 'BASIC', ...over }],
+    });
+    expect(
+      ok(finishAt({ baseKrw: L.finishBaseKrw, krwPerCm2: L.finishKrwPerCm2 })),
+    ).toBe(true);
+    expect(ok(finishAt({ baseKrw: L.finishBaseKrw + 1 }))).toBe(false);
+    expect(ok(finishAt({ krwPerCm2: L.finishKrwPerCm2 + 1 }))).toBe(false);
+    const machineAt = (over: object) => ({
+      baseVersion: 'v',
+      machineProfiles: [{ code: 'SLA_F4', ...over }],
+    });
+    expect(
+      ok(
+        machineAt({
+          buildXMm: L.machineBuildMm,
+          setupSeconds: L.machineSetupSeconds,
+          hourlyRateKrw: L.machineHourlyRateKrw,
+        }),
+      ),
+    ).toBe(true);
+    for (const over of [
+      { buildZMm: L.machineBuildMm + 1 },
+      { setupSeconds: L.machineSetupSeconds + 1 },
+      { hourlyRateKrw: L.machineHourlyRateKrw + 1 },
+    ]) {
+      expect(ok(machineAt(over))).toBe(false);
+      expect(
+        machinePatchSchema.safeParse({ baseVersion: 'v', ...over }).success,
+      ).toBe(false);
+    }
+    const pricing = (over: object) =>
+      settingWriteSchemas.PRICING.safeParse({
+        ...base.settings.PRICING,
+        ...over,
+      }).success;
+    expect(
+      pricing({
+        minimum_order_krw: L.minimumOrderKrw,
+        rounding_unit_krw: L.roundingUnitKrw,
+      }),
+    ).toBe(true);
+    expect(pricing({ minimum_order_krw: L.minimumOrderKrw + 1 })).toBe(false);
+    expect(pricing({ rounding_unit_krw: L.roundingUnitKrw + 1 })).toBe(false);
+    const review = (krw: number) =>
+      settingWriteSchemas.REVIEW.safeParse({
+        ...base.settings.REVIEW,
+        quote_total_krw_gte: krw,
+      }).success;
+    expect(review(L.reviewQuoteTotalKrw)).toBe(true);
+    expect(review(L.reviewQuoteTotalKrw + 1)).toBe(false);
+
+    // 상한보다 큰 값이 저장된 옛 스냅샷도 읽기 형식은 그대로 통과한다 (견적·주문 조회가 깨지지 않게)
+    const old = structuredClone(base);
+    old.materials[0]!.pricePerCm3Krw = 2_147_483_647;
+    old.settings.REVIEW.quote_total_krw_gte = 2_147_483_647;
+    expect(policySnapshotSchema.safeParse(old).success).toBe(true);
   });
 
   it('설정 값은 키별 형식으로 검사한다 (RAG clamp_min ≤ clamp_max)', () => {

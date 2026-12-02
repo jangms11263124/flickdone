@@ -1,19 +1,37 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
+import { RenameFileButton } from '@/features/files/components/rename-file';
+import { modelDisplayName } from '@/features/files/utils/model-file';
 import { cn } from '@/lib/utils';
+import { revealChip, useChipStrip } from '@/shared/hooks/use-chip-strip';
 import type { DraftQuoteItem } from '../api/quotes-api';
 import { READINESS_LABEL, type ItemReadiness } from '../utils/item-readiness';
+
+/** 칩 줄 왼쪽에 남길 여백 (휴대폰 pl-4) */
+const GUTTER_PX = 16;
+
+/** 파일 칩 테두리 칸. 보이는 높이 36px(누르는 영역은 칩 버튼이 44px로 넓힌다) */
+const chipClassName =
+  'flex min-h-9 max-w-80 shrink-0 items-center rounded-button border border-input text-label transition-colors hover:bg-secondary';
+/** 칩 안 고르는 버튼. 보이는 높이는 36px, ::after로 위아래 4px씩 넓혀 44px를 지킨다(테두리 안쪽 기준이라 5px) */
+const chipButtonClassName =
+  'relative inline-flex min-h-9 min-w-0 items-center gap-2 rounded-button py-1 pl-3.5 after:absolute after:inset-x-0 after:-inset-y-1.25';
 
 type FileTabsProps = {
   items: { item: DraftQuoteItem; readiness: ItemReadiness }[];
   selectedNo: number | undefined;
   onSelect: (itemNo: number) => void;
-  onAdd: () => void;
-  /** 더 넣을 수 없을 때 (품목 상한 · 견적 받는 중) */
-  addDisabled?: boolean;
+  /** 고른 탭의 ✕를 누름. 없으면 ✕를 두지 않는다 */
+  onRemove?: (item: DraftQuoteItem) => void;
+  /** 고른 탭의 파일 이름을 서버에서 바꾼 뒤 부른다. 있으면 고른 탭의 ✕ 앞에 연필을 둔다 (4차 QA 8번) */
+  onRenamed?: (item: DraftQuoteItem, name: string) => void;
+  /** ✕를 누를 수 없을 때 (견적 받는 중 · 삭제하는 중) */
+  removeDisabled?: boolean;
   /** 이대로 받으면 운영자 확인으로 가는 품목 (가격 미리보기 reviewItemNos) */
   reviewItemNos?: ReadonlySet<number>;
 };
@@ -21,53 +39,114 @@ type FileTabsProps = {
 /**
  * 올린 파일 탭. 준비되지 않은 탭에 할 일(재질 필요 · 분석 중 등)을 보인다(docs/screens.md 5장 6번).
  * 검토 대상 품목은 06 검토 중 화면처럼 연한 경고색 바탕에 '검토 대상'을 쓴다.
- * 파일 빼기는 품목 빼기 API가 생기면 선택한 탭 안에 ✕로 붙인다(5장 8번, 4장)
+ * 고른 탭 안 오른쪽 끝에 삭제 ✕를 둔다(구분선 없이 탭 하나, 5장 8번 · docs/ui-rules.md 4.1).
+ * 탭 버튼 안에 버튼을 넣을 수 없어 탭 테두리는 목록 칸(li)이 그리고, 그 안에 탭 버튼과 ✕를 나란히 둔다.
+ * 모든 폭에서 한 줄로 두고 옆으로 밀어 본다. 앞뒤로 더 있는 쪽 끝을 흐리고, 마우스 휠도 옆으로 민다(견적 시작 화면과 같음)
+ * (줄을 바꾸면 파일이 많을 때 3D 미리보기가 줄고 줄마다 칩이 들쭉날쭉했다, S15P31D110-345).
+ * 다른 곳('다음 모델' · 대화의 파일 이름)에서 고르면 고른 칩이 보이게 줄만 옆으로 민다.
+ * 말로 만드는 모델은 확정하기 전까지 모델 준비 칩 줄(UploadChips)에만 있어 여기에는 두지 않는다 (2차 QA 30 · 34번).
+ * 제작 조건에서는 모델 준비로 돌아가지 않아 '파일 추가'를 두지 않는다 (2026-11-14 2차 QA 10 · 29번)
  */
 export function FileTabs({
   items,
   selectedNo,
   onSelect,
-  onAdd,
-  addDisabled = false,
+  onRemove,
+  onRenamed,
+  removeDisabled = false,
   reviewItemNos,
 }: Readonly<FileTabsProps>) {
+  const listRef = useRef<HTMLUListElement>(null);
+  // 앞뒤로 더 있는 쪽 끝만 흐리고, 세로 휠을 옆으로 밀기로 바꾼다 (견적 시작 화면 칩 줄과 같은 훅).
+  // 칩 수가 바뀌면 다시 잰다
+  const maskImage = useChipStrip(listRef, items.length);
+  // 다른 곳('다음 모델' · 대화의 파일 이름)에서 고르면 고른 칩이 보이게 줄만 옆으로 민다
+  useEffect(() => {
+    const list = listRef.current;
+    const chip = list?.querySelector('[aria-current]');
+    if (list && chip) revealChip(list, chip, { gutter: GUTTER_PX });
+  }, [selectedNo]);
+
   return (
-    <ul aria-label="올린 파일" className="flex flex-wrap items-center gap-1.5">
-      {items.map(({ item, readiness }) => {
-        const selected = item.itemNo === selectedNo;
-        const target = reviewItemNos?.has(item.itemNo) ?? false;
-        const label = target
-          ? ({ text: '검토 대상', tone: 'warning' } as const)
-          : READINESS_LABEL[readiness];
-        return (
-          <li key={item.itemNo}>
-            <button
-              type="button"
-              aria-current={selected || undefined}
-              onClick={() => onSelect(item.itemNo)}
+    <div className="flex min-w-0 flex-1 items-center gap-3 max-md:gap-1.5 max-md:pr-4">
+      <ul
+        ref={listRef}
+        aria-label="올린 파일"
+        // 포커스 선(2px + 2px 띄움)이 잘리지 않게 위아래 · 양끝 여백을 둔다. 스크롤 막대는 숨긴다
+        className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-1 py-1.5 [scrollbar-width:none] max-md:pl-4"
+        style={{ maskImage }}
+      >
+        {items.map(({ item, readiness }) => {
+          const displayName = modelDisplayName(item.file.name);
+          const selected = item.itemNo === selectedNo;
+          const target = reviewItemNos?.has(item.itemNo) ?? false;
+          const label = target
+            ? ({ text: '검토 대상', tone: 'warning' } as const)
+            : READINESS_LABEL[readiness];
+          const removable = selected && onRemove !== undefined;
+          const renamable = selected && onRenamed !== undefined;
+          let tabPadding = 'pr-3.5';
+          if (removable || renamable) tabPadding = 'pr-1';
+          else if (label) tabPadding = 'pr-2';
+          return (
+            <li
+              key={item.itemNo}
               className={cn(
-                'inline-flex min-h-11 max-w-64 items-center gap-2 rounded-button border border-input py-1 pl-3.5 text-label transition-colors',
-                'hover:bg-secondary',
-                label ? 'pr-2' : 'pr-3.5',
+                // 배지('교체 필요' 등)와 ✕가 붙어도 짧은 파일 이름은 잘리지 않을 폭
+                chipClassName,
                 selected && 'border-primary bg-info-bg font-semibold',
                 target && 'bg-warning-bg hover:bg-warning-bg',
+                selected && !target && 'hover:bg-info-bg',
               )}
             >
-              <MiddleTruncate text={item.file.name} className="font-mono" />
-              {label && (
-                <Badge tone={label.tone} icon={null}>
-                  {label.text}
-                </Badge>
+              <button
+                type="button"
+                aria-current={selected || undefined}
+                aria-label={
+                  label
+                    ? `${item.file.name} ${label.text}`
+                    : `${item.file.name}`
+                }
+                data-item-no={item.itemNo}
+                onClick={() => onSelect(item.itemNo)}
+                className={cn(chipButtonClassName, tabPadding)}
+              >
+                <MiddleTruncate
+                  text={displayName}
+                  className="font-filename"
+                  ellipsis="end"
+                />
+                {label && (
+                  <Badge tone={label.tone} icon={null}>
+                    {label.text}
+                  </Badge>
+                )}
+              </button>
+              {renamable && (
+                <RenameFileButton
+                  name={item.file.name}
+                  fileId={item.file.fileId}
+                  disabled={removeDisabled}
+                  onRenamed={(name) => onRenamed(item, name)}
+                  className={cn('size-7', !removable && 'mr-0.5')}
+                />
               )}
-            </button>
-          </li>
-        );
-      })}
-      <li>
-        <Button onClick={onAdd} disabled={addDisabled} className="min-h-11">
-          파일 추가
-        </Button>
-      </li>
-    </ul>
+              {removable && (
+                <Button
+                  variant="quiet"
+                  size="icon-sm"
+                  aria-label={`${item.file.name} 삭제`}
+                  disabled={removeDisabled}
+                  onClick={() => onRemove(item)}
+                  className="mr-0.5 size-7 text-foreground"
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

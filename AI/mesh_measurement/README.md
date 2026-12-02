@@ -1,10 +1,12 @@
 # 104번: STL·OBJ 기본 기하 측정
 
-112번에서 실제 측정 모듈을 묶은 `integrated_analysis.analyze_file`과 워커 플러그인 `analysis_worker.mesh_analyzer:analyze`를 추가했다. 선택 원본/수리본을 공유하고 출력용 mm 파일과 표시용 미리보기를 분리한다. BE219·220을 반영하고 BE 요청·Python 분석기·워커 설정 예시 버전을 `0.2.1`로 맞췄다(218: 국소 두께 기본 보호 기한 변경). 실제 저장소/Pub/Sub·전체 견적 연결 시험과 운영 배포는 남아 있다. 설치·새 검증·공식 100개 결과의 제한은 [112 통합 안내](../../docs/ai/112-worker-integration.md)를 따른다. 아래 과거 108 안내의 미구현 상태는 당시 기록이며 현재 전체 운영 배포가 완료됐다는 뜻은 아니다.
+440에서 검증된 속 빈 단일 몸체의 부피·벽 측정을 추가했다. [허용 조건·100종 검증·배포 주의](../../docs/ai/440-sealed-cavity-measurement.md)를 따른다. 여러 부품이 떨어진 메시와 미확인 껍데기는 계속 미측정이다.
 
-108번은 사용자 승인에 따라 `wall-0.3.0`의 팀 잠정안(법선 내적 ≤ −0.5)을 AI 시제품에 반영했다. P01·원래 관측·인정/제외 관측을 보존하며, 제외 때문에 판정이 좋아지면 검토하는 BE 참조 계산을 추가했다. [BE 연동 합의 요청](../../docs/ai/108-provisional-BE-agreement.md)과 [현재 검증](../../docs/ai/108-provisional-wall-validation.json)을 따른다. 실제 BE·DB·112 연동은 미구현이다.
+112번에서 실제 측정 모듈을 묶은 `integrated_analysis.analyze_file`과 워커 플러그인 `analysis_worker.mesh_analyzer:analyze`를 추가했다. 선택 원본/수리본을 공유하고 출력용 mm 파일과 표시용 미리보기를 분리한다. 261·265·440·441·442·휘어진 핀·복잡한 모델·국소 벽 해상도 후속을 포함한 현재 BE 요청·Python 통합 분석기·워커 설정 예시는 **`0.2.8`**다. 국소 벽·미세 피처는 공통 면 상한 2,097,150면을 사용하며, 내부 벽 버전은 `wall-0.5.4`이다. 설치·배포·기한은 [현행 운영 안내](../../docs/ai/273-runtime-guide.md), 과거 시험은 [112](../../docs/ai/112-worker-integration.md)·[116](../../docs/ai/116-integrated-verification.md)·[261](../../docs/ai/261-local-wall-face-cap.md)·[265](../../docs/ai/265-pin-wall-split.md)를 따른다. 로컬 PG·저장소 시험과 실제 클라우드 Pub/Sub·운영 배포 검증은 구분한다.
 
-108번 국소 두께의 최신 BE 회신 검증은 [공식 100개 결과·반구 반례·2만 면 성능](../../docs/ai/108-BE-local-wall-review.md)을 참고한다. 현재 PROBED를 제조상 벽 두께로 인정하는 범위는 재협의 중이며 실제 BE 판정 연결은 미구현이다.
+과거 108 기록: 사용자 승인에 따라 `wall-0.3.0`의 팀 잠정안(법선 내적 ≤ −0.5)을 AI 시제품에 반영했다. P01·원래 관측·인정/제외 관측을 보존하며, 제외 때문에 판정이 좋아지면 검토하는 BE 참조 계산을 추가했다. [당시 BE 연동 합의 요청](../../docs/ai/108-provisional-BE-agreement.md)과 [당시 검증](../../docs/ai/108-provisional-wall-validation.json)은 보존한다. 그때 미구현이던 BE·DB·112 연결은 후속 구현·시험과 구분해 읽는다.
+
+108번 당시 BE 회신 검증은 [공식 100개 결과·반구 반례·2만 면 성능](../../docs/ai/108-BE-local-wall-review.md)을 참고한다. 현행은 measurementStatus v2와 BE 판정에 연결되며, 후속 국소 측정·핀 분리의 범위와 미완료 처리는 상단 현행 안내를 따른다.
 
 Python 3.12의 독립 측정 모듈이다. 파일과 명시적 단위를 받아 기본 기하 수치를 계산한다. 제조 적합성·가격·최종 견적은 판단하지 않는다. [24번 조사](../../docs/ai/24-mesh-dfm-research.md)와 [API 12.1](../../docs/api.md)의 후속 워커 경계를 따른다. 현재 분석기 버전은 `basic-0.2.1`이다.
 
@@ -25,7 +27,7 @@ Linux에서는 `.venv/Scripts/python.exe` 대신 `.venv/bin/python`을 사용한
 
 107번의 메시 검사·수리·6방향 측정은 [별도 실행 안내](../../docs/ai/107-mesh-inspection.md)를 따른다. 104번 기본 API·CLI는 유지하며 기본 측정만 사용할 때 Open3D를 불러오지 않는다. 과거 104번 보고서는 당시 소스의 기록으로 보존하고, 공통 로더 분리 후 회귀 결과는 107번 검증 자료에 별도 기록한다.
 
-170번의 현재 검사 버전은 `inspection-0.4.1`이다. 공간 분할 + Open3D 후보 정밀 재확인에 공유 꼭짓점·모서리 쌍의 별도 검사를 추가했다. 정상 접촉은 허용하고 공유 부분 밖의 겹침은 검출한다. [공유 쌍 검증](../../docs/ai/170-shared-contact-review.md)과 [두 단계 공통 정밀 횟수 제한 수정](../../docs/ai/170-exact-budget-review.md)을 참고한다. 기존 2만 면 제한의 `native`는 공유 쌍을 제외하는 과거 비교용 경로이며 이번 정확도 보완 대상이 아니다. 공간 분할 경로의 자원 제한·미검사 처리·현재 워커 시험 범위는 [170번 안내](../../docs/ai/170-spatial-intersections.md)를 따른다. 107번 보고서는 이전 `inspection-0.2.0`의 기록이다. 부분 검사 결과는 여전히 전체 워커 성공·자동 견적에 사용할 수 없다.
+170번의 현재 검사 버전은 `inspection-0.4.4`이다([해상도·수리 넓이 수정](../../docs/ai/wall-resolution-repair-area-fix.md): 수리 넓이 변화는 중복 면을 한 번만 센 넓이와 비교; 442: 이웃 면 색인·자기 교차 비교 묶음 상한 변경). 공간 분할 + Open3D 후보 정밀 재확인에 공유 꼭짓점·모서리 쌍의 별도 검사를 추가했다. 정상 접촉은 허용하고 공유 부분 밖의 겹침은 검출한다. [공유 쌍 검증](../../docs/ai/170-shared-contact-review.md)과 [두 단계 공통 정밀 횟수 제한 수정](../../docs/ai/170-exact-budget-review.md)을 참고한다. 기존 2만 면 제한의 `native`는 공유 쌍을 제외하는 과거 비교용 경로이며 이번 정확도 보완 대상이 아니다. 공간 분할 경로의 자원 제한·미검사 처리·현재 워커 시험 범위는 [170번 안내](../../docs/ai/170-spatial-intersections.md)를 따른다. 107번 보고서는 이전 `inspection-0.2.0`의 기록이다. 부분 검사 결과는 여전히 전체 워커 성공·자동 견적에 사용할 수 없다.
 
 파일 하나 측정은 같은 폴더에서 실행한다.
 
@@ -115,7 +117,7 @@ AI/mesh_measurement/.venv/Scripts/python.exe AI/mesh_measurement/tools/evaluate_
 
 ## 108번 벽 두께 선택형 진입점
 
-MR !97 P1 보완의 현재 AI 내부 분석기는 `wall-0.4.4`이다(판정용 두께 값 0.001mm 분해능, [P2 대응](../../docs/ai/108-report-resolution-20261030.md); 곡면 메시의 스치는 광선 때문에 국소 측정 전체가 실패하던 문제 수정, [211](../../docs/ai/211-local-wall-grazing-rays.md); float32 좌표 정밀도 안의 모서리 충돌과 제외 대상의 풀리지 않은 충돌로 국소 측정 전체가 실패하던 문제 수정, [215](../../docs/ai/215-local-wall-edge-refinement.md)). P01을 보존하고 면당 7점의 국소 관측을 배치 계산한다. 잠정 기본 한도는 100만 면·협력적 120초·배치 2,048면이며, 명시적 실험 설정의 최대값과 운영 승인값은 구분한다. [10월 30일 BE 회신 반영](../../docs/ai/108-BE-reply-20261030.md)을 우선 확인한다. 218번에서 30초 성능 목표와 자원 보호 기한을 분리했다. 완료하면 즉시 반환하며 전역 두께 보증을 뜻하지 않는다. [현재 기한 정책과 검증 범위](../../docs/ai/218-timeout-policy.md)를 따른다.
+MR !97 P1 보완 뒤 현재 AI 내부 분석기는 `wall-0.5.4`이다([해상도·수리 넓이 수정](../../docs/ai/wall-resolution-repair-area-fix.md): 국소 벽의 수치 해상도 검사도 인정 표본만; [휘어진 핀](../../docs/ai/bent-pin-centreline-split.md): 핀·벽 가르기를 얇은 영역 중심선으로 바꿔 휘어진 다리를 벽으로 유지하고 급하게 굽은 핀을 잡음; [442](../../docs/ai/436-uncertain-dfm-single-attempt.md): P01은 마주 보는 면 표본만, 국소 기본 기한 60초; [265](../../docs/ai/265-pin-wall-split.md): 옆으로도 가는 핀을 벽 두께 입력에서 빼고 미세 피처로 판정; [261](../../docs/ai/261-local-wall-face-cap.md): 국소 검사 기본 면 상한을 100만 면에서 공통 상한 2,097,150면으로 상향)(판정용 두께 값 0.001mm 분해능, [P2 대응](../../docs/ai/108-report-resolution-20261030.md); 곡면 메시의 스치는 광선 때문에 국소 측정 전체가 실패하던 문제 수정, [211](../../docs/ai/211-local-wall-grazing-rays.md); float32 좌표 정밀도 안의 모서리 충돌과 제외 대상의 풀리지 않은 충돌로 국소 측정 전체가 실패하던 문제 수정, [215](../../docs/ai/215-local-wall-edge-refinement.md)). P01을 보존하고 면당 7점의 국소 관측을 배치 계산한다. 기본 한도는 2,097,150면(261, 이전 100만 면)·협력적 60초(442, 이전 120초)·배치 2,048면이다. [10월 30일 BE 회신 반영](../../docs/ai/108-BE-reply-20261030.md)을 우선 확인한다. 218번에서 30초 성능 목표와 자원 보호 기한을 분리했다. 완료하면 즉시 반환하며 전역 두께 보증을 뜻하지 않는다. [현재 기한 정책과 검증 범위](../../docs/ai/218-timeout-policy.md)를 따른다.
 
 107번 메시 검사 이후 면적 기반 표본의 안쪽 법선 거리를 측정하는 `mesh_measurement.wall_analysis`와 `mesh_measurement.wall_cli`를 추가했다. 기존 기본 측정·107 진입점은 그대로다. 실행·하위 1%의 뜻·표본/수치 한계·공식 설계 참고값 불일치·미지원·워커 미연동 범위는 [108번 설명](../../docs/ai/108-wall-thickness.md)을 따른다. 벽 두께가 계산돼도 전체 DFM·자동 견적 완료가 아니다.
 
@@ -129,8 +131,8 @@ MR !97 P1 보완의 현재 AI 내부 분석기는 `wall-0.4.4`이다(판정용 �
 
 ## 110 미세 피처 관측 추가
 
-`python -m mesh_measurement.feature_cli --file <경로> --unit MM`으로 원형 핀·볼록 다각형 단면의 사각 돌기·리브를 관측하고, 몸체 연결 근거를 확인할 수 있다. 현재 `feature-0.2.3`이며 모든 볼록 단면을 최소 평행 폭으로 관측한다. 0.2.3은 판정은 그대로 두고 처리 속도만 바꿨다(2만 면 약 19초 → 0.3초, [240](../../docs/ai/240-feature-limits.md)). 외접 지름은 진단값이다. [MR !121 리뷰 반영](../../docs/ai/110-review-followup-20261102.md)을 먼저 확인한다. 최신 [추가 반례 검증·진단 미완료 수정](../../docs/ai/110-additional-verification.md), [110 v2 구현·시험](../../docs/ai/110-feature-profiles-v2.md)과 [BE 지원 범위 협의안](../../docs/ai/110-BE-feature-scope-proposal.md)을 참고한다.
+`python -m mesh_measurement.feature_cli --file <경로> --unit MM`으로 원형 핀·볼록 다각형 단면의 사각 돌기·리브를 관측하고, 몸체 연결 근거를 확인할 수 있다. 현재 `feature-0.2.4`이며 모든 볼록 단면을 최소 평행 폭으로 관측한다. 0.2.3은 판정은 그대로 두고 처리 속도만 바꿨다(2만 면 약 19초 → 0.3초). 0.2.4는 미세 피처 전용 2만 면 상한을 없애고 공통 상한(100MiB 바이너리 STL, 2,097,150면)과 30초 보호 기한을 쓴다([240](../../docs/ai/240-feature-limits.md)). 외접 지름은 진단값이다. [MR !121 리뷰 반영](../../docs/ai/110-review-followup-20261102.md)을 먼저 확인한다. 최신 [추가 반례 검증·진단 미완료 수정](../../docs/ai/110-additional-verification.md), [110 v2 구현·시험](../../docs/ai/110-feature-profiles-v2.md)과 [BE 지원 범위 협의안](../../docs/ai/110-BE-feature-scope-proposal.md)을 참고한다.
 
-`minimumAttachedFeatureMm`는 연결을 확인한 돌출부의 관측 최소값이다. 전체 검사 완료가 아니므로 `minFeatureMm=null`·상태 `NOT_RUN/FAILED`·`quoteReady=false`를 유지한다. 직육면체의 부재 프로파일도 미승인 검토 후보이며 자동 PASS로 사용하지 않는다. 108 구현이나 BE·DB·운영 워커 연결을 포함하지 않는다.
+`minimumAttachedFeatureMm`는 연결을 확인한 돌출부의 관측 최소값이다. 이 검출기 단독 결과는 전체 검사 완료가 아니므로 `minFeatureMm=null`·상태 `NOT_RUN/FAILED`·`quoteReady=false`를 유지한다. 통합 분석기 `0.2.6`은 이 관측과 국소 벽(모든 면 광선)·핀 폭 중 최솟값을 전체 최솟값 `MEASURED`로 낸다([441](../../docs/ai/441-global-min-feature.md)). 직육면체의 부재 프로파일도 미승인 검토 후보이며 자동 PASS로 사용하지 않는다. 108 구현이나 BE·DB·운영 워커 연결을 포함하지 않는다.
 
-110의 Python 진입점은 `measured_target="REPAIRED"`를 명시해 112가 선택한 수리본도 받을 수 있다. 기본은 ORIGINAL이며 자동 수리·대체는 하지 않는다. `measurementStatus.minFeatureMm`만 통합 v2로 옮기고, BE 미측정 저장 예외를 먼저 배포해야 한다. 현재 20,000면 상한·전체 최소 미확정·부재 미승인 제한은 유지한다.
+110의 Python 진입점은 `measured_target="REPAIRED"`를 명시해 112가 선택한 수리본도 받을 수 있다. 기본은 ORIGINAL이며 자동 수리·대체는 하지 않는다. `measurementStatus.minFeatureMm`만 통합 v2로 옮기고, BE 미측정 저장 예외를 먼저 배포해야 한다. 전체 최소 미확정·부재 미승인 제한은 유지한다. 미세 피처 전용 2만 면 상한은 240에서 공통 상한으로 바꿨다.

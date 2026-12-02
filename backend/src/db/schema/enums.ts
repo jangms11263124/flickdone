@@ -56,10 +56,12 @@ export const quoteStatus = pgEnum('quote_status', [
   'EXPIRED',
 ]); // 정의서 8.1
 export const aiCallKind = pgEnum('ai_call_kind', [
+  'NL3D_INTERPRET', // 자연어 3D 해석·요청 안전 검사(177·227)
   'INTERPRET',
   'SPEC_READ', // 사양서 쪽 이미지 전사(F1-04). input_file_id = 사양서
   'DFM_EXPLAIN',
   'EMBED',
+  'STATS_ASK', // 자연어 통계 조회 SQL 생성(197). quote_id는 null
 ]);
 export const calcStatus = pgEnum('calc_status', ['COMPUTED', 'NOT_COMPUTED']);
 export const pricingSource = pgEnum('pricing_source', ['ENGINE', 'MANUAL']);
@@ -98,6 +100,10 @@ export const userStatus = pgEnum('user_status', [
 export const userTokenPurpose = pgEnum('user_token_purpose', [
   'INVITE',
   'PASSWORD_RESET',
+]);
+export const consentKind = pgEnum('consent_kind', [
+  'TERMS_OF_SERVICE',
+  'PRIVACY_POLICY',
 ]);
 export const serviceScope = pgEnum('service_scope', [
   'PRODUCTION_READ',

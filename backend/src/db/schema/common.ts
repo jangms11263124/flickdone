@@ -10,6 +10,11 @@ export const vector = customType<{ data: number[]; driverData: string }>({
   fromDriver: (value) => value.slice(1, -1).split(',').map(Number),
 });
 
+/** 바이너리 (메일에 붙인 PDF 저장본, S15P31D110-362) */
+export const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => 'bytea',
+});
+
 /** 내부 PK. 값은 애플리케이션에서 UUIDv7로 생성한다 (정의서 9.1, docs/library-comparison.md) */
 export const id = () => uuid().primaryKey();
 

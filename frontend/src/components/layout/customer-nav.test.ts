@@ -3,7 +3,7 @@ import {
   CUSTOMER_NAV,
   customerNavSection,
   headerLoginHref,
-  isQuoteEditing,
+  isAuthFormPage,
   navAriaCurrent,
   navDecidedByPage,
 } from './customer-nav';
@@ -93,21 +93,15 @@ describe('navDecidedByPage', () => {
   });
 });
 
-describe('isQuoteEditing', () => {
-  it.each(['/quote/new', '/quotes/Q-261020-0007/edit'])(
-    '02 화면(%s)이면 true',
-    (pathname) => {
-      expect(isQuoteEditing(pathname)).toBe(true);
-    },
-  );
-
+describe('isAuthFormPage', () => {
   it.each([
-    '/quotes',
-    '/quotes/Q-261020-0007',
-    '/quotes/Q-261020-0007/order',
-    '/quotes/Q-261020-0007/edit/more',
-    '/orders',
-  ])('02 밖(%s)이면 false', (pathname) => {
-    expect(isQuoteEditing(pathname)).toBe(false);
+    ['/login', true],
+    ['/signup', true],
+    ['/password-reset', true],
+    ['/accept-invite', false],
+    ['/quote/new', false],
+    ['/orders', false],
+  ])('%s → %s', (pathname, expected) => {
+    expect(isAuthFormPage(pathname)).toBe(expected);
   });
 });

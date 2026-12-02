@@ -6,7 +6,10 @@ import * as s from '../src/db/schema';
 import { writePolicySnapshot } from '../src/db/seed/import-policy';
 import { NotificationSender } from '../src/notifications/notification-sender';
 import { ShapeEmbeddingProvider } from '../src/quotes/quote-rag.service';
-import { reviewResolutionResponseSchema } from '../src/review/review-task.schema';
+import {
+  reviewResolutionResponseSchema,
+  reviewTaskDetailResponseSchema,
+} from '../src/review/review-task.schema';
 import {
   createOrderAuthHarness,
   registerAndLogin,
@@ -148,6 +151,57 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
     await context.db.delete(s.rateLimitCounters);
   });
 
+  it('재분석 결과로 조정 모드를 갱신하고 접수 당시 리비전과 사유를 보존한다', async () => {
+    const f = await inReview({ count: 2, failed: [1] });
+    const detail = async () =>
+      reviewTaskDetailResponseSchema.parse(
+        (
+          await http()
+            .get(`/api/v1/admin/review-tasks/${f.taskId}`)
+            .set('Authorization', operator.authorization)
+            .expect(200)
+        ).body,
+      );
+
+    const before = await detail();
+    expect(before.items[0]).toMatchObject({
+      calcStatus: 'NOT_COMPUTED',
+      adjustmentMode: 'MANUAL',
+      analysisUpdateAvailable: false,
+    });
+    expect(before.reasons).toContainEqual(
+      expect.objectContaining({ code: 'ANALYSIS_FAILED', itemNo: 1 }),
+    );
+
+    // 워커가 재분석 결과를 저장한 상태를 만든다.
+    const { analysis } = await measured(context, f.files[0]!); // NOSONAR 단언을 빼면 tsc 오류(noUncheckedIndexedAccess)
+    const after = await detail();
+    expect(after.reasons).toEqual(before.reasons);
+    expect(after.revision).toEqual(before.revision);
+    expect(after.items[0]).toMatchObject({
+      calcStatus: 'NOT_COMPUTED',
+      adjustmentMode: 'ENGINE',
+      analysisUpdateAvailable: true,
+      analysis: { status: 'SUCCEEDED' },
+    });
+    expect(after.items[1]).toMatchObject({
+      adjustmentMode: 'ENGINE',
+      analysisUpdateAvailable: false,
+    });
+    expect(await revisionCount(f.quote.id)).toBe(1);
+
+    await adjust(f.taskId, {
+      items: [],
+      reason: '재분석 결과로 가격을 다시 계산',
+    }).expect(200);
+    expect((await revisionItems(f.quote.id, 2))[0]).toMatchObject({
+      calcStatus: 'COMPUTED',
+      pricingSource: 'ENGINE',
+      meshAnalysisId: analysis.id,
+      quantity: 50,
+    });
+  });
+
   it('계산한 품목은 엔진으로, 계산 못 한 품목은 수동 단가로 운영자 리비전을 만들고 QUOTED + 조정 메일', async () => {
     const f = await inReview({ count: 2, failed: [2] });
     const res = await adjust(f.taskId, {
@@ -167,7 +221,7 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
       status: 'ADJUSTED',
       quote: { quoteNo: f.quoteNo, status: 'QUOTED' },
     });
-    const expires = new Date(body.quote.expiresAt!).getTime();
+    const expires = new Date(body.quote.expiresAt!).getTime(); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
     expect(Math.abs(expires - (Date.now() + 14 * DAY))).toBeLessThan(60_000);
 
     const [revision] = await context.db
@@ -212,7 +266,7 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
       itemsTotalKrw: itemsTotal,
       totalKrw: total,
       vatKrw: Math.round(total * 0.1),
-      leadTimeBusinessDays: Math.max(engine!.leadTimeBusinessDays!, 7),
+      leadTimeBusinessDays: Math.max(engine!.leadTimeBusinessDays!, 7), // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
     });
 
     expect(await quoteOf(f.quote.id)).toMatchObject({
@@ -236,7 +290,7 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
     });
     const mail = await context.app
       .get(NotificationSender)
-      .render(notification!);
+      .render(notification!); // NOSONAR 단언을 빼면 tsc 오류(strictNullChecks)
     expect(mail?.text).toContain(`사유: ${reason}`);
     expect(mail?.text).toContain(
       `${(total + Math.round(total * 0.1)).toLocaleString('ko-KR')}원`,
@@ -332,7 +386,19 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
     const preview = estimateResult(
       (await quoteRequest(context, f, 'estimate').expect(200)).body,
     );
-    expect(preview).toMatchObject({ reviewRequired: true, reviewItemNos: [] });
+    expect(preview).toMatchObject({
+      reviewRequired: true,
+      reviewItemNos: [],
+      reviewReasons: [
+        {
+          code: 'MANUAL_PRICE_CHANGE',
+          itemNo: null,
+          ruleCode: null,
+          threshold: null,
+          limitKrw: null,
+        },
+      ],
+    });
   });
 
   it('권한·없는 건, items가 비면 현재 옵션으로 다시 계산, 동시에 두 번 보내면 하나만 성공', async () => {
@@ -355,9 +421,9 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
       adjust(f.taskId, { items: [], reason }),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
-    expect(code(results.find((r) => r.status === 409)!)).toBe(
-      'REVIEW_ALREADY_RESOLVED',
-    );
+    expect(
+      code(results.find((r) => r.status === 409)! /* NOSONAR 빼면 tsc 오류 */),
+    ).toBe('REVIEW_ALREADY_RESOLVED');
     expect(await revisionCount(f.quote.id)).toBe(2);
     // 수량 100이어도(QUANTITY_LIMIT) 검토 사유를 다시 보지 않고 엔진 가격으로 확정
     expect((await revisionItems(f.quote.id, 2))[0]).toMatchObject({
@@ -365,6 +431,24 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
       pricingSource: 'ENGINE',
     });
     expect((await quoteOf(f.quote.id)).status).toBe('QUOTED');
+  });
+
+  it('금지어 사유가 있으면 조정 409이고 아무것도 바꾸지 않는다 (결정 A2)', async () => {
+    const f = await inReview({ quantity: 100 });
+    const task = await taskOf(f.taskId);
+    await context.db
+      .update(s.reviewTasks)
+      .set({ reasons: [...task.reasons, { code: 'PROHIBITED_KEYWORD' }] })
+      .where(eq(s.reviewTasks.id, task.id));
+    const res = await adjust(f.taskId, {
+      items: [{ itemNo: 99, ...manual }],
+      reason,
+    }).expect(409);
+    // 품목 번호 검사(400)보다 먼저 거부한다
+    expect(code(res)).toBe('PROHIBITED_KEYWORD_REJECT_ONLY');
+    expect(await revisionCount(f.quote.id)).toBe(1);
+    expect((await taskOf(f.taskId)).status).toBe('OPEN');
+    expect((await quoteOf(f.quote.id)).status).toBe('IN_REVIEW');
   });
 
   it('요청 검증 실패는 400이고 아무것도 바꾸지 않는다', async () => {
@@ -504,13 +588,17 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
     expect((await taskOf(f.taskId)).status).toBe('OPEN');
 
     // 수리에 실패했지만 mm 출력 파일을 만든 결과 → 그 결과가 출력 파일을 정한다 (ERD 4.10)
-    const { analysis } = await measured(context, second!, {
-      unit: 'INCH',
-      repairStatus: 'FAILED',
-      measuredTarget: 'ORIGINAL',
-      isWatertight: false,
-      outputStorageKey: `out/${second!.id}.stl`,
-    });
+    const { analysis } = await measured(
+      context,
+      second! /* NOSONAR 빼면 tsc 오류 */,
+      {
+        unit: 'INCH',
+        repairStatus: 'FAILED',
+        measuredTarget: 'ORIGINAL',
+        isWatertight: false,
+        outputStorageKey: `out/${second!.id}.stl`,
+      },
+    );
     await adjust(f.taskId, body).expect(200);
     const [, item] = await revisionItems(f.quote.id, 2);
     expect(item).toMatchObject({
@@ -522,14 +610,14 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
     });
   });
 
-  it('측정 미완료로 계산하지 못한 INCH 품목도 그 결과의 mm 파일로 조정된다 (ERD 4.10)', async () => {
+  it('측정 미완료 INCH 품목도 그 결과로 가격을 내고 mm 파일로 조정된다 (ERD 4.10)', async () => {
     const f = await inReview({ count: 2, failed: [2] });
     const second = f.files[1]!;
     await context.db
       .update(s.uploadedFiles)
       .set({ unit: 'INCH' })
       .where(eq(s.uploadedFiles.id, second.id));
-    // 워커가 미세 피처 미측정을 성공으로 저장한 결과 (S15P31D110-219). 수리본·mm 파일은 있다
+    // 워커가 미세 피처 계산 실패를 성공으로 저장한 결과 (S15P31D110-219). 수리본·mm 파일은 있다
     const { analysis } = await measured(context, second, {
       unit: 'INCH',
       measuredTarget: 'REPAIRED',
@@ -539,9 +627,9 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
       measurementStatus: {
         schemaVersion: 1,
         minFeatureMm: {
-          state: 'NOT_RUN',
+          state: 'FAILED',
           method: null,
-          reasonCode: 'PARTIAL_FEATURE_SCOPE',
+          reasonCode: 'FEATURE_COMPUTATION_FAILED',
           evidence: null,
         },
       },
@@ -552,10 +640,11 @@ describeIfDb('견적 검토 조정 API (e2e)', () => {
       reason,
     }).expect(200);
     const [, item] = await revisionItems(f.quote.id, 2);
+    // 제작 검사 측정만 빠지면 가격은 먼저 내고 운영자 확인으로 보낸다 (2026-11-17)
     expect(item).toMatchObject({
-      calcStatus: 'NOT_COMPUTED',
+      calcStatus: 'COMPUTED',
       pricingSource: 'MANUAL',
-      meshAnalysisId: null,
+      meshAnalysisId: analysis.id,
       outputMeshAnalysisId: analysis.id,
     });
   });

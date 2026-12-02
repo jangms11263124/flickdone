@@ -11,8 +11,13 @@ import {
 import { Money } from '@/components/ui/amount';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/pagination';
-import type { OrderListPage } from '@/features/orders/api/order-list-api';
+import { CARD } from '@/features/history/components/history-table';
+import type {
+  OrderListPage,
+  OrderSummary,
+} from '@/features/orders/api/order-list-api';
 import { formatKstDateTime } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { useOpsOrderList } from '../hooks/use-ops-order-list';
 import {
   opsFilterError,
@@ -24,6 +29,19 @@ import {
   type OpsOrderFilters,
 } from '../utils/ops-order-query';
 import { OpsOrderFilterForm } from './ops-order-filters';
+
+/**
+ * 희망 납기 칸. 비워 두고 주문했으면 서버가 조회 때 계산한 예상 납기를 '(기본 납기)'로 보인다(저장하지 않음, 5차 QA).
+ * 정렬 · '지난 희망 납기' 필터는 고객이 고른 날짜만 쓴다
+ */
+function dueText(
+  order: Pick<OrderSummary, 'requestedDueDate' | 'expectedDueDate'>,
+) {
+  if (order.requestedDueDate) return order.requestedDueDate;
+  return order.expectedDueDate
+    ? `${order.expectedDueDate} (기본 납기)`
+    : '미입력';
+}
 
 export function OpsOrderList() {
   const params = useSearchParams();
@@ -94,13 +112,13 @@ export function OpsOrderList() {
       <div className="grid gap-6 p-4 md:p-8">
         <nav aria-label="주문 목록 바로가기" className="flex flex-wrap gap-2">
           <Link
-            href="/ops/orders"
+            href="/backoffice/ops/orders"
             className={buttonVariants({ variant: 'secondary' })}
           >
             기본 업무
           </Link>
           <Link
-            href="/ops/orders?status=ALL&due=ALL"
+            href="/backoffice/ops/orders?status=ALL&due=ALL"
             className={buttonVariants({ variant: 'secondary' })}
           >
             전체 이력
@@ -123,11 +141,11 @@ export function OpsOrderList() {
             reload();
           }}
         />
-        <p role="status" className="sr-only">
+        <output className="sr-only block">
           {!error && state.status === 'loading'
             ? '주문 목록을 불러오는 중이에요.'
             : ''}
-        </p>
+        </output>
         {!error && state.status === 'loading' && (
           <p className="py-10 text-center text-muted-foreground">
             주문 목록을 불러오는 중이에요.
@@ -150,10 +168,10 @@ export function OpsOrderList() {
 function OpsOrderResults({
   data,
   filters,
-}: {
+}: Readonly<{
   data: OrderListPage;
   filters: OpsOrderFilters;
-}) {
+}>) {
   if (data.items.length === 0)
     return (
       <div className="grid justify-items-center gap-4 py-10">
@@ -166,7 +184,7 @@ function OpsOrderResults({
           첫 페이지
         </Link>
         <Link
-          href="/ops/orders"
+          href="/backoffice/ops/orders"
           className="text-label underline underline-offset-4"
         >
           조회 조건 초기화
@@ -175,7 +193,18 @@ function OpsOrderResults({
     );
   return (
     <>
-      <div className="overflow-x-auto rounded-card border border-border bg-card">
+      {/* 좁은 화면(md 미만)은 8칸 표 대신 카드로 쌓는다 (docs/ui-rules.md 7.4) */}
+      <ul aria-label="운영자 주문 목록" className="grid gap-3 md:hidden">
+        {data.items.map((order) => (
+          <OpsOrderCard key={order.orderNo} order={order} filters={filters} />
+        ))}
+      </ul>
+      {/* 표가 보이는 폭에서도 표(약 990px)가 더 넓으면 이 상자 안에서 옆으로 민다. 키보드로도 밀 수 있게 포커스를 받는다 */}
+      <section
+        tabIndex={0} // NOSONAR: 가로로 스크롤되는 표 상자는 키보드로도 포커스를 받아 밀 수 있어야 한다
+        aria-label="운영자 주문 목록 표"
+        className="overflow-x-auto rounded-card border border-border bg-card max-md:hidden"
+      >
         <table
           aria-describedby="ops-order-table-note"
           className="w-full text-left text-label whitespace-nowrap"
@@ -193,7 +222,7 @@ function OpsOrderResults({
                 '재제작',
                 '접수일',
               ].map((label) => (
-                <th key={label} scope="col" className="px-4 py-3 font-medium">
+                <th key={label} scope="col" className="px-3 py-3 font-medium">
                   {label}
                 </th>
               ))}
@@ -202,7 +231,7 @@ function OpsOrderResults({
           <tbody className="divide-y divide-border">
             {data.items.map((order) => (
               <tr key={order.orderNo} className="hover:bg-secondary">
-                <th scope="row" className="px-4 py-4 font-normal">
+                <th scope="row" className="px-3 py-4 font-normal">
                   <Link
                     href={opsOrderDetailHref(order.orderNo, filters)}
                     className="font-mono font-bold underline underline-offset-4 hover:text-primary"
@@ -210,10 +239,10 @@ function OpsOrderResults({
                     {order.orderNo}
                   </Link>
                 </th>
-                <td className="px-4 py-4">
+                <td className="px-3 py-4">
                   <OrderStatusBadge status={order.status} audience="operator" />
                 </td>
-                <td className="px-4 py-4">
+                <td className="px-3 py-4">
                   <PaymentStatusBadge
                     status={order.paymentStatus}
                     orderStatus={order.status}
@@ -225,26 +254,24 @@ function OpsOrderResults({
                     </span>
                   )}
                 </td>
-                <td className="px-4 py-4 text-right">
+                <td className="px-3 py-4 text-right">
                   <Money amount={order.chargeAmount} />
                 </td>
-                <td className="px-4 py-4 text-center tabular-nums">
+                <td className="px-3 py-4 text-center tabular-nums">
                   {order.itemsCount}건
                 </td>
-                <td className="px-4 py-4 tabular-nums">
-                  {order.requestedDueDate ?? '미입력'}
-                </td>
-                <td className="px-4 py-4 text-center tabular-nums">
+                <td className="px-3 py-4 tabular-nums">{dueText(order)}</td>
+                <td className="px-3 py-4 text-center tabular-nums">
                   {order.remakeCount}회
                 </td>
-                <td className="px-4 py-4 tabular-nums">
+                <td className="px-3 py-4 tabular-nums">
                   {formatKstDateTime(order.createdAt)}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      </section>
       <p
         id="ops-order-table-note"
         className="text-caption text-muted-foreground"
@@ -258,5 +285,49 @@ function OpsOrderResults({
         hrefFor={(page) => opsOrdersHref(filters, page)}
       />
     </>
+  );
+}
+
+/** 좁은 화면의 주문 한 건. 표의 칸을 카드 한 장으로 줄이고, 카드 어디를 눌러도 주문 상세로 간다 */
+function OpsOrderCard({
+  order,
+  filters,
+}: Readonly<{
+  order: OrderSummary;
+  filters: OpsOrderFilters;
+}>) {
+  return (
+    <li className={cn(CARD, 'relative transition-colors hover:bg-secondary')}>
+      <div className="flex items-start justify-between gap-3">
+        <Link
+          href={opsOrderDetailHref(order.orderNo, filters)}
+          className="font-mono font-bold underline underline-offset-4 after:absolute after:inset-0 after:rounded-card hover:text-primary"
+        >
+          {order.orderNo}
+        </Link>
+        <p className="font-bold whitespace-nowrap">
+          <span className="sr-only">청구 금액 </span>
+          <Money amount={order.chargeAmount} />
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <OrderStatusBadge status={order.status} audience="operator" />
+        <PaymentStatusBadge
+          status={order.paymentStatus}
+          orderStatus={order.status}
+          audience="operator"
+        />
+        {order.paymentStatus === 'REFUND_REQUESTED' && (
+          <span className="text-caption text-warning">환불 대기</span>
+        )}
+      </div>
+      <p className="text-label text-muted-foreground tabular-nums">
+        품목 {order.itemsCount}건 · 재제작 {order.remakeCount}회
+      </p>
+      <p className="flex flex-wrap gap-x-3 text-label text-muted-foreground tabular-nums">
+        <span>희망 납기 {dueText(order)}</span>
+        <span>접수 {formatKstDateTime(order.createdAt)}</span>
+      </p>
+    </li>
   );
 }

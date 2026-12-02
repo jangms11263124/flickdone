@@ -2,6 +2,7 @@ import { ApiError, toErrorResponse } from '../common/api-error';
 import {
   assertQuoteCanBePurchased,
   expectedDueDate,
+  paymentDueDate,
 } from './order-creation.service';
 
 describe('주문 계약의 정확한 시각·영업일 경계', () => {
@@ -138,5 +139,59 @@ describe('주문 계약의 정확한 시각·영업일 경계', () => {
     },
   ])('$name', ({ start, days, holidays, expected }) => {
     expect(expectedDueDate(start, days, holidays)).toBe(expected);
+  });
+});
+
+describe('입금 기한 = 주문일(KST) 다음 영업일부터 3영업일째', () => {
+  // DESIGN_DEFAULTS.holidays 중 이 시험에 걸리는 날
+  const holidays = [
+    '2026-10-03',
+    '2026-10-05',
+    '2026-10-09',
+    '2026-12-25',
+    '2027-02-06',
+    '2027-02-07',
+    '2027-02-08',
+    '2027-02-09',
+  ];
+
+  it.each([
+    {
+      name: '수요일 주문은 주말을 건너 다음 주 월요일',
+      ordered: '2026-11-11',
+      due: '2026-11-16',
+    },
+    {
+      name: '금요일 주문은 주말을 빼고 수요일',
+      ordered: '2026-11-13',
+      due: '2026-11-18',
+    },
+    {
+      name: '토요일 주문도 월요일부터 센다',
+      ordered: '2026-11-14',
+      due: '2026-11-18',
+    },
+    { name: '공휴일 하루를 뺀다', ordered: '2026-12-24', due: '2026-12-30' },
+    {
+      name: '주말에 이어진 대체공휴일까지 뺀다',
+      ordered: '2026-10-02',
+      due: '2026-10-08',
+    },
+    {
+      name: '공휴일에 주문해도 다음 영업일부터 센다',
+      ordered: '2026-10-09',
+      due: '2026-10-14',
+    },
+    {
+      name: '주말에 걸친 설 연휴를 모두 뺀다',
+      ordered: '2027-02-05',
+      due: '2027-02-12',
+    },
+  ])('$name', ({ ordered, due }) => {
+    expect(paymentDueDate(ordered, holidays)).toBe(due);
+  });
+
+  it('달력이 없으면(빈 목록) 주말만 뺀다', () => {
+    expect(paymentDueDate('2026-12-24', [])).toBe('2026-12-29');
   });
 });

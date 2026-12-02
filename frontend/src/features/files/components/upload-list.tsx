@@ -2,6 +2,7 @@
 
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { refocusWithin } from '@/lib/focus';
 import { MiddleTruncate } from '@/components/ui/middle-truncate';
 import { cn } from '@/lib/utils';
 import { formatFileSize } from '../utils/model-file';
@@ -10,11 +11,6 @@ import type { UploadItem } from '../utils/upload-items';
 type UploadListProps = {
   items: UploadItem[];
   onRetry: (key: string) => void;
-  /**
-   * 쓰지 않는다. 마무리 재시도는 3초 뒤 저절로 하므로 '지금 다시' 버튼을 두지 않는다 (S15P31D110-238).
-   * 넘기는 화면(quote-start · quote-edit)을 정리하면 지운다
-   */
-  onRetryNow?: (key: string) => void;
   onRemove: (key: string) => void;
   /** 견적을 만드는 중처럼 목록을 바꾸면 안 될 때 */
   disabled?: boolean;
@@ -77,7 +73,7 @@ function UploadRow({
       {/* 윗줄: 파일 정보와 빼기. 빼기는 보조 행동이라 평소에는 아이콘만 보인다 */}
       <div className="flex items-start gap-3">
         <div className="grid min-w-0 flex-1 gap-0.5">
-          <p className="min-w-0 font-mono text-label font-semibold">
+          <p className="min-w-0 font-filename text-label font-semibold">
             <MiddleTruncate text={item.name} />
             {/* 화면에는 배지를 두지 않고(문구가 없으면 끝난 것), 화면 읽기에만 끝났다고 알린다 */}
             {item.status === 'done' && <span className="sr-only"> 올림</span>}
@@ -92,7 +88,18 @@ function UploadRow({
           variant="quiet"
           size="icon-sm"
           aria-label={`${item.name} 빼기`}
-          onClick={() => onRemove(item.key)}
+          onClick={(event) => {
+            // 줄이 사라지므로 다음 줄(없으면 목록 뒤)의 누를 곳으로 포커스를 옮긴다 (docs/ui-rules.md 10.2)
+            const row = event.currentTarget.closest('li');
+            const list = row?.parentElement;
+            onRemove(item.key);
+            if (!row || !list) return;
+            // 다음 줄이 있으면 목록 안에서, 마지막 줄이면 목록 뒤에서 찾는다
+            if (row.nextElementSibling)
+              refocusWithin(list, row.previousElementSibling);
+            else if (list.parentElement)
+              refocusWithin(list.parentElement, list);
+          }}
           disabled={disabled}
           className="-mt-1.5 mr-0.5 focus-visible:bg-accent"
         >
@@ -102,19 +109,13 @@ function UploadRow({
 
       {item.status === 'sending' && (
         <div className="flex items-center gap-3">
-          <div
-            role="progressbar"
+          {/* 막대 모양은 브라우저 기본 대신 바탕 · 채움 색을 직접 칠한다 */}
+          <progress
             aria-label={`${item.name} 보내는 중`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percent}
-            className="h-1.5 flex-1 overflow-hidden rounded-badge bg-secondary"
-          >
-            <div
-              className="h-full bg-primary transition-[width]"
-              style={{ width: `${percent}%` }}
-            />
-          </div>
+            max={100}
+            value={percent}
+            className="h-1.5 flex-1 appearance-none overflow-hidden rounded-badge bg-secondary [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-secondary [&::-webkit-progress-value]:bg-primary [&::-webkit-progress-value]:transition-[width]"
+          />
           <span aria-hidden="true" className="text-caption tabular-nums">
             {percent}%
           </span>
@@ -130,7 +131,9 @@ function UploadRow({
       >
         {/* 02는 장식 아이콘을 쓰지 않는다. 문제는 색과 함께 문구로 알린다 (docs/screens.md 5장 19번).
             두 문장이어도 한 줄로 이어 쓴다 (S15P31D110-238 민석 결정) */}
+        {/* 바로 거절된 파일은 줄이 문구와 함께 생겨 live 영역으로는 읽히지 않아 alert로 둔다 (docs/ui-rules.md 10.4) */}
         <p
+          role={problem ? 'alert' : undefined}
           aria-live="polite"
           className={cn(
             'min-w-0 grow basis-40 text-label text-muted-foreground',
@@ -145,7 +148,12 @@ function UploadRow({
             variant="soft"
             size="sm"
             className="ml-auto"
-            onClick={() => onRetry(item.key)}
+            onClick={(event) => {
+              // 다시 보내는 동안 버튼이 사라지므로 같은 줄(빼기)로 포커스를 옮긴다 (docs/ui-rules.md 10.2)
+              const row = event.currentTarget.closest('li');
+              onRetry(item.key);
+              if (row) refocusWithin(row);
+            }}
             disabled={disabled}
           >
             다시 시도

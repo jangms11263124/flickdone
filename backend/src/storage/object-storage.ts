@@ -8,6 +8,7 @@ import {
   GetObjectCommand,
   HeadBucketCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -28,12 +29,20 @@ export const CONTENT_TYPES = {
 } as const satisfies Record<FileFormat, string>;
 
 export const SIGNED_URL_TTL_SECONDS = 300;
+/**
+ * 고객·운영자가 모델 파일을 내려받는 서명 GET URL(원본 다운로드, 5차 QA 24번). 5분이면 큰 파일을 이어 받거나
+ * 주소를 다시 열 때 만료되므로 1시간으로 둔다. 미리보기·업로드·작업 전달은 SIGNED_URL_TTL_SECONDS 그대로다
+ */
+export const DOWNLOAD_URL_TTL_SECONDS = 3600;
 // docs/api.md complete: HEAD 5초, 복사 30초
 const HEAD_TIMEOUT_MS = 5_000;
 const COPY_TIMEOUT_MS = 30_000;
 const DELETE_TIMEOUT_MS = 5_000;
+const LIST_TIMEOUT_MS = 10_000;
 // 사양서 읽기(F1-04). 20MiB 이하만 받으므로 30초면 충분하다
 const READ_TIMEOUT_MS = 30_000;
+// 서버가 만든 작은 파일 쓰기(시연 모델 미리보기 GLB 등)
+const WRITE_TIMEOUT_MS = 30_000;
 
 /** Stop before reading a known oversized body, or as soon as streaming exceeds the cap. */
 export async function readBoundedObject(
@@ -106,10 +115,16 @@ export abstract class ObjectStorage {
     key: string,
     object: { contentType: string; sizeBytes: number },
   ): Promise<string>;
-  /** 5분짜리 GET URL. 응답은 지정한 Content-Type + attachment. 키가 있는지는 확인하지 않는다 */
+  /**
+   * GET URL(기본 5분, expiresInSeconds로 바꿀 수 있다). 응답은 지정한 Content-Type + attachment. 키가 있는지는 확인하지 않는다
+   */
   abstract presignGet(
     key: string,
-    object: { contentType: string; fileName: string },
+    object: {
+      contentType: string;
+      fileName: string;
+      expiresInSeconds?: number;
+    },
   ): Promise<string>;
   /** 없으면 null */
   abstract head(
@@ -122,13 +137,27 @@ export abstract class ObjectStorage {
    * 없으면 null, maxBytes보다 크면 OBJECT_TOO_LARGE를 던진다
    */
   abstract read(key: string, maxBytes: number): Promise<Buffer | null>;
+  /** 서버가 만든 내용을 그대로 쓴다(덮어씀). 메모리에 든 작은 파일만 */
+  abstract write(key: string, body: Buffer, contentType: string): Promise<void>;
   /** 없는 키도 성공 */
   abstract delete(key: string): Promise<void>;
+  /** 접두어 아래 객체 한 쪽(최대 1000개, 키 순). `next`를 다시 넘기면 다음 쪽, 마지막 쪽이면 null */
+  abstract list(prefix: string, next: string | null): Promise<ObjectPage>;
   /** 헬스체크용. 오류를 바꾸지 않고 그대로 던진다 */
   abstract ping(timeoutMs: number): Promise<void>;
 }
 
-type Connection = { client: S3Client; signer: S3Client; bucket: string };
+export type ObjectPage = {
+  objects: { key: string; modifiedAt: Date }[];
+  next: string | null;
+};
+
+type Connection = {
+  client: S3Client;
+  signer: S3Client;
+  bucket: string;
+  signerBucket: string;
+};
 
 function sdkMetadata(error: unknown): { httpStatusCode?: number } | undefined {
   return (error as { $metadata?: { httpStatusCode?: number } } | null)
@@ -204,6 +233,10 @@ export class S3ObjectStorage extends ObjectStorage {
         ? new S3Client({ ...options, endpoint: publicEndpoint })
         : client,
       bucket,
+      // 서명 URL만 `<프로젝트ID>:<버킷>`을 쓸 수 있다. 서버 요청은 STORAGE_BUCKET (env.ts).
+      // ConfigService는 검증에서 뺀 빈 값(KEY=)을 process.env에서 다시 돌려주므로 ??가 아닌 ||
+      signerBucket:
+        config.get('STORAGE_SIGNATURE_BUCKET', { infer: true }) || bucket,
     };
     this.configured = true;
   }
@@ -212,11 +245,11 @@ export class S3ObjectStorage extends ObjectStorage {
     key: string,
     object: { contentType: string; sizeBytes: number },
   ): Promise<string> {
-    const { signer, bucket } = this.connection();
+    const { signer, signerBucket } = this.connection();
     return getSignedUrl(
       signer,
       new PutObjectCommand({
-        Bucket: bucket,
+        Bucket: signerBucket,
         Key: key,
         ContentType: object.contentType,
         ContentLength: object.sizeBytes,
@@ -231,18 +264,23 @@ export class S3ObjectStorage extends ObjectStorage {
 
   async presignGet(
     key: string,
-    object: { contentType: string; fileName: string },
+    object: {
+      contentType: string;
+      fileName: string;
+      /** 서명 유효 시간(초). 없으면 SIGNED_URL_TTL_SECONDS(5분) */
+      expiresInSeconds?: number;
+    },
   ): Promise<string> {
-    const { signer, bucket } = this.connection();
+    const { signer, signerBucket } = this.connection();
     return getSignedUrl(
       signer,
       new GetObjectCommand({
-        Bucket: bucket,
+        Bucket: signerBucket,
         Key: key,
         ResponseContentType: object.contentType,
         ResponseContentDisposition: attachmentDisposition(object.fileName),
       }),
-      { expiresIn: SIGNED_URL_TTL_SECONDS },
+      { expiresIn: object.expiresInSeconds ?? SIGNED_URL_TTL_SECONDS },
     );
   }
 
@@ -255,8 +293,10 @@ export class S3ObjectStorage extends ObjectStorage {
           abortSignal,
         }),
       );
+      // 크기 없는 HEAD 응답(프록시가 헤더를 떼는 등)을 0으로 기록하면 워커가 매번 크기 불일치로 실패한다 → 저장소 문제로 본다
+      if (out.ContentLength === undefined) throw new StorageUnavailableError();
       return {
-        sizeBytes: out.ContentLength ?? 0,
+        sizeBytes: out.ContentLength,
         contentType: out.ContentType ?? null,
       };
     } catch (error) {
@@ -306,12 +346,46 @@ export class S3ObjectStorage extends ObjectStorage {
     }
   }
 
+  async write(key: string, body: Buffer, contentType: string): Promise<void> {
+    await this.run('PUT', WRITE_TIMEOUT_MS, (s3, abortSignal) =>
+      s3.client.send(
+        new PutObjectCommand({
+          Bucket: s3.bucket,
+          Key: key,
+          Body: body,
+          ContentType: contentType,
+          ContentLength: body.length,
+        }),
+        { abortSignal },
+      ),
+    );
+  }
+
   async delete(key: string): Promise<void> {
     await this.run('DELETE', DELETE_TIMEOUT_MS, (s3, abortSignal) =>
       s3.client.send(new DeleteObjectCommand({ Bucket: s3.bucket, Key: key }), {
         abortSignal,
       }),
     );
+  }
+
+  async list(prefix: string, next: string | null): Promise<ObjectPage> {
+    const out = await this.run('LIST', LIST_TIMEOUT_MS, (s3, abortSignal) =>
+      s3.client.send(
+        new ListObjectsV2Command({
+          Bucket: s3.bucket,
+          Prefix: prefix,
+          ContinuationToken: next ?? undefined,
+        }),
+        { abortSignal },
+      ),
+    );
+    return {
+      objects: (out.Contents ?? []).flatMap(({ Key, LastModified }) =>
+        Key && LastModified ? [{ key: Key, modifiedAt: LastModified }] : [],
+      ),
+      next: (out.IsTruncated && out.NextContinuationToken) || null,
+    };
   }
 
   async ping(timeoutMs: number): Promise<void> {

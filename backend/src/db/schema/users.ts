@@ -1,14 +1,23 @@
 import {
+  boolean,
   char,
   index,
   integer,
   pgTable,
+  uniqueIndex,
   uuid,
   varchar,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { createdAt, id, ts } from './common';
-import { serviceScope, userRole, userStatus, userTokenPurpose } from './enums';
+import {
+  consentKind,
+  serviceScope,
+  userRole,
+  userStatus,
+  userTokenPurpose,
+} from './enums';
 
 /** ERD 5장 회원. 탈퇴 시 개인정보 익명화(물리 삭제 없음) */
 export const users = pgTable(
@@ -31,12 +40,60 @@ export const users = pgTable(
   ],
 );
 
+/** 가입 때 동의한 약관 (ERD 5.13). 개인정보가 없는 동의 근거라 탈퇴해도 지우지 않는다 */
+export const userConsents = pgTable(
+  'user_consents',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    kind: consentKind().notNull(),
+    version: varchar({ length: 40 }).notNull(), // 동의 당시 서버의 약관 버전
+    agreedAt: createdAt(),
+  },
+  (t) => [index('user_consents_user_idx').on(t.userId)],
+);
+
+/**
+ * 회원이 저장해 둔 배송지 (ERD 5.14). 주문은 고른 값을 복사해 가므로(orders의 받는 분·배송지 칸) 여기를 고쳐도 지난 주문은 그대로다.
+ * 개인정보라 삭제·탈퇴 때 행을 지운다 (물리 삭제, ERD 1.3 예외)
+ */
+export const userAddresses = pgTable(
+  'user_addresses',
+  {
+    id: id(),
+    publicId: varchar({ length: 24 }).notNull().unique(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    label: varchar({ length: 30 }), // 배송지 이름 (집·회사)
+    recipientName: varchar({ length: 50 }).notNull(),
+    recipientPhone: varchar({ length: 20 }).notNull(), // 숫자만 (orders.recipient_phone과 같음)
+    postalCode: varchar({ length: 5 }).notNull(),
+    address1: varchar({ length: 200 }).notNull(),
+    address2: varchar({ length: 200 }).notNull(),
+    note: varchar({ length: 200 }), // 배송 요청
+    isDefault: boolean().notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: ts().notNull().defaultNow(),
+  },
+  (t) => [
+    index('user_addresses_user_idx').on(t.userId),
+    // 회원당 기본 배송지는 하나
+    uniqueIndex('user_addresses_default_uq')
+      .on(t.userId)
+      .where(sql`${t.isDefault}`),
+  ],
+);
+
 /** 로그인 1번 = refresh 토큰 묶음 1개 (교체 순서 보장용 잠금 행) */
 export const refreshFamilies = pgTable('refresh_families', {
   id: id(),
   userId: uuid()
     .notNull()
     .references(() => users.id),
+  rememberMe: boolean().notNull().default(false), // 로그인 유지: true면 refresh 쿠키 14일 영속, false면 세션 쿠키·1일
   createdAt: createdAt(),
   revokedAt: ts(),
 });
@@ -51,7 +108,7 @@ export const refreshTokens = pgTable('refresh_tokens', {
     .references(() => refreshFamilies.id),
   tokenVersion: integer().notNull(), // 발급 시점의 users.token_version
   tokenHash: char({ length: 64 }).notNull().unique(), // sha256 hex
-  expiresAt: ts().notNull(), // 발급 + 14일
+  expiresAt: ts().notNull(), // 발급 + 14일 (로그인 유지) 또는 + 1일
   usedAt: ts(), // 교체에 쓰인 시각
   graceUsedAt: ts(), // 30초 유예 재사용 (토큰당 1번)
   revokedAt: ts(),

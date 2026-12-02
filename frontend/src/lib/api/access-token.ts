@@ -2,6 +2,11 @@
 import 'client-only';
 import type { ApiResponse } from '@/shared/types/api';
 import { isApiError } from './api-error';
+import {
+  getAuthAudience,
+  onAuthAudienceChange,
+  type AuthAudience,
+} from './auth-audience';
 import { readBody, send } from './http';
 
 type RefreshResponse = ApiResponse<'/auth/refresh', 'post'>;
@@ -10,6 +15,12 @@ type RefreshResponse = ApiResponse<'/auth/refresh', 'post'>;
 let accessToken: string | null = null;
 let refreshing: Promise<string | null> | null = null;
 const expiredListeners = new Set<() => void>();
+
+// 탭이 고객 · 관리자 쪽을 넘어가면 앞 쪽 토큰은 쓰지 않는다. 진행 중이던 갱신은 끝나도 결과를 버린다(requestRefresh)
+onAuthAudienceChange(() => {
+  accessToken = null;
+  refreshing = null;
+});
 
 export function getAccessToken(): string | null {
   return accessToken;
@@ -33,26 +44,37 @@ export function onSessionExpired(listener: () => void): () => void {
  * - 401 REFRESH_TOKEN_ROTATED(다른 탭이 방금 교체함)는 한 번만 다시 시도한다
  * - 401이어도 그사이 로그인으로 토큰이 바뀌었으면 지우지 않고 그 토큰을 돌려준다
  *   (앱을 열 때의 복원이 로그인보다 늦게 끝나도 방금 한 로그인을 지우지 않게)
+ * - 고객 · 관리자 쪽(auth-audience)마다 쿠키가 달라 잠금도 쪽마다 둔다. 기다리는 사이 탭이 다른 쪽으로 넘어가면 결과를 버리고 null
  */
 export function refreshAccessToken(): Promise<string | null> {
-  refreshing ??= withRefreshLock(() => requestRefresh()).finally(() => {
-    refreshing = null;
+  if (refreshing) return refreshing;
+  const audience = getAuthAudience();
+  const started: Promise<string | null> = withRefreshLock(audience, () =>
+    requestRefresh(audience),
+  ).finally(() => {
+    // 그사이 쪽이 바뀌어 새 갱신이 시작됐으면 그것은 지우지 않는다
+    if (refreshing === started) refreshing = null;
   });
-  return refreshing;
+  refreshing = started;
+  return started;
 }
 
 async function requestRefresh(
+  audience: AuthAudience,
   retried = false,
   before = accessToken,
 ): Promise<string | null> {
+  if (getAuthAudience() !== audience) return null;
   try {
     const response = await send('/auth/refresh', { method: 'POST' });
     const { accessToken: token } = await readBody<RefreshResponse>(response);
+    if (getAuthAudience() !== audience) return null;
     accessToken = token;
     return token;
   } catch (error) {
+    if (getAuthAudience() !== audience) return null;
     if (!retried && isApiError(error, 'REFRESH_TOKEN_ROTATED')) {
-      return requestRefresh(true, before);
+      return requestRefresh(audience, true, before);
     }
     if (isApiError(error) && error.status === 401) {
       if (accessToken !== before) return accessToken;
@@ -64,10 +86,13 @@ async function requestRefresh(
   }
 }
 
-async function withRefreshLock<T>(task: () => Promise<T>): Promise<T> {
+async function withRefreshLock<T>(
+  audience: AuthAudience,
+  task: () => Promise<T>,
+): Promise<T> {
   if (typeof navigator === 'undefined' || !('locks' in navigator)) {
     return task();
   }
   // lib.dom 타입이 비동기 콜백 결과를 Promise<Promise<T>>로 봐서 await로 푼다
-  return await navigator.locks.request('auth-refresh', task);
+  return await navigator.locks.request(`auth-refresh:${audience}`, task);
 }

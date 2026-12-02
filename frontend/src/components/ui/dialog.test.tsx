@@ -28,7 +28,9 @@ import { Textarea } from './textarea';
 afterEach(cleanup);
 
 /** 확인용: 연 버튼은 DialogTrigger, 취소는 DialogClose */
-function ConfirmExample({ onConfirm }: { onConfirm: () => void }) {
+function ConfirmExample({
+  onConfirm,
+}: Readonly<{ onConfirm: () => void }>) {
   return (
     <>
       <Button>뒤 화면 버튼</Button>
@@ -58,9 +60,9 @@ function ConfirmExample({ onConfirm }: { onConfirm: () => void }) {
 /** 입력용: 상태(open)로 열고, 제출 버튼은 form 속성으로 본문의 폼에 잇는다 */
 function FormExample({
   onSubmit,
-}: {
+}: Readonly<{
   onSubmit: (reason: string) => Promise<void>;
-}) {
+}>) {
   const [open, setOpen] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string>();
@@ -68,7 +70,8 @@ function FormExample({
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const reason = String(new FormData(event.currentTarget).get('reason'));
+    const entry = new FormData(event.currentTarget).get('reason');
+    const reason = typeof entry === 'string' ? entry : '';
     if (!reason.trim()) {
       setError('반려 사유를 입력해주세요');
       return;
@@ -169,7 +172,7 @@ describe('Dialog', () => {
       screen.getByText('취소하면 되돌릴 수 없어요.').id,
     );
     expect(
-      screen.getByRole('button', { name: '닫기' }).getAttribute('data-slot'),
+      screen.getByRole('button', { name: '닫기' }).dataset.slot,
     ).toBe('dialog-close-button');
   });
 
@@ -180,9 +183,9 @@ describe('Dialog', () => {
     await waitFor(() =>
       expect(document.activeElement?.textContent).toBe('돌아가기'),
     );
-    expect(document.activeElement?.getAttribute('data-slot')).not.toBe(
-      'dialog-close-button',
-    );
+    expect(
+      (document.activeElement as HTMLElement | null)?.dataset.slot,
+    ).not.toBe('dialog-close-button');
   });
 
   it('Esc로 닫히고 연 버튼(DialogTrigger)으로 포커스가 돌아온다', async () => {
@@ -229,7 +232,7 @@ describe('Dialog', () => {
       expect(dialog.contains(document.activeElement)).toBe(true),
     );
 
-    expect(document.body.hasAttribute('data-scroll-locked')).toBe(true);
+    expect(document.body.dataset.scrollLocked).toBeDefined();
     expect(container.getAttribute('aria-hidden')).toBe('true');
 
     screen.getByRole('button', { name: '뒤 화면 버튼', hidden: true }).focus();
@@ -278,7 +281,7 @@ describe('Dialog', () => {
   });
 
   it('라디오 묶음은 선택된 항목으로, 입력란은 값을 전체 선택해 포커스한다', async () => {
-    function Choices({ withAmount }: { withAmount: boolean }) {
+    function Choices({ withAmount }: Readonly<{ withAmount: boolean }>) {
       return (
         <Dialog open>
           <DialogContent>
@@ -338,6 +341,26 @@ describe('Dialog', () => {
     expect(withoutDivider.className).not.toContain('border-t');
   });
 
+  it('휴대폰에서는 바로 놓인 버튼 · 링크가 하단 줄을 같은 폭으로 나눈다', () => {
+    render(
+      <Dialog open>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>탈퇴할까요?</DialogTitle>
+          </DialogHeader>
+          <DialogFooter>
+            <Button>돌아가기</Button>
+            <Button variant="danger">탈퇴하기</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>,
+    );
+
+    const footer = document.querySelector('[data-slot="dialog-footer"]');
+    expect(footer?.className).toContain('max-md:[&>:is(a,button)]:flex-1');
+    expect(footer?.className).toContain('justify-end');
+  });
+
   it('펼친 props에 modal: false가 섞여 와도 모달로 뜬다', () => {
     const rootProps: DialogPrimitive.DialogProps = { open: true, modal: false };
     render(
@@ -351,7 +374,7 @@ describe('Dialog', () => {
     );
 
     expect(screen.getByRole('dialog', { name: '재질 바꾸기' })).toBeTruthy();
-    expect(document.body.hasAttribute('data-scroll-locked')).toBe(true);
+    expect(document.body.dataset.scrollLocked).toBeDefined();
   });
 
   it('처리 중에는 Esc · 바깥 누름으로 닫히지 않는다', async () => {
@@ -378,5 +401,62 @@ describe('Dialog', () => {
     expect(screen.getByRole('dialog')).toBeTruthy();
     finish();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('확인 창(size confirm)은 좁고 안쪽 여백이 작으며, 글자 버튼의 글자 끝이 본문 끝에 맞게 아래 줄을 넓힌다 (S15P31D110-380)', () => {
+    render(
+      <Dialog open>
+        <DialogContent size="confirm">
+          <DialogHeader showCloseButton={false}>
+            <DialogTitle>삭제할까요?</DialogTitle>
+          </DialogHeader>
+          <DialogBody>본문</DialogBody>
+          <DialogFooter>
+            <Button variant="quiet">취소</Button>
+            <Button variant="quiet-danger">삭제하기</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>,
+    );
+    const dialog = screen.getByRole('dialog');
+    const slot = (name: string) =>
+      dialog.querySelector(`[data-slot="${name}"]`)?.className ?? '';
+    expect(dialog.className).toContain('max-w-100');
+    expect(slot('dialog-header')).toContain('px-6');
+    expect(slot('dialog-header')).not.toContain('px-8');
+    expect(slot('dialog-body')).toContain('px-6');
+    // 본문 여백 24px - 버튼 여백 18px
+    expect(slot('dialog-footer')).toContain('mx-1.5');
+    expect(slot('dialog-footer')).not.toContain('mb-8');
+    // 마우스를 올려도 바탕 없이 밑줄만 (S15P31D110-380)
+    expect(slot('dialog-footer')).toContain(
+      '[&>:is(a,button)]:hover:bg-transparent',
+    );
+    expect(
+      screen.getByRole('button', { name: '삭제하기' }).className,
+    ).toContain('text-danger');
+    expect(
+      screen.getByRole('button', { name: '삭제하기' }).className,
+    ).not.toContain('border-danger');
+  });
+
+  it('기본 크기는 그대로 넓은 여백을 쓴다', () => {
+    render(
+      <Dialog open>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>제목</DialogTitle>
+          </DialogHeader>
+          <DialogFooter>
+            <Button>닫기</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>,
+    );
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.className).toContain('max-w-125');
+    expect(
+      dialog.querySelector('[data-slot="dialog-footer"]')?.className,
+    ).toContain('mx-8');
   });
 });

@@ -13,41 +13,68 @@ import {
   dfmResults,
   finishes,
   materials,
+  meshAnalyses,
   notifications,
-  policySettings,
-  printHistory,
   quoteItems,
   quoteRevisionItems,
   quoteRevisions,
   quotes,
-  ragMatches,
   reviewTasks,
   uploadedFiles,
   users,
 } from '../db/schema';
-import { settingSchemas } from '../policy/policy.schema';
+import { dfmEvaluationOptions } from '../dfm/dfm-check-setting';
+import { readWallExcludedObservation } from '../dfm/wall-local-measurement';
+import {
+  readMeshErrors,
+  reasonDetail,
+  type ItemEvidence,
+} from './review-evidence';
+import {
+  resolveQuoteAnalysis,
+  type AnalysisCandidate,
+  type ModelFile,
+} from '../quotes/quote-analysis';
 import {
   applyManualPrices,
   calculateQuoteResult,
 } from '../quotes/quote-calculation';
 import { notifyQuote } from '../quotes/quote-events';
+import {
+  DfmExplanationRunner,
+  type DfmExplanationJob,
+} from '../quotes/dfm-explanation.runner';
 import { persistRevision } from '../quotes/quote-persistence';
 import { QuoteRagService } from '../quotes/quote-rag.service';
 import {
   activeQuotePolicy,
+  analysisCandidates,
   computableAnalyses,
   dateOnly,
+  findActiveQuotePolicy,
   quoteClock,
   quoteFiles,
   quoteItems as currentItems,
 } from '../quotes/quote.repository';
+import {
+  fileProblem,
+  firstFileProblem,
+  type FileProblem,
+} from '../files/file-errors';
+import { readRagMatches } from '../quotes/quote-read';
 import { QuoteService } from '../quotes/quote.service';
 import { adjustedItems, manualPrices } from './review-adjust';
 import type {
   AdjustInput,
+  reviewTaskDetailResponseSchema,
   reviewTaskListQuerySchema,
 } from './review-task.schema';
 
+const APPROVE_FILE_MESSAGES: Record<FileProblem, string> = {
+  FILE_DELETED: '원본이 삭제된 파일이 있어 승인할 수 없습니다',
+  FILE_NOT_READY: '업로드가 끝나지 않은 파일이 있어 승인할 수 없습니다',
+  FILE_INVALID: '읽을 수 없는 파일이 있어 승인할 수 없습니다',
+};
 const notFound = () =>
   new ApiError(HttpStatus.NOT_FOUND, 'NOT_FOUND', '검토 건을 찾을 수 없습니다');
 const alreadyResolved = () =>
@@ -56,12 +83,36 @@ const alreadyResolved = () =>
     'REVIEW_ALREADY_RESOLVED',
     '다른 운영자가 먼저 처리한 검토 건입니다',
   );
+/** 결정 A2: 금지 키워드 견적은 운영자가 반려만 한다 (승인·조정 불가) */
+function assertNotProhibited(reasons: { code: string }[]) {
+  if (reasons.some((r) => r.code === 'PROHIBITED_KEYWORD'))
+    throw new ApiError(
+      HttpStatus.CONFLICT,
+      'PROHIBITED_KEYWORD_REJECT_ONLY',
+      '금지 키워드가 있는 견적은 반려만 할 수 있습니다',
+    );
+}
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 const num = (v: string | null) => (v === null ? null : Number(v));
 // 유효기간 = QUOTED가 된 시각 + 일수 × 24시간 (api.md 5장)
 const validFor = (days: number) =>
   sql`now() + make_interval(hours => ${days * 24})`;
-type OpenTask = { id: string; quoteId: string; quoteRevisionId: string };
+type OpenTask = {
+  id: string;
+  quoteId: string;
+  quoteRevisionId: string;
+  reasons: { code: string }[];
+};
+type AdjustmentMode = NonNullable<
+  z.infer<
+    typeof reviewTaskDetailResponseSchema
+  >['items'][number]['adjustmentMode']
+>;
+/** 분석 중이면 ANALYZING, 엔진이 다 계산하면 ENGINE, 아니면 운영자가 직접 정하는 MANUAL */
+function adjustmentModeOf(pending: boolean, complete: boolean): AdjustmentMode {
+  if (pending) return 'ANALYZING';
+  return complete ? 'ENGINE' : 'MANUAL';
+}
 
 /**
  * 견적 검토 큐 (docs/api.md 6장, docs/erd.md 4.14·4.15).
@@ -73,6 +124,7 @@ export class ReviewTaskService {
     @Inject(DRIZZLE) private readonly db: Db,
     private readonly quoteService: QuoteService,
     private readonly rag: QuoteRagService,
+    private readonly explanations: DfmExplanationRunner,
   ) {}
 
   async list(q: z.infer<typeof reviewTaskListQuerySchema>) {
@@ -128,6 +180,7 @@ export class ReviewTaskService {
   /** 운영자가 승인·조정·반려를 판단할 근거 전체 (원가·마진·RAG·DFM·분석 오류·AI 호출) */
   async detail(taskId: string) {
     const customer = alias(users, 'customer');
+    const spec = alias(uploadedFiles, 'review_spec');
     const [t] = await this.db
       .select({
         task: reviewTasks,
@@ -136,6 +189,12 @@ export class ReviewTaskService {
         customerId: customer.publicId,
         customerName: customer.name,
         customerEmail: customer.email,
+        specFile: {
+          fileId: spec.publicId,
+          name: spec.originalName,
+          format: spec.format,
+          deletedAt: spec.deletedAt,
+        },
       })
       .from(reviewTasks)
       .innerJoin(quotes, eq(quotes.id, reviewTasks.quoteId))
@@ -144,6 +203,10 @@ export class ReviewTaskService {
         eq(quoteRevisions.id, reviewTasks.quoteRevisionId),
       )
       .leftJoin(customer, eq(customer.id, quotes.customerId))
+      .leftJoin(
+        spec,
+        and(eq(spec.id, quotes.specFileId), eq(spec.kind, 'SPEC_DOC')),
+      )
       .where(eq(reviewTasks.publicId, taskId));
     if (!t) throw notFound();
     const { task, quote, revision } = t;
@@ -153,6 +216,12 @@ export class ReviewTaskService {
         item: quoteRevisionItems,
         file: uploadedFiles,
         job: analysisJobs,
+        measurementStatus: meshAnalyses.measurementStatus,
+        meshErrors: meshAnalyses.meshErrors,
+        repairStatus: meshAnalyses.repairStatus,
+        hasSelfIntersection: meshAnalyses.hasSelfIntersection,
+        hasEnclosedCavity: meshAnalyses.hasEnclosedCavity,
+        pinSplit: meshAnalyses.pinSplit,
       })
       .from(quoteRevisionItems)
       .innerJoin(uploadedFiles, eq(uploadedFiles.id, quoteRevisionItems.fileId))
@@ -160,32 +229,67 @@ export class ReviewTaskService {
         analysisJobs,
         eq(analysisJobs.id, uploadedFiles.currentAnalysisJobId),
       )
+      // 계산에 쓴 분석 결과의 측정 근거. 판정에 쓰지 않는 표시용 (S15P31D110-427)
+      .leftJoin(
+        meshAnalyses,
+        eq(meshAnalyses.id, quoteRevisionItems.meshAnalysisId),
+      )
       .where(eq(quoteRevisionItems.quoteRevisionId, revision.id))
       .orderBy(asc(quoteRevisionItems.itemNo));
     const itemIds = items.map((r) => r.item.id);
-    const [checks, matches, aiCalls] = await Promise.all([
+    const [checks, matches, aiCalls, adjustments] = await Promise.all([
       this.db
         .select()
         .from(dfmResults)
         .where(inArray(dfmResults.quoteRevisionItemId, itemIds))
         .orderBy(asc(dfmResults.ruleCode)),
-      this.db
-        .select({ match: ragMatches, historyNo: printHistory.historyNo })
-        .from(ragMatches)
-        .innerJoin(printHistory, eq(printHistory.id, ragMatches.printHistoryId))
-        .where(inArray(ragMatches.quoteRevisionItemId, itemIds))
-        .orderBy(asc(ragMatches.rank)),
+      readRagMatches(this.db, itemIds),
       this.db
         .select()
         .from(aiCallLogs)
         .where(eq(aiCallLogs.quoteId, quote.id))
         .orderBy(asc(aiCallLogs.createdAt)),
+      task.status === 'OPEN' ? this.adjustmentStates(items) : null,
     ]);
+    const checksOf = (itemId: string) =>
+      checks
+        .filter((c) => c.quoteRevisionItemId === itemId)
+        .map((c) => ({
+          ruleCode: c.ruleCode,
+          verdict: c.verdict,
+          measured: num(c.measuredValue),
+          threshold: num(c.threshold),
+          explanation: c.explanation,
+          explanationSource: c.explanationSource,
+        }));
+    // 품목별 형상 근거: 응답 품목과 사유 근거 한 줄(reasons[].detail)이 같은 값을 쓴다 (S15P31D110-435)
+    const evidence = new Map<number, ItemEvidence>(
+      items.map(({ item: i, measurementStatus, meshErrors, ...analysis }) => [
+        i.itemNo,
+        {
+          checks: checksOf(i.id),
+          wallExcluded: readWallExcludedObservation(measurementStatus),
+          meshErrors: readMeshErrors(meshErrors),
+          hasAnalysis: i.meshAnalysisId !== null,
+          repairStatus: analysis.repairStatus,
+          measurementStatus,
+          hasSelfIntersection: analysis.hasSelfIntersection,
+          hasEnclosedCavity: analysis.hasEnclosedCavity,
+          pinSplit: analysis.pinSplit,
+        },
+      ]),
+    );
 
     return {
       taskId: task.publicId,
       status: task.status,
-      reasons: task.reasons,
+      reasons: task.reasons.map((reason) => {
+        const detail = reasonDetail(
+          reason.code,
+          reason.itemNo === undefined ? undefined : evidence.get(reason.itemNo),
+        );
+        return detail === undefined ? reason : { ...reason, detail };
+      }),
       expectedReplyAt: iso(task.expectedReplyAt),
       createdAt: task.createdAt.toISOString(),
       resolvedAt: iso(task.resolvedAt),
@@ -204,6 +308,12 @@ export class ReviewTaskService {
             : null,
         requestText: quote.requestText,
         customerNote: quote.customerNote,
+        specFile: t.specFile && {
+          fileId: t.specFile.fileId,
+          name: t.specFile.name,
+          format: t.specFile.format,
+          deleted: t.specFile.deletedAt !== null,
+        },
         needsReview: quote.needsReview,
       },
       revision: {
@@ -226,6 +336,10 @@ export class ReviewTaskService {
           failureReason: job.failureReason,
           error: job.lastError,
         },
+        ...(adjustments?.get(i.itemNo) ?? {
+          adjustmentMode: null,
+          analysisUpdateAvailable: false,
+        }),
         calcStatus: i.calcStatus,
         pricingSource: i.pricingSource,
         options: {
@@ -257,26 +371,11 @@ export class ReviewTaskService {
         leadTimeBusinessDays: i.leadTimeBusinessDays,
         dfm: {
           verdict: i.dfmVerdict,
-          checks: checks
-            .filter((c) => c.quoteRevisionItemId === i.id)
-            .map((c) => ({
-              ruleCode: c.ruleCode,
-              verdict: c.verdict,
-              measured: num(c.measuredValue),
-              threshold: num(c.threshold),
-              explanation: c.explanation,
-            })),
+          checks: checksOf(i.id),
         },
-        ragMatches: matches
-          .filter(({ match }) => match.quoteRevisionItemId === i.id)
-          .map(({ match: m, historyNo }) => ({
-            historyNo,
-            rank: m.rank,
-            similarity: Number(m.similarity),
-            timeRatio: Number(m.timeRatio),
-            materialRatio: Number(m.materialRatio),
-            excluded: m.excluded,
-          })),
+        ragMatches: matches.get(i.id) ?? [],
+        wallExcludedObservation: evidence.get(i.itemNo)?.wallExcluded ?? null,
+        meshErrors: evidence.get(i.itemNo)?.meshErrors ?? null,
       })),
       summary: {
         itemsTotal: revision.itemsTotalKrw,
@@ -304,11 +403,64 @@ export class ReviewTaskService {
     };
   }
 
-  /** 승인 → 견적 QUOTED, 유효기간을 지금부터 다시 시작. 품목 확인 순서: 파일 → 가격 → 재질·후공정 활성 */
+  /** 기존 리비전과 별개로, 지금 조정에 사용할 수 있는 분석 결과를 읽는다. */
+  private async adjustmentStates(
+    items: {
+      item: Pick<
+        typeof quoteRevisionItems.$inferSelect,
+        | 'quoteItemId'
+        | 'itemNo'
+        | 'materialCode'
+        | 'meshAnalysisId'
+        | 'outputMeshAnalysisId'
+      >;
+      file: ModelFile;
+      job: AnalysisCandidate['job'] | null;
+    }[],
+  ) {
+    const usable = items.filter(({ file }) => !fileProblem(file));
+    const adjustments = new Map<
+      number,
+      { adjustmentMode: AdjustmentMode; analysisUpdateAvailable: boolean }
+    >();
+    if (!usable.length) return adjustments;
+    const active = await findActiveQuotePolicy(this.db);
+    if (!active?.policy.materials.some((material) => material.active))
+      return adjustments;
+    const candidates = await analysisCandidates(
+      this.db,
+      usable.map(({ file }) => file.id),
+    );
+    const options = await dfmEvaluationOptions(this.db);
+    for (const { item, file, job } of usable) {
+      const { selected, pending } = resolveQuoteAnalysis(
+        active.policy,
+        { ...item, id: item.quoteItemId },
+        file,
+        job,
+        candidates,
+        options,
+      );
+      const previousAnalysisId =
+        item.outputMeshAnalysisId ?? item.meshAnalysisId;
+      adjustments.set(item.itemNo, {
+        adjustmentMode: adjustmentModeOf(pending, selected.complete),
+        analysisUpdateAvailable:
+          !pending &&
+          selected.analysis !== null &&
+          selected.analysis.id !== previousAnalysisId &&
+          (file.unit !== 'INCH' || Boolean(selected.analysis.outputStorageKey)),
+      });
+    }
+    return adjustments;
+  }
+
+  /** 승인 → 견적 QUOTED, 유효기간을 지금부터 다시 시작. 확인 순서: 금지 키워드 → 파일 → 가격 → 재질·후공정 활성 */
   async approve(actor: AuthUser, taskId: string, note?: string) {
     return this.db.transaction(async (tx) => {
       await lockActor(tx, actor);
       const task = await this.lockOpenTask(tx, taskId, true);
+      assertNotProhibited(task.reasons);
       const items = await tx
         .select({
           itemNo: quoteRevisionItems.itemNo,
@@ -316,8 +468,7 @@ export class ReviewTaskService {
           finishCodes: quoteRevisionItems.finishCodes,
           unitPrice: quoteRevisionItems.unitPriceKrw,
           lineTotal: quoteRevisionItems.lineTotalKrw,
-          fileStatus: uploadedFiles.status,
-          fileDeletedAt: uploadedFiles.deletedAt,
+          file: uploadedFiles,
         })
         .from(quoteRevisionItems)
         .innerJoin(
@@ -326,23 +477,15 @@ export class ReviewTaskService {
         )
         .where(eq(quoteRevisionItems.quoteRevisionId, task.quoteRevisionId))
         .orderBy(asc(quoteRevisionItems.itemNo));
-      // 구매할 수 없는 확정 견적을 만들지 않는다 → 반려만 가능 (erd 4.14). 삭제를 먼저 본다 (erd 1.9)
-      for (const i of items) {
-        if (i.fileDeletedAt)
-          throw new ApiError(
-            HttpStatus.GONE,
-            'FILE_DELETED',
-            '원본이 삭제된 파일이 있어 승인할 수 없습니다',
-            { itemNo: i.itemNo },
-          );
-        if (i.fileStatus === 'INVALID')
-          throw new ApiError(
-            HttpStatus.UNPROCESSABLE_ENTITY,
-            'FILE_INVALID',
-            '읽을 수 없는 파일이 있어 승인할 수 없습니다',
-            { itemNo: i.itemNo },
-          );
-      }
+      // 구매할 수 없는 확정 견적을 만들지 않는다 → 반려만 가능 (erd 4.14). 겹치면 erd 1.9 순서
+      const problem = firstFileProblem(items, (i) => i.file);
+      if (problem)
+        throw new ApiError(
+          problem.status,
+          problem.code,
+          APPROVE_FILE_MESSAGES[problem.code],
+          { itemNo: problem.entry.itemNo },
+        );
       const unpriced = items
         .filter((i) => i.unitPrice === null || i.lineTotal === null)
         .map((i) => i.itemNo);
@@ -381,13 +524,9 @@ export class ReviewTaskService {
           '비활성화된 재질·후공정이 있는 품목이 있습니다. 조정하거나 반려하세요',
           { itemNos: inactive },
         );
-      const [pricing] = await tx
-        .select({ value: policySettings.value })
-        .from(policySettings)
-        .where(eq(policySettings.key, 'PRICING'));
-      const days = settingSchemas.PRICING.parse(
-        pricing?.value,
-      ).quote_validity_days;
+      // 유효기간은 QUOTED가 되는 시각의 활성 정책 값 (확정·조정과 같은 출처, ERD 4.17)
+      const { policy } = await activeQuotePolicy(tx);
+      const days = policy.settings.PRICING.quote_validity_days;
 
       await this.resolve(tx, actor, task, {
         status: 'APPROVED',
@@ -402,17 +541,23 @@ export class ReviewTaskService {
   }
 
   /**
-   * 조정 → 운영자 리비전 1개를 만들고 견적 QUOTED (ERD 4.15). 검토 사유는 다시 보지 않는다(운영자가 판단).
-   * 확인 순서: 품목 번호·요청 원문 → 파일(삭제·INVALID) → 분석 중 → 옵션 → 품목별 수동 입력 → INCH 출력 파일
+   * 조정 → 운영자 리비전 1개를 만들고 견적 QUOTED (ERD 4.15). 금지 키워드 외의 검토 사유는 다시 보지 않는다(운영자가 판단).
+   * 확인 순서: 금지 키워드 → 품목 번호·요청 원문 → 파일(삭제·INVALID) → 분석 중 → 옵션 → 품목별 수동 입력 → INCH 출력 파일
    */
   async adjust(actor: AuthUser, taskId: string, input: AdjustInput) {
     const [found] = await this.db
-      .select({ quoteId: reviewTasks.quoteId, status: reviewTasks.status })
+      .select({
+        quoteId: reviewTasks.quoteId,
+        status: reviewTasks.status,
+        reasons: reviewTasks.reasons,
+      })
       .from(reviewTasks)
       .where(eq(reviewTasks.publicId, taskId));
     if (!found) throw notFound();
     // 처리된 건은 요청 검증·임베딩 준비 전에 409 (최종 판정은 아래 잠금 안에서 다시)
     if (found.status !== 'OPEN') throw alreadyResolved();
+    // 사유는 검토 건을 만들 때 정해지고 바뀌지 않아 여기서 한 번만 본다
+    assertNotProhibited(found.reasons);
     // 계산할 품목의 형상 임베딩은 잠금 밖에서 먼저 만든다 (ERD 4.12)
     const analyses = await this.db.transaction(async (tx) =>
       computableAnalyses(
@@ -421,7 +566,8 @@ export class ReviewTaskService {
       ),
     );
     await this.rag.prepare(analyses);
-    return this.db.transaction(async (tx) => {
+    let explanation: DfmExplanationJob | undefined;
+    const adjusted = await this.db.transaction(async (tx) => {
       await lockActor(tx, actor);
       const task = await this.lockOpenTask(tx, taskId, true);
       const [quote] = await tx
@@ -464,12 +610,14 @@ export class ReviewTaskService {
       );
       if (calculation.summary.partial)
         throw new Error('조정 결과에 가격 없는 품목이 남았습니다.');
-      const { revisionNo } = await persistRevision(
+      const saved = await persistRevision(
         tx,
         quote,
         { type: 'OPERATOR', id: actor.id, changeReason: input.reason },
         { policyId, policy, calculation, requestedDueDate, now: clock.now },
       );
+      const { revisionNo } = saved;
+      explanation = saved.explanation;
       // 작업용 품목도 운영자 옵션으로 → 고객의 다음 미리보기·옵션 변경이 조정된 옵션에서 시작한다
       for (const item of items)
         if (input.items.some((a) => a.itemNo === item.itemNo && a.options))
@@ -495,6 +643,9 @@ export class ReviewTaskService {
         expiresAt: validFor(policy.settings.PRICING.quote_validity_days),
       });
     });
+    // 조정한 리비전도 고객이 보는 견적이라 커밋 뒤 같은 DFM 설명을 만든다
+    this.explanations.start(explanation);
+    return adjusted;
   }
 
   /** 반려 → 견적 REJECTED로 끝. 파일 상태와 상관없이 할 수 있다 */
@@ -557,11 +708,12 @@ export class ReviewTaskService {
       .select({
         id: reviewTasks.id,
         status: reviewTasks.status,
+        reasons: reviewTasks.reasons,
       })
       .from(reviewTasks)
       .where(eq(reviewTasks.publicId, taskId));
     if (task?.status !== 'OPEN') throw alreadyResolved();
-    return { ...found, id: task.id };
+    return { ...found, id: task.id, reasons: task.reasons };
   }
 
   private async resolve(

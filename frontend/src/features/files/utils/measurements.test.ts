@@ -17,6 +17,20 @@ describe('describeMeasurements', () => {
     });
   });
 
+  it('inch로 고르면 보이는 값만 inch · in³ · in²로', () => {
+    const analysis = {
+      bboxMm: { x: 25.4, y: 50.8, z: 12.7 },
+      volumeMm3: 16_387.064,
+      surfaceAreaMm2: 645.16,
+    } as FileAnalysis;
+
+    expect(describeMeasurements(analysis, 'INCH')).toEqual({
+      size: '1.00 × 2.00 × 0.50',
+      volume: '1.00 in³',
+      surfaceArea: '1.00 in²',
+    });
+  });
+
   it('아직 없는 값은 null (0은 그대로 보인다)', () => {
     expect(describeMeasurements(undefined)).toEqual({
       size: null,
@@ -28,7 +42,7 @@ describe('describeMeasurements', () => {
         bboxMm: null,
         volumeMm3: 0,
         surfaceAreaMm2: null,
-      } as FileAnalysis).volume,
+      }).volume,
     ).toBe('0.0 cm³');
   });
 });

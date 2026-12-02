@@ -5,19 +5,22 @@
 ```text
 입력(GPU 굽기 GLB 또는 고객 STL·OBJ) + 확정 계획
   → 계획 재검증 → 출력용 정리(격자로 닫기·공동 메우기·얇은 곳 보강·2차 보강)
-  → 정밀 연산(RESIZE·HOLE·KEYRING_LOOP) → result.stl·preview.glb
-  → 서비스 측정 코드(AI/mesh_measurement)로 DFM 미리 판정 → 결과 또는 실패
+     (새로 만들기가 40mm보다 크면 40mm에서 정리하고 목표 크기로 균일 확대) → 형상 손실 검사
+  → 정밀 연산(RESIZE·HOLE·KEYRING_HOLE·KEYRING_LOOP) → result.stl·preview.glb
+  → 견적과 같은 통합 분석기·판정 규칙으로 DFM 미리 판정(작업 마감에 맞춘 분석 기한) → 결과 또는 실패
 ```
 
-이 모듈은 DB·Object Storage·Pub/Sub에 연결하지 않는다. `run_stage`가 결과 dict(계약 7.1) 또는 실패(7.2)를 돌려주고, 저장·재시도는 워커 연결 층이 맡는다(`model_jobs` 확정 후 구현).
+이 모듈은 DB·Object Storage·Pub/Sub에 연결하지 않는다. `run_stage`가 결과 dict(계약 7.1) 또는 실패(7.2)를 돌려주고, 저장·재시도는 [CPU 워커 연결 층](../../backend/worker/README.md#자연어-3d-cpu-워커-212-2차)이 맡는다(212 2차 구현).
 
 | 파일 | 내용 |
 | --- | --- |
 | `nl3d_cpu/stage.py` | 한 번 실행: 입력 읽기 → 정리 → 연산 → 판정, 계약 실패 코드 |
 | `nl3d_cpu/printable.py` | 출력용 정리와 벽 두께 2차 보강 |
 | `nl3d_cpu/precise_ops.py` | 정밀 연산(manifold3d 불리언) |
+| `nl3d_cpu/keyring_hole.py` | 키링 구멍 자리·종류 고르기(아이핀 막힌 구멍, 납작하면 3mm 관통) |
 | `nl3d_cpu/plan.py` | 계획 검증(계약 5.4) |
-| `nl3d_cpu/dfm_preview.py` | `mesh_measurement` 결과를 가격 정책 `dfm_rules` 기준으로 판정 |
+| `nl3d_cpu/official_dfm.py` | 결과를 견적과 같은 통합 분석기로 재고 NestJS DFM 규칙으로 판정(0.5.0부터 기본, DFM 담당 작업) |
+| `nl3d_cpu/dfm_preview.py` | `mesh_measurement` 결과를 가격 정책 `dfm_rules` 기준으로 판정(통합 분석기가 끝내지 못하거나 시간이 부족할 때의 대체) |
 | `nl3d_cpu/limits.py` | 빌드 볼륨 200×125×210mm, 업로드 상한 100MiB(2,097,150면) |
 
 ## 설치·테스트
@@ -44,4 +47,5 @@ $env:PYTHONPATH = "..\mesh_measurement"
 
 - `--kind GPU_BAKED`: GPU 워커의 `baked.glb`(glTF, +Y 위). 생성(`GENERATE`)은 `--max-dimension-mm`로 크기를 정한다. 형태 편집(`SHAPE_EDIT`)은 원본 배율 `--mm-per-unit`이 필요하다.
 - `--kind UPLOAD`: 고객 STL·OBJ와 `--unit MM|INCH`. 정밀 편집만 받는다.
+- `--cleanup-longest-mm 0`: 큰 새로 만들기도 목표 크기에서 정리한다(0.4.x 방식, 비교 시험용).
 - `out/stage.json`에 결과 또는 실패를 쓰고, 결과면 종료 코드 0, 계약 실패면 2다.

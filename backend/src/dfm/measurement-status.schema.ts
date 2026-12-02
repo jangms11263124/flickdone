@@ -103,4 +103,6 @@ export type VerifiedFeatureProfile = z.infer<
 >;
 export type DfmEvaluationOptions = {
   verifiedFeatureProfiles?: readonly VerifiedFeatureProfile[];
+  /** false면 제작 검사 6개를 PASS로 보인다(관리자 마스터 모드 설정). 없으면 켜짐 */
+  dfmCheckEnabled?: boolean;
 };

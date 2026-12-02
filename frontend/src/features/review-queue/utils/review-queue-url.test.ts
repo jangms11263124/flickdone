@@ -34,13 +34,13 @@ describe('검토 목록 주소', () => {
       size: 20,
     });
     expect(reviewQueueHref(query, 'task_123')).toBe(
-      '/ops/reviews?status=ADJUSTED&reason=NEW_REASON&page=2&taskId=task_123',
+      '/backoffice/ops/reviews?status=ADJUSTED&reason=NEW_REASON&page=2&taskId=task_123',
     );
     expect(reviewQueueHref({ ...query, page: 1 })).toBe(
-      '/ops/reviews?status=ADJUSTED&reason=NEW_REASON',
+      '/backoffice/ops/reviews?status=ADJUSTED&reason=NEW_REASON',
     );
     expect(reviewQueueHref(parseReviewQuery(new URLSearchParams()))).toBe(
-      '/ops/reviews',
+      '/backoffice/ops/reviews',
     );
   });
 
@@ -56,6 +56,7 @@ describe('검토 목록 주소', () => {
   it('정의되지 않은 사유와 객체의 기본 속성명도 코드 그대로 보인다', () => {
     expect(reviewReasonLabel('HIGH_AMOUNT')).toBe('고액 견적');
     expect(reviewReasonLabel('MIN_WALL_UNCERTAIN')).toBe('벽 두께 판정 불확실');
+    expect(reviewReasonLabel('COMPLEX_MODEL')).toBe('복잡한 모델(측정 상한)');
     expect(reviewReasonLabel('MANUAL_PRICE_CHANGE')).toBe(
       '수동 단가 옵션 변경',
     );

@@ -20,6 +20,7 @@ import {
   type OrderAuthHarness,
 } from './support/order-auth.fixture';
 import { measured } from './support/quote-calculation.fixture';
+import { byCodeUnit } from './support/compare';
 
 /**
  * -155 2단계 동작표: 분석 완료 후처리·감시기 5·견적 SSE (docs/erd.md 3.11 5·3.13·7.5, docs/api.md 5장 SSE).
@@ -421,8 +422,8 @@ describeIfDb('분석 완료 후처리·견적 SSE (e2e)', () => {
       await quote([target], { removed: true });
       const { job } = await succeeded(target);
       expect(await processor.claim(job.id)).toBe(true);
-      expect([...(await quoteSignals())].sort()).toEqual(
-        [first, second].sort(),
+      expect([...(await quoteSignals())].sort(byCodeUnit)).toEqual(
+        [first, second].sort(byCodeUnit),
       );
 
       signals = [];

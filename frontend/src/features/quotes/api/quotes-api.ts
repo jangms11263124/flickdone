@@ -18,6 +18,10 @@ export type ItemOptionsPatch = ApiRequestBody<
   'patch'
 >;
 export type QuotePatch = ApiRequestBody<'/quotes/{quoteNo}', 'patch'>;
+export type QuoteItemFileReplace = ApiRequestBody<
+  '/quotes/{quoteNo}/items/{itemNo}/file',
+  'put'
+>;
 /** 견적 상세: DRAFT면 DraftQuote, 확정 뒤에는 revisionNo가 있는 견적서 (docs/quote-api-guide.md) */
 export type QuoteDetail = ApiResponse<'/quotes/{quoteNo}', 'get'>;
 export type FinalizedQuote = ApiResponse<'/quotes/{quoteNo}/finalize', 'post'>;
@@ -29,6 +33,16 @@ export type EstimateRequest = ApiRequestBody<
   '/quotes/{quoteNo}/estimate',
   'post'
 >;
+/**
+ * 조건 바꾸기 저장: 원하는 품목 전체 목록(빠진 품목은 견적서에서 빠진다)과 화면에 보이던 차수.
+ * 결과가 운영자 확인이면 acceptReview: true가 있어야 저장한다 (docs/api.md 5장 POST revisions)
+ */
+export type ReviseRequest = ApiRequestBody<
+  '/quotes/{quoteNo}/revisions',
+  'post'
+>;
+/** 다음 차수 견적서 (QUOTED 또는 IN_REVIEW). 견적 받기와 같은 형식 */
+export type RevisedQuote = ApiResponse<'/quotes/{quoteNo}/revisions', 'post'>;
 /** AI 해석 결과: 제안만 있고 서버에 저장되지 않는다 (docs/api.md 5장 interpret) */
 export type InterpretResult = ApiResponse<
   '/quotes/{quoteNo}/interpret',
@@ -36,6 +50,18 @@ export type InterpretResult = ApiResponse<
 >;
 
 const quotePath = (quoteNo: string) => `/quotes/${encodeURIComponent(quoteNo)}`;
+
+/** 품목 번호·조건을 유지하고 파일을 교체해 새 분석 결과로 다시 계산한다 */
+export function replaceQuoteItemFile(
+  quoteNo: string,
+  itemNo: number,
+  body: QuoteItemFileReplace,
+) {
+  return apiRequest<DraftQuote>(`${quotePath(quoteNo)}/items/${itemNo}/file`, {
+    method: 'PUT',
+    body,
+  });
+}
 
 /** DRAFT 견적인지 (확정된 견적서에는 revisionNo가 있다) */
 export function isDraftQuote(quote: QuoteDetail): quote is DraftQuote {
@@ -58,6 +84,14 @@ export function fetchQuote(
   return apiRequest<QuoteDetail>(quotePath(quoteNo), { signal });
 }
 
+/**
+ * 작성 중 견적 버리기. 되돌릴 수 없고 붙인 사양서도 지워진다. 성공은 204(본문 없음)
+ * (DELETE /quotes/{quoteNo}, 없거나 이미 버린 견적은 404, DRAFT가 아니면 409 QUOTE_NOT_EDITABLE)
+ */
+export function discardQuote(quoteNo: string): Promise<void> {
+  return apiRequest<void>(quotePath(quoteNo), { method: 'DELETE' });
+}
+
 /** 품목 추가 → 새 품목 번호 (POST /quotes/{quoteNo}/items) */
 export function addQuoteItem(quoteNo: string, fileId: string) {
   return apiRequest<ApiResponse<'/quotes/{quoteNo}/items', 'post'>>(
@@ -78,7 +112,24 @@ export function patchQuoteItem(
   });
 }
 
-/** 메모 · 희망 납기 수정 (PATCH /quotes/{quoteNo}) */
+/**
+ * 품목 빼기. DRAFT에서만 되고 빼고 난 견적 전체를 돌려준다. 번호는 다시 쓰지 않는다
+ * (DELETE /quotes/{quoteNo}/items/{itemNo}, 없거나 이미 뺀 품목은 404, DRAFT가 아니면 409 QUOTE_NOT_EDITABLE).
+ * 마지막 품목을 빼면 서버가 견적도 지운다. keepQuote면 빈 DRAFT로 남긴다(확정 전 말로 만든 모델이 있을 때)
+ */
+export function removeQuoteItem(
+  quoteNo: string,
+  itemNo: number,
+  { keepQuote = false }: { keepQuote?: boolean } = {},
+): Promise<DraftQuote> {
+  const query = keepQuote ? '?keepQuote=true' : '';
+  return apiRequest<DraftQuote>(
+    `${quotePath(quoteNo)}/items/${itemNo}${query}`,
+    { method: 'DELETE' },
+  );
+}
+
+/** 사양서 · 메모 · 희망 납기 수정 (PATCH /quotes/{quoteNo}). 사양서를 바꾸거나 빼면(null) 이전 것은 서버가 지운다 */
 export function patchQuote(
   quoteNo: string,
   body: QuotePatch,
@@ -113,14 +164,35 @@ export function interpretQuote(
   });
 }
 
-/** 저장된 옵션으로 견적 받기 → QUOTED 또는 IN_REVIEW (POST /quotes/{quoteNo}/finalize) */
+/**
+ * 저장된 옵션으로 견적 받기 → QUOTED 또는 IN_REVIEW (POST /quotes/{quoteNo}/finalize).
+ * 결과가 운영자 확인이면 acceptReview: true가 있어야 저장한다. 없으면 409 REVIEW_CONFIRMATION_REQUIRED이고
+ * 아무것도 저장하지 않는다. 화면은 확인받은 뒤 새 키로 다시 보낸다(use-draft-quote)
+ */
 export function finalizeQuote(
   quoteNo: string,
   idempotencyKey: string,
+  acceptReview = false,
 ): Promise<FinalizedQuote> {
   return apiRequest<FinalizedQuote>(`${quotePath(quoteNo)}/finalize`, {
     method: 'POST',
-    body: {},
+    body: acceptReview ? { acceptReview: true } : {},
+    idempotencyKey,
+  });
+}
+
+/**
+ * 조건을 바꿔 다음 차수 견적 받기 → QUOTED 또는 IN_REVIEW (POST /quotes/{quoteNo}/revisions).
+ * 같은 키 · 같은 본문은 처음 응답을 돌려준다. 확인이 필요하다는 409는 키에 남지 않아 acceptReview를 붙여 같은 키로 다시 보내도 된다
+ */
+export function reviseQuote(
+  quoteNo: string,
+  body: ReviseRequest,
+  idempotencyKey: string,
+): Promise<RevisedQuote> {
+  return apiRequest<RevisedQuote>(`${quotePath(quoteNo)}/revisions`, {
+    method: 'POST',
+    body,
     idempotencyKey,
   });
 }

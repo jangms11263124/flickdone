@@ -60,6 +60,7 @@ export const dfmMeasurementsSchema = z.object({
   minFeatureMm: minFeatureValueSchema.nullable(),
   hasEnclosedCavity: z.boolean().nullable(),
   measurementStatus: z.unknown().optional(), // JSONB는 소비 경계에서 별도 검증한다.
+  pinSplit: z.unknown().optional(), // 핀 분리 요약 JSONB. 소비 경계(pin-split.ts)에서 검증 (DFM-11)
 });
 
 export const dfmSourceSchema = z.object({

@@ -10,14 +10,14 @@ import { itemTitle } from '../utils/quote-sheet';
 export function ItemTitle({
   item,
   className,
-}: {
+}: Readonly<{
   item: Pick<QuoteSheetItem, 'itemNo' | 'file'>;
   className?: string;
-}) {
+}>) {
   return (
     <MiddleTruncate
       text={itemTitle(item)}
-      className={cn('font-mono', className)}
+      className={cn('font-filename', className)}
     />
   );
 }

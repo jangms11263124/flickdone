@@ -92,7 +92,7 @@ export class PgListener
       lost = true;
       clearInterval(this.ping);
       if (this.client === client) this.client = undefined;
-      void client.end().catch(() => undefined);
+      void client.end().catch(() => undefined); // NOSONAR: void를 지우면 no-floating-promises lint 오류(결정 D6)
       const reason = error instanceof Error ? `: ${error.message}` : '';
       this.logger.warn(
         `DB 신호 연결 끊김, ${this.retryMs / 1000}초 뒤 다시 연결${reason}`,
@@ -118,7 +118,7 @@ export class PgListener
     this.client = client;
     // 방화벽 유휴 종료·DB 전환으로 조용히 끊긴 연결은 오류가 오지 않으므로 직접 확인한다 (보내는 것만으로 유휴 종료도 막음)
     this.ping = setInterval(
-      () => void client.query('SELECT 1').catch(reconnect),
+      () => void client.query('SELECT 1').catch(reconnect), // NOSONAR: void를 지우면 no-misused-promises lint 오류(결정 D6)
       this.pingMs,
     );
     this.ping.unref();

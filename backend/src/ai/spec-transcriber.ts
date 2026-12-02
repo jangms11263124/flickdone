@@ -1,8 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { z } from 'zod';
 import type { Env } from '../config/env';
-import { ModelQueue } from './qwen-intake.provider';
+import { sharedModelQueue } from './model-queue';
+import {
+  assertModelCallAllowed,
+  qwenChatResult,
+  qwenChatTarget,
+  qwenResponseSchema,
+} from './qwen-chat';
 import { SPEC_OCR_INSTRUCTION, type SpecImage } from './spec-document';
 
 /** 사양서 쪽 이미지 → 글 전사(F1-04). 해석(IntakeProvider)과 따로 바꿔 끼울 수 있게 분리한다 */
@@ -13,17 +18,7 @@ export abstract class SpecTranscriber {
   ): Promise<{ rawOutput: string; model: string; latencyMs: number }>;
 }
 
-const responseSchema = z.object({
-  model: z.string().max(100).optional(),
-  choices: z
-    .array(
-      z.object({
-        finish_reason: z.literal('stop'),
-        message: z.object({ content: z.string().max(200000) }),
-      }),
-    )
-    .min(1),
-});
+const responseSchema = qwenResponseSchema(200000);
 
 /**
  * 내부 Qwen VLM(OpenAI 호환, 요청당 이미지 8장). 이미지는 data URL로 보내고 저장소 서명 URL은
@@ -31,30 +26,16 @@ const responseSchema = z.object({
  */
 @Injectable()
 export class QwenSpecTranscriber extends SpecTranscriber {
-  private readonly queue = new ModelQueue();
+  private readonly queue = sharedModelQueue;
   private calls = 0;
   constructor(private readonly config: ConfigService<Env, true>) {
     super();
   }
 
   async transcribe(images: SpecImage[], errors: string[]) {
-    if (this.config.get('AI_MVP_ENABLE_MODEL', { infer: true }) !== '1')
-      throw new Error('MODEL_DISABLED');
-    const baseUrl = this.config.get('QWEN_BASE_URL', { infer: true });
-    const key = this.config.get('QWEN_API_KEY', { infer: true });
-    if (!baseUrl || !key) throw new Error('MODEL_NOT_CONFIGURED');
-    const target = new URL(baseUrl.replace(/\/$/, '') + '/chat/completions');
-    if (
-      !['http:', 'https:'].includes(target.protocol) ||
-      target.username ||
-      target.password
-    )
-      throw new Error('MODEL_NOT_CONFIGURED');
+    const { target, key } = qwenChatTarget(this.config);
     return this.queue.run(async () => {
-      if (
-        this.calls >= this.config.get('AI_MVP_MAX_MODEL_CALLS', { infer: true })
-      )
-        throw new Error('MODEL_CALL_LIMIT');
+      assertModelCallAllowed(this.calls, this.config);
       this.calls++;
       const content: (
         | { type: 'text'; text: string }
@@ -94,19 +75,7 @@ export class QwenSpecTranscriber extends SpecTranscriber {
           this.config.get('AI_SPEC_TIMEOUT_MS', { infer: true }),
         ),
       });
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw new Error('MODEL_HTTP_FAILED');
-      }
-      const parsed = responseSchema.parse(await response.json());
-      return {
-        rawOutput: parsed.choices[0]!.message.content,
-        model:
-          parsed.model ??
-          this.config.get('QWEN_MODEL', { infer: true }) ??
-          'qwen3.8-27b',
-        latencyMs: Math.round(performance.now() - started),
-      };
+      return qwenChatResult(response, responseSchema, this.config, started);
     });
   }
 }

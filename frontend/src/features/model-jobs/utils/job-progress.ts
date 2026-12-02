@@ -108,7 +108,7 @@ function stepLabel(key: StepKey, job: StepSource): string {
   }
 }
 
-/** "크기 맞추고 고리 달기"처럼 계획에 든 연산만 쓴다. 새로 만들면 늘 가장 긴 변을 맞춘다 */
+/** "크기 맞추고 키링 구멍 뚫기"처럼 계획에 든 연산만 쓴다. 새로 만들면 늘 가장 긴 변을 맞춘다 */
 function operationsLabel(job: StepSource): string {
   const ops = job.plan.operations ?? [];
   const resize =
@@ -116,6 +116,7 @@ function operationsLabel(job: StepSource): string {
   const rest = [
     ops.some((op) => op.op === 'HOLE') && '구멍 뚫기',
     ops.some((op) => op.op === 'KEYRING_LOOP') && '고리 달기',
+    ops.some((op) => op.op === 'KEYRING_HOLE') && '키링 구멍 뚫기',
   ].filter((label): label is string => !!label);
   if (rest.length === 0) return '크기 맞추기';
   return resize ? `크기 맞추고 ${rest.join(' · ')}` : rest.join(' · ');
@@ -172,7 +173,7 @@ export function queueWaitMinutes(ahead: number): [number, number] | null {
 
 /**
  * AI 대화에 남길 카드 제목 (와이어프레임 GenQueue "순서에 올렸어요" · GenProgress "만들기 시작했어요").
- * 다 만든 결과의 제목("처음 모양을 만들었어요" · "수정 1을 만들었어요")은 결과 화면(S15P31D110-234)이 정한다
+ * 다 만든 결과의 제목("처음 모양을 만들었어요" · "수정 1을 만들었어요")은 결과 카드(versionTitle)가 정한다
  */
 export function jobChatTitle(job: Pick<ModelJob, 'status'>): string | null {
   switch (jobPhase(job)) {
@@ -196,10 +197,8 @@ export function jobAnnouncement(job: ModelJob): string {
       return typeof job.queueAhead === 'number' && job.queueAhead > 0
         ? `만들 차례를 기다리고 있어요. 앞에 ${job.queueAhead}건이 있어요.`
         : '만들 차례를 기다리고 있어요.';
-    case 'running': {
-      const step = jobSteps(job).find((s) => s.state === 'current');
-      return step ? `${step.label} 중이에요.` : '모양을 만들고 있어요.';
-    }
+    case 'running':
+      return '모양을 만들고 있어요.';
     case 'succeeded':
       return '다 만들었어요.';
     case 'failed':

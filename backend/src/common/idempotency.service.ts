@@ -1,11 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, eq, sql } from 'drizzle-orm';
-import { DRIZZLE, type Db } from '../db/drizzle.module';
+import { and, eq, sql, type ExtractTablesWithRelations } from 'drizzle-orm';
+import type { NodePgQueryResultHKT } from 'drizzle-orm/node-postgres';
+import type { PgTransaction } from 'drizzle-orm/pg-core';
+import { DRIZZLE, type Db, type Schema } from '../db/drizzle.module';
 import { idempotencyKeys } from '../db/schema';
 import { ApiError, toErrorResponse } from './api-error';
 
-export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+/** db.transaction() 콜백이 받는 트랜잭션. Db의 transaction 인자와 같은 타입을 이름으로 적는다 */
+export type Tx = PgTransaction<
+  NodePgQueryResultHKT,
+  Schema,
+  ExtractTablesWithRelations<Schema>
+>;
 export type IdempotencyScope = {
   type: 'USER' | 'GUEST' | 'SERVICE';
   id: string;
@@ -25,7 +32,7 @@ export type IdempotentResponse = {
 };
 
 const LOCK_SECONDS = 60; // IN_PROGRESS 점유. 업무 트랜잭션 제한보다 길어야 함
-const TX_TIMEOUT = '30s'; // PostgreSQL 17 transaction_timeout
+const TX_TIMEOUT = '30s'; // 업무 트랜잭션의 문장 하나·문장 사이 대기 상한 (PostgreSQL 15)
 const KEEP_HOURS = 24;
 const MAX_KEY_LENGTH = 128;
 
@@ -57,7 +64,7 @@ export class IdempotencyService {
           'Idempotency-Key 헤더가 필요합니다',
         );
       }
-      return { ...(await this.db.transaction(work)), replayed: false };
+      return { ...(await this.transaction(work)), replayed: false };
     }
     if (req.key.length > MAX_KEY_LENGTH) {
       throw new ApiError(
@@ -78,10 +85,7 @@ export class IdempotencyService {
     if (stored) return { ...stored, replayed: true };
 
     try {
-      return await this.db.transaction(async (tx) => {
-        await tx.execute(
-          sql.raw(`SET LOCAL transaction_timeout = '${TX_TIMEOUT}'`),
-        );
+      return await this.transaction(async (tx) => {
         const result = await work(tx);
         await this.complete(tx, req.scope, req.key!, owner, result);
         return { ...result, replayed: false };
@@ -102,6 +106,20 @@ export class IdempotencyService {
       }
       throw err;
     }
+  }
+
+  /**
+   * 업무 트랜잭션. 키가 없어도 잠금을 쥔 채 무한정 기다리지 않게 문장·대기 시간을 제한한다.
+   * 운영 DB가 PostgreSQL 15라 트랜잭션 전체 제한(transaction_timeout, 17+)은 쓸 수 없다.
+   * 전체 시간이 점유 기한을 넘어도 정합성은 complete의 owner_token 조건이 지킨다 (ERD 7.3)
+   */
+  private transaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT set_config('statement_timeout', ${TX_TIMEOUT}, true), set_config('idle_in_transaction_session_timeout', ${TX_TIMEOUT}, true)`,
+      );
+      return work(tx);
+    });
   }
 
   /** 보관이 끝난 키를 지우고 그 수를 돌려준다 (매일 정리). 확인 중이라 잠긴 키는 건너뛴다 */

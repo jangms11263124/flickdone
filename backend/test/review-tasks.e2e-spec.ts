@@ -16,7 +16,11 @@ import {
   reviewTaskDetailResponseSchema,
   reviewTaskListResponseSchema,
 } from '../src/review/review-task.schema';
+import { ObjectStorage } from '../src/storage/object-storage';
+import { FakeObjectStorage } from './support/fake-object-storage';
+import { wallStatus } from './support/dfm-measurement-status.fixture';
 import { createLocalTestDatabase } from './support/local-test-database';
+import { AGREEMENTS, SIGNUP_PROFILE } from './support/order-auth.fixture';
 import { createOrderFixture } from './support/order-creation.fixture';
 import { samplePolicyFile } from './support/policy-file.sample';
 
@@ -36,6 +40,7 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
   const roles = ['customer', 'operator', 'admin'] as const;
   const tokens = { customer: '', operator: '', admin: '' };
   const password = randomBytes(12).toString('base64url');
+  const storage = new FakeObjectStorage();
 
   const http = () => request(app.getHttpServer());
   const url = (path: string) => `/api/v1/admin/review-tasks${path}`;
@@ -117,6 +122,8 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
     })
       .overrideProvider(DRIZZLE)
       .useValue(context.db)
+      .overrideProvider(ObjectStorage)
+      .useValue(storage)
       .compile();
     app = moduleFixture.createNestApplication();
     app.setGlobalPrefix('api/v1');
@@ -127,7 +134,7 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
       const res = await http()
         .post('/api/v1/auth/signup')
         .set(CSRF_HEADER, 'XMLHttpRequest')
-        .send({ email, password })
+        .send({ email, password, ...SIGNUP_PROFILE, agreements: AGREEMENTS })
         .expect(201);
       tokens[role] = (res.body as { accessToken: string }).accessToken;
       await db()
@@ -201,6 +208,107 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
     );
   });
 
+  it('첨부 사양서의 공개 정보와 운영자·관리자 원본 다운로드를 제공한다', async () => {
+    const t = await createTask();
+    const readDetail = async (token = tokens.operator) =>
+      reviewTaskDetailResponseSchema.parse(
+        (await get(`/${t.taskId}`, token).expect(200)).body,
+      );
+    expect((await readDetail()).quote.specFile).toBeNull();
+    const id = randomUUID();
+    const fileId = `fil_${id.slice(0, 8)}`;
+    const storageKey = `test-files/${id}`;
+    await db()
+      .insert(s.uploadedFiles)
+      .values({
+        id,
+        publicId: fileId,
+        ownerId: t.user.id,
+        kind: 'SPEC_DOC',
+        format: 'PDF',
+        originalName: 'drawing.pdf',
+        uploadKey: `test-upload/${id}`,
+        storageKey,
+        unit: 'MM',
+        status: 'UPLOADED',
+      });
+    await db()
+      .update(s.quotes)
+      .set({ specFileId: id })
+      .where(eq(s.quotes.id, t.quote.id));
+
+    const download = (token: string) =>
+      http()
+        .get(`/api/v1/files/${fileId}/download-url`)
+        .set('Authorization', `Bearer ${token}`);
+    const [model] = t.files;
+    for (const role of ['operator', 'admin'] as const) {
+      const detail = await readDetail(tokens[role]);
+      expect(detail.quote.specFile).toEqual({
+        fileId,
+        name: 'drawing.pdf',
+        format: 'PDF',
+        deleted: false,
+      });
+      const result = await download(tokens[role]).expect(200);
+      expect(result.body).toMatchObject({ source: 'ORIGINAL' });
+      expect(storage.calls.at(-1)).toEqual({
+        op: 'presignGet',
+        key: storageKey,
+        options: {
+          contentType: 'application/pdf',
+          fileName: 'drawing.pdf',
+          // 원본 내려받기는 1시간 (5차 QA 24번)
+          expiresInSeconds: 3600,
+        },
+      });
+      expect(detail.items[0]?.file.fileId).toBe(model!.publicId);
+      await http()
+        .get(`/api/v1/files/${model!.publicId}/download-url?purpose=PREVIEW`)
+        .set('Authorization', `Bearer ${tokens[role]}`)
+        .expect(200);
+    }
+    await get(`/${t.taskId}`, tokens.customer).expect(403);
+    await download(tokens.customer).expect(404);
+
+    await db()
+      .update(s.uploadedFiles)
+      .set({ deletedAt: new Date() })
+      .where(eq(s.uploadedFiles.id, id));
+    expect((await readDetail()).quote.specFile?.deleted).toBe(true);
+    await download(tokens.operator).expect(410);
+  });
+
+  const MESH_ERRORS = {
+    boundaryEdgeCount: 8,
+    holeCount: 2,
+    nonManifoldEdgeCount: 1,
+    nonManifoldVertexCount: 0,
+    selfIntersection: 'FOUND',
+    selfIntersectionPointMm: [1, 2, 3],
+  };
+
+  async function insertMeshAnalysis(
+    measurementStatus: unknown,
+    meshErrors: Record<string, unknown> | null = null,
+  ) {
+    const id = randomUUID();
+    await db()
+      .insert(s.meshAnalyses)
+      .values({
+        id,
+        analysisKey: randomUUID(),
+        analyzerVersion: 'review-test',
+        settingsHash: 'review-settings',
+        unit: 'MM',
+        measuredTarget: 'ORIGINAL',
+        repairStatus: 'NOT_NEEDED',
+        measurementStatus: measurementStatus as Record<string, unknown>,
+        meshErrors,
+      });
+    return id;
+  }
+
   it('상세: 사유·품목별 가격·원가·DFM·RAG 근거·AI 호출, 없는 건 404', async () => {
     const t = await createTask();
     const [first] = t.revisionItems;
@@ -215,6 +323,10 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
         marginKrw: 3440,
         ragTimeFactor: '1.2048',
         ragMaterialFactor: '1.2836',
+        meshAnalysisId: await insertMeshAnalysis(
+          wallStatus('PROBED', 0.072),
+          MESH_ERRORS,
+        ),
       })
       .where(eq(s.quoteRevisionItems.id, first!.id));
     await db().insert(s.dfmResults).values({
@@ -312,11 +424,23 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
         ],
       },
       ragMatches: [{ historyNo: 'PH-0349', timeRatio: 1.1498, excluded: true }],
+      // 계산에 쓴 분석 결과의 벽 두께 제외 관측 (판정에 쓰지 않는 표시용, S15P31D110-427)
+      wallExcludedObservation: {
+        minimumMm: 0.072,
+        pointMm: [0, 0, 1],
+        hitPointMm: [0, 0, 0.8],
+      },
+      // 계산에 쓴 분석 결과의 메시 오류 개수 (판정에 쓰지 않는 표시용, S15P31D110-435)
+      meshErrors: MESH_ERRORS,
     });
     expect(body.items[1]).toMatchObject({
       dfm: { checks: [] },
       ragMatches: [],
+      wallExcludedObservation: null,
+      meshErrors: null,
     });
+    // 수량 · 금액 사유는 근거 한 줄을 채우지 않는다(형상 사유만, S15P31D110-435)
+    expect(body.reasons.every((r) => r.detail === undefined)).toBe(true);
     expect(code(await get('/rvw_nothing').expect(404))).toBe('NOT_FOUND');
   });
 
@@ -417,7 +541,7 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
       `[flickdone] 견적 검토가 끝났습니다 (${t.quote.quoteNo})`,
     );
     expect(mail?.text).toContain('청구 금액: 29,700원');
-    expect(mail?.text).toContain('유효기간:');
+    expect(mail?.text).toContain('주문 기한:');
     expect(mail?.text).not.toContain('확인함'); // 운영자 메모는 고객에게 보내지 않음
   });
 
@@ -477,6 +601,31 @@ describeIfDb('견적 검토 큐 API (e2e)', () => {
     expect(
       (await notificationsOf(invalid.quote.id)).map((n) => n.template),
     ).toEqual(['QUOTE_REJECTED']);
+  });
+
+  it('금지어 사유가 있으면 승인 409(다른 사유와 섞여도), 반려만 된다. 주의어만 있으면 승인된다 (결정 A2)', async () => {
+    const prohibited = await createTask([
+      { code: 'KEYWORD' },
+      { code: 'PROHIBITED_KEYWORD' },
+      { code: 'HIGH_AMOUNT' },
+    ]);
+    const caution = await createTask([{ code: 'KEYWORD' }]);
+    await quoteSignals();
+    const res = await post(`/${prohibited.taskId}/approve`).expect(409);
+    expect(code(res)).toBe('PROHIBITED_KEYWORD_REJECT_ONLY');
+    expect((await taskRow(prohibited.taskId))?.status).toBe('OPEN');
+    expect((await quoteRow(prohibited.quote.id))?.status).toBe('IN_REVIEW');
+    expect(await notificationsOf(prohibited.quote.id)).toEqual([]);
+    expect(await quoteSignals()).toEqual([]);
+
+    await post(`/${caution.taskId}/approve`).expect(200);
+    await post(`/${prohibited.taskId}/reject`, { reason: '금지 품목' }).expect(
+      200,
+    );
+    // 처리된 건은 금지어보다 처리됨이 먼저
+    expect(code(await post(`/${prohibited.taskId}/approve`).expect(409))).toBe(
+      'REVIEW_ALREADY_RESOLVED',
+    );
   });
 
   it('반려: 사유 필수, 검토 건·견적 REJECTED', async () => {

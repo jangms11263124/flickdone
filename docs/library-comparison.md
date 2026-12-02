@@ -2,6 +2,47 @@
 
 새 라이브러리를 들일 때 후보·이유·라이선스를 여기에 적는다 (MR 템플릿 체크리스트).
 
+## 작품 상세 QR — qrcode.react (2026-11-16, FE, S15P31D110-416)
+
+- 선정: [qrcode.react 4.2.0](https://github.com/zpao/qrcode.react). React 19 및 TypeScript를 지원하며 SVG를 직접 렌더링해 브라우저 화면과 인쇄에서 같은 QR을 사용한다. [ISC 라이선스](https://github.com/zpao/qrcode.react/blob/v4.2.0/LICENSE)를 확인했다.
+- 비교: `qrcode`는 범용 문자열·이미지 생성에 적합하지만 이번 React 화면에는 비동기 변환·별도 타입 관리 없이 쓰는 SVG 컴포넌트를 선택했다. 외부 QR 이미지 API는 작품 주소를 제3자에게 보내고 네트워크에 의존하므로 사용하지 않는다.
+- QR에는 현재 사이트의 공개 작품 상세 주소만 넣고 쿼리·해시·서명 URL을 제외한다. 스캔을 위해 테마와 무관하게 흰 바탕·검정 모듈과 4모듈 여백을 유지한다. 인쇄는 브라우저 기본 기능을 사용하며 인쇄용 라이브러리를 추가하지 않는다.
+
+## 추이 차트 — 외부 라이브러리 없이 직접 SVG (2026-11-10, FE, S15P31D110-83)
+
+| 후보                      | 장점                                                                              | 이번 작업에서의 판단                                                                                | 라이선스  |
+| ------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------- |
+| 직접 SVG                  | 새 의존성 없음. 디자인 토큰(색·글자)을 그대로 쓰고, 값 표·접근성 이름을 직접 제어 | **선정.** 막대 하나짜리 차트(구간 최대 366개)에 지표·단위만 바뀌어 눈금·막대·말풍선 약 200줄로 충분 | 해당 없음 |
+| Recharts 3.10.1           | 축·말풍선·반응형이 기본 제공, React 19 지원                                       | 패키지가 크고(압축 해제 약 7.4MB) 토큰·다크 테마를 직접 덮어써야 함. 차트가 하나뿐이라 제외         | MIT       |
+| visx(@visx/xychart 4.0.0) | 저수준 SVG 구성요소라 작고 세밀                                                   | `@react-spring/web` 등 의존성이 따라붙고 조립 코드가 직접 SVG와 비슷해 이점이 작아 제외             | MIT       |
+
+- 패키지 추가 없음. Recharts·visx 버전·라이선스는 npm 패키지 메타데이터로 확인했다(2026-11-10).
+- 구현·검증 범위는 [83번 문서](./fe/83-ops-dashboard-trend.md). 차트가 둘 이상으로 늘거나 줌·브러시·여러 계열이 필요해지면 Recharts를 다시 비교한다.
+
+## CI 설정 회귀 검사 — 기존 YAML·glob 도구 직접 선언 (2026-11-06, Infra, S15P31D110-275)
+
+| 후보                            | 판단                                                                        | 라이선스  |
+| ------------------------------- | --------------------------------------------------------------------------- | --------- |
+| js-yaml 4.3.2 + minimatch 3.1.5 | 기존 검사와 잠금 파일의 버전을 재사용하고 CI 전용 패키지에 직접 선언        | MIT / ISC |
+| ESLint 내부 의존성 경유         | 백엔드 전체 개발 의존성이 필요하고 ESLint 내부 구성 변경에 영향을 받아 제외 | 기존 구성 |
+
+`packages/ci-checks`는 비공개 검증 도구이며 서비스 실행 이미지에는 포함하지 않는다.
+설치는 기존 pnpm 잠금 파일로 고정하고 설치 스크립트를 실행하지 않는다. 라이선스는 해당 버전 패키지 메타데이터로 확인했다.
+
+## 3D 미리보기 — Three.js + React Three Fiber 선정 (2026-11-05, FE, S15P31D110-48)
+
+| 후보                         | 장점                                                             | 이번 작업에서의 판단                                                    | 라이선스   |
+| ---------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------- |
+| Three.js + React Three Fiber | React에서 scene·material 수명을 관리하고 필요할 때만 렌더링 가능 | 기존 오리누 테스트 페이지와 같은 구성이라 조작·조명·성능 설정을 재사용  | 모두 MIT   |
+| Three.js 직접 사용           | React용 renderer 없이 필요한 코드만 구성                         | Canvas 생성·크기 변경·렌더링·정리를 직접 이어야 해 기존 시제품과 달라짐 | MIT        |
+| Babylon.js                   | 엔진·도구·로더가 함께 있는 기능이 풍부한 구성                    | STL·OBJ 하나를 확인하는 범위에 비해 도입·기존 동작 이식 범위가 큼       | Apache-2.0 |
+
+- 패키지: `three` 0.187.0, `@react-three/fiber` 9.8.2, `@types/three` 0.187.0(개발 의존성, MIT). Fiber 9는 React 19와 짝을 맞춘다.
+- 참조: [오리누 카메라 테스트 페이지](https://orinu-camera-lab-1019.inchihyeong.chatgpt.site/quote/). 공개 배포 번들에서 Fiber `Canvas`, `OrbitControls`, `frameloop="demand"`, DPR 1~1.5, STL·OBJ 파싱 및 최대 길이 3 정규화를 확인했다. 기존과 같은 조명·회색 레진 재질·카메라 방향을 적용하며, 초기 거리는 화면 비율과 모델 반경으로 계산한다.
+- [공식 설치 문서](https://r3f.docs.pmnd.rs/getting-started/installation), [필요할 때만 렌더링](https://r3f.docs.pmnd.rs/advanced/scaling-performance). `OrbitControls`는 Three.js addon을 직접 써 추가 controls 패키지는 들이지 않는다. 실제 형식의 로더와 Canvas는 동적으로 불러온다.
+- 형상은 표시용으로만 중심 이동·크기 정규화한다. 화면 치수는 전달받은 `bboxMm`를 그대로 표시한다. MTL·텍스처·OBJ에 적힌 외부 경로는 요청하지 않는다.
+- 구현·사용 예시·검증 범위는 [48번 인계 문서](./fe/48-model-viewer.md). API·인증 연결은 -56, 대용량 미리보기 및 첫 표시 3초 검증은 -57 범위다.
+
 ## DB 접근 (ORM) — Drizzle 선정 (2026-10-19, BE)
 
 | 기준                                                                                                                                     | Drizzle ORM                                                       | Prisma                                                                  |
@@ -105,6 +146,12 @@
 - 선정: `jsdom` 30.1.3 · `@testing-library/react` 16.3.3 · `@testing-library/dom` 10.4.2 (모두 MIT, 개발 의존성). 응답 순서에 따라 결과가 갈리는 훅(`use-draft-quote`의 저장 · 다시 읽기)을 가짜 백엔드(`src/lib/api/test-backend.ts`)로 실제 그대로 돌려 본다. 로직만 빼서 시험하면 훅이 그 조각을 잘못 이어 붙인 실수는 잡지 못한다. happy-dom은 더 빠르지만 jsdom이 표준 구현에 더 가깝고 Testing Library 예제의 기준이다. `@testing-library/dom`은 `@testing-library/react`의 peer 의존성
 - 기본 환경은 그대로 `node`다. DOM이 필요한 테스트 파일만 첫 줄에 `// @vitest-environment jsdom`을 적는다(나머지 테스트는 지금 속도 그대로)
 
+## 접근성 자동 점검 — axe-core 선정 (2026-11-09, FE, S15P31D110-88)
+
+- 후보: axe-core, jest-axe · vitest-axe(axe-core를 감싼 단언 모듈), 브라우저 확장만 쓰는 수동 점검
+- 선정: `axe-core` 4.14.0 (MPL-2.0, 개발 의존성). 화면 · 대화상자를 jsdom 테스트에서 돌려 레이블 · 이름 · 역할 · ARIA 연결 회귀를 막는다(`frontend/src/lib/test-axe.ts`, 기준은 ui-rules 10.5와 같은 WCAG 2.1 A · AA + best-practice). 이미 `eslint-config-next`가 `eslint-plugin-jsx-a11y`를 거쳐 같은 4.14.0을 설치하고 있어 새로 받는 코드는 없고, 직접 의존성으로 올려 버전을 고정했다. 감싼 모듈(jest-axe 등)은 쓰지 않고 `axe.run` 호출을 직접 두었다. 필요한 것은 규칙 선택과 실패 문구뿐이라 50줄 안이고, axe-core 버전을 우리가 직접 고정한다. MPL-2.0은 파일 단위 카피레프트라 수정 없이 개발 의존성으로 쓰는 것은 문제없다
+- jsdom은 배치를 계산하지 못해 색 대비 · 스크롤 영역 · 누르는 영역 규칙은 끄고(도구에 이유를 적음) 브라우저 실측과 토큰 계산으로 따로 본다
+
 ## API 타입 생성 — openapi-typescript 선정 (2026-10-22, FE)
 
 - 후보: openapi-typescript, orval, openapi-generator
@@ -116,6 +163,12 @@
 - 후보: `nodemailer`, 메일 서비스 SDK(SES·SendGrid 등), 직접 SMTP 구현
 - 선정: `nodemailer` 10.0.16 (MIT-0, 의존성 없음, 타입 포함). 정의서가 알림을 이메일로 정했고 발송처가 아직 정해지지 않아, 어느 메일 서버든 `SMTP_URL` 하나로 붙는 SMTP 방식을 쓴다. 서비스 SDK는 그 서비스에 묶인다
 - 로컬은 `axllent/mailpit` v1.31.4 컨테이너(MIT)가 SMTP로 받아 웹 화면(http://localhost:8025)에 보여 준다. 실제 주소로 나가지 않아 개발 중 초대 메일을 안전하게 확인할 수 있다
+
+## 견적서·주문서 PDF — pdfkit, 글꼴 나눔고딕 (2026-11-05, BE)
+
+- 후보: `pdfkit`, `pdfmake`(pdfkit 위의 선언형 표), `pdf-lib`, 브라우저 렌더링(Puppeteer)
+- 선정: `pdfkit` 0.20.2 (MIT, 의존성 fontkit·linebreak·fflate 등 모두 MIT) + `@types/pdfkit` 0.17.7. TTF를 넣고 쓴 글자만 담는다(서브셋). Puppeteer는 서버 이미지에 Chromium이 필요하고, `pdf-lib`은 줄바꿈·글자 폭 계산이 없다. 표는 쪽마다 제목 줄을 다시 그리려고 직접 그린다(`pdfkit` 표는 쪽이 넘어가도 제목 줄을 반복하지 않음)
+- 글꼴: 나눔고딕 Regular·Bold (SIL OFL 1.1, `backend/src/documents/assets/`, 라이선스 `OFL.txt` 함께). 서버 이미지(Debian slim)에 한글 글꼴이 없어 파일을 넣는다. 맑은 고딕은 Microsoft 글꼴이라 파일을 저장소·이미지에 넣어 배포할 수 없다(글꼴 안 사용권 문구). FE의 Pretendard는 화면용 `unicode-range` 조각이라 PDF 한 글꼴로 쓸 수 없다
 
 ## 파일 저장소 — AWS SDK v3 (2026-10-26, BE)
 
@@ -165,3 +218,18 @@
 - 정밀 편집 불리언: `manifold3d` 3.5.4(Apache-2.0). 구멍 빼기·고리 합치기 결과가 닫힌 메시로 나오고 조각 수를 확인할 수 있다.
 - 두께 측정·DFM 미리 판정은 기존 Open3D 0.19.0과 `AI/mesh_measurement`를 그대로 쓴다. NumPy·SciPy·trimesh 버전은 바꾸지 않았다. 의존성은 `AI/nl3d_cpu/requirements*.txt`로 분리했고 pnpm 의존성은 없다.
 - 외부 실험(SSAFY L40S, 16개 사례)에서 고른 조합이며 대체 라이브러리와의 성능 비교 벤치마크는 아니다. 근거와 남은 한계는 [212번 안내](ai/212-nl3d-cpu-stage.md)에 있다.
+
+## 중앙 로그 수집 — 303번 초기 구성 (2026-11-10, Infra)
+
+- Grafana 13.3.0: Loki와 연결된 로그 조회 UI. [AGPL-3.0](https://github.com/grafana/grafana/blob/v13.3.0/LICENSE).
+- Loki 3.7.9: 단일 인스턴스·파일시스템 저장, Compactor 7일 보관. [AGPL-3.0](https://github.com/grafana/loki/blob/v3.7.9/LICENSE).
+- Alloy 1.21.3: Docker 로그 수집·라벨·전송 전 필터를 한 프로세스에서 처리한다. [Apache-2.0](https://github.com/grafana/alloy/blob/v1.21.3/LICENSE).
+- Caddy 2.11.9: HTTPS 자동 인증서와 로그 push 전용 Basic 인증. 수집 호스트는 기존 앱 Nginx와 분리됐고 인증서 갱신 도구를 별도로 운영하지 않기 위해 선택했다. [Apache-2.0](https://github.com/caddyserver/caddy/blob/v2.11.9/LICENSE).
+- Prometheus·분산 Loki·Object Storage·새 앱 라이브러리는 추가하지 않았다. 로그 발생량·보관 기간에 따른 비용과 성능 비교는 미측정이다. 이미지 버전은 공식 릴리스에서 확인 후 고정했다.
+- 실제 실행 명령·Docker 소켓 권한·마스킹 한계·보관 및 검증 범위는 [로그 수집 안내](../infra/logging/README.md)에 기록한다.
+
+## 인프라 메트릭 수집 (S15P31D110-315)
+
+- Prometheus 3.16.0: Apache-2.0. 메트릭 저장·PromQL·remote write 수신. 기존 Loki는 로그 저장용이므로 별도 사용.
+- Blackbox Exporter 0.29.1: Apache-2.0. 공개 HTTPS 응답과 인증서 검사.
+- 호스트·컨테이너 수집은 기존 Alloy의 node_exporter·cAdvisor 구성요소를 사용한다. 권한·운영 한계는 infra/logging/METRICS.md 참조.

@@ -20,7 +20,7 @@ describe('운영자 주문 조회 조건', () => {
       page: 1,
       size: 20,
     });
-    expect(opsOrdersHref(parse())).toBe('/ops/orders');
+    expect(opsOrdersHref(parse())).toBe('/backoffice/ops/orders');
     expect(
       parse('status=unknown&due=unknown&paymentStatus=unknown&page=-1'),
     ).toEqual(parse());
@@ -75,12 +75,12 @@ describe('운영자 주문 조회 조건', () => {
     for (const value of [
       'https://evil.invalid/ops/orders',
       '//evil.invalid/ops/orders',
-      '/ops/orders/other',
-      'http://[',
+      '/backoffice/ops/orders/other',
+      'https://[',
       'javascript:alert(1)',
-      '\\evil.invalid\\ops\\orders',
+      String.raw`\evil.invalid\ops\orders`,
     ]) {
-      expect(opsOrderReturnHref(value)).toBe('/ops/orders');
+      expect(opsOrderReturnHref(value)).toBe('/backoffice/ops/orders');
     }
   });
 });

@@ -21,10 +21,17 @@ import {
 import type { Request, Response } from 'express';
 import { ApiErrors, openApiSchema } from '../common/openapi';
 import {
+  modelJobAcceptSchema,
+  modelJobAcceptedSchema,
   modelJobCreateSchema,
+  modelJobPreviewUrlsSchema,
   modelJobResponseSchema,
 } from './model-jobs.schema';
 import { ModelJobsService } from './model-jobs.service';
+import { ModelJobResultsService } from './model-job-results.service';
+import { ModelInterpretationService } from './model-interpretation.service';
+import { interpretationResponseSchema } from '../ai/nl3d-interpretation.types';
+import { modelInterpretRequestSchema } from './model-interpretation.schema';
 
 /** docs/api.md 14장 자연어 3D 작업 (회원 고객만) */
 @ApiTags('자연어 3D 작업')
@@ -36,7 +43,30 @@ import { ModelJobsService } from './model-jobs.service';
 })
 @Controller('model-jobs')
 export class ModelJobsController {
-  constructor(private readonly jobs: ModelJobsService) {}
+  constructor(
+    private readonly jobs: ModelJobsService,
+    private readonly interpretation: ModelInterpretationService,
+    private readonly results: ModelJobResultsService,
+  ) {}
+
+  @Post('interpret')
+  @HttpCode(200)
+  @ApiOperation({ summary: '고객 문장을 3D 작업 계획·되물음·지원 불가로 해석' })
+  @ApiBody({ schema: openApiSchema(modelInterpretRequestSchema) })
+  @ApiOkResponse({
+    schema: openApiSchema(interpretationResponseSchema, 'output'),
+  })
+  @ApiErrors({
+    400: 'VALIDATION_FAILED',
+    409: 'FILE_NOT_READY',
+    410: 'FILE_DELETED',
+    422: 'FILE_INVALID',
+    429: 'RATE_LIMITED (details.reason: RATE_LIMIT, 시간당 30회)',
+    503: 'AI_UNAVAILABLE (Retry-After: 5)',
+  })
+  interpret(@Req() request: Request, @Body() body: unknown) {
+    return this.interpretation.interpret(request, body);
+  }
 
   @Post()
   @ApiBody({ schema: openApiSchema(modelJobCreateSchema) })
@@ -116,5 +146,48 @@ export class ModelJobsController {
   @ApiErrors({ 409: 'MODEL_JOB_FINISHED (이미 끝난 작업)' })
   cancel(@Req() request: Request, @Param('jobId') jobId: string) {
     return this.jobs.cancel(request, jobId);
+  }
+
+  @Post(':jobId/accept')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      '다 만든 결과(result.stl)를 내 MODEL 파일로 등록 (견적 품목에 넣는다)',
+    description:
+      '고객이 이 모양으로 진행할 때만 부른다. 결과를 새 키로 복사해 단위 MM 파일로 등록하고 형상 분석을 건다. 파일 이름은 본문 fileName(선택), 없으면 원본 이름_수정·생성 대상 이름·작업 번호 순. 다시 부르면 같은 fileId(이름도 그대로), 등록한 파일을 지웠으면 새 파일을 등록한다',
+  })
+  @ApiBody({ required: false, schema: openApiSchema(modelJobAcceptSchema) })
+  @ApiOkResponse({ schema: openApiSchema(modelJobAcceptedSchema, 'output') })
+  @ApiErrors({
+    400: 'VALIDATION_FAILED (fileName 길이·쓸 수 없는 글자, details.fields)',
+    409: 'MODEL_JOB_NOT_SUCCEEDED (다 만들지 않았거나 실패·취소, details.status)',
+    410: 'MODEL_JOB_RESULT_GONE (결과 파일이 저장소에 없음)',
+    503: 'STORAGE_UNAVAILABLE (Retry-After: 5)',
+  })
+  accept(
+    @Req() request: Request,
+    @Param('jobId') jobId: string,
+    @Body() body: unknown,
+  ) {
+    return this.results.accept(request, jobId, body);
+  }
+
+  @Get(':jobId/preview-url')
+  @ApiOperation({
+    summary:
+      '결과 미리보기 서명 URL (5분): 출력될 모습 preview.glb, 그림 concept.png',
+    description:
+      '다 만든 작업만. 정밀 편집은 GPU 단계가 없어 conceptImageUrl이 null이다. 색 있는 모양(baked.glb)은 주지 않는다(S15P31D110-452). expiresAt 전에 다시 받는다',
+  })
+  @ApiOkResponse({
+    schema: openApiSchema(modelJobPreviewUrlsSchema, 'output'),
+  })
+  @ApiErrors({
+    409: 'MODEL_JOB_NOT_SUCCEEDED (details.status)',
+    410: 'MODEL_JOB_RESULT_GONE (저장된 결과에 미리보기 파일이 없음)',
+    503: 'STORAGE_UNAVAILABLE (저장소 설정 없음)',
+  })
+  previewUrls(@Req() request: Request, @Param('jobId') jobId: string) {
+    return this.results.previewUrls(request, jobId);
   }
 }

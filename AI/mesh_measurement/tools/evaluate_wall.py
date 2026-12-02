@@ -26,34 +26,28 @@ from tools.faceted_wall_reference import parallel_side_reference
 from tools.wall_probes import stepped_slab
 
 
-def analytic_cases():
-    settings = WallSettings()
+def _plate_boundary_case(settings, boundary, delta, seed):
+    expected = boundary + delta
+    result = inspect_wall_geometry(
+        trimesh.creation.box(extents=(20, 30, expected)),
+        "MM",
+        wall_settings=replace(settings, seed=seed),
+    )
+    measured = result["wallThicknessP01Mm"]
+    return {
+        "kind": "analytic-plate-boundary",
+        "boundaryMm": boundary,
+        "expectedMm": expected,
+        "seed": seed,
+        "sampleCount": settings.sample_count,
+        "measuredMm": measured,
+        "absoluteErrorMm": abs(measured - expected) if measured is not None else None,
+        "passed": measured is not None and abs(measured - expected) <= 1e-9,
+    }
+
+
+def _plate_density_cases(settings):
     cases = []
-    for boundary in (0.4, 0.6, 0.8, 1.0):
-        for delta in (-0.001, 0, 0.001):
-            for seed in (0, 1, 2):
-                expected = boundary + delta
-                result = inspect_wall_geometry(
-                    trimesh.creation.box(extents=(20, 30, expected)),
-                    "MM",
-                    wall_settings=replace(settings, seed=seed),
-                )
-                measured = result["wallThicknessP01Mm"]
-                cases.append(
-                    {
-                        "kind": "analytic-plate-boundary",
-                        "boundaryMm": boundary,
-                        "expectedMm": expected,
-                        "seed": seed,
-                        "sampleCount": settings.sample_count,
-                        "measuredMm": measured,
-                        "absoluteErrorMm": abs(measured - expected)
-                        if measured is not None
-                        else None,
-                        "passed": measured is not None
-                        and abs(measured - expected) <= 1e-9,
-                    }
-                )
     for count in (1024, 8192, 32768):
         result = inspect_wall_geometry(
             trimesh.creation.box(extents=(20, 30, 0.5)),
@@ -73,6 +67,11 @@ def analytic_cases():
                 "passed": measured is not None and abs(measured - 0.5) <= 1e-9,
             }
         )
+    return cases
+
+
+def _connected_step_cases(settings):
+    cases = []
     for width, expected in ((10.0, 0.3), (0.01, 1.0)):
         for seed in (0, 1, 2):
             result = inspect_wall_geometry(
@@ -93,6 +92,19 @@ def analytic_cases():
                     "passed": measured is not None and abs(measured - expected) <= 1e-9,
                 }
             )
+    return cases
+
+
+def analytic_cases():
+    settings = WallSettings()
+    cases = [
+        _plate_boundary_case(settings, boundary, delta, seed)
+        for boundary in (0.4, 0.6, 0.8, 1.0)
+        for delta in (-0.001, 0, 0.001)
+        for seed in (0, 1, 2)
+    ]
+    cases.extend(_plate_density_cases(settings))
+    cases.extend(_connected_step_cases(settings))
     return cases
 
 

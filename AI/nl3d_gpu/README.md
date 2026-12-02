@@ -7,7 +7,7 @@ GENERATE    영어 문장 → FLUX.2-klein 그림 → BiRefNet_HR 배경 제거 
 SHAPE_EDIT  원본 STL·OBJ → +Y 위 GLB·Blender 그림 → FLUX 그림 편집 → 배경 제거 → Alchemy3D 편집 → 굽기 → baked.glb
 ```
 
-이 모듈은 NestJS·Object Storage에 연결하지 않는다. `run_job`이 작업 폴더에 `concept.png`·`baked.glb`를 만들고 기록(dict)을 돌려준다. 일 가져오기(claim)·하트비트·파일 주고받기·완료 보고는 GPU 워커(173)가 맡는다. 생성 결과를 출력할 수 있는지는 이 모듈이 판단하지 않는다. CPU 단계(`AI/nl3d_cpu`)가 출력용으로 정리하고 DFM을 판정한다.
+`run_job` 모듈은 작업 폴더에 `concept.png`·`baked.glb`를 만들고 기록(dict)을 돌려준다. 일 가져오기(claim)·하트비트·파일 주고받기·완료 보고는 같은 패키지의 [GPU Pull 워커(173)](../../docs/ai/173-nl3d-gpu-worker.md)가 맡는다. 생성 결과를 출력할 수 있는지는 GPU 모듈이 판단하지 않는다. CPU 단계(`AI/nl3d_cpu`)가 출력용으로 정리하고 DFM을 판정한다.
 
 | 파일 | 내용 |
 | --- | --- |
@@ -17,7 +17,7 @@ SHAPE_EDIT  원본 STL·OBJ → +Y 위 GLB·Blender 그림 → FLUX 그림 편�
 | `nl3d_gpu/cutout.py`·`cutout_sidecar.py` | BiRefNet_HR를 다른 Python에서 한 번 띄워 두고 한 줄 JSON으로 요청 |
 | `nl3d_gpu/source.py` | 형태 편집 원본 → GLB, `mmPerUnit` 계산. 못 읽으면 `SOURCE_UNREADABLE` |
 | `nl3d_gpu/render.py`·`blender_render.py` | 형태 편집 원본을 FLUX가 볼 그림으로(Blender Cycles) |
-| `nl3d_gpu/bake.py`·`glb_bake.py` | 텍스처 굽기(nvdiffrast 없이, 30만 면·2048·nearest) |
+| `nl3d_gpu/bake.py`·`glb_bake.py` | 텍스처 굽기(nvdiffrast 없이, 30만 면·2048·nearest). 2,000만 면이 넘는 메시는 재메시 격자를 낮추고, 재메시 뒤 캐시를 비운다 |
 | `nl3d_gpu/failures.py` | 계약 실패 코드와 재시도·재시작 여부 |
 | `nl3d_gpu/settings.py` | 26번 묶음 설정값, 서버 경로(`NL3D_GPU_*`), torch 전 환경 변수 |
 | `models.json` | 모델·소스의 revision, 라이선스, 파일 크기·sha256 |
@@ -36,6 +36,8 @@ python -m venv .venv
 ```
 
 ## 서버 실행
+
+서비스 작업을 가져올 때는 `python -m nl3d_gpu.worker` 또는 `bash run_worker.sh`를 사용한다. [173 실행 절차](../../docs/ai/173-nl3d-gpu-worker.md)의 토큰·설정·점검을 먼저 준비한다. 아래 `python -m nl3d_gpu --job ...`는 기존 작업 파일 일괄 실행이며 동작을 유지했다. Pull 워커의 로그 항목과 수집용 파일(`NL3D_GPU_LOG_FILE`)은 173 문서의 "작업 로그"를 따른다.
 
 환경은 실험 묶음 19~26에서 만든 `orinu_alchemy_c`(Python 3.12.6, CUDA 12.4)다. 고정 버전은 `requirements-gpu.txt`, 모델은 `models.json`에 있다. 가중치·캐시·결과물은 Git에 넣지 않는다.
 

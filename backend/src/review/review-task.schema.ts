@@ -6,6 +6,8 @@ import {
   calcStatus,
   dfmRuleCode,
   dfmVerdict,
+  explanationSource,
+  fileFormat,
   fileStatus,
   lengthUnit,
   orientation,
@@ -14,10 +16,11 @@ import {
   reviewTaskStatus,
   revisionCreatedByType,
 } from '../db/schema';
-import { itemOptions } from '../quotes/quote.schema';
+import { itemOptions, ragMatchSchema } from '../quotes/quote.schema';
 
 /** 검토 큐 요청·응답 형식 (docs/api.md 6장). 응답 스키마는 문서용이자 e2e에서 실제 응답 확인용 */
 const note = z.string().trim().min(1).max(2000);
+const vector3Mm = z.tuple([z.number(), z.number(), z.number()]);
 
 export const reviewTaskListQuerySchema = z.object({
   status: z.enum(reviewTaskStatus.enumValues).default('OPEN'),
@@ -51,7 +54,7 @@ export const adjustBodySchema = z.strictObject({
         unitPrice: z
           .int()
           .min(1)
-          .max(2_147_483_647)
+          .max(100_000_000) // 품목 하나 단가 1억 원. DB integer 한계 대신 운영 상한 (S15P31D110-391)
           .optional()
           .describe('최종 개당 단가 → MANUAL (수량 할인 없음)'),
         leadTimeBusinessDays: z
@@ -74,7 +77,12 @@ export type AdjustInput = z.infer<typeof adjustBodySchema>;
 
 const reason = z.strictObject({
   code: z.string(),
-  detail: z.string().optional(),
+  detail: z
+    .string()
+    .optional()
+    .describe(
+      '사유 근거 한 줄(운영자용). 상세 응답의 형상 사유(MIN_WALL_UNCERTAIN · DFM_FAIL · ANALYSIS_FAILED) 품목만, 근거가 없으면 생략',
+    ),
   itemNo: z.int().optional().describe('품목 사유만'),
 });
 const taskStatus = z.enum(reviewTaskStatus.enumValues);
@@ -139,6 +147,14 @@ export const reviewTaskDetailResponseSchema = z.strictObject({
       .describe('비회원 견적이면 null'),
     requestText: z.string().nullable(),
     customerNote: z.string().nullable(),
+    specFile: z
+      .strictObject({
+        fileId: z.string(),
+        name: z.string().nullable(),
+        format: z.enum(fileFormat.enumValues),
+        deleted: z.boolean(),
+      })
+      .nullable(),
     needsReview: z.boolean(),
   }),
   revision: z.strictObject({
@@ -164,6 +180,19 @@ export const reviewTaskDetailResponseSchema = z.strictObject({
         })
         .nullable()
         .describe('파일의 가장 최근 분석 작업'),
+      adjustmentMode: z
+        .enum(['ENGINE', 'MANUAL', 'ANALYZING'])
+        .nullable()
+        .optional()
+        .describe(
+          '현재 품목 조정에 필요한 분석 상태. 대상이 아니거나 활성 정책이 없으면 null',
+        ),
+      analysisUpdateAvailable: z
+        .boolean()
+        .optional()
+        .describe(
+          '현재 조정에서 리비전에 기록된 것과 다른 분석 결과를 반영할 수 있는지',
+        ),
       calcStatus: z.enum(calcStatus.enumValues),
       pricingSource: z.enum(pricingSource.enumValues).nullable(),
       options: z.strictObject({
@@ -186,19 +215,40 @@ export const reviewTaskDetailResponseSchema = z.strictObject({
             measured: z.number().nullable(),
             threshold: z.number().nullable(),
             explanation: z.string().nullable(),
+            explanationSource: z.enum(explanationSource.enumValues),
           }),
         ),
       }),
-      ragMatches: z.array(
-        z.strictObject({
-          historyNo: z.string(),
-          rank: z.int(),
-          similarity: z.number(),
-          timeRatio: z.number(),
-          materialRatio: z.number(),
-          excluded: z.boolean().describe('계수에서 뺌 (불량·유사도 0 이하)'),
-        }),
-      ),
+      ragMatches: z.array(ragMatchSchema),
+      wallExcludedObservation: z
+        .strictObject({
+          minimumMm: z.number().describe('측정에서 제외한 최소 거리(mm)'),
+          pointMm: vector3Mm.describe('출발 면 위의 점'),
+          hitPointMm: vector3Mm.describe('맞은 면 위의 점'),
+        })
+        .nullable()
+        .describe(
+          '벽 두께 측정에서 제외한 짧은 거리(마주 보지 않는 면까지)와 위치. 판정에 쓰지 않는 운영자 확인용 근거. 좌표는 계산에 쓴 분석 메시 mm 기준(원본 × 단위, 이동·회전 없음). 기록이 없으면 null',
+        ),
+      meshErrors: z
+        .strictObject({
+          boundaryEdgeCount: z.int().describe('면 하나에만 붙은 모서리 수'),
+          holeCount: z.int().describe('열린 구멍 수(열린 모서리 묶음)'),
+          nonManifoldEdgeCount: z
+            .int()
+            .describe('면 세 개 이상이 함께 쓰는 모서리 수'),
+          nonManifoldVertexCount: z.int().describe('잘못 이어진 꼭짓점 수'),
+          selfIntersection: z
+            .enum(['FOUND', 'NONE', 'NOT_CHECKED'])
+            .describe('교차 면: 있음 · 끝까지 찾았고 없음 · 확인 못 함'),
+          selfIntersectionPointMm: vector3Mm
+            .nullable()
+            .describe('FOUND일 때 처음 확인한 교차 면의 중심(분석 메시 mm)'),
+        })
+        .nullable()
+        .describe(
+          '계산에 쓴 분석 결과의 메시 오류 개수(docs/ai/422). 판정에 쓰지 않는 운영자 확인용. 저장 전 분석이면 null',
+        ),
     }),
   ),
   summary: z.strictObject({

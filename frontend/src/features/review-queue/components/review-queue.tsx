@@ -3,9 +3,10 @@
 import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { Badge } from '@/components/ui/badge';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import {
   NativeSelect,
@@ -14,7 +15,8 @@ import {
 import { Pagination } from '@/components/ui/pagination';
 import { formatKstDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { sampleReviewQueueSource } from '../api/sample-review-queue';
+import { reviewQueueApi } from '../api/review-queue-api';
+import { useFitToViewport } from '../hooks/use-fit-to-viewport';
 import {
   useReviewResource,
   type ReviewResourceState,
@@ -38,15 +40,16 @@ import {
   ReviewEmpty,
   ReviewLoadError,
   ReviewLoading,
+  ReviewStaleNotice,
 } from './review-queue-states';
 import { ReviewTaskSelection, ReviewTotal } from './review-task-selection';
 import { ReviewTaskStatusBadge } from './review-task-status';
 
 export function ReviewQueue({
-  source = sampleReviewQueueSource,
-}: {
+  source = reviewQueueApi,
+}: Readonly<{
   source?: ReviewQueueSource;
-}) {
+}>) {
   const params = useSearchParams();
   const router = useRouter();
   const query = parseReviewQuery(params);
@@ -59,12 +62,23 @@ export function ReviewQueue({
     source.detail(taskId!, signal),
   );
   const detailRef = useRef<HTMLElement>(null);
+  // 나란한 화면(1280px 이상): 패널이 필터 아래에서 시작해도 처리 영역이 화면 안에 들어오게 높이를 맞춘다.
+  // 스크롤로 맞추면 새로고침 때 브라우저가 load 뒤 이전 스크롤 위치(0)를 복원해 덮어쓴다.
+  useFitToViewport(detailRef);
   useEffect(() => {
     // 세로로 쌓이는 화면에서는 선택한 상세가 긴 목록 아래에 가려지지 않게 한다.
     if (taskId && globalThis.matchMedia?.('(max-width: 1279px)').matches) {
       detailRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
   }, [taskId]);
+  // 목록과 선택한 상세를 함께 다시 조회한다. 앞 화면은 그대로 두고 응답이 오면 바꾼다.
+  const refreshing =
+    (list.state.status === 'ready' && list.state.refreshing) ||
+    (detail.state.status === 'ready' && detail.state.refreshing);
+  const refreshAll = () => {
+    list.refresh();
+    detail.refresh();
+  };
 
   return (
     <>
@@ -75,12 +89,19 @@ export function ReviewQueue({
             ? `${list.state.data.total}건 · 먼저 접수된 순`
             : '먼저 접수된 순'
         }
-        actions={<Badge icon={null}>샘플 데이터</Badge>}
+        actions={
+          <Button
+            size="sm"
+            onClick={refreshAll}
+            loading={refreshing}
+            loadingText="불러오는 중"
+          >
+            <RefreshCw aria-hidden="true" />
+            새로고침
+          </Button>
+        }
       />
       <div className="grid gap-6 p-4 md:p-8">
-        <p className="text-label text-muted-foreground">
-          샘플 견적의 검토 목록과 상세를 확인할 수 있어요.
-        </p>
         <form
           aria-label="검토 조회 조건"
           onSubmit={(event) => event.preventDefault()}
@@ -135,7 +156,7 @@ export function ReviewQueue({
             </NativeSelect>
           </Field>
           <Link
-            href="/ops/reviews"
+            href="/backoffice/ops/reviews"
             className={buttonVariants({ variant: 'quiet' })}
           >
             초기화
@@ -147,6 +168,7 @@ export function ReviewQueue({
             <ReviewListResults
               state={list.state}
               retry={list.reload}
+              refresh={list.refresh}
               query={query}
               taskId={taskId}
             />
@@ -154,7 +176,7 @@ export function ReviewQueue({
           <section
             ref={detailRef}
             aria-labelledby="review-detail-title"
-            className="min-w-0 scroll-mt-4 rounded-card border border-border bg-card xl:sticky xl:top-6"
+            className="min-w-0 scroll-mt-4 rounded-card border border-border bg-card xl:sticky xl:top-6 xl:max-h-[calc(100dvh-3rem)] xl:overflow-y-auto"
           >
             <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 md:px-6">
               <h2 id="review-detail-title" className="text-body font-bold">
@@ -170,7 +192,14 @@ export function ReviewQueue({
                 </Link>
               )}
             </div>
-            <ReviewTaskSelection state={detail.state} retry={detail.reload} />
+            <ReviewTaskSelection
+              state={detail.state}
+              retry={detail.reload}
+              refresh={detail.refresh}
+              clearHref={listKey}
+              source={source}
+              onResolved={refreshAll}
+            />
           </section>
         </div>
       </div>
@@ -181,53 +210,40 @@ export function ReviewQueue({
 function ReviewListResults({
   state,
   retry,
+  refresh,
   query,
   taskId,
-}: {
+}: Readonly<{
   state: ReviewResourceState<ReviewTaskPage>;
   retry: () => void;
+  refresh: () => void;
   query: ReviewTaskQuery;
   taskId: string | null;
-}) {
+}>) {
   if (state.status === 'loading')
     return <ReviewLoading label="검토 목록을 불러오는 중이에요" />;
   if (state.status === 'error')
     return (
-      <ReviewLoadError message="검토 목록을 불러오지 못했어요" retry={retry} />
+      <ReviewLoadError
+        message="검토 목록을 불러오지 못했어요"
+        kind={state.kind}
+        retry={retry}
+      />
     );
   if (state.status !== 'ready') return null;
   const { items, page, size, total } = state.data;
   const { loadedAt } = state;
-  const outOfRange = items.length === 0 && total > 0 && query.page > 1;
+  const empty = emptyListCopy(query, items.length, total);
   return (
     <>
+      {state.stale && (
+        <ReviewStaleNotice retry={refresh} refreshing={state.refreshing} />
+      )}
       {items.length === 0 ? (
         <div className="rounded-card border border-border bg-card text-center">
-          <ReviewEmpty
-            title={
-              outOfRange
-                ? '이 페이지에는 검토 건이 없어요'
-                : query.reason
-                  ? '조건에 맞는 검토 건이 없어요'
-                  : query.status === 'OPEN'
-                    ? '검토 대기 건이 없어요'
-                    : '해당 상태의 검토 건이 없어요'
-            }
-            description={
-              outOfRange
-                ? '첫 페이지에서 다시 확인해주세요.'
-                : '다른 상태나 사유로 조회해보세요.'
-            }
-          />
-          <Link
-            href={
-              outOfRange
-                ? reviewQueueHref({ ...query, page: 1 })
-                : '/ops/reviews'
-            }
-            className={cn(buttonVariants(), 'mb-6')}
-          >
-            {outOfRange ? '첫 페이지로' : '필터 초기화'}
+          <ReviewEmpty title={empty.title} description={empty.description} />
+          <Link href={empty.href} className={cn(buttonVariants(), 'mb-6')}>
+            {empty.linkText}
           </Link>
         </div>
       ) : (
@@ -253,18 +269,46 @@ function ReviewListResults({
   );
 }
 
+/** 목록이 비었을 때의 안내. 건수는 있는데 페이지가 넘친 경우(outOfRange)는 첫 페이지로 이끈다 */
+function emptyListCopy(
+  query: ReviewTaskQuery,
+  itemCount: number,
+  total: number,
+) {
+  const outOfRange = itemCount === 0 && total > 0 && query.page > 1;
+  if (outOfRange)
+    return {
+      title: '이 페이지에는 검토 건이 없어요',
+      description: '첫 페이지에서 다시 확인해주세요.',
+      href: reviewQueueHref({ ...query, page: 1 }),
+      linkText: '첫 페이지로',
+    };
+  return {
+    title: emptyFilterTitle(query),
+    description: '다른 상태나 사유로 조회해보세요.',
+    href: '/backoffice/ops/reviews',
+    linkText: '필터 초기화',
+  };
+}
+
+function emptyFilterTitle(query: ReviewTaskQuery) {
+  if (query.reason) return '조건에 맞는 검토 건이 없어요';
+  if (query.status === 'OPEN') return '검토 대기 건이 없어요';
+  return '해당 상태의 검토 건이 없어요';
+}
+
 /** 검토 건 하나. 카드 어디를 눌러도 상세가 선택된다 */
 function ReviewTaskCard({
   task,
   href,
   selected,
   now,
-}: {
+}: Readonly<{
   task: ReviewTask;
   href: string;
   selected: boolean;
   now: number;
-}) {
+}>) {
   const wait =
     task.status === 'OPEN' ? formatWaitTime(task.createdAt, now) : null;
   return (

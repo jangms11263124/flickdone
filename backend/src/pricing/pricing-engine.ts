@@ -6,6 +6,7 @@ import { ApiError } from '../common/api-error';
 import { dfmVerdict } from '../db/schema';
 import { expectedDueDate } from '../orders/order-creation.service';
 import type { PolicySnapshot } from '../policy/policy.schema';
+import { minimumOrder } from './minimum-order';
 
 /**
  * 견적 금액 계산 엔진 (docs/pricing-formula.md 2장). DB를 읽지 않는 순수 함수.
@@ -14,7 +15,7 @@ import type { PolicySnapshot } from '../policy/policy.schema';
 const D = Decimal.clone({ rounding: Decimal.ROUND_HALF_UP });
 type Num = Decimal.Value;
 export type DfmVerdict = (typeof dfmVerdict.enumValues)[number];
-export type LineReviewCode = 'DFM_FAIL' | 'QUANTITY_LIMIT' | 'RAG_BOUNDARY';
+export type LineReviewCode = 'DFM_FAIL' | 'QUANTITY_LIMIT';
 
 /** RAG 후보 1건 = 같은 재질 출력 이력 행 + 유사도 (print_history 컬럼 그대로) */
 export type RagHistory = {
@@ -45,6 +46,8 @@ export type LineInput = {
   finishCodes: readonly string[]; // 고객이 고른 것. 필수 후공정은 엔진이 넣음
   /** BUILD_VOLUME을 뺀 DFM 규칙 종합 판정 (분석 쪽). BUILD_VOLUME은 엔진이 방향을 정하며 판정 */
   dfmVerdict: DfmVerdict;
+  /** false면 DFM 검증을 끈 견적이라 BUILD_VOLUME을 판정 · 검토 사유에 넣지 않는다. 없으면 켜짐 */
+  dfmCheckEnabled?: boolean;
   ragMatches: RagHistory[];
 };
 
@@ -229,7 +232,11 @@ export function calculateLine(
   const leadTimeBusinessDays =
     PRICING.standard_lead_time_business_days +
     finishes.reduce((s, f) => s + f.leadTimeAddDays, 0);
-  const verdict = worst(input.dfmVerdict, o.buildVolume);
+  // DFM 검증을 끄면(관리자 마스터 모드) 고른 방향의 장비 크기 판정도 검토 사유로 쓰지 않는다
+  const verdict =
+    input.dfmCheckEnabled === false
+      ? input.dfmVerdict
+      : worst(input.dfmVerdict, o.buildVolume);
   const reviewReasons: LineReviewCode[] = [];
   if (verdict === 'FAIL') reviewReasons.push('DFM_FAIL');
   if (
@@ -237,7 +244,8 @@ export function calculateLine(
     resinTotalMm3.gt(REVIEW.resin_tank_mm3)
   )
     reviewReasons.push('QUANTITY_LIMIT');
-  if (rag.boundary) reviewReasons.push('RAG_BOUNDARY');
+  // 출력 이력 보정이 경계(0.8 · 1.5)에 닿아도 자른 계수로 금액을 내고 검토로 보내지 않는다 (2026-11-19 사용자 결정).
+  // 경계에 닿았는지는 rag.boundary로 계산 내역에 남는다
 
   return {
     itemNo,
@@ -334,14 +342,14 @@ export function summarizeQuote(
   const leadTimeBusinessDays = Math.max(
     ...lines.map((l) => l.leadTimeBusinessDays),
   );
+  const totalWithVat = total + vat;
   return {
     itemsTotal,
     total,
-    minimumOrderMet: total >= PRICING.minimum_order_krw,
-    shortfallKrw: Math.max(0, PRICING.minimum_order_krw - total),
+    ...minimumOrder(PRICING.minimum_order_krw, totalWithVat),
     vatRate: PRICING.vat_rate,
     vat,
-    totalWithVat: total + vat,
+    totalWithVat,
     leadTimeBusinessDays,
     expectedDueDate: expectedDueDate(
       quoteDate,

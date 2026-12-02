@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { clarificationMaxRounds } from '../../policy/policy.schema';
 
 /**
  * 더미 정책 파일(`pricing_policy.json`, 회사 제공) 형식. 단위·이름이 테이블과 달라(분·소문자 enum·중첩 객체)
@@ -83,7 +84,7 @@ export const policyFileSchema = z.object({
   review_rules: z.object({
     order_amount_krw_gte: z.number().int(),
     item_quantity_gte: z.number().int(),
-    ai_clarification_max_rounds: z.number().int(),
+    ai_clarification_max_rounds: clarificationMaxRounds,
     keywords: z.array(z.string()),
     prohibited_keywords: z.array(z.string()),
   }),

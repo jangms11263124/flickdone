@@ -11,7 +11,7 @@ import {
   stepProgress,
   typicalDuration,
 } from './job-progress';
-import { modelJob } from './test-model-job';
+import { keyringHoleJob, modelJob } from './test-model-job';
 
 const states = (job: Parameters<typeof jobSteps>[0]) =>
   jobSteps(job).map((step) => step.state);
@@ -40,8 +40,22 @@ describe('jobSteps', () => {
     ]);
   });
 
+  it('키링 구멍이 있으면 "크기 맞추고 키링 구멍 뚫기" (S15P31D110-371)', () => {
+    expect(jobSteps(keyringHoleJob())[4]?.label).toBe(
+      '크기 맞추고 키링 구멍 뚫기',
+    );
+    expect(
+      jobSteps(
+        keyringHoleJob({
+          kind: 'PRECISE_EDIT',
+          plan: { generative: null, operations: [{ op: 'KEYRING_HOLE' }] },
+        }),
+      ).map((step) => step.label),
+    ).toContain('키링 구멍 뚫기');
+  });
+
   it('기다리는 동안은 모두 남은 단계, 실행 단계(stage)에 맞춰 앞은 끝냄 · 지금은 하는 중', () => {
-    expect(states(modelJob())).toEqual(Array(6).fill('pending'));
+    expect(states(modelJob())).toEqual(new Array(6).fill('pending'));
     expect(
       states(modelJob({ status: 'GPU_RUNNING', stage: 'BUILDING_3D' })),
     ).toEqual(['done', 'done', 'current', 'pending', 'pending', 'pending']);
@@ -49,7 +63,7 @@ describe('jobSteps', () => {
       states(modelJob({ status: 'CPU_RUNNING', stage: 'APPLYING_OPERATIONS' })),
     ).toEqual(['done', 'done', 'done', 'done', 'current', 'pending']);
     expect(states(modelJob({ status: 'SUCCEEDED' }))).toEqual(
-      Array(6).fill('done'),
+      new Array(6).fill('done'),
     );
   });
 
@@ -162,7 +176,7 @@ describe('jobAnnouncement', () => {
     );
     expect(
       jobAnnouncement(modelJob({ status: 'GPU_RUNNING', stage: 'BAKING' })),
-    ).toBe('3D 모양 세우기 중이에요.');
+    ).toBe('모양을 만들고 있어요.');
     expect(jobAnnouncement(modelJob({ status: 'SUCCEEDED' }))).toBe(
       '다 만들었어요.',
     );

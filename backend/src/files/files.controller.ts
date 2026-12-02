@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -23,6 +24,7 @@ import { FileAnalysisService } from './file-analysis.service';
 import {
   analysisResponseSchema,
   downloadUrlResponseSchema,
+  fileRenameRequestSchema,
   fileResponseSchema,
   uploadUrlRequestSchema,
   uploadUrlResponseSchema,
@@ -39,7 +41,7 @@ import { FilesService } from './files.service';
 })
 @ApiErrors({
   401: 'GUEST_SESSION_REQUIRED (로그인·비회원 세션 없음) / UNAUTHORIZED',
-  403: 'FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드)',
+  403: 'FORBIDDEN (X-Requested-With 없음, 고객이 아닌 계정의 업로드·이름 바꾸기)',
   404: 'NOT_FOUND (없거나 남의 파일)',
 })
 @Controller('files')
@@ -71,7 +73,7 @@ export class FilesController {
   @ApiOkResponse({ schema: openApiSchema(fileResponseSchema, 'output') })
   @ApiErrors({
     400: 'UNSUPPORTED_FILE_FORMAT',
-    409: 'UPLOAD_NOT_FOUND (PUT이 끝나지 않음)',
+    409: 'UPLOAD_NOT_FOUND (PUT이 끝나지 않음) · FILE_NOT_READY (다른 요청이 복사 중, 잠시 뒤 같은 요청을 다시)',
     410: 'FILE_DELETED',
     413: 'FILE_TOO_LARGE',
     503: 'STORAGE_UNAVAILABLE (Retry-After 뒤 같은 요청을 다시)',
@@ -86,6 +88,26 @@ export class FilesController {
     return this.files.get(request, fileId);
   }
 
+  @Patch(':fileId')
+  @ApiBody({ schema: openApiSchema(fileRenameRequestSchema) })
+  @ApiOkResponse({
+    description:
+      '모델 파일 이름 바꾸기(고객). 확장자는 파일 형식대로 서버가 붙인다. 견적·주문 상태와 상관없이 바꿀 수 있다',
+    schema: openApiSchema(fileResponseSchema, 'output'),
+  })
+  @ApiErrors({
+    400: 'VALIDATION_FAILED (이름 비었음·100자 초과·쓸 수 없는 글자)',
+    404: 'NOT_FOUND (없거나 남의 파일, 사양서)',
+    410: 'FILE_DELETED (삭제·정리된 파일)',
+  })
+  rename(
+    @Req() request: Request,
+    @Param('fileId') fileId: string,
+    @Body() body: unknown,
+  ) {
+    return this.files.rename(request, fileId, body);
+  }
+
   @Get(':fileId/analysis')
   @ApiOkResponse({
     description: '분석 상태 + 가장 최근 계산 가능한 결과 (사양서는 404)',
@@ -98,12 +120,14 @@ export class FilesController {
   @Get(':fileId/download-url')
   @ApiQuery({ name: 'purpose', required: false, enum: ['PREVIEW'] })
   @ApiOkResponse({
-    description: '서명 GET URL(5분). 응답은 형식별 Content-Type + attachment',
+    description:
+      '서명 GET URL(purpose=PREVIEW는 5분, 원본 내려받기는 1시간). 응답은 형식별 Content-Type + attachment',
     schema: openApiSchema(downloadUrlResponseSchema, 'output'),
   })
   @ApiErrors({
     400: 'VALIDATION_FAILED (purpose)',
-    409: 'FILE_NOT_READY (업로드 완료 전)',
+    403: 'FORBIDDEN (X-Requested-With 없음) · FILE_DOWNLOAD_NOT_ALLOWED (고객이 직접 올리지 않은 파일(말로 만든 결과 · 작품 복사본)의 원본. PREVIEW는 허용)',
+    409: 'FILE_NOT_READY (업로드 완료 전, 또는 고객이 직접 올리지 않은 파일의 화면용 미리보기를 만드는 중 details.reason PREVIEW_PENDING) · PREVIEW_UNAVAILABLE (그 미리보기가 없고 분석도 끝남, 원본으로 넘어가지 않음)',
     410: 'FILE_DELETED',
     503: 'STORAGE_UNAVAILABLE',
   })

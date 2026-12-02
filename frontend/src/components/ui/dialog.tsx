@@ -41,6 +41,8 @@ const dialogContentVariants = cva(
         default: 'max-w-125',
         // 05-2 재질 · 후공정처럼 카드를 여러 열로 보여 줄 때
         wide: 'max-w-content',
+        // 확인 창: 묻는 말과 글자 버튼 둘. 좁고 안쪽 여백이 작다 (docs/ui-rules.md 2.11, S15P31D110-380)
+        confirm: 'max-w-100',
       },
     },
     defaultVariants: {
@@ -50,6 +52,12 @@ const dialogContentVariants = cva(
 );
 
 // forceMount는 받지 않는다. 닫힌 채 남기면 Overlay도 남아 뒤 화면의 스크롤 · 누르기 · 읽기가 막힌다
+type DialogSize = NonNullable<
+  VariantProps<typeof dialogContentVariants>['size']
+>;
+// 머리 · 본문 · 아래 줄이 창 크기에 맞는 안쪽 여백을 고르게 한다
+const DialogSizeContext = React.createContext<DialogSize>('default');
+
 type DialogContentProps = Omit<
   React.ComponentProps<typeof DialogPrimitive.Content>,
   'forceMount'
@@ -106,7 +114,9 @@ function DialogContent({
           onCloseAutoFocus={handleCloseAutoFocus}
           {...props}
         >
-          {children}
+          <DialogSizeContext.Provider value={size ?? 'default'}>
+            {children}
+          </DialogSizeContext.Provider>
         </DialogPrimitive.Content>
       </DialogPrimitive.Overlay>
     </DialogPrimitive.Portal>
@@ -125,11 +135,15 @@ function DialogHeader({
   children,
   ...props
 }: DialogHeaderProps) {
+  const confirm = React.useContext(DialogSizeContext) === 'confirm';
   return (
     <div
       data-slot="dialog-header"
       className={cn(
-        'flex shrink-0 items-start gap-4 px-8 pt-8 pb-3 max-md:px-6 max-md:pt-6',
+        'flex shrink-0 items-start gap-4',
+        confirm
+          ? 'px-6 pt-6 pb-2 max-md:px-5 max-md:pt-5'
+          : 'px-8 pt-8 pb-3 max-md:px-6 max-md:pt-6',
         className,
       )}
       {...props}
@@ -174,10 +188,15 @@ function DialogDescription({
 
 /** 본문. 대화상자가 화면보다 길어지면 여기만 스크롤되고 제목 · 버튼은 그대로 보인다 */
 function DialogBody({ className, ...props }: React.ComponentProps<'div'>) {
+  const confirm = React.useContext(DialogSizeContext) === 'confirm';
   return (
     <div
       data-slot="dialog-body"
-      className={cn('min-h-0 overflow-y-auto px-8 py-2 max-md:px-6', className)}
+      className={cn(
+        'min-h-0 overflow-y-auto',
+        confirm ? 'px-6 py-1 max-md:px-5' : 'px-8 py-2 max-md:px-6',
+        className,
+      )}
       {...props}
     />
   );
@@ -188,18 +207,28 @@ type DialogFooterProps = React.ComponentProps<'div'> & {
   divider?: boolean;
 };
 
-/** 하단 버튼. 오른쪽에 모이고 좁으면 줄을 바꾼다 */
+/**
+ * 하단 버튼. 넓은 화면에서는 오른쪽에 모이고, 휴대폰(md 미만)에서는 바로 놓인 버튼 · 링크가 줄을 같은 폭으로 나눈다
+ * (엄지가 닿는 넓은 누를 곳, -327). 글이 길어 한 줄에 안 들어가면 줄을 바꾼다.
+ * 금액 · 안내처럼 버튼이 아닌 것을 함께 두면 그것은 제 폭을 지킨다(05-2 조건 바꾸기).
+ * 확인 창(size confirm)은 글자 버튼이라 버튼 글자 끝이 본문 글자 끝에 오게 바깥 여백을 버튼 안쪽 여백만큼 줄인다.
+ * 마우스를 올려도 바탕(알약 테두리처럼 보임)을 깔지 않고 밑줄만 긋는다. 키보드 포커스 선은 그대로 둔다 (S15P31D110-380)
+ */
 function DialogFooter({
   className,
   divider = false,
   ...props
 }: DialogFooterProps) {
+  const confirm = React.useContext(DialogSizeContext) === 'confirm';
   // 좌우 · 아래는 padding 대신 margin이라 구분선이 본문 여백 안쪽에서 끝난다
   return (
     <div
       data-slot="dialog-footer"
       className={cn(
-        'mx-8 mb-8 flex shrink-0 flex-wrap items-center justify-end gap-3 pt-4 max-md:mx-6 max-md:mb-6',
+        'flex shrink-0 flex-wrap items-center justify-end max-md:[&>:is(a,button)]:flex-1',
+        confirm
+          ? 'mx-1.5 mb-3 gap-1 pt-3 max-md:mx-1 max-md:mb-2 [&>:is(a,button)]:underline-offset-4 [&>:is(a,button)]:hover:bg-transparent [&>:is(a,button):not(:disabled)]:hover:underline'
+          : 'mx-8 mb-8 gap-3 pt-4 max-md:mx-6 max-md:mb-6',
         divider && 'mt-2 border-t',
         className,
       )}

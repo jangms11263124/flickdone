@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import { eq, sql, type SQL } from 'drizzle-orm';
 import type { PoolClient } from 'pg';
-import { sha256Hex } from '../src/auth/auth-crypto';
 import { uuidv7 } from '../src/common/uuid';
 import * as s from '../src/db/schema';
 import { AnalysisPublisher } from '../src/files/analysis-publisher';
@@ -17,6 +16,8 @@ import {
   createOrderAuthHarness,
   type OrderAuthHarness,
 } from './support/order-auth.fixture';
+import { createGuestSession, listenTo } from './support/db-events';
+import { byCodeUnit } from './support/compare';
 
 /**
  * -155 1단계 동작표: 분석 요청 발행기·감시기 (docs/erd.md 3.11, docs/api.md 12.1).
@@ -64,21 +65,10 @@ describeIfDb('분석 요청 발행기·감시기 (e2e)', () => {
     );
     publisher = harness.app.get(AnalysisPublisher);
     watcher = harness.app.get(AnalysisWatcher);
-    const [session] = await harness.db
-      .insert(s.guestSessions)
-      .values({
-        id: uuidv7(),
-        tokenHash: sha256Hex(randomBytes(32).toString('base64url')),
-        expiresAt: new Date(Date.now() + 86_400_000),
-      })
-      .returning();
-    guestSessionId = session!.id;
-    listener = await harness.db.$client.connect();
-    listener.on('notification', (message) => {
-      if (message.channel === 'analysis_events')
-        notified.push(message.payload ?? '');
-    });
-    await listener.query('LISTEN analysis_events');
+    guestSessionId = await createGuestSession(harness);
+    listener = await listenTo(harness, 'analysis_events', (payload) =>
+      notified.push(payload),
+    );
   }, 60_000);
   afterAll(async () => {
     listener?.release();
@@ -107,8 +97,16 @@ describeIfDb('분석 요청 발행기·감시기 (e2e)', () => {
     return notified;
   }
 
-  /** 업로드 완료와 같은 경로로 작업·발행 행을 만들고, change로 시각·상태를 옮긴다 */
+  /**
+   * 업로드 완료와 같은 경로로 작업·발행 행을 만들고, change로 시각·상태를 옮긴다.
+   * 새 작업은 최대 1번만 시도하지만(ANALYSIS_MAX_ATTEMPTS), 감시기의 재발행은 워커가 시도를 늘린 작업
+   * (동시 실행 메모리 초과 뒤 단독 재실행)에 그대로 쓰인다. 재발행 동작표는 시도가 남은 작업(3번)으로 본다
+   */
   async function job(change: JobChange = {}) {
+    return enqueued({ maxAttempts: 3, ...change });
+  }
+
+  async function enqueued(change: JobChange = {}) {
     const [file] = await harness.db
       .insert(s.uploadedFiles)
       .values({
@@ -127,6 +125,7 @@ describeIfDb('분석 요청 발행기·감시기 (e2e)', () => {
       id: file!.id,
       storageKey: file!.storageKey!,
       unit: 'MM',
+      uploadKey: file!.uploadKey,
     };
     const created = await harness.db.transaction((tx) =>
       enqueueAnalysis(tx, target, 'UPLOAD'),
@@ -335,8 +334,8 @@ describeIfDb('분석 요청 발행기·감시기 (e2e)', () => {
       });
       expect(ended.finishedAt).not.toBeNull();
       // 21: 끝난 작업마다 완료 신호
-      expect([...(await received())].sort()).toEqual(
-        [never.id, waiting.id, expired.id].sort(),
+      expect([...(await received())].sort(byCodeUnit)).toEqual(
+        [never.id, waiting.id, expired.id].sort(byCodeUnit),
       );
     });
 
@@ -373,6 +372,22 @@ describeIfDb('분석 요청 발행기·감시기 (e2e)', () => {
       expect(await received()).toEqual([id]);
     });
 
+    it('새 작업은 최대 1번: 첫 시도의 점유가 만료되면 다시 보내지 않고 WORKER_ERROR', async () => {
+      const { id } = await enqueued();
+      expect(await jobRow(id)).toMatchObject({ maxAttempts: 1, attempts: 0 });
+      await harness.db
+        .update(s.analysisJobs)
+        .set({ status: 'RUNNING', attempts: 1, leaseUntil: ago('1 second') })
+        .where(eq(s.analysisJobs.id, id));
+      expect(await watcher.runOnce()).toEqual({ failed: 1, republished: 0 });
+      expect(await jobRow(id)).toMatchObject({
+        status: 'FAILED',
+        failureReason: 'WORKER_ERROR',
+        lastError: '점유 만료(시도 1)',
+      });
+      expect(await received()).toEqual([id]);
+    });
+
     it('22: 이미 끝난 작업은 기한이 지나도 손대지 않는다', async () => {
       const { id } = await job({
         status: 'FAILED',
@@ -389,14 +404,14 @@ describeIfDb('분석 요청 발행기·감시기 (e2e)', () => {
     });
   });
 
-  describe('감시기 재발행', () => {
-    async function expectRepublished(id: string, lastError: string | null) {
-      expect(await outbox(id)).toMatchObject({ status: 'PENDING' });
-      expect(await availableIn(id)).toBeLessThanOrEqual(0);
-      expect(await publishedAgo(id)).toBeLessThan(5);
-      expect((await jobRow(id)).lastError).toBe(lastError);
-    }
+  async function expectRepublished(id: string, lastError: string | null) {
+    expect(await outbox(id)).toMatchObject({ status: 'PENDING' });
+    expect(await availableIn(id)).toBeLessThanOrEqual(0);
+    expect(await publishedAgo(id)).toBeLessThan(5);
+    expect((await jobRow(id)).lastError).toBe(lastError);
+  }
 
+  describe('감시기 재발행', () => {
     it('16: 점유 만료 + 시도 남음 + 마지막 발행 1분 넘음(또는 없음) → 재발행, 발행기가 다시 보낸다', async () => {
       const published = await job({
         status: 'RUNNING',

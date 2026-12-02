@@ -5,7 +5,9 @@ import {
 } from '../../test/support/dfm-measurement-status.fixture';
 import { samplePricingPolicy } from '../../test/support/pricing-policy.sample';
 import type { DfmMeasurements } from './dfm.schema';
+import { waivesAck } from './dfm-rules';
 import { evaluateDfm } from './evaluate-dfm';
+import { readWallExcludedObservation } from './wall-local-measurement';
 
 function run(
   measurementStatus: unknown,
@@ -58,11 +60,12 @@ describe('MIN_WALL v2: min(P01, 인정 국소값)', () => {
     (state, code, reasonCode) => {
       const result = run(wallStatus(state), null);
       expect(minWall(result)).toBeUndefined();
+      expect(result.geometry).not.toBeNull(); // 가격은 먼저 보인다
       expect(result).toMatchObject({
         complete: false,
         verdict: null,
         autoQuoteAllowed: false,
-        geometry: null,
+        canCalculate: false,
         reviewReasons: ['ANALYSIS_FAILED'],
         measurementIssues: [{ field: 'wallLocalMinMm', code, reasonCode }],
       });
@@ -71,6 +74,28 @@ describe('MIN_WALL v2: min(P01, 인정 국소값)', () => {
       );
     },
   );
+
+  it('미세 피처 NOT_RUN이 WARN이어도 국소 벽 NOT_RUN은 미완료로 남긴다 (S15P31D110-243)', () => {
+    const result = run(
+      {
+        ...wallStatus('NOT_RUN'),
+        minFeatureMm: featureStatus('NOT_RUN').minFeatureMm,
+      },
+      null,
+      { minFeatureMm: null },
+    );
+    expect(result).toMatchObject({
+      complete: false,
+      verdict: null,
+      reviewReasons: ['ANALYSIS_FAILED'],
+      measurementIssues: [
+        { field: 'wallLocalMinMm', code: 'MEASUREMENT_NOT_RUN' },
+      ],
+    });
+    expect(
+      result.checks.find((c) => c.ruleCode === 'MIN_FEATURE'),
+    ).toMatchObject({ verdict: 'WARN', measured: null });
+  });
 
   it('국소 미완료여도 P01에서 확인한 FAIL은 남긴다', () => {
     const result = run(wallStatus('NOT_RUN'), null, {
@@ -84,6 +109,28 @@ describe('MIN_WALL v2: min(P01, 인정 국소값)', () => {
     });
   });
 
+  it('정밀도 한계로 P01·국소 벽이 미측정이면 운영 검토로 보낸다 (4차 QA 6)', () => {
+    const status = wallStatus('FAILED');
+    if (status.schemaVersion !== 2) throw new Error('v2 fixture required');
+    status.wallLocalMinMm.reasonCode = 'NUMERIC_RANGE_UNSUPPORTED';
+    const result = run(status, null, { wallThicknessP01Mm: null });
+    expect(result).toMatchObject({
+      complete: false,
+      autoQuoteAllowed: false,
+      canCalculate: false,
+      reviewReasons: ['ANALYSIS_FAILED'],
+      measurementIssues: [
+        {
+          field: 'wallLocalMinMm',
+          code: 'MEASUREMENT_FAILED',
+          reasonCode: 'NUMERIC_RANGE_UNSUPPORTED',
+        },
+      ],
+    });
+    expect(result.incompleteMeasurements).toContain('wallThicknessP01Mm');
+    expect(minWall(result)).toBeUndefined();
+  });
+
   it('P01이 없으면 국소값만으로 완료하지 않고 FAIL만 남긴다', () => {
     const missing = { wallThicknessP01Mm: null };
     expect(minWall(run(wallStatus('PROBED'), 1, missing))).toBeUndefined();
@@ -93,50 +140,71 @@ describe('MIN_WALL v2: min(P01, 인정 국소값)', () => {
   });
 });
 
-describe('제외 관측 때문에 판정이 좋아지면 MIN_WALL_UNCERTAIN', () => {
+describe('제외 관측이 짧으면 검토 대신 동의 없는 안내', () => {
   it.each([
-    [1, 0.3, 'PASS'], // 제외 포함 FAIL → PASS
-    [1, 0.5, 'PASS'], // 제외 포함 WARN → PASS
-    [0.5, 0.3, 'WARN'], // 제외 포함 FAIL → WARN
+    [1, 0.3], // 제외 포함 FAIL
+    [1, 0.5], // 제외 포함 WARN
   ] as const)(
-    '국소 %s · 제외 %s → 판정 %s 유지 + 검토',
-    (local, excluded, verdict) => {
+    '국소 %s · 제외 %s → MIN_WALL 안내(WARN · 동의 없음), 자동 견적',
+    (local, excluded) => {
       const result = run(wallStatus('PROBED', excluded), local);
-      expect(minWall(result)?.verdict).toBe(verdict);
+      expect(minWall(result)).toMatchObject({
+        verdict: 'WARN',
+        measured: 1,
+        threshold: 0.6,
+        wallNotice: 'EXCLUDED_SHORT',
+      });
+      expect(minWall(result)?.explanation).toContain('둥글게');
+      expect(waivesAck(minWall(result)!)).toBe(true); // 주문 동의 대상 아님
       expect(result).toMatchObject({
         complete: true,
         canCalculate: true,
-        autoQuoteAllowed: false,
-        reviewReasons: ['MIN_WALL_UNCERTAIN'],
+        autoQuoteAllowed: true,
+        reviewReasons: [],
       });
+      expect(result.warnRuleCodes).toContain('MIN_WALL');
     },
   );
 
   it.each([
-    [1, 0.9], // 같은 PASS
-    [0.5, 0.45], // 같은 WARN
-    [0.3, 0.1], // 이미 FAIL
-  ])(
-    '국소 %s · 제외 %s처럼 판정이 같으면 추가 검토하지 않는다',
-    (local, excluded) => {
-      const result = run(wallStatus('PROBED', excluded), local);
-      expect(result.reviewReasons).not.toContain('MIN_WALL_UNCERTAIN');
+    [1, 0.9, 'PASS'], // 같은 PASS
+    [0.5, 0.45, 'WARN'], // 같은 WARN
+    [0.5, 0.3, 'WARN'], // 인정값이 이미 WARN이면 동의가 필요한 경고 그대로
+    [0.3, 0.1, 'FAIL'], // 이미 FAIL
+  ] as const)(
+    '국소 %s · 제외 %s → 판정 %s 그대로, 안내를 붙이지 않는다',
+    (local, excluded, verdict) => {
+      const wall = minWall(run(wallStatus('PROBED', excluded), local));
+      expect(wall?.verdict).toBe(verdict);
+      expect(wall?.wallNotice).toBeUndefined();
+      expect(waivesAck(wall!)).toBe(false);
     },
   );
 
   it('국소 미완료의 제외 관측은 저장만 하고 판정에 쓰지 않는다', () => {
     const result = run(wallStatus('NOT_RUN', 0.1), null);
     expect(result.reviewReasons).toEqual(['ANALYSIS_FAILED']);
+    expect(minWall(result)).toBeUndefined();
   });
 
-  it('P01이 국소값보다 작으면 min(P01, 국소값)과 비교한다', () => {
+  it('P01이 국소값보다 작으면 min(P01, 국소값)으로 판정하고 안내는 붙이지 않는다', () => {
     const p01 = { wallThicknessP01Mm: 0.5 }; // WARN
-    expect(
-      run(wallStatus('PROBED', 0.3), 1, p01).reviewReasons, // 제외 포함 FAIL
-    ).toEqual(['MIN_WALL_UNCERTAIN']);
-    expect(
-      run(wallStatus('PROBED', 0.45), 1, p01).reviewReasons, // 제외 포함도 WARN
-    ).toEqual([]);
+    const wall = minWall(run(wallStatus('PROBED', 0.3), 1, p01));
+    expect(wall).toMatchObject({ verdict: 'WARN', measured: 0.5 });
+    expect(wall?.wallNotice).toBeUndefined();
+  });
+
+  it('재질 기준으로 다시 본다: 같은 제외 관측도 기준이 높은 재질에서는 인정값 WARN이 먼저다', () => {
+    const std = minWall(run(wallStatus('PROBED', 0.5), 0.7));
+    expect(std).toMatchObject({
+      verdict: 'WARN',
+      wallNotice: 'EXCLUDED_SHORT',
+    });
+    const highTemp = minWall(
+      run(wallStatus('PROBED', 0.5), 0.7, {}, 'HIGH_TEMP'),
+    );
+    expect(highTemp?.verdict).toBe('WARN');
+    expect(highTemp?.wallNotice).toBeUndefined();
   });
 });
 
@@ -199,8 +267,8 @@ describe('v2 상태 JSON strict 형식', () => {
     [
       'excludedObservation 키 없음',
       (s: ReturnType<typeof probed>) => {
-        delete (s.wallLocalMinMm as Partial<typeof s.wallLocalMinMm>)
-          .excludedObservation;
+        const wall = s.wallLocalMinMm as Partial<typeof s.wallLocalMinMm>; // NOSONAR: 필수 칸이라 단언을 지우면 delete가 tsc 오류(TS2790)
+        delete wall.excludedObservation;
       },
     ],
     [
@@ -233,9 +301,8 @@ describe('v2 상태 JSON strict 형식', () => {
     [
       '제외 사유가 다름',
       (s: ReturnType<typeof probed>) => {
-        Object.assign(s.wallLocalMinMm.excludedObservation!, {
-          reasonCode: 'OTHER',
-        });
+        const excluded = s.wallLocalMinMm.excludedObservation!; // NOSONAR: 선택 칸이라 단언을 지우면 Object.assign이 tsc 오류(TS2769)
+        Object.assign(excluded, { reasonCode: 'OTHER' });
       },
     ],
     [
@@ -247,7 +314,7 @@ describe('v2 상태 JSON strict 형식', () => {
     [
       '국소 상태 누락',
       (s: ReturnType<typeof probed>) => {
-        delete (s as Partial<typeof s>).wallLocalMinMm;
+        delete (s as Partial<typeof s>).wallLocalMinMm; // NOSONAR: 필수 칸이라 단언을 지우면 delete가 tsc 오류(TS2790)
       },
     ],
   ])('%s → INVALID_STATUS_JSON', (_, mutate) => {
@@ -275,5 +342,26 @@ describe('v2 상태 JSON strict 형식', () => {
     if (many.wallLocalMinMm.state === 'PROBED')
       many.wallLocalMinMm.witness.hitFaceIds = [1, 2, 3];
     expect(run(many, 1).complete).toBe(true);
+  });
+});
+
+/** 운영자 검토 화면용 제외 관측 (S15P31D110-427). 판정과 무관하게 저장된 근거만 읽는다 */
+describe('readWallExcludedObservation', () => {
+  it('PROBED·미측정 모두 제외 관측과 위치를 그대로 돌려준다', () => {
+    for (const state of ['PROBED', 'NOT_RUN', 'FAILED'] as const)
+      expect(readWallExcludedObservation(wallStatus(state, 0.072))).toEqual({
+        minimumMm: 0.072,
+        pointMm: [0, 0, 1],
+        hitPointMm: [0, 0, 0.8],
+      });
+  });
+
+  it.each([
+    ['상태 없음', null],
+    ['제외 관측 없음', wallStatus('PROBED')],
+    ['v1 상태', featureStatus('MEASURED')],
+    ['형식 오류', { schemaVersion: 2 }],
+  ])('%s → null', (_, metadata) => {
+    expect(readWallExcludedObservation(metadata)).toBeNull();
   });
 });

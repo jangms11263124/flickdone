@@ -43,13 +43,14 @@ describe('DFM-01~05 측정 상태 소비·모순 검증', () => {
     '신규 MEASURED의 비정상 수치 %s는 예외 대신 보류한다',
     (value) => {
       const result = run(featureStatus('MEASURED'), value);
+      // 측정값만 보류하고 가격 형상은 넘긴다(운영자 확인)
       expect(result).toMatchObject({
         complete: false,
         canCalculate: false,
         autoQuoteAllowed: false,
-        geometry: null,
         measurementIssues: [{ code: 'INVALID_MEASURED_VALUE' }],
       });
+      expect(result.geometry).not.toBeNull();
     },
   );
 
@@ -169,16 +170,56 @@ describe('DFM-01~05 측정 상태 소비·모순 검증', () => {
     },
   );
 
-  it.each([
-    ['FAILED', 'MEASUREMENT_FAILED', 'ALGORITHM_ERROR'],
-    ['NOT_RUN', 'MEASUREMENT_NOT_RUN', 'NOT_IMPLEMENTED'],
-  ] as const)('%s의 실패·미실행 근거를 보존한다', (state, code, reasonCode) => {
-    expect(run(featureStatus(state))).toMatchObject({
+  it('FAILED의 실패 근거를 보존한다', () => {
+    expect(run(featureStatus('FAILED'))).toMatchObject({
       complete: false,
       reviewReasons: ['ANALYSIS_FAILED'],
-      measurementIssues: [{ field: 'minFeatureMm', code, reasonCode }],
+      measurementIssues: [
+        {
+          field: 'minFeatureMm',
+          code: 'MEASUREMENT_FAILED',
+          reasonCode: 'ALGORITHM_ERROR',
+        },
+      ],
     });
   });
+
+  it.each([
+    'NOT_IMPLEMENTED',
+    'FEATURE_TRIANGLE_LIMIT_EXCEEDED',
+    'FEATURE_TIMEOUT',
+    'PARTIAL_FEATURE_SCOPE',
+    'NO_SUPPORTED_FEATURE_OBSERVATION',
+  ])(
+    'NOT_RUN(%s)은 측정값 없는 MIN_FEATURE WARN으로 판정을 마친다 (S15P31D110-243)',
+    (reasonCode) => {
+      const metadata = featureStatus('NOT_RUN');
+      metadata.minFeatureMm.reasonCode = reasonCode;
+      const result = run(metadata);
+      // 시간 상한(FEATURE_TIMEOUT)은 판정은 그대로 두고 복잡한 모델로 운영자 검토를 더한다
+      const limited = reasonCode === 'FEATURE_TIMEOUT';
+      expect(result).toMatchObject({
+        complete: true,
+        canCalculate: true,
+        autoQuoteAllowed: !limited,
+        verdict: 'WARN',
+        warnRuleCodes: ['MIN_FEATURE'],
+        reviewReasons: limited ? ['COMPLEX_MODEL'] : [],
+        incompleteMeasurements: [],
+        measurementIssues: [],
+      });
+      expect(result.checks).toHaveLength(6);
+      expect(
+        result.checks.find((c) => c.ruleCode === 'MIN_FEATURE'),
+      ).toMatchObject({
+        verdict: 'WARN',
+        measured: null,
+        rawMeasured: null,
+        threshold: 0.3,
+        unit: 'MM',
+      });
+    },
+  );
 
   it.each([
     {},

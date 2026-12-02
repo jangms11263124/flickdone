@@ -43,6 +43,7 @@ function initialQuote(): DraftQuote {
     items: [1, 2].map((itemNo) => ({
       itemNo,
       file: { fileId: `fil_${itemNo}`, name: `${itemNo}.stl` },
+      draftOptions: null,
       options: {
         materialCode: 'STD_GREY',
         quantity: 5,
@@ -50,6 +51,7 @@ function initialQuote(): DraftQuote {
         layerHeightMm: null,
       },
     })),
+    specFile: null,
     interpretation: null,
   };
 }
@@ -65,10 +67,13 @@ function quoteBackend({
   gets = [],
   patches = [],
   rejectItemPatch = false,
+  parseSpec = false,
 }: {
   gets?: (Gate | undefined)[];
   patches?: (Gate | undefined)[];
   rejectItemPatch?: boolean;
+  /** 사양서를 붙이면 서버가 읽어 2번 품목 · 희망 수령일을 덮어쓴다 (2차 QA 39) */
+  parseSpec?: boolean;
 } = {}) {
   const server = initialQuote();
   const calls = fakeBackend({
@@ -87,8 +92,32 @@ function quoteBackend({
     },
     'PATCH /api/v1/quotes/Q-1': async (call) => {
       await patches.shift()?.opened;
-      server.requestedDueDate =
-        (call.body as QuotePatch).requestedDueDate ?? null;
+      const body = call.body as QuotePatch;
+      if (body.specFileId === undefined) {
+        server.requestedDueDate = body.requestedDueDate ?? null;
+      } else {
+        server.specFile = body.specFileId
+          ? { fileId: body.specFileId, name: 'spec.pdf', interpreted: false }
+          : null;
+        if (body.specFileId && parseSpec) {
+          server.specFile = {
+            fileId: body.specFileId,
+            name: 'spec.pdf',
+            interpreted: true,
+            parsed: {
+              status: 'PARSED',
+              fields: ['materialCode', 'quantity', 'requestedDueDate'],
+              complete: true,
+            },
+          };
+          server.items[1].options = {
+            ...server.items[1].options,
+            materialCode: 'CLEAR',
+            quantity: 12,
+          };
+          server.requestedDueDate = '2026-12-01';
+        }
+      }
       server.baseVersion = nextVersion(server.baseVersion);
       return json(200, structuredClone(server));
     },
@@ -97,6 +126,7 @@ function quoteBackend({
       server.items.push({
         itemNo: 3,
         file: { fileId, name: '3.stl' },
+        draftOptions: null,
         options: initialQuote().items[0].options,
       });
       return json(201, { itemNo: 3 });
@@ -124,6 +154,42 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('useDraftQuote 빈 견적 버리기 (3차 QA 1번)', () => {
+  const empty = () => ({ ...initialQuote(), items: [] });
+
+  it('견적을 버리고 새 견적 시작 화면으로 간다. 이미 없는 견적(404)도 시작 화면으로 간다', async () => {
+    for (const deleted of [
+      () => new Response(null, { status: 204 }),
+      () => apiError(404, 'NOT_FOUND'),
+    ]) {
+      router.replace.mockClear();
+      const calls = fakeBackend({
+        'GET /api/v1/quotes/Q-1': () => json(200, empty()),
+        'DELETE /api/v1/quotes/Q-1': deleted,
+      });
+      const hook = await renderLoaded();
+      await act(() => hook.result.current.discardEmpty());
+      expect(countCalls(calls, 'DELETE /api/v1/quotes/Q-1')).toBe(1);
+      expect(router.replace).toHaveBeenCalledWith('/quote/new');
+      cleanup();
+    }
+  });
+
+  it('받은 견적(409)이면 이 화면에 남고 다시 읽는다', async () => {
+    router.replace.mockClear();
+    const calls = fakeBackend({
+      'GET /api/v1/quotes/Q-1': () => json(200, empty()),
+      'DELETE /api/v1/quotes/Q-1': () => apiError(409, 'QUOTE_NOT_EDITABLE'),
+    });
+    const hook = await renderLoaded();
+    await act(() => hook.result.current.discardEmpty());
+    expect(router.replace).not.toHaveBeenCalledWith('/quote/new');
+    await waitFor(() =>
+      expect(countCalls(calls, 'GET /api/v1/quotes/Q-1')).toBe(2),
+    );
+  });
+});
+
 describe('useDraftQuote', () => {
   it('같은 품목을 연달아 바꾸면 차례대로 보내 늦게 온 앞 응답이 마지막 값을 덮지 않는다', async () => {
     const first = gate();
@@ -132,8 +198,8 @@ describe('useDraftQuote', () => {
     const { result } = await renderLoaded();
 
     act(() => {
-      void result.current.updateItem(1, { quantity: 10 });
-      void result.current.updateItem(1, { quantity: 20 });
+      result.current.updateItem(1, { quantity: 10 });
+      result.current.updateItem(1, { quantity: 20 });
     });
     expect(firstOptions(result.current.quote)?.quantity).toBe(20);
     // 앞 저장이 끝나기 전에는 다음 저장을 보내지 않는다
@@ -163,7 +229,7 @@ describe('useDraftQuote', () => {
 
     let added: Promise<boolean> | undefined;
     act(() => {
-      void result.current.setDueDate('2026-11-20');
+      result.current.setDueDate('2099-11-20');
       added = result.current.addFile('fil_3');
     });
     // 다시 읽기는 희망일 저장이 처리되기 전에 읽어 예전 날짜(null)를 들고 있다
@@ -172,14 +238,76 @@ describe('useDraftQuote', () => {
     );
 
     await act(async () => saveDue.open());
-    await waitFor(() => expect(server.requestedDueDate).toBe('2026-11-20'));
+    await waitFor(() => expect(server.requestedDueDate).toBe('2099-11-20'));
     await act(async () => {
       staleGet.open();
       await added;
     });
 
     expect(result.current.quote?.items).toHaveLength(3);
-    expect(result.current.quote?.requestedDueDate).toBe('2026-11-20');
+    expect(result.current.quote?.requestedDueDate).toBe('2099-11-20');
+  });
+
+  it('사양서를 붙이면 서버가 읽어 넣은 조건 · 희망 수령일로 화면을 맞추고, 붙이는 사이 고친 품목은 지킨다 (2차 QA 39)', async () => {
+    const attachSpec = gate();
+    quoteBackend({ patches: [attachSpec], parseSpec: true });
+    const { result } = await renderLoaded();
+
+    let attached: Promise<void> | undefined;
+    act(() => {
+      attached = result.current.setSpecFile('fil_spec');
+      result.current.updateItem(1, { quantity: 9 });
+    });
+    await act(async () => {
+      attachSpec.open();
+      await attached;
+    });
+    expect(result.current.quote?.items[1]?.options).toMatchObject({
+      materialCode: 'CLEAR',
+      quantity: 12,
+    });
+    expect(result.current.quote?.requestedDueDate).toBe('2026-12-01');
+    expect(result.current.quote?.specFile?.parsed?.status).toBe('PARSED');
+    // 붙이는 사이 고친 1번 품목은 붙이기 응답(고치기 전 값)으로 되돌리지 않는다
+    await waitFor(() => expect(result.current.saving).toBe(false));
+    expect(firstOptions(result.current.quote)?.quantity).toBe(9);
+  });
+
+  it('사양서는 붙이기 응답의 specFile로 맞추고, 붙이는 사이 읽은 예전 견적이 늦게 와도 지킨다', async () => {
+    const attachSpec = gate();
+    const staleGet = gate();
+    const { calls } = quoteBackend({
+      gets: [undefined, staleGet],
+      patches: [attachSpec],
+    });
+    const { result } = await renderLoaded();
+
+    let attached: Promise<void> | undefined;
+    act(() => {
+      attached = result.current.setSpecFile('fil_spec');
+      result.current.reload();
+    });
+    // 다시 읽기는 사양서를 붙이기 전에 읽어 specFile이 null이다
+    await waitFor(() =>
+      expect(countCalls(calls, 'GET /api/v1/quotes/Q-1')).toBe(2),
+    );
+    await act(async () => {
+      attachSpec.open();
+      await attached;
+    });
+    const spec = { fileId: 'fil_spec', name: 'spec.pdf', interpreted: false };
+    expect(result.current.quote?.specFile).toEqual(spec);
+    await act(async () => staleGet.open());
+    expect(result.current.quote?.specFile).toEqual(spec);
+
+    // AI가 다른 사양서를 읽은 것으로는 바꾸지 않는다
+    act(() => result.current.markSpecInterpreted('fil_other'));
+    expect(result.current.quote?.specFile?.interpreted).toBe(false);
+    act(() => result.current.markSpecInterpreted('fil_spec'));
+    expect(result.current.quote?.specFile?.interpreted).toBe(true);
+
+    await act(() => result.current.setSpecFile(null));
+    expect(result.current.quote?.specFile).toBeNull();
   });
 
   it('AI 해석이 저장한 운영자 확인 여부를 다시 읽지 않고 화면 값에 맞춘다', async () => {
@@ -212,7 +340,7 @@ describe('useDraftQuote', () => {
     const { result } = await renderLoaded();
 
     act(() => {
-      void result.current.updateItem(1, { materialCode: 'CLEAR' });
+      result.current.updateItem(1, { materialCode: 'CLEAR' });
     });
     // 저장 전에 화면에 먼저 보인다
     expect(firstOptions(result.current.quote)?.materialCode).toBe('CLEAR');
@@ -230,7 +358,7 @@ describe('useDraftQuote', () => {
     const { result } = await renderLoaded();
 
     act(() => {
-      void result.current.updateItem(1, { materialCode: 'CLEAR' });
+      result.current.updateItem(1, { materialCode: 'CLEAR' });
     });
     await waitFor(() => expect(result.current.saveError).not.toBeNull());
     // 화면은 아직 저장되지 않은 값(CLEAR)이라 미리보기 · 견적 받기를 기다리게 한다
@@ -260,5 +388,37 @@ describe('useDraftQuote', () => {
       ),
     );
     expect(result.current.finalizeError).toBeNull();
+  });
+
+  it('서버가 운영자 확인을 요구하면(409) 확인 창을 잇고, 확인받은 뒤 새 키 · acceptReview로 다시 보낸다', async () => {
+    router.push.mockClear();
+    let confirmed = false;
+    const calls = fakeBackend({
+      'GET /api/v1/quotes/Q-1': () => json(200, initialQuote()),
+      'POST /api/v1/quotes/Q-1/finalize': (call) =>
+        (call.body as { acceptReview?: boolean } | undefined)?.acceptReview
+          ? json(201, { quoteNo: 'Q-1', status: 'IN_REVIEW' })
+          : apiError(409, 'REVIEW_CONFIRMATION_REQUIRED'),
+    });
+    const { result } = await renderLoaded();
+
+    act(() =>
+      result.current.finalize(false, () => {
+        confirmed = true;
+      }),
+    );
+    await waitFor(() => expect(confirmed).toBe(true));
+    expect(result.current.finalizeError).toBeNull();
+    expect(router.push).not.toHaveBeenCalledWith('/quotes/Q-1');
+
+    act(() => result.current.finalize(true));
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith('/quotes/Q-1'),
+    );
+    const sent = calls.filter((c) => c.path === '/api/v1/quotes/Q-1/finalize');
+    expect(sent.map((c) => c.body)).toEqual([{}, { acceptReview: true }]);
+    expect(sent[0]?.headers.get('Idempotency-Key')).not.toBe(
+      sent[1]?.headers.get('Idempotency-Key'),
+    );
   });
 });

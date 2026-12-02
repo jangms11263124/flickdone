@@ -19,6 +19,7 @@ export const REVIEW_REASONS = {
   AI_UNRESOLVED: 'AI 해석 미확정',
   UNKNOWN_MATERIAL_OR_FINISH: '재질·후공정 확인',
   ANALYSIS_FAILED: '형상 분석 실패',
+  COMPLEX_MODEL: '복잡한 모델(측정 상한)',
   RAG_UNAVAILABLE: '유사 이력 조회 실패',
   MIN_WALL_UNCERTAIN: '벽 두께 판정 불확실',
   MANUAL_PRICE_CHANGE: '수동 단가 옵션 변경',
@@ -57,5 +58,6 @@ export function reviewQueueHref(query: ReviewTaskQuery, taskId?: string) {
   if (query.page > 1) params.set('page', String(query.page));
   if (taskId) params.set('taskId', taskId);
   const search = params.toString();
-  return `/ops/reviews${search ? `?${search}` : ''}`;
+  const suffix = search ? `?${search}` : '';
+  return `/backoffice/ops/reviews${suffix}`;
 }

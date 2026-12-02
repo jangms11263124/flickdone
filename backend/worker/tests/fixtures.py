@@ -123,6 +123,38 @@ def unmeasured_feature(state="NOT_RUN", base=None):
     return value
 
 
+def with_pin_split(value, state="NOT_NEEDED"):
+    """0.2.4 통합 분석이 내는 핀 분리 진단값을 붙인다 (docs/ai/318)"""
+    value["analysisDiagnostics"] = {
+        "pinSplit": {
+            "state": state,
+            "reasonCode": None,
+            "pinFaceCount": 0,
+            "minimumPinWidthMm": None,
+            "p01State": "NOT_APPLIED",
+        }
+    }
+    return value
+
+
+MESH_ERRORS = {
+    "boundaryEdgeCount": 8,
+    "holeCount": 2,
+    "nonManifoldEdgeCount": 1,
+    "nonManifoldVertexCount": 0,
+    "selfIntersection": "NONE",
+    "selfIntersectionPair": None,
+    "selfIntersectionPointMm": None,
+}
+
+
+def with_mesh_errors(value, errors=MESH_ERRORS):
+    """통합 분석이 내는 메시 오류 개수 진단값을 붙인다 (docs/ai/422)"""
+    diagnostics = value.setdefault("analysisDiagnostics", {})
+    diagnostics["meshErrors"] = dict(errors)
+    return value
+
+
 def witness():
     return {
         "sourceFaceId": 12,
@@ -149,8 +181,47 @@ def budgeted_analyze(source, unit, settings, directory, *, remaining_seconds):
     }
 
 
+class StageError(ValueError):
+    """mesh_measurement.MeasurementError처럼 상수 code를 가진 분석기 예외."""
+
+    def __init__(self, code, text):
+        super().__init__(text)
+        self.code = code
+
+
+def staged_failure(source, unit, settings, directory, *, progress):
+    """단계 진행을 알리다가 결과 파일 단계에서 코드가 있는 예외로 멈춘다 (S15P31D110-436)"""
+    progress({"stage": "load", "state": "STARTED"})
+    progress({"stage": "load", "state": "PASSED", "seconds": 0.25})
+    progress({"stage": "cavity", "state": "NOT_RUN", "reason": "CAVITY_TIMEOUT"})
+    progress({"stage": "artifacts", "state": "STARTED"})
+    raise StageError("OUTPUT_PRECISION_LOSS", "customer@example.com 내 강아지 이름")
+
+
+def staged_success(source, unit, settings, directory, *, progress):
+    progress({"stage": "p01", "state": "STARTED"})
+    progress({"stage": "p01", "state": "MEASURED", "seconds": 1.5})
+    # 이름 모양이 아닌 값은 부모가 버린다
+    progress({"stage": "bad stage=x", "state": "PASSED"})
+    progress({"stage": "feature", "state": "NOT_RUN", "reason": "a=b c"})
+    return measurement()
+
+
 def options_analyze(source, unit, settings, directory, **options):
     return measurement() | {"options": options}
+
+
+def incomplete_diagnostics(*_):
+    """메시 검사(자기 교차)를 상한 안에 못 끝낸 분석기 (mesh_measurement ANALYSIS_DIAGNOSTICS_INCOMPLETE)."""
+    raise StageError("ANALYSIS_DIAGNOSTICS_INCOMPLETE", "private text")
+
+
+class AnalysisDeadlineExceeded(TimeoutError):
+    """mesh_measurement.analysis_budget과 같은 이름의 예외(부모는 예외 종류 이름으로 구분한다)."""
+
+
+def deadline_exceeded(*_):
+    raise AnalysisDeadlineExceeded("ANALYSIS_DEADLINE_EXCEEDED")
 
 
 def slow_analyze(*_):
@@ -196,6 +267,10 @@ class FakeStorage:
 class FakeQueue:
     def __init__(self):
         self.acks = []
+        self.renewals = []
 
     def ack(self, msg):
         self.acks.append(msg.ack_id)
+
+    def renew(self, msg):
+        self.renewals.append(msg.ack_id)

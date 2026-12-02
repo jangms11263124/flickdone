@@ -40,9 +40,11 @@ export function dfmCheck(overrides: Partial<DfmCheck>): DfmCheck {
   return {
     ruleCode: 'OVERHANG',
     verdict: 'WARN',
+    ackRequired: false,
     measured: null,
     threshold: null,
     explanation: '',
+    explanationSource: 'DEFAULT',
     ...overrides,
   };
 }
@@ -57,7 +59,9 @@ export function quoteSheetFixture(
     currency: 'KRW',
     requestText: null,
     customerNote: null,
-    requestedDueDate: '2026-11-20',
+    // 희망 수령일은 내일 이후만 고를 수 있어(condition-fields.tsx) 오늘이 지나도 걸리지 않게 먼 날로 둔다.
+    // 2026-11-20과 같은 금요일이라 화면에는 그대로 '11월 20일 (금)'
+    requestedDueDate: '2099-11-20',
     expiresAt: '2099-01-01T00:00:00Z',
     revisionNo: 2,
     items: [sheetItem(1)],
@@ -73,6 +77,14 @@ export function quoteSheetFixture(
       partial: false,
     },
     review: null,
+    rejection: null,
+    timeline: {
+      receivedAt: '2026-10-20T01:00:00Z',
+      interpretedAt: null,
+      dfmCheckedAt: '2026-10-20T01:05:00Z',
+      reviewRequestedAt: null,
+      repliedAt: null,
+    },
     ...overrides,
   };
 }

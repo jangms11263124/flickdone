@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from .vertex_faces import vertex_face_neighbors
 from .wall_settings import WallMeasurementError
 
 
@@ -16,30 +17,34 @@ def recover_hit_evidence(
     *,
     edge_tolerance_mm=0.0,
     unresolved=None,
+    face_arrays=None,
 ):
     """Same order as wall_rays._refine_hits: strict, then the edge tolerance.
 
     An unresolved probe (no face explains the float32 hit) reports the float32
     face's normal; the local path fails it if that face would be accepted.
+    face_arrays: wall_rays.HitFaceArrays of this mesh. It goes to
+    candidate_distances instead of the mesh, so the per-probe loop below does not
+    hash the whole mesh on every call.
     """
     if unresolved is None:
         unresolved = np.zeros(len(values), dtype=bool)
-    original, valid = candidate_distances(mesh, points, directions, hit_ids)
+    faces = mesh if face_arrays is None else face_arrays
+    original, valid = candidate_distances(faces, points, directions, hit_ids)
     # An unresolved probe keeps its float32 value, so only resolved ones must match.
     checked = valid & ~unresolved
     if np.any(original[checked] != values[checked]):
         raise WallMeasurementError("WALL_HIT_EVIDENCE_MISMATCH")
-    normals = np.asarray(mesh.face_normals)
+    normals = np.asarray(faces.face_normals)
     dots = np.einsum("ij,ij->i", normals[source_ids], normals[hit_ids])
     low, high = dots.copy(), dots.copy()
     targets = {}
     for index in np.flatnonzero(~valid):
         if unresolved[index]:
             continue
-        neighbors = np.unique(mesh.vertex_faces[mesh.faces[hit_ids[index]]])
-        neighbors = neighbors[neighbors >= 0]
+        neighbors = vertex_face_neighbors(mesh, mesh.faces[hit_ids[index]])
         options, accepted = candidate_distances(
-            mesh,
+            faces,
             np.repeat(points[index : index + 1], len(neighbors), axis=0),
             np.repeat(directions[index : index + 1], len(neighbors), axis=0),
             neighbors,
@@ -47,7 +52,7 @@ def recover_hit_evidence(
         winners = neighbors[accepted & (options == values[index])]
         if not len(winners) and edge_tolerance_mm > 0:
             options, accepted = candidate_distances(
-                mesh,
+                faces,
                 np.repeat(points[index : index + 1], len(neighbors), axis=0),
                 np.repeat(directions[index : index + 1], len(neighbors), axis=0),
                 neighbors,

@@ -572,13 +572,22 @@ describeIfDb('파일 업로드 API (e2e)', () => {
       expect(await jobsOf(fileId)).toHaveLength(1);
     });
 
-    it('동시에 두 번 불러도 한 요청만 복사하고 작업은 하나', async () => {
+    it('동시에 두 번 불러도 한 요청만 복사하고 작업은 하나. 진 요청은 복사가 끝났으면 같은 응답, 아직이면 409', async () => {
       const { fileId } = await uploaded(customer);
       const [a, b] = await Promise.all([
         complete(customer, fileId),
         complete(customer, fileId),
       ]);
-      expect([a.status, b.status]).toEqual([200, 200]);
+      const statuses = [a.status, b.status].toSorted((x, y) => x - y);
+      expect([
+        [200, 200],
+        [200, 409],
+      ]).toContainEqual(statuses);
+      for (const res of [a, b]) {
+        if (res.status === 200)
+          expect(res.body).toMatchObject({ analysis: { status: 'QUEUED' } });
+        else expect(code(res).code).toBe('FILE_NOT_READY');
+      }
       expect(storage.calls.filter((c) => c.op === 'copy')).toHaveLength(1);
       expect(await jobsOf(fileId)).toHaveLength(1);
     });
@@ -631,22 +640,36 @@ describeIfDb('파일 업로드 API (e2e)', () => {
   });
 
   describe('1시간 미완료 정리', () => {
-    it('1시간 지난 업로드 중 파일만 삭제 처리 → 비회원 자리가 풀리고 늦은 complete는 410', async () => {
+    it('1시간 지난 업로드 중·1시간 5분 지난 복사 중 끊긴 파일만 삭제 처리 → 비회원 자리가 풀리고 늦은 complete는 410', async () => {
       const session = await guest();
       const stale = await uploaded(session);
+      const stuck = await uploaded(session); // complete가 선점한 뒤 복사 중에 죽은 파일 (1시간 5분 지남)
+      const copying = await uploaded(session); // 1시간 직전에 선점해 아직 복사 중인 파일 → 아직 지우지 않는다
       const fresh = await uploaded(session);
       const done = await uploaded(session);
       await complete(session, done.fileId).expect(200);
       await harness.db
         .update(s.uploadedFiles)
+        .set({ status: 'UPLOADED' })
+        .where(
+          sql`${s.uploadedFiles.publicId} IN (${stuck.fileId}, ${copying.fileId})`,
+        );
+      await harness.db
+        .update(s.uploadedFiles)
         .set({ createdAt: sql`now() - interval '61 minutes'` })
         .where(
-          sql`${s.uploadedFiles.publicId} IN (${stale.fileId}, ${done.fileId})`,
+          sql`${s.uploadedFiles.publicId} IN (${stale.fileId}, ${copying.fileId}, ${done.fileId})`,
         );
+      await harness.db
+        .update(s.uploadedFiles)
+        .set({ createdAt: sql`now() - interval '66 minutes'` })
+        .where(eq(s.uploadedFiles.publicId, stuck.fileId));
 
       await harness.app.get(UploadCleanup).runOnce();
 
       expect((await row(stale.fileId)).deletedAt).not.toBeNull();
+      expect((await row(stuck.fileId)).deletedAt).not.toBeNull();
+      expect((await row(copying.fileId)).deletedAt).toBeNull();
       expect((await row(fresh.fileId)).deletedAt).toBeNull();
       expect((await row(done.fileId)).deletedAt).toBeNull();
       const late = await complete(session, stale.fileId).expect(410);
@@ -657,7 +680,7 @@ describeIfDb('파일 업로드 API (e2e)', () => {
         .where(
           sql`${s.uploadedFiles.guestSessionId} = ${session.id} AND ${s.uploadedFiles.deletedAt} IS NULL`,
         );
-      expect(held?.n).toBe(2);
+      expect(held?.n).toBe(3);
     });
   });
 
@@ -942,7 +965,72 @@ describeIfDb('파일 업로드 API (e2e)', () => {
   describe('GET /files/{fileId}/download-url', () => {
     const getCall = () => storage.calls.find((c) => c.op === 'presignGet');
 
-    it('원본: 5분짜리 URL, 형식별 Content-Type·원본 이름', async () => {
+    it('가져오기 뒤에는 회원만 같은 미리보기와 mm 분석 결과를 조회한다', async () => {
+      const session = await guest();
+      const member = await registerAndLogin(harness);
+      const fileId = await completed(session, {
+        fileName: 'part.obj',
+        unit: 'INCH',
+      });
+      await finishJob(fileId, {
+        mesh: {
+          previewStorageKey: 'analyses/claim/preview.stl',
+          bboxXMm: '50.8',
+        },
+      });
+      // 이 테스트는 견적 생성 정책 대신 가져오기와 두 조회 API의 권한을 검증한다.
+      async function seedDraft(quoteNo: string, publicFileId: string) {
+        const quoteId = uuidv7();
+        await harness.db.insert(s.quotes).values({
+          id: quoteId,
+          quoteNo,
+          guestSessionId: session.id,
+          status: 'DRAFT',
+        });
+        await harness.db.insert(s.quoteItems).values({
+          id: uuidv7(),
+          quoteId,
+          itemNo: 1,
+          fileId: (await row(publicFileId)).id,
+        });
+      }
+      const quoteNo = 'Q-261105-0056';
+      await seedDraft(quoteNo, fileId);
+      // 다른 견적이 남아 세션이 닫히지 않는 경우에도 가져온 파일의 권한은 사라져야 한다.
+      const other = await completed(session);
+      await seedDraft('Q-261105-0057', other);
+
+      const preview = (actor: Actor) =>
+        downloadUrl(actor, fileId, '?purpose=PREVIEW');
+      const before = downloadUrlResponseSchema.parse(
+        (await preview(session).expect(200)).body,
+      );
+      const measured = analysisBody(
+        await analysisOf(session, fileId).expect(200),
+      );
+      expect(before.source).toBe('PREVIEW');
+      expect(measured.bboxMm).toEqual({ x: 50.8, y: 20, z: 30 });
+      await preview(member).expect(404);
+      await analysisOf(member, fileId).expect(404);
+
+      await as(http().post('/api/v1/guest-session/claim'), member)
+        .set('Cookie', session.cookie)
+        .send({ quoteNo })
+        .expect(200);
+
+      await preview(session).expect(404);
+      await analysisOf(session, fileId).expect(404);
+      const after = downloadUrlResponseSchema.parse(
+        (await preview(member).expect(200)).body,
+      );
+      expect(after.source).toBe('PREVIEW');
+      expect(
+        analysisBody(await analysisOf(member, fileId).expect(200)).bboxMm,
+      ).toEqual(measured.bboxMm);
+      await getFile(session, other).expect(200);
+    });
+
+    it('원본: 고객이 직접 올린 파일은 1시간짜리 URL, 형식별 Content-Type·원본 이름 (5차 QA 24번, S15P31D110-452)', async () => {
       const fileId = await completed(customer, { fileName: '브래킷.stl' });
       const before = Date.now();
       const body = downloadUrlResponseSchema.parse(
@@ -952,12 +1040,16 @@ describeIfDb('파일 업로드 API (e2e)', () => {
       expect(body.source).toBe('ORIGINAL');
       expect(body.url).toContain(file.storageKey);
       expect(Date.parse(body.expiresAt)).toBeGreaterThanOrEqual(
-        before + 299_000,
+        before + 3_599_000,
       );
       expect(getCall()).toEqual({
         op: 'presignGet',
         key: file.storageKey,
-        options: { contentType: 'model/stl', fileName: '브래킷.stl' },
+        options: {
+          contentType: 'model/stl',
+          fileName: '브래킷.stl',
+          expiresInSeconds: 3600,
+        },
       });
     });
 
@@ -981,7 +1073,11 @@ describeIfDb('파일 업로드 API (e2e)', () => {
       expect(getCall()).toEqual({
         op: 'presignGet',
         key: 'analyses/k/a/preview.stl',
-        options: { contentType: 'model/stl', fileName: 'part.stl' },
+        options: {
+          contentType: 'model/stl',
+          fileName: 'part.stl',
+          expiresInSeconds: 300,
+        },
       });
 
       // 이름을 비운 파일은 fileId로 이름을 만든다

@@ -5,6 +5,12 @@ import {
   summarizeQuote,
   type LineInput,
 } from '../pricing/pricing-engine';
+import { minimumOrder } from '../pricing/minimum-order';
+import { waivesAck } from '../dfm/dfm-rules';
+import {
+  isDemoResultFile,
+  passedDfm,
+} from '../model-jobs/master-mode/master-mode';
 import { selectableLayerHeights } from '../policy/policy-edit';
 import type { PolicySnapshot } from '../policy/policy.schema';
 import type {
@@ -27,6 +33,8 @@ export type CalculationItem = {
   analysisStatus: QuoteResultItem['analysis']['status'];
   // 미리보기에서만 true: 분석이 대기·처리 중이라 계산하지 않은 품목. ANALYSIS_FAILED로 세지 않는다.
   analysisPending?: boolean;
+  // 시간 · 메모리 상한으로 측정을 끝까지 못 한 모델. 미완료면 ANALYSIS_FAILED 대신 COMPLEX_MODEL로 검토한다
+  complexModel?: boolean;
   rag: RagResult;
 };
 export type PricedLine = ReturnType<typeof calculateQuote>['lines'][number];
@@ -130,18 +138,62 @@ function responseItem(
     leadTimeBusinessDays: line?.leadTimeBusinessDays ?? null,
     dfm: {
       verdict: dfm?.verdict ?? null,
-      checks: (dfm?.checks ?? []).map(
-        ({ ruleCode, verdict, measured, threshold, explanation }) => ({
-          ruleCode,
-          verdict,
-          measured,
-          threshold,
-          explanation,
-        }),
-      ),
+      checks: (dfm?.checks ?? []).map((check) => ({
+        ruleCode: check.ruleCode,
+        verdict: check.verdict,
+        measured: check.measured,
+        threshold: check.threshold,
+        explanation: check.explanation,
+        explanationSource: 'DEFAULT' as const, // 저장 전 계산 결과
+        ackRequired: check.verdict === 'WARN' && !waivesAck(check),
+      })),
     },
   };
 }
+/**
+ * 품목 하나의 운영자 확인 사유를 순서대로 reasons에 더한다(모델 사유 → 미등록 재질 · 후가공 → 분석 상태).
+ * 미등록 재질 · 후가공 요청이 있는지 돌려준다
+ */
+function addItemReasons(
+  entry: CalculationItem,
+  demo: boolean,
+  reasons: ReviewReason[],
+): boolean {
+  const { item, dfm } = entry;
+  // 분석 작업이 시간 · 메모리 상한으로 끝나 결과가 없으면, 결과 없음(ANALYSIS_FAILED)은 COMPLEX_MODEL이 설명한다
+  const jobComplex =
+    entry.complexModel && !dfm?.reviewReasons.includes('COMPLEX_MODEL');
+  for (const code of demo ? [] : (dfm?.reviewReasons ?? []))
+    if (!(jobComplex && code === 'ANALYSIS_FAILED'))
+      reasons.push({ code, itemNo: item.itemNo });
+  const unknown = Boolean(
+    item.requestedMaterialText?.trim() || item.requestedFinishText?.trim(),
+  );
+  if (unknown)
+    reasons.push({ code: 'UNKNOWN_MATERIAL_OR_FINISH', itemNo: item.itemNo });
+  // DFM에서 이미 COMPLEX_MODEL이 나왔으면 아래 Map이 같은 사유를 하나로 합친다
+  if (!demo && entry.complexModel)
+    reasons.push({ code: 'COMPLEX_MODEL', itemNo: item.itemNo });
+  else if (!demo && !entry.analysisComplete && !entry.analysisPending)
+    reasons.push({ code: 'ANALYSIS_FAILED', itemNo: item.itemNo });
+  return unknown;
+}
+
+/** 엔진 사유에서 시연 결과 품목의 DFM_FAIL만 뺀다 */
+function withoutDemoDfmFail<T extends ReviewReason>(
+  reasons: readonly T[],
+  demoItems: ReadonlySet<number>,
+): T[] {
+  return reasons.filter(
+    (reason) =>
+      !(
+        reason.code === 'DFM_FAIL' &&
+        reason.itemNo !== undefined &&
+        demoItems.has(reason.itemNo)
+      ),
+  );
+}
+
 export function calculateQuoteResult(
   policy: PolicySnapshot,
   date: string,
@@ -152,24 +204,31 @@ export function calculateQuoteResult(
   // 미리보기: 재질·수량이 빈 품목은 400 없이 price: null (docs/api.md 5장 estimate)
   preview = false,
 ): QuoteCalculation {
+  // 마스터 모드(시연) 결과 파일 중 형상 분석을 끝까지 마친 품목만: 제작 검사를 모두 통과로 보이고(견적서 · 주문 확정에
+  // 주의가 나오지 않게) 모델에서 나온 운영자 확인 사유를 뺀다. 고객 선택(고액 · 수량 · 납기 등) 사유는 남긴다.
+  // 미리 돌린 분석을 붙이지 못해 일반 분석으로 넘어갔다가 실패 · 미완료가 되면 평소처럼 운영자 확인으로 보낸다
+  // (가격 없는 품목이 검토 없이 견적 완료가 되지 않게, MR !460 리뷰)
+  const demoItems = new Set(
+    entries
+      .filter((entry) => isDemoResultFile(entry.file) && entry.analysisComplete)
+      .map((entry) => entry.item.itemNo),
+  );
+  entries = entries.map((entry) =>
+    demoItems.has(entry.item.itemNo) && entry.dfm
+      ? { ...entry, dfm: passedDfm(entry.dfm) }
+      : entry,
+  );
   const inputs: LineInput[] = [];
   const reasons = [...extraReasons];
   for (const entry of entries) {
     const { item, dfm } = entry;
     const options = validateQuoteOptions(policy, item, needsReview || preview);
-    for (const code of dfm?.reviewReasons ?? [])
-      reasons.push({ code, itemNo: item.itemNo });
-    const unknown = Boolean(
-      item.requestedMaterialText?.trim() || item.requestedFinishText?.trim(),
-    );
-    if (unknown)
-      reasons.push({ code: 'UNKNOWN_MATERIAL_OR_FINISH', itemNo: item.itemNo });
-    if (!entry.analysisComplete && !entry.analysisPending)
-      reasons.push({ code: 'ANALYSIS_FAILED', itemNo: item.itemNo });
+    const demo = demoItems.has(item.itemNo);
+    const unknown = addItemReasons(entry, demo, reasons);
     if (!options || unknown || item.quantity === null || !dfm?.geometry)
       continue;
-    if (!entry.rag.available)
-      reasons.push({ code: 'RAG_UNAVAILABLE', itemNo: item.itemNo });
+    // 출력 이력 검색을 못 해도(rag.available false) 계수 1.0으로 금액을 내고 검토로 보내지 않는다.
+    // 고객이 할 일이 없는 서버 문제라서다. 실패는 QuoteRagService가 경고 로그로 남긴다 (2026-11-19 사용자 결정)
     inputs.push({
       itemNo: item.itemNo,
       materialCode: options.material.code,
@@ -178,6 +237,7 @@ export function calculateQuoteResult(
       layerHeightMm: options.layer,
       geometry: dfm.geometry,
       dfmVerdict: dfm.verdict ?? 'PASS',
+      dfmCheckEnabled: dfm.dfmCheckEnabled,
       ragMatches: entry.rag.matches,
     });
   }
@@ -189,23 +249,25 @@ export function calculateQuoteResult(
         items: inputs,
       })
     : null;
-  reasons.push(...(calculation?.reviewReasons ?? []));
+  reasons.push(
+    ...withoutDemoDfmFail(calculation?.reviewReasons ?? [], demoItems),
+  );
   const lines = new Map(
     calculation?.lines.map((line) => [line.itemNo, line]) ?? [],
   );
   const partial = lines.size !== entries.length;
-  const total = calculation?.total ?? 0;
+  const totalWithVat = calculation?.totalWithVat ?? 0;
+  const minimum = minimumOrder(
+    policy.settings.PRICING.minimum_order_krw,
+    totalWithVat,
+  );
   const summary: QuoteSummary = {
     itemsTotal: calculation?.itemsTotal ?? 0,
-    total,
+    total: calculation?.total ?? 0,
     vat: calculation?.vat ?? 0,
-    totalWithVat: calculation?.totalWithVat ?? 0,
-    minimumOrderMet:
-      !partial && total >= policy.settings.PRICING.minimum_order_krw,
-    shortfallKrw: Math.max(
-      0,
-      policy.settings.PRICING.minimum_order_krw - total,
-    ),
+    totalWithVat,
+    minimumOrderMet: !partial && minimum.minimumOrderMet,
+    shortfallKrw: minimum.shortfallKrw,
     leadTimeBusinessDays: calculation?.leadTimeBusinessDays ?? null,
     expectedDueDate: partial ? null : (calculation?.expectedDueDate ?? null),
     partial,

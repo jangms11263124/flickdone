@@ -13,6 +13,7 @@ from .mesh_diagnostics import diagnose_mesh, mesh_problem_codes
 from .mesh_repair import attempt_repair
 from .orientations import measure_orientations
 from .output_files import validate_output, write_output
+from .material_shells import verify_material_shells
 
 
 def _basic_preview(mesh, limits):
@@ -59,6 +60,9 @@ def _inspect_geometry(geometry, unit, settings, limits):
         diagnostics if repair_status != "SUCCEEDED" else report["candidateDiagnostics"]
     )
     basic = _basic_preview(target, limits)
+    material_shells = _material_shells(
+        target, repair_status, selected_diagnostics, basic, settings
+    )
     directions = []
     if repair_status is None:
         basic.update(volumeMm3=None, volumeStatus="DIAGNOSTICS_INCOMPLETE")
@@ -86,6 +90,7 @@ def _inspect_geometry(geometry, unit, settings, limits):
         },
         "originalDiagnostics": diagnostics,
         "selectedDiagnostics": selected_diagnostics,
+        "materialShells": material_shells,
         "originalProblems": problems,
         "originalMeasurements": _basic_preview(original, limits),
         **basic,
@@ -101,6 +106,23 @@ def _inspect_geometry(geometry, unit, settings, limits):
         "unchecked": ["wallThickness", "minFeature", "enclosedCavity", "dfm", "worker"],
     }
     return result, target
+
+
+def _material_shells(target, repair_status, selected_diagnostics, basic, settings):
+    if not (
+        repair_status in {"NOT_NEEDED", "SUCCEEDED"}
+        and selected_diagnostics["hasMultipleShells"]
+    ):
+        return None
+    material_shells = verify_material_shells(
+        target, selected_diagnostics, settings.intersection_timeout_seconds
+    )
+    if material_shells["state"] == "VERIFIED":
+        basic.update(
+            volumeMm3=material_shells["volumeMm3"],
+            volumeStatus="VERIFIED_SINGLE_MATERIAL_BODY",
+        )
+    return material_shells
 
 
 def _repair_status(candidate, report):

@@ -32,61 +32,16 @@ const LINES = [
 afterEach(cleanup);
 
 describe('ItemEstimate', () => {
-  it('고른 파일의 예상 금액과 수량 · 부가세 별도를 보인다', () => {
-    const { container } = render(
-      <ItemEstimate
-        view={{ kind: 'price', price: PRICE, quantity: 5, updating: false }}
-      />,
-    );
-    expect(container.textContent).toBe(
-      '이 파일 예상 금액202,675원계산 기준5개 · 부가세 별도',
-    );
-    expect(container.querySelector('dl')?.getAttribute('aria-busy')).toBe(
-      'false',
-    );
-  });
-
-  it('수량 할인이 붙으면 05 단가 내역과 같은 할인율을 보인다', () => {
-    render(
-      <ItemEstimate
-        view={{
-          kind: 'price',
-          // 40,000원 × 10개 × 0.975 + 2,675원
-          price: { ...PRICE, quantityDiscountRate: 0.975, lineTotal: 392_675 },
-          quantity: 10,
-          updating: false,
-        }}
-      />,
-    );
-    expect(screen.getByText('10개 · 2.5% 할인 · 부가세 별도')).toBeTruthy();
-  });
-
-  it('할인율로 금액이 맞지 않으면(운영자가 정한 금액) 할인을 적지 않는다', () => {
-    render(
-      <ItemEstimate
-        view={{
-          kind: 'price',
-          price: { ...PRICE, quantityDiscountRate: 0.95 },
-          quantity: 5,
-          updating: false,
-        }}
-      />,
-    );
-    expect(screen.getByText('5개 · 부가세 별도')).toBeTruthy();
-  });
-
-  it('다시 계산하는 동안은 앞 금액과 아래 줄을 그대로 두고 다시 계산하는 중이라고 알린다', () => {
-    const { container } = render(
-      <ItemEstimate
-        view={{ kind: 'price', price: PRICE, quantity: 5, updating: true }}
-      />,
-    );
-    expect(screen.getByText('202,675원')).toBeTruthy();
-    expect(screen.getByText('다시 계산하는 중')).toBeTruthy();
-    expect(screen.getByText('5개 · 부가세 별도')).toBeTruthy();
-    expect(container.querySelector('dl')?.getAttribute('aria-busy')).toBe(
-      'true',
-    );
+  it('금액이 나오면 그리지 않는다 (파일 금액은 부가세 전이라 금액 자세히에만, S15P31D110-330)', () => {
+    for (const updating of [false, true]) {
+      const { container, unmount } = render(
+        <ItemEstimate
+          view={{ kind: 'price', price: PRICE, quantity: 5, updating }}
+        />,
+      );
+      expect(container.textContent).toBe('');
+      unmount();
+    }
   });
 
   it('금액을 정하지 못한 품목은 0원 대신 운영자가 알려 준다고 보인다', () => {
@@ -136,7 +91,13 @@ describe('EstimateTotal', () => {
     renderTotal(total());
     expect(screen.getByText('예상 금액 합계')).toBeTruthy();
     expect(screen.getByText('512,270원')).toBeTruthy();
-    expect(screen.getByText('부가세 포함 · 예상 납기 11월 6일')).toBeTruthy();
+    expect(screen.getByText('11월 6일 (금)')).toBeTruthy();
+    expect(
+      screen
+        .getByText('11월 6일 (금)')
+        .compareDocumentPosition(screen.getByText('예상 금액 합계')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('금액 미정 품목이 있으면 지금까지 더한 금액이라고 알리고 납기는 보이지 않는다', () => {
@@ -153,17 +114,16 @@ describe('EstimateTotal', () => {
       total({ minimumOrderMet: false, shortfallKrw: 4300 }),
       { requestedDueDate: '2026-11-05' },
     );
-    expect(container.textContent).toContain(
-      '최소 주문까지 4,300원 남았어요희망 수령일보다 늦어요',
-    );
+    expect(container.textContent).toContain('최소 주문까지 4,300원 남았어요');
   });
 
-  it('예상 납기가 희망 수령일보다 늦으면 알린다', () => {
+  it('일정 검토 사유는 별도 태그로 안내하므로 금액 아래 중복 문구를 보이지 않는다', () => {
     renderTotal(total(), { requestedDueDate: '2026-11-05' });
-    expect(screen.getByText('희망 수령일보다 늦어요')).toBeTruthy();
-    cleanup();
-    renderTotal(total(), { requestedDueDate: '2026-11-06' });
-    expect(screen.queryByText('희망 수령일보다 늦어요')).toBeNull();
+    expect(
+      screen.queryByText(
+        '예상 납기가 희망 수령일보다 늦어 일정 확인이 필요해요',
+      ),
+    ).toBeNull();
   });
 
   it('다시 계산하는 동안은 앞 합계와 안내 줄을 그대로 두어 높이가 바뀌지 않는다', () => {
@@ -173,7 +133,7 @@ describe('EstimateTotal', () => {
     });
     expect(screen.getByText('512,270원')).toBeTruthy();
     expect(screen.getByText('다시 계산하는 중')).toBeTruthy();
-    expect(screen.getByText('부가세 포함 · 예상 납기 11월 6일')).toBeTruthy();
+    expect(screen.getByText('11월 6일 (금)')).toBeTruthy();
     expect(screen.getByText('최소 주문까지 4,300원 남았어요')).toBeTruthy();
   });
 
@@ -205,7 +165,7 @@ describe('EstimateTotal', () => {
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
   });
 
-  it('금액 자세히는 파일별 금액 → 공급가 → 최소 주문 금액 → 부가세 → 합계를 보인다', () => {
+  it('금액 자세히는 파일별 금액 → 부가세 전 금액 → 부가세 → 합계 → 최소 주문 금액(부가세 포함)을 보인다', () => {
     renderTotal(total({ minimumOrderMet: false, shortfallKrw: 4300 }), {
       open: true,
     });
@@ -220,10 +180,10 @@ describe('EstimateTotal', () => {
       ?.querySelectorAll('[aria-hidden="true"]')
       .forEach((hidden) => hidden.remove());
     expect(spoken?.textContent).toBe(
-      'bracket.stl202,675원housing.obj263,025원' +
-        '공급가 (부가세 별도)100원 단위 반올림465,700원' +
-        '최소 주문 금액 (부가세 별도)470,000원' +
-        '부가세 (10%)46,570원합계512,270원',
+      '파일별 금액 · 부가세 전bracket.stl202,675원housing.obj263,025원' +
+        '부가세 전 금액465,700원' +
+        '부가세 (10%)46,570원합계512,270원' +
+        '최소 주문 금액 (부가세 포함)516,570원',
     );
   });
 

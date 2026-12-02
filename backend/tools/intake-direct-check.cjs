@@ -121,6 +121,7 @@ async function startServer(enabled) {
       NODE_ENV: 'test',
       AI_MVP_ENABLE_MODEL: enabled ? '1' : '0',
       AI_MVP_MAX_MODEL_CALLS: '8',
+      AI_MODEL_CALL_LIMIT_MODE: 'cumulative',
     },
   });
   for (let attempt = 0; attempt < 60; attempt++) {
@@ -171,6 +172,7 @@ async function newQuote(options) {
     unit: 'MM',
     status: 'UPLOADED',
     uploadKey: `test/${id}`,
+    storageKey: `files/${id}`, // 업로드 완료 파일은 원본 키가 있다 (없으면 삭제로 판정, ERD 1.9)
     originalName: 'direct-case.stl',
   });
   return api(

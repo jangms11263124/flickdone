@@ -17,6 +17,7 @@ import {
   publicMaterialsResponseSchema,
 } from '../src/policy/policy.controller';
 import { createLocalTestDatabase } from './support/local-test-database';
+import { AGREEMENTS, SIGNUP_PROFILE } from './support/order-auth.fixture';
 import { samplePolicyFile } from './support/policy-file.sample';
 
 /**
@@ -69,7 +70,7 @@ describeIfDb('정책 관리 API (e2e)', () => {
       const res = await http()
         .post('/api/v1/auth/signup')
         .set(CSRF_HEADER, 'XMLHttpRequest')
-        .send({ email, password })
+        .send({ email, password, ...SIGNUP_PROFILE, agreements: AGREEMENTS })
         .expect(201);
       tokens[role] = (res.body as { accessToken: string }).accessToken;
       await context.db
@@ -204,6 +205,30 @@ describeIfDb('정책 관리 API (e2e)', () => {
     expect(await versionCount()).toBe(count);
   });
 
+  it('되물음 최대 횟수가 1~10 밖이면 400이고 아무것도 안 바뀜 (Jira 241)', async () => {
+    const { version, settings } = await current();
+    const count = await versionCount();
+    const res = await patch('settings/REVIEW', {
+      baseVersion: version,
+      value: { ...settings.REVIEW, ai_clarification_max_rounds: 0 },
+    }).expect(400);
+    expect((res.body as ErrorBody).error.details.fields).toEqual([
+      expect.objectContaining({ path: 'value.ai_clarification_max_rounds' }),
+    ]);
+    const whole = await patch('policy', {
+      baseVersion: version,
+      settings: {
+        REVIEW: { ...settings.REVIEW, ai_clarification_max_rounds: 11 },
+      },
+    }).expect(400);
+    expect((whole.body as ErrorBody).error.details.fields).toEqual([
+      expect.objectContaining({
+        path: 'settings.REVIEW.ai_clarification_max_rounds',
+      }),
+    ]);
+    expect(await versionCount()).toBe(count);
+  });
+
   it('재질 추가(201) 후 공개 목록에 보이고, 비활성화하면 바로 빠진다', async () => {
     const tough = {
       code: 'TOUGH',
@@ -315,7 +340,8 @@ describeIfDb('정책 관리 API (e2e)', () => {
     expect(list.items[0]).toMatchObject({
       version: latest.version,
       status: 'ACTIVE',
-      publishedBy: { name: null },
+      // 가입할 때 이름이 필수라 저장한 관리자의 이름이 남는다 (2차 QA 24)
+      publishedBy: { name: SIGNUP_PROFILE.name },
     });
 
     const one = policyVersionResponseSchema.parse(

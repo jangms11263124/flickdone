@@ -76,7 +76,122 @@ export function createOrderPaymentTestTools(
         ),
       );
   }
-  return { url, send, state, keyRows };
+  /** 금액 불일치는 형식 오류가 아니므로 기록을 남기지 않고, 같은 키로 고쳐 보낼 수 있다 */
+  async function expectAmountMismatch(
+    f: AuthenticatedOrder,
+    command: object,
+    valid: object,
+  ) {
+    const before = await state(f);
+    const key = randomUUID();
+    expectPaymentError(
+      await send(f, command, key),
+      400,
+      'PAYMENT_AMOUNT_MISMATCH',
+    );
+    expect(await state(f)).toEqual(before);
+    expect(await keyRows(f, key)).toEqual([]);
+    await send(f, valid, key).expect(201);
+  }
+  /** 형식 오류는 같은 키로 재생하고, 업무 데이터는 바꾸지 않으며, 같은 키의 다른 본문은 409다 */
+  async function expectInvalidBodyReplayed(
+    f: AuthenticatedOrder,
+    command: unknown,
+    valid: object,
+  ) {
+    const before = await state(f);
+    const key = randomUUID();
+    const first = await send(f, command, key);
+    expectPaymentError(first, 400, 'VALIDATION_FAILED');
+    const replay = await send(f, command, key);
+    expect(replay.body).toEqual(first.body);
+    expect(replay.headers['idempotent-replayed']).toBe('true');
+    expect(await state(f)).toEqual(before);
+    expectPaymentError(
+      await send(f, valid, key),
+      409,
+      'IDEMPOTENCY_KEY_REUSED',
+    );
+  }
+  /** JSON 파서가 거절한 원시값은 멱등성 기록도 남기지 않아 같은 키를 다시 쓸 수 있다 */
+  async function expectRawJsonRejected(
+    f: AuthenticatedOrder,
+    command: unknown,
+    valid: object,
+  ) {
+    const before = await state(f);
+    const key = randomUUID();
+    expectPaymentError(await send(f, command, key), 400, 'VALIDATION_FAILED');
+    expect(await state(f)).toEqual(before);
+    expect(await keyRows(f, key)).toEqual([]);
+    await send(f, valid, key).expect(201);
+  }
+  /** 결제 상태를 바꿔 둔 주문은 409로 거절하고 업무 데이터를 바꾸지 않는다 */
+  async function expectPaymentStatusRejected(
+    f: AuthenticatedOrder,
+    paymentStatus: typeof s.orders.$inferSelect.paymentStatus,
+    valid: object,
+    code: string,
+  ) {
+    await context()
+      .db.update(s.orders)
+      .set({ paymentStatus })
+      .where(eq(s.orders.id, f.orderId));
+    const before = await state(f);
+    expectPaymentError(await send(f, valid), 409, code);
+    expect(await state(f)).toEqual(before);
+  }
+  /**
+   * 같은 키·같은 본문은 최초 응답을 그대로 재생하고 업무 데이터를 바꾸지 않으며,
+   * 같은 키·다른 본문은 409로 거절한다. 이어지는 확인에 쓸 키와 처리 직후 상태를 돌려준다
+   */
+  async function expectReplayedThenKeyReused(
+    f: AuthenticatedOrder,
+    valid: Record<string, unknown>,
+  ) {
+    const key = randomUUID();
+    const first = await send(f, valid, key).expect(201);
+    const before = await state(f);
+    const replay = await send(f, valid, key).expect(201);
+    expect(replay.body).toEqual(first.body);
+    expect(replay.headers['idempotent-replayed']).toBe('true');
+    expect(await state(f)).toEqual(before);
+    expectPaymentError(
+      await send(f, { ...valid, memo: '다른 내용' }, key),
+      409,
+      'IDEMPOTENCY_KEY_REUSED',
+    );
+    return { key, before };
+  }
+  return {
+    url,
+    send,
+    state,
+    keyRows,
+    expectAmountMismatch,
+    expectInvalidBodyReplayed,
+    expectRawJsonRejected,
+    expectPaymentStatusRejected,
+    expectReplayedThenKeyReused,
+  };
+}
+
+/** 결제 확인·환불 완료가 함께 거절하는 금액·수단 본문 (날짜 필드는 각 시험이 더한다) */
+export function invalidAmountAndMethodBodies(body: object): unknown[] {
+  return [
+    [],
+    {},
+    { ...body, amountKrw: 0 },
+    { ...body, amountKrw: -1 },
+    { ...body, amountKrw: 29700.5 },
+    { ...body, amountKrw: '29700' },
+    { ...body, amountKrw: Number.MAX_SAFE_INTEGER + 1 },
+    { ...body, amountKrw: null },
+    { ...body, method: '' },
+    { ...body, method: '   ' },
+    { ...body, method: 'X'.repeat(41) },
+    { ...body, method: null },
+  ];
 }
 
 type PaymentTestTools = ReturnType<typeof createOrderPaymentTestTools>;

@@ -1,6 +1,7 @@
 import {
   createOrderPaymentTestTools,
   expectPaymentError as expectError,
+  invalidAmountAndMethodBodies,
   orderPaymentMutationContractTests,
 } from './support/order-payment-test';
 import { randomUUID } from 'node:crypto';
@@ -38,7 +39,7 @@ const fixture = (role: 'OPERATOR' | 'ADMIN' = 'OPERATOR') =>
   authenticatedOrder(context, 'REVIEWING', role);
 
 const tools = createOrderPaymentTestTools(() => context, 'confirm');
-const { url, send, state, keyRows: keyRow } = tools;
+const { url, send, state } = tools;
 
 describe('Jira 99 수동 결제 확인 — 실제 JWT·PostgreSQL·HTTP', () => {
   beforeAll(async () => {
@@ -114,6 +115,108 @@ describe('Jira 99 수동 결제 확인 — 실제 JWT·PostgreSQL·HTTP', () => 
     },
   );
 
+  describe('결제 확인 뒤 자동 제작 대기 (ORDER.auto_queue_on_paid, S15P31D110-282)', () => {
+    const setAutoQueue = (on: boolean) =>
+      context.db
+        .insert(s.policySettings)
+        .values({ key: 'ORDER', value: { auto_queue_on_paid: on } })
+        .onConflictDoUpdate({
+          target: s.policySettings.key,
+          set: { value: { auto_queue_on_paid: on } },
+        });
+    afterEach(() => setAutoQueue(false));
+
+    it('켜져 있으면 RECEIVED 주문을 시스템이 REVIEWING을 거쳐 QUEUED로 넘긴다', async () => {
+      await setAutoQueue(true);
+      const f = await fixture();
+      const before = await state(f);
+      const response = await send(f, body()).expect(201);
+      expect(orderPaymentResponseSchema.parse(response.body).status).toBe(
+        'QUEUED',
+      );
+      const after = await state(f);
+      expect(after.order).toMatchObject({
+        status: 'QUEUED',
+        paymentStatus: 'PAID',
+      });
+      expect(after.order?.productionStartedAt).not.toBeNull();
+      expect(after.events.slice(before.events.length)).toMatchObject([
+        {
+          fromStatus: 'RECEIVED',
+          toStatus: 'REVIEWING',
+          applied: true,
+          actorType: 'SYSTEM',
+          actorUserId: null,
+        },
+        {
+          fromStatus: 'REVIEWING',
+          toStatus: 'QUEUED',
+          applied: true,
+          actorType: 'SYSTEM',
+          actorUserId: null,
+        },
+      ]);
+    });
+
+    it('이미 REVIEWING이면 QUEUED 이벤트 하나만 남긴다', async () => {
+      await setAutoQueue(true);
+      const f = await fixture();
+      await transition(context, f, f.staff.authorization).expect(201);
+      const before = await state(f);
+      await send(f, body()).expect(201);
+      const after = await state(f);
+      expect(after.order?.status).toBe('QUEUED');
+      expect(after.events.slice(before.events.length)).toMatchObject([
+        { fromStatus: 'REVIEWING', toStatus: 'QUEUED', actorType: 'SYSTEM' },
+      ]);
+    });
+
+    it.each([
+      ['설정이 꺼져 있으면', false, () => Promise.resolve()],
+      [
+        '주문에 검토 표시가 있으면',
+        true,
+        async (f: Awaited<ReturnType<typeof fixture>>) => {
+          await context.db
+            .update(s.orders)
+            .set({ reviewFlags: ['DUE_DATE_AT_RISK'] })
+            .where(eq(s.orders.id, f.orderId));
+        },
+      ],
+      [
+        '견적이 검토를 거쳤으면',
+        true,
+        async (f: Awaited<ReturnType<typeof fixture>>) => {
+          const [order] = await context.db
+            .select()
+            .from(s.orders)
+            .where(eq(s.orders.id, f.orderId));
+          await context.db.insert(s.reviewTasks).values({
+            id: randomUUID(),
+            publicId: `rvw_${randomUUID().slice(0, 8)}`,
+            quoteId: order!.quoteId,
+            quoteRevisionId: order!.quoteRevisionId,
+            status: 'APPROVED',
+            reasons: [{ code: 'HIGH_AMOUNT' }],
+          });
+        },
+      ],
+    ])('%s 그대로 둔다', async (_label, on, prepare) => {
+      await setAutoQueue(on);
+      const f = await fixture();
+      await prepare(f);
+      const before = await state(f);
+      const response = await send(f, body()).expect(201);
+      expect(orderPaymentResponseSchema.parse(response.body).status).toBe(
+        'RECEIVED',
+      );
+      const after = await state(f);
+      expect(after.order?.status).toBe('RECEIVED');
+      expect(after.order?.productionStartedAt).toBeNull();
+      expect(after.events).toEqual(before.events);
+    });
+  });
+
   it('명시적 ORDER·공백 제거와 검토 상태 유지', async () => {
     const f = await fixture();
     await transition(context, f, f.staff.authorization).expect(201);
@@ -137,35 +240,16 @@ describe('Jira 99 수동 결제 확인 — 실제 JWT·PostgreSQL·HTTP', () => 
 
   it.each([29699, 29701, 27000])(
     '청구액과 다른 %i원을 거절한다',
-    async (amountKrw) => {
-      const f = await fixture();
-      const before = await state(f);
-      const key = randomUUID();
-      expectError(
-        await send(f, { ...body(), amountKrw }, key),
-        400,
-        'PAYMENT_AMOUNT_MISMATCH',
-      );
-      expect(await state(f)).toEqual(before);
-      expect(await keyRow(f, key)).toEqual([]);
-      // 금액 불일치는 본문 형식 오류가 아니므로 키를 다시 사용할 수 있다.
-      await send(f, body(), key).expect(201);
-    },
+    async (amountKrw) =>
+      tools.expectAmountMismatch(
+        await fixture(),
+        { ...body(), amountKrw },
+        body(),
+      ),
   );
 
   it.each([
-    [],
-    {},
-    { ...body(), amountKrw: 0 },
-    { ...body(), amountKrw: -1 },
-    { ...body(), amountKrw: 29700.5 },
-    { ...body(), amountKrw: '29700' },
-    { ...body(), amountKrw: Number.MAX_SAFE_INTEGER + 1 },
-    { ...body(), amountKrw: null },
-    { ...body(), method: '' },
-    { ...body(), method: '   ' },
-    { ...body(), method: 'X'.repeat(41) },
-    { ...body(), method: null },
+    ...invalidAmountAndMethodBodies(body()),
     { ...body(), paidAt: 'not-a-date' },
     { ...body(), paidAt: '2026-02-30T01:30:00Z' },
     { ...body(), paidAt: '2026-10-20T01:30:00' },
@@ -173,33 +257,14 @@ describe('Jira 99 수동 결제 확인 — 실제 JWT·PostgreSQL·HTTP', () => 
     { ...body(), purpose: 'OTHER' },
     { ...body(), purpose: null },
     { ...body(), memo: 123 },
-  ])(
-    '잘못된 본문 %j를 거절하고 업무 데이터를 바꾸지 않는다',
-    async (command) => {
-      const f = await fixture();
-      const before = await state(f);
-      const key = randomUUID();
-      const first = await send(f, command, key);
-      expectError(first, 400, 'VALIDATION_FAILED');
-      const replay = await send(f, command, key);
-      expect(replay.body).toEqual(first.body);
-      expect(replay.headers['idempotent-replayed']).toBe('true');
-      expect(await state(f)).toEqual(before);
-      expectError(await send(f, body(), key), 409, 'IDEMPOTENCY_KEY_REUSED');
-    },
+  ])('잘못된 본문 %j를 거절하고 업무 데이터를 바꾸지 않는다', async (command) =>
+    tools.expectInvalidBodyReplayed(await fixture(), command, body()),
   );
 
   it.each([null, false, 0, ''])(
     'JSON 파서가 거절한 원시값 %j는 결제·멱등성 기록을 남기지 않는다',
-    async (command) => {
-      const f = await fixture();
-      const before = await state(f);
-      const key = randomUUID();
-      expectError(await send(f, command, key), 400, 'VALIDATION_FAILED');
-      expect(await state(f)).toEqual(before);
-      expect(await keyRow(f, key)).toEqual([]);
-      await send(f, body(), key).expect(201);
-    },
+    async (command) =>
+      tools.expectRawJsonRejected(await fixture(), command, body()),
   );
 
   it.each(['CANCELLED', 'REJECTED'] as const)(
@@ -218,32 +283,18 @@ describe('Jira 99 수동 결제 확인 — 실제 JWT·PostgreSQL·HTTP', () => 
 
   it.each(['PAID', 'REFUND_REQUESTED', 'REFUNDED'] as const)(
     '%s 결제 상태를 덮어쓰지 않는다',
-    async (paymentStatus) => {
-      const f = await fixture();
-      await context.db
-        .update(s.orders)
-        .set({ paymentStatus })
-        .where(eq(s.orders.id, f.orderId));
-      const before = await state(f);
-      expectError(await send(f, body()), 409, 'PAYMENT_ALREADY_CONFIRMED');
-      expect(await state(f)).toEqual(before);
-    },
+    async (paymentStatus) =>
+      tools.expectPaymentStatusRejected(
+        await fixture(),
+        paymentStatus,
+        body(),
+        'PAYMENT_ALREADY_CONFIRMED',
+      ),
   );
 
   it('같은 키는 최초 응답만 재생하고 다른 내용은 거절한다', async () => {
     const f = await fixture();
-    const key = randomUUID();
-    const first = await send(f, body(), key).expect(201);
-    const before = await state(f);
-    const replay = await send(f, body(), key).expect(201);
-    expect(replay.body).toEqual(first.body);
-    expect(replay.headers['idempotent-replayed']).toBe('true');
-    expect(await state(f)).toEqual(before);
-    expectError(
-      await send(f, { ...body(), memo: '다른 내용' }, key),
-      409,
-      'IDEMPOTENCY_KEY_REUSED',
-    );
+    const { before } = await tools.expectReplayedThenKeyReused(f, body());
     expectError(
       await send(f, body(), randomUUID()),
       409,

@@ -17,6 +17,7 @@ import {
   adminUserSchema,
 } from '../src/users/admin-users.schema';
 import { createLocalTestDatabase } from './support/local-test-database';
+import { AGREEMENTS, SIGNUP_PROFILE } from './support/order-auth.fixture';
 
 /** 사용자 관리·초대 수락 (docs/api.md 2장·9장, ERD 5.3·5.9). 메일은 가짜 발송기로 받는다 */
 const hasDb = Boolean(process.env.DATABASE_URL);
@@ -71,32 +72,46 @@ describeIfDb('사용자 관리 API (e2e)', () => {
       .post('/api/v1/auth/login')
       .set(CSRF_HEADER, 'XMLHttpRequest')
       .send({ email, password });
-  const refresh = (cookie: string) =>
+  /** 그 계정 쪽 refresh 쿠키로 갱신한다(고객 refresh_token, 운영자 · 관리자 refresh_token_staff) */
+  const refresh = (account: { refresh: string; staff: boolean }) =>
     http()
       .post('/api/v1/auth/refresh')
       .set(CSRF_HEADER, 'XMLHttpRequest')
-      .set('Cookie', `refresh_token=${cookie}`);
+      .set('X-Auth-Audience', account.staff ? 'backoffice' : 'customer')
+      .set(
+        'Cookie',
+        `${account.staff ? 'refresh_token_staff' : 'refresh_token'}=${account.refresh}`,
+      );
   const me = (token: string) =>
     http().get('/api/v1/me').set('Authorization', auth(token));
 
-  /** 가입 후 역할을 DB에서 바꾼 활성 계정 (역할은 요청마다 DB에서 읽으므로 토큰은 그대로 쓸 수 있다) */
+  /**
+   * 가입 후 역할을 DB에서 바꾼 활성 계정 (역할은 요청마다 DB에서 읽으므로 토큰은 그대로 쓸 수 있다).
+   * 운영자 · 관리자는 다시 로그인해 관리자 쪽 refresh 쿠키(refresh_token_staff)를 받는다
+   */
   async function account(role: Role, name = role.toLowerCase()) {
     const email = nextEmail(name);
     const res = await http()
       .post('/api/v1/auth/signup')
       .set(CSRF_HEADER, 'XMLHttpRequest')
-      .send({ email, password })
+      .send({ email, password, ...SIGNUP_PROFILE, agreements: AGREEMENTS })
       .expect(201);
     const body = res.body as {
       accessToken: string;
       user: { publicId: string };
     };
     await db().update(s.users).set({ role }).where(eq(s.users.email, email));
+    const staff = role !== 'CUSTOMER';
+    const session = staff ? await login(email).expect(200) : res;
     return {
       email,
       publicId: body.user.publicId,
-      token: body.accessToken,
-      refresh: cookieValue(res, 'refresh_token'),
+      token: (session.body as { accessToken: string }).accessToken,
+      refresh: cookieValue(
+        session,
+        staff ? 'refresh_token_staff' : 'refresh_token',
+      ),
+      staff,
     };
   }
   /** 마지막으로 그 주소에 보낸 초대 메일의 토큰 */
@@ -393,7 +408,7 @@ describeIfDb('사용자 관리 API (e2e)', () => {
       expect(families.length).toBeGreaterThan(0);
       expect([...families, ...resets].every((t) => t.revokedAt)).toBe(true);
       expect(code(await me(op.token).expect(401))).toBe('UNAUTHORIZED');
-      expect(code(await refresh(op.refresh).expect(401))).toBe('UNAUTHORIZED');
+      expect(code(await refresh(op).expect(401))).toBe('UNAUTHORIZED');
 
       // 다시 로그인하면 새 역할로 동작하고, 내리면 같은 방식으로 끊긴다
       const token = (await login(op.email).expect(200)).body as {
@@ -428,7 +443,7 @@ describeIfDb('사용자 관리 API (e2e)', () => {
         'INVALID_CREDENTIALS',
       );
       await me(customer.token).expect(401);
-      await refresh(customer.refresh).expect(401);
+      await refresh(customer).expect(401);
     });
 
     it('초대 대기 계정 비활성화: 초대 링크가 막힌다', async () => {
@@ -493,7 +508,7 @@ describeIfDb('사용자 관리 API (e2e)', () => {
       );
       expect((await row(op.email)).tokenVersion).toBe(before);
       await me(op.token).expect(200);
-      await refresh(op.refresh).expect(200);
+      await refresh(op).expect(200);
     });
 
     it('자기 자신은 같은 값이어도 409 LAST_ADMIN', async () => {

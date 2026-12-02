@@ -95,11 +95,45 @@ describe('견적·품목 soft delete — 실제 인증·일회용 PostgreSQL, �
     }
   });
 
-  it('마지막 품목 삭제는 빈 DRAFT로 남고 재추가해도 번호를 재사용하지 않는다', async () => {
+  it('마지막 품목을 삭제하면 견적도 삭제되어 목록과 직접 조회에서 사라진다', async () => {
     const f = await quoteFixture(context);
     expect(
       quoteResponseSchema.parse((await remove(f, 1).expect(200)).body).items,
     ).toEqual([]);
+    expect((await quote(f)).deletedAt).toBeInstanceOf(Date);
+    await request(context.app.getHttpServer())
+      .get(base(f))
+      .set('Authorization', f.customer.authorization)
+      .expect(404);
+    const response = await request(context.app.getHttpServer())
+      .get('/api/v1/quotes')
+      .set('Authorization', f.customer.authorization)
+      .expect(200);
+    expect(
+      quoteListResponseSchema
+        .parse(response.body)
+        .items.some((item) => item.quoteNo === f.quoteNo),
+    ).toBe(false);
+    const [file] = await context.db
+      .select()
+      .from(s.uploadedFiles)
+      .where(eq(s.uploadedFiles.id, f.files[0]!.id));
+    expect(file).toEqual(f.files[0]);
+  });
+
+  it('keepQuote=true면 마지막 품목을 빼도 빈 DRAFT로 남고 재추가해도 번호를 재사용하지 않는다', async () => {
+    const f = await quoteFixture(context);
+    expect(
+      quoteResponseSchema.parse(
+        (
+          await request(context.app.getHttpServer())
+            .delete(`${path(f, 1)}?keepQuote=true`)
+            .set('Authorization', f.customer.authorization)
+            .expect(200)
+        ).body,
+      ).items,
+    ).toEqual([]);
+    expect((await quote(f)).deletedAt).toBeNull();
     await quoteRequest(context, f, 'finalize').expect(400);
     await request(context.app.getHttpServer())
       .post(`${base(f)}/items`)
@@ -114,11 +148,11 @@ describe('견적·품목 soft delete — 실제 인증·일회용 PostgreSQL, �
   });
 
   it('99번을 지워도 99개 번호 한도를 초기화하지 않는다', async () => {
-    const f = await quoteFixture(context);
+    const f = await quoteFixture(context, 2);
     await context.db
       .update(s.quoteItems)
       .set({ itemNo: 99 })
-      .where(eq(s.quoteItems.quoteId, f.quote.id));
+      .where(eq(s.quoteItems.id, (await items(f))[0]!.id));
     await remove(f, 99).expect(200);
     const result = await request(context.app.getHttpServer())
       .post(`${base(f)}/items`)
@@ -191,14 +225,62 @@ describe('견적·품목 soft delete — 실제 인증·일회용 PostgreSQL, �
     });
   });
 
-  describe.each([undefined, 1])('삭제 대상 품목=%s', (itemNo) => {
-    it.each([
-      'QUOTED',
-      'IN_REVIEW',
-      'ACCEPTED',
-      'EXPIRED',
-      'REJECTED',
-    ] as const)('%s는 409·변경 없음', async (status) => {
+  it.each(['QUOTED', 'EXPIRED', 'REJECTED'] as const)(
+    '%s 견적도 버릴 수 있고 사양서는 함께 지우며 리비전·품목은 남기고 주문은 404',
+    async (status) => {
+      const f = await quoteFixture(context);
+      const specId = randomUUID();
+      await context.db.insert(s.uploadedFiles).values({
+        id: specId,
+        publicId: `fil_${specId.slice(0, 18)}`,
+        ownerId: f.customer.user.id,
+        kind: 'SPEC_DOC',
+        format: 'PDF',
+        unit: 'MM',
+        status: 'UPLOADED',
+        uploadKey: `test/${specId}`,
+        storageKey: `files/${specId}`,
+        originalName: 'spec.pdf',
+      });
+      await context.db
+        .update(s.quotes)
+        .set({ status, specFileId: specId })
+        .where(eq(s.quotes.id, f.quote.id));
+      const revisions = () =>
+        context.db
+          .select()
+          .from(s.quoteRevisions)
+          .where(eq(s.quoteRevisions.quoteId, f.quote.id));
+      const [beforeItems, beforeRevisions] = [
+        await items(f),
+        await revisions(),
+      ];
+      await remove(f).expect(204);
+      const after = await quote(f);
+      expect(after.deletedAt).toBeInstanceOf(Date);
+      expect(after.status).toBe(status);
+      expect(await items(f)).toEqual(beforeItems);
+      expect(await revisions()).toEqual(beforeRevisions);
+      const [spec] = await context.db
+        .select({ deletedAt: s.uploadedFiles.deletedAt })
+        .from(s.uploadedFiles)
+        .where(eq(s.uploadedFiles.id, specId));
+      expect(spec?.deletedAt).toBeInstanceOf(Date);
+      const order = await request(context.app.getHttpServer())
+        .post('/api/v1/orders')
+        .set('Authorization', f.customer.authorization)
+        .set('Idempotency-Key', randomUUID())
+        .send({ quoteNo: f.quoteNo, revisionNo: 1 })
+        .expect(404);
+      expect(order.body).toMatchObject({ error: { code: 'NOT_FOUND' } });
+    },
+  );
+
+  describe.each([
+    [undefined, ['IN_REVIEW', 'ACCEPTED']],
+    [1, ['QUOTED', 'IN_REVIEW', 'ACCEPTED', 'EXPIRED', 'REJECTED']],
+  ] as const)('삭제 대상 품목=%s', (itemNo, blocked) => {
+    it.each(blocked)('%s는 409·변경 없음', async (status) => {
       const f = await quoteFixture(context);
       await context.db
         .update(s.quotes)

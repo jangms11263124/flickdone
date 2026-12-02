@@ -1,8 +1,11 @@
-import { apiRequest, openEventStream } from '@/lib/api';
+import { apiRequest, watchEventStream, type EventStreamWatch } from '@/lib/api';
 import type { ApiRequestBody, ApiResponse } from '@/shared/types/api';
 import type {
   ModelInterpretRequest,
   ModelInterpretation,
+  ModelJobAccepted,
+  ModelJobCreateBody,
+  ModelJobPreviewUrls,
   ModelJobProposedFields,
 } from './contract';
 
@@ -28,7 +31,10 @@ export function isFinished(job: Pick<ModelJob, 'status'>): boolean {
 }
 
 /** 확인한 계획으로 작업을 접수한다(202). 다시 보낼 때는 같은 키를 넘겨야 같은 작업을 돌려받는다 */
-export function createModelJob(body: ModelJobCreate, idempotencyKey: string) {
+export function createModelJob(
+  body: ModelJobCreateBody,
+  idempotencyKey: string,
+) {
   return apiRequest<ModelJob>('/model-jobs', {
     method: 'POST',
     body,
@@ -63,21 +69,22 @@ export function cancelModelJob(jobId: string) {
 /** 변경 신호 SSE. `MODEL_JOB_UPDATED`면 다시 조회하고, `PING`(30초마다)은 연결 감시에만 쓴다 */
 export type ModelJobEvent = { type: 'MODEL_JOB_UPDATED' | 'PING' };
 
-export function openModelJobEvents(
+/** 작업 변경 신호를 열어 두고 끊기면 다시 연다(watchEventStream). 돌려준 함수로 닫는다 */
+export function watchModelJobEvents(
   jobId: string,
-  handlers: {
-    onOpen: () => void;
+  {
+    onEvent,
+    ...handlers
+  }: Omit<EventStreamWatch, 'onMessage'> & {
     onEvent: (event: ModelJobEvent) => void;
-    signal: AbortSignal;
   },
 ) {
-  return openEventStream(`/model-jobs/${encodeURIComponent(jobId)}/events`, {
-    onOpen: handlers.onOpen,
+  return watchEventStream(`/model-jobs/${encodeURIComponent(jobId)}/events`, {
+    ...handlers,
     onMessage: (data) => {
       const event = parseEvent(data);
-      if (event) handlers.onEvent(event);
+      if (event) onEvent(event);
     },
-    signal: handlers.signal,
   });
 }
 
@@ -99,8 +106,28 @@ function parseEvent(data: string): ModelJobEvent | null {
 }
 
 /**
- * 문장 해석 (계약 8장 제안 `POST /model-jobs/interpret`, S15P31D110-177). 아직 BE에 없어
- * 개발 스위치(model-jobs-flag.ts)를 켰을 때만 부른다. 생기면 생성 타입으로 바꾼다
+ * 다 만든 결과(result.stl)를 내 MODEL 파일로 등록한다 (S15P31D110-175). 받은 fileId를 견적 품목으로 넣는다 ('이 모양으로 진행').
+ * fileName(선택, S15P31D110-289): 파일 칩 · 견적서에 보일 이름(예: 해석의 subjectKo "아기 고양이 피규어"). 서버가 .stl을 붙인다.
+ * 주지 않으면 서버가 원본 이름_수정 · 생성 대상 이름 · 작업 번호 순으로 정한다. 이미 등록한 결과는 이름을 바꾸지 않는다
+ */
+export function acceptModelJob(jobId: string, fileName?: string) {
+  return apiRequest<ModelJobAccepted>(
+    `/model-jobs/${encodeURIComponent(jobId)}/accept`,
+    fileName ? { method: 'POST', body: { fileName } } : { method: 'POST' },
+  );
+}
+
+/** 미리보기 파일 서명 URL (S15P31D110-175). 5분짜리라 expiresAt 전에 다시 받는다(useModelJobPreview) */
+export function fetchModelJobPreviewUrls(jobId: string, signal?: AbortSignal) {
+  return apiRequest<ModelJobPreviewUrls>(
+    `/model-jobs/${encodeURIComponent(jobId)}/preview-url`,
+    { signal },
+  );
+}
+
+/**
+ * 문장 해석 `POST /model-jobs/interpret` (S15P31D110-177, 요청 `{ text, sourceFileId }`).
+ * 다 만든 결과를 고칠 때 보내는 sourceJobId(계약 8.2)는 S15P31D110-178로 BE가 받는다
  */
 export function interpretModelText(
   body: ModelInterpretRequest,

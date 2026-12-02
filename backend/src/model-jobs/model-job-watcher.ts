@@ -1,13 +1,8 @@
-import {
-  Inject,
-  Injectable,
-  Logger,
-  type OnApplicationBootstrap,
-  type OnModuleDestroy,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { sql } from 'drizzle-orm';
 import { loggableError } from '../common/api-exception.filter';
+import { PeriodicService } from '../common/periodic-job';
 import type { Env } from '../config/env';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
 import { MAX_STAGE_ATTEMPTS } from './gpu-jobs.service';
@@ -52,35 +47,19 @@ const WORKER_LOST = {
  * 바뀐 작업마다 화면 신호를 보낸다. 워커가 잠근 행은 건너뛰고 다음 회차에 본다
  */
 @Injectable()
-export class ModelJobWatcher
-  implements OnApplicationBootstrap, OnModuleDestroy
-{
+export class ModelJobWatcher extends PeriodicService {
   private readonly logger = new Logger(ModelJobWatcher.name);
-  private timer: NodeJS.Timeout | undefined;
-  private running: Promise<unknown> | undefined;
 
   constructor(
     @Inject(DRIZZLE) private readonly db: Db,
-    private readonly config: ConfigService<Env, true>,
-  ) {}
-
-  onApplicationBootstrap(): void {
-    // 테스트는 runOnce를 직접 부른다
-    if (this.config.get('NODE_ENV', { infer: true }) === 'test') return;
-    this.timer = setInterval(() => {
-      this.running ??= this.runOnce()
-        .catch((error: unknown) =>
-          this.logger.error(`3D 작업 감시 실패: ${loggableError(error)}`),
-        )
-        .finally(() => {
-          this.running = undefined;
-        });
-    }, INTERVAL_MS);
+    config: ConfigService<Env, true>,
+  ) {
+    // 첫 회차도 주기만큼 기다린다
+    super(config, { firstMs: INTERVAL_MS, everyMs: INTERVAL_MS });
   }
 
-  async onModuleDestroy(): Promise<void> {
-    clearInterval(this.timer);
-    await this.running;
+  protected runFailed(error: unknown): void {
+    this.logger.error(`3D 작업 감시 실패: ${loggableError(error)}`);
   }
 
   async runOnce(): Promise<{ failed: number; requeued: number }> {

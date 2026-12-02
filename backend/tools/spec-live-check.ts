@@ -28,7 +28,6 @@ type Gold = {
   materialCode: string | null;
   quantity: number | null;
   finishCodes: string[];
-  dimensionsMm: number[] | null;
   mustNotContain?: string[];
 };
 type Row = {
@@ -70,6 +69,7 @@ const config = new ConfigService<Env, true>({
   ...validateEnv(process.env),
   AI_MVP_ENABLE_MODEL: '1',
   AI_MVP_MAX_MODEL_CALLS: 80,
+  AI_MODEL_CALL_LIMIT_MODE: 'cumulative',
 });
 const transcriber = new QwenSpecTranscriber(config);
 const intake = new AiIntakeService(new QwenIntakeProvider(config));
@@ -138,6 +138,22 @@ async function transcribe(images: Awaited<ReturnType<typeof renderSpec>>) {
   return { pages: null, seconds, attempts: 2, model: null };
 }
 
+function rowStatus(
+  manualInputRequired: boolean,
+  checks: Record<string, boolean>,
+) {
+  if (manualInputRequired) return 'MANUAL_INPUT';
+  return Object.values(checks).every(Boolean) ? 'OK' : 'CHECK_FAILED';
+}
+
+// 예외 메시지에는 주소가 섞일 수 있어 코드만 남긴다
+function errorCode(error: unknown) {
+  if (error instanceof SpecReadError) return error.code;
+  if (error instanceof Error && /^[A-Z_]+$/.test(error.message))
+    return error.message;
+  return 'FAILED';
+}
+
 async function main() {
   const rows: Row[] = [];
   const selected = process.env.SPEC_LIVE_CASES?.split(',');
@@ -160,7 +176,6 @@ async function main() {
       const result = await intake.parseOrderRequest(input(read.pages));
       const interpretSeconds = (performance.now() - started) / 1000;
       const fields = result.items[0]?.fields ?? {};
-      const dims = read.pages.find((p) => p.dimensions)?.dimensions ?? null;
       const transcript = read.pages.map((p) => p.text).join('\n');
       const checks = {
         materialCode: (fields.materialCode ?? null) === expected.materialCode,
@@ -168,20 +183,13 @@ async function main() {
         finishCodes:
           JSON.stringify([...(fields.finishCodes ?? [])].sort()) ===
           JSON.stringify([...expected.finishCodes].sort()),
-        dimensions:
-          JSON.stringify(dims ? [dims.x, dims.y, dims.z] : null) ===
-          JSON.stringify(expected.dimensionsMm),
         masked: (expected.mustNotContain ?? []).every(
           (text) => !transcript.includes(text),
         ),
       };
       rows.push({
         name,
-        status: result.manualInputRequired
-          ? 'MANUAL_INPUT'
-          : Object.values(checks).every(Boolean)
-            ? 'OK'
-            : 'CHECK_FAILED',
+        status: rowStatus(result.manualInputRequired, checks),
         pages: read.pages.length,
         transcribeSeconds: Math.round(read.seconds * 10) / 10,
         transcribeAttempts: read.attempts,
@@ -189,21 +197,13 @@ async function main() {
         model: read.model,
         fields,
         evidence: result.items[0]?.evidence ?? {},
-        dimensions: dims,
         questions: result.questions,
         transcript,
         attemptErrors: result.attempts.map((attempt) => attempt.error),
         checks,
       });
     } catch (error) {
-      // 예외 메시지에는 주소가 섞일 수 있어 코드만 남긴다
-      const code =
-        error instanceof SpecReadError
-          ? error.code
-          : error instanceof Error && /^[A-Z_]+$/.test(error.message)
-            ? error.message
-            : 'FAILED';
-      rows.push({ name, status: code });
+      rows.push({ name, status: errorCode(error) });
     }
   }
   const scored = rows.filter(
@@ -224,7 +224,6 @@ async function main() {
     fieldAccuracy: fieldsChecked.length
       ? fieldsChecked.filter(Boolean).length / fieldsChecked.length
       : null,
-    dimensionsCorrect: scored.filter((row) => row.checks.dimensions).length,
     maskingCorrect: scored.filter((row) => row.checks.masked).length,
   };
   const out = resolve(__dirname, '../../tmp');
@@ -242,7 +241,7 @@ async function main() {
     rows.map((row) => ({
       name: row.name,
       status: row.status,
-      ...(row.checks ?? {}),
+      ...row.checks,
       sec:
         row.transcribeSeconds === undefined
           ? ''

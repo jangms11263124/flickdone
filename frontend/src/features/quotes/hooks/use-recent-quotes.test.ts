@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '@/lib/api';
 import {
@@ -37,7 +37,7 @@ describe('useRecentQuotes', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('최근 20개 중 이어 할 견적(작성 중 · 검토 중 · 견적 도착)만 3개까지, 받기 전에는 null(아직 모름)', async () => {
+  it('최근 100개 중 이어 할 견적(작성 중 · 검토 중 · 견적 도착)을 모두, 받기 전에는 null(아직 모름)', async () => {
     const calls = fakeBackend({
       'GET /api/v1/quotes': () =>
         json(200, {
@@ -65,9 +65,11 @@ describe('useRecentQuotes', () => {
         'Q-QUOTED',
         'Q-DRAFT',
         'Q-REVIEW',
+        'Q-DRAFT-2',
       ]),
     );
-    expect(calls[0].path).toBe('/api/v1/quotes?size=20');
+    // 이어 할 견적은 모두 옆으로 밀어 보인다 (S15P31D110-380)
+    expect(calls[0].path).toBe('/api/v1/quotes?size=100');
     expect(result.current?.loadedAt).toBeGreaterThan(0);
   });
 
@@ -128,5 +130,61 @@ describe('useRecentQuotes', () => {
     rerender({ owner: 'usr_1' });
     expect(result.current).toBeNull();
     await waitFor(() => expect(result.current?.quotes).toHaveLength(1));
+  });
+});
+
+describe('useRecentQuotes 다시 불러오기 (S15P31D110-300)', () => {
+  it('견적을 버린 뒤 다시 불러 목록을 맞춘다', async () => {
+    let items = [
+      item('Q-DRAFT', 'DRAFT'),
+      item('Q-2'),
+      item('Q-3'),
+      item('Q-4'),
+    ];
+    const calls = fakeBackend({
+      'GET /api/v1/quotes': () =>
+        json(200, { items, page: 1, size: 20, total: items.length }),
+    });
+    const { result } = renderHook(() => useRecentQuotes('usr_1'));
+    await waitFor(() =>
+      expect(result.current?.quotes.map((q) => q.quoteNo)).toEqual([
+        'Q-DRAFT',
+        'Q-2',
+        'Q-3',
+        'Q-4',
+      ]),
+    );
+
+    items = items.slice(1);
+    await act(() => result.current?.refresh?.('Q-DRAFT'));
+
+    expect(result.current?.quotes.map((q) => q.quoteNo)).toEqual([
+      'Q-2',
+      'Q-3',
+      'Q-4',
+    ]);
+    expect(countCalls(calls, 'GET /api/v1/quotes')).toBe(2);
+  });
+
+  it('다시 부르지 못하면 처음 온 고객처럼 비우지 않고 버린 견적만 뺀다', async () => {
+    let fail = false;
+    fakeBackend({
+      'GET /api/v1/quotes': () =>
+        fail
+          ? apiError(500, 'INTERNAL_ERROR')
+          : json(200, {
+              items: [item('Q-DRAFT', 'DRAFT'), item('Q-2')],
+              page: 1,
+              size: 20,
+              total: 2,
+            }),
+    });
+    const { result } = renderHook(() => useRecentQuotes('usr_1'));
+    await waitFor(() => expect(result.current?.quotes).toHaveLength(2));
+
+    fail = true;
+    await act(() => result.current?.refresh?.('Q-DRAFT'));
+
+    expect(result.current?.quotes.map((q) => q.quoteNo)).toEqual(['Q-2']);
   });
 });

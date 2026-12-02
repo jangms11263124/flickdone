@@ -2,6 +2,7 @@ import { NETWORK_ERROR, isApiError } from '@/lib/api';
 import { formatQuantity } from '@/lib/format';
 import { RATE_LIMITED_MESSAGE } from '@/features/files/utils/upload-error-message';
 import type { Finish, Material } from '../api/catalog-api';
+import { finishLabels } from './catalog-label';
 import type {
   DraftQuote,
   DraftQuoteItem,
@@ -9,6 +10,7 @@ import type {
   ItemOptionsPatch,
 } from '../api/quotes-api';
 import {
+  HIGH_PRECISION_LABEL,
   HIGH_PRECISION_MM,
   fitToMaterial,
   patchForMaterial,
@@ -31,7 +33,8 @@ export const DUE_KEY = 'due';
 export const fieldKey = (itemNo: number, field: OptionField) =>
   `item:${itemNo}:${field}`;
 
-function sameValue(a: unknown, b: unknown) {
+/** 두 옵션 값이 같은지. 후처리처럼 목록이면 순서와 상관없이 본다 */
+export function sameValue(a: unknown, b: unknown) {
   if (Array.isArray(a) && Array.isArray(b)) {
     return a.length === b.length && a.every((value) => b.includes(value));
   }
@@ -202,7 +205,7 @@ const FIELD_LABELS: Record<Suggestion['field'], string> = {
   materialCode: '재질',
   quantity: '수량',
   finishCodes: '후처리',
-  layerHeightMm: '적층 두께',
+  layerHeightMm: HIGH_PRECISION_LABEL,
   requestedDueDate: '희망 수령일',
 };
 
@@ -218,15 +221,18 @@ export function describeSuggestion(
       return {
         label,
         value:
-          catalog?.materials.find((m) => m.code === value)?.name ??
-          String(value),
+          catalog?.materials.find((m) => m.code === value)?.name ?? '추천 재질',
       };
     case 'quantity':
       return { label, value: formatQuantity(Number(value)) };
     case 'finishCodes': {
       const codes = value as string[];
-      const names = codes.map(
-        (code) => catalog?.finishes.find((f) => f.code === code)?.name ?? code,
+      // 이름을 못 찾으면 코드 대신 대체 문구 (catalog-label.ts)
+      const names = finishLabels(
+        codes.map(
+          (code) => catalog?.finishes.find((f) => f.code === code)?.name,
+        ),
+        '추천 후처리',
       );
       return {
         label,
@@ -236,8 +242,7 @@ export function describeSuggestion(
     case 'layerHeightMm':
       return {
         label,
-        value:
-          value === HIGH_PRECISION_MM ? `고정밀 (${value}mm)` : `${value}mm`,
+        value: value === HIGH_PRECISION_MM ? '사용' : '사용 안 함',
       };
     case 'requestedDueDate':
       return { label, value: String(value) };
@@ -328,13 +333,32 @@ export type Ask = {
   itemNo: number | null;
   message: string;
   choices: AskChoice[];
+  /** 선택지 대신 물음 바로 아래에 두는 칸. 'quantity'면 수량 칸 (docs/screens.md 5장 103번) */
+  input?: 'quantity';
   /** 다시 해석할 때 보낼 답. 고른 선택지나 채운 칸으로 만들고, 아직 답하지 않았으면 null */
   answer: string | null;
 };
 
+/** 입력창에 글로만 답할 물음: 선택지도 칸도 없다 */
+export function needsTextAnswer(ask: Ask) {
+  return ask.choices.length === 0 && ask.input === undefined;
+}
+
+/**
+ * 글로 답할 물음이 하나뿐이면 입력창 안 글을 그 물음으로 바꾼다 (docs/screens.md 5장 104번).
+ * 서버 물음 끝의 마침표는 입력창 안 글 모양에 맞춰 뺀다. 둘 이상이거나 없으면 null
+ */
+export function textAskPlaceholder(asks: readonly Ask[]): string | null {
+  const texts = asks.filter(needsTextAnswer);
+  if (texts.length !== 1) return null;
+  return texts[0].message.trim().replace(/\.$/, '');
+}
+
 // 서버가 누락(missing)마다 만드는 질문 (backend intake-diagnostics)
 const MISSING_QUESTION = /^(\d+)번 품목의 (재질|수량)을 알려 ?주세요\.?$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+// 서버가 재질 조건을 다시 확인하라고 할 때의 모순 칸 (backend intake-diagnostics addIssueConflict)
+const MATERIAL_ISSUE = 'material';
 
 /**
  * 누락 물음으로 따로 보이는 질문인지. 파일 이름을 붙인 물음과 겹치지 않게 뺀다.
@@ -350,6 +374,19 @@ function coveredByMissing(
   return missing.some(
     (m) => m.itemNo === Number(match[1]) && m.field === field,
   );
+}
+
+/** 모순 물음의 답 앞에 붙일 대상: 품목 물음은 파일 이름, 희망 수령일 물음은 '희망 수령일' */
+function conflictSubject(
+  item: DraftQuoteItem | undefined,
+  field: InterpretResult['conflicts'][number]['field'],
+) {
+  if (item) return item.file.name;
+  return field === 'requestedDueDate' ? '희망 수령일' : null;
+}
+
+function subjectPrefix(subject: string | null | undefined) {
+  return subject ? `${subject}: ` : '';
 }
 
 /**
@@ -391,6 +428,7 @@ export function buildAsks(
         itemNo: item.itemNo,
         message: '수량을 적어주세요',
         choices: [],
+        input: 'quantity',
         answer: quantity ? `${name} 수량: ${formatQuantity(quantity)}` : null,
       });
     }
@@ -408,38 +446,41 @@ export function buildAsks(
       conflict.field === 'requestedDueDate'
         ? conflict.options.filter((option) => ISO_DATE.test(option))
         : [];
-    const choices: AskChoice[] =
-      conflict.choices.length > 0
-        ? conflict.choices.map((choice) => {
-            const patch =
-              item && fitToMaterial(choice.fields, item.options, materials);
-            return {
-              label: choice.label,
-              patch,
-              selected:
-                picked === choice.label &&
-                (!item || !patch || matchesOptions(patch, item.options)),
-            };
-          })
-        : dates.map((date) => ({
-            label: date,
-            dueDate: date,
-            selected: picked === date && quote.requestedDueDate === date,
-          }));
-    const subject = item
-      ? item.file.name
-      : conflict.field === 'requestedDueDate'
-        ? '희망 수령일'
-        : null;
+    let choices: AskChoice[];
+    if (conflict.choices.length > 0) {
+      choices = conflict.choices.map((choice) => {
+        const patch =
+          item && fitToMaterial(choice.fields, item.options, materials);
+        return {
+          label: choice.label,
+          patch,
+          selected:
+            picked === choice.label &&
+            (!item || !patch || matchesOptions(patch, item.options)),
+        };
+      });
+    } else if (conflict.field === MATERIAL_ISSUE && item) {
+      // 재질이 애매하다는 물음(서버 선택지 없음)은 재질 이름으로 고르게 한다 (docs/screens.md 5장 47번)
+      choices = materials.map((m) => ({
+        label: m.name,
+        patch: patchForMaterial(m, item.options),
+        selected: picked === m.name && m.code === item.options.materialCode,
+      }));
+    } else {
+      choices = dates.map((date) => ({
+        label: date,
+        dueDate: date,
+        selected: picked === date && quote.requestedDueDate === date,
+      }));
+    }
+    const subject = conflictSubject(item, conflict.field);
     const answered = choices.find((choice) => choice.selected);
     asks.push({
       key,
       itemNo: conflict.itemNo ?? null,
       message: conflict.message,
       choices,
-      answer: answered
-        ? `${subject ? `${subject}: ` : ''}${answered.label}`
-        : null,
+      answer: answered ? `${subjectPrefix(subject)}${answered.label}` : null,
     });
   });
 
@@ -482,39 +523,49 @@ export type InterpretNotice = {
 };
 
 /**
- * 해석 결과 안내. 회차 한도 · 판이 바뀜(stale) · 해석 실패는 직접 입력을, 검토 표시는 운영자 확인을 알린다
+ * 해석 결과 안내. 회차 한도 · 판이 바뀜(stale) · 해석 실패는 직접 고르기를, 검토 표시는 운영자 확인을 알린다
  * (docs/api.md interpret 응답의 manualInputRequired · stale · roundLimitReached · needsReview).
+ * AI 대화 탭에 보이므로 고를 곳은 '제작 조건' 탭이라고 쓴다 (docs/screens.md 5장 34 · 46번).
  * 아래 바가 운영자 확인 안내를 보이는 중이면(reviewShown) 같은 말을 두 번 보이지 않게 검토 안내는 뺀다.
- * 새로고침 뒤 되살린 결과(restored)는 보낸 요청 글이 칸에 남아 있지 않다
+ * 회차를 다 써 다시 보낼 수 없으면(canResend false) 제작 조건 탭에서 고르라고만 한다
  */
 export function interpretNotice(
   result: InterpretResult,
   {
     reviewShown = false,
-    restored = false,
-  }: { reviewShown?: boolean; restored?: boolean } = {},
+    canResend = true,
+  }: { reviewShown?: boolean; canResend?: boolean } = {},
 ): InterpretNotice | null {
+  // 회차를 다 써 입력창이 막혔으면 다시 보내라고 하지 않는다 (docs/screens.md 5장 49번)
+  const retryBody = canResend
+    ? '글을 다시 보내거나 ‘제작 조건’ 탭에서 골라주세요.'
+    : '‘제작 조건’ 탭에서 골라주세요.';
   if (result.roundLimitReached) {
     // 한도에 닿아도 서버는 키워드 · 사양서가 없으면 검토를 켜지 않으므로, 켜졌을 때만 운영자 확인을 알린다
     return {
       title: 'AI 제안은 여기까지예요.',
       body: result.needsReview
-        ? '남은 칸은 직접 골라주세요. 견적을 받으면 운영자가 한 번 더 확인해요.'
-        : '남은 칸은 직접 골라주세요.',
+        ? '남은 칸은 ‘제작 조건’ 탭에서 골라주세요. 견적을 받으면 운영자가 한 번 더 확인해요.'
+        : '남은 칸은 ‘제작 조건’ 탭에서 골라주세요.',
     };
   }
   if (result.stale) {
     return {
       title: '해석하는 동안 조건이 바뀌었어요.',
-      body: '다시 제안을 받거나 아래 칸을 직접 골라주세요.',
+      body: retryBody,
     };
   }
   if (result.manualInputRequired) {
     return {
       title: 'AI가 요청을 해석하지 못했어요.',
-      body: restored
-        ? '아래 칸을 직접 골라주세요.'
-        : '아래 칸을 직접 골라주세요. 써주신 요청 글은 그대로 있어요.',
+      body: retryBody,
+    };
+  }
+  // 붙인 사양서를 읽지 못하면 글만 해석하고 운영자가 사양서를 확인한다 (docs/api.md 5장 interpret specUnreviewed)
+  if (result.specUnreviewed) {
+    return {
+      title: '사양서를 읽지 못했어요.',
+      body: '견적을 받으면 운영자가 사양서를 확인해요.',
     };
   }
   // 아래 바의 견적 받기 전 안내(FinalizeStatus)와 같은 말 · 같은 경고색

@@ -1,0 +1,37 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "parent_pipeline" && $CI_COMMIT_BRANCH == "develop" && $CI_COMMIT_REF_PROTECTED == "true"'
+
+stages: [prepare, rollout]
+
+prepare-deployment:
+  stage: prepare
+  allow_failure: false
+  tags:
+    - d110
+  resource_group: dev-deployment
+  environment:
+    name: dev
+    action: prepare
+  variables:
+    DEPLOY_HOST: $DEV_DEPLOY_HOST
+    DEPLOY_SSH_KEY: $DEV_DEPLOY_SSH_KEY
+  script:
+    - bash infra/scripts/check-deploy-from-runner.sh dev
+    - bash infra/scripts/build-release.sh "$RELEASE_PIPELINE_ID"
+    - bash infra/scripts/deploy-from-runner.sh dev prepare "$RELEASE_PIPELINE_ID"
+  after_script:
+    - python3 infra/scripts/maintain-runner-storage.py --reclaim
+  artifacts:
+    paths: [deployment-child.yml, deployment-plan.json, migration-review.md]
+    expire_in: 7 days
+
+rollout:
+  stage: rollout
+  needs: [prepare-deployment]
+  allow_failure: false
+  trigger:
+    include:
+      - artifact: deployment-child.yml
+        job: prepare-deployment
+    strategy: mirror

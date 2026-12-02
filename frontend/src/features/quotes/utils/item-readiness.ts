@@ -33,25 +33,11 @@ export const READINESS_LABEL: Record<
 
 /** 분석 결과를 아직 기다리는 중 (아직 조회 전 · 대기 · 실행 중) */
 export function isAnalyzing(analysis: FileAnalysis | undefined) {
+  if (!analysis) return true;
   return (
-    !analysis ||
     analysis.status === null ||
     analysis.status === 'QUEUED' ||
     analysis.status === 'RUNNING'
-  );
-}
-
-/**
- * 아직 분석을 기다리는 파일이 있는지. 준비 상태(재질 필요가 먼저 나옴)가 아니라 분석 상태를 직접 본다.
- * 조회가 거듭 실패한 파일(unavailable)은 영영 기다리지 않게 뺀다
- */
-export function hasAnalyzingFile(
-  fileIds: readonly string[],
-  analyses: Readonly<Record<string, FileAnalysis | undefined>>,
-  unavailable: ReadonlySet<string>,
-) {
-  return fileIds.some(
-    (id) => !unavailable.has(id) && isAnalyzing(analyses[id]),
   );
 }
 
@@ -106,9 +92,13 @@ export function readinessSummary(
     /** 예상 금액을 미리 계산할 수 있음: 준비된 파일이 있고 바꿔야 할 파일이 없다(있으면 미리보기 전체가 422 FILE_INVALID) */
     estimable: readyCount > 0 && toReplace.length === 0,
     /** 개수 말고 알릴 말이 있음. 모두 준비돼도 확인 실패 안내는 보여야 한다 */
-    hasNote: todo.length > 0,
-    text: [`준비된 파일 ${readyCount} / ${entries.length}`, ...todo].join(
-      ' · ',
-    ),
+    hasNote: todo.length > 0 || entries.length === 0,
+    // 파일이 없으면(마지막 파일을 뺌) 개수 대신 할 일만 (docs/screens.md 5장 56번)
+    text:
+      entries.length === 0
+        ? '파일을 올려주세요'
+        : [`준비된 파일 ${readyCount} / ${entries.length}`, ...todo].join(
+            ' · ',
+          ),
   };
 }

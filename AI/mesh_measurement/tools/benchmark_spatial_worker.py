@@ -22,11 +22,7 @@ from mesh_measurement.inspection_settings import INSPECTOR_VERSION, InspectionSe
 def _cgroup_cpu():
     root = Path("/sys/fs/cgroup")
     path = root / "cpu.stat"
-    stats = (
-        dict(line.split() for line in path.read_text().splitlines())
-        if path.exists()
-        else {}
-    )
+    stats = dict(map(str.split, path.read_text().splitlines())) if path.exists() else {}
     limit = root / "cpu.max"
     return {
         "usageUsec": int(stats["usage_usec"]) if "usage_usec" in stats else None,
@@ -61,7 +57,7 @@ def _cgroup_memory():
         "swapPeakBytes": number("memory.swap.peak"),
         "memoryLimitBytes": number("memory.max"),
         "swapLimitBytes": number("memory.swap.max"),
-        "events": dict(line.split() for line in events.read_text().splitlines())
+        "events": dict(map(str.split, events.read_text().splitlines()))
         if events.exists()
         else None,
     }

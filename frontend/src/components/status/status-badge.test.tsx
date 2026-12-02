@@ -4,6 +4,7 @@ import { attrsOf } from '@/components/ui/test-markup';
 import {
   DfmBadge,
   DfmCheckBadge,
+  OrderProgressStatus,
   OrderStatusBadge,
   PaymentStatusBadge,
   QuoteStatusBadge,
@@ -16,7 +17,7 @@ describe('상태 배지', () => {
 
     expect(attr('data-status')).toBe('QUOTED');
     expect(attr('data-tone')).toBe('plain');
-    expect(html).toContain('견적 도착');
+    expect(html).toContain('주문 가능');
   });
 
   it('고객 화면은 아이콘 없이 글자만, 할 일 · 문제만 색 (docs/screens.md 5장 27번)', () => {
@@ -37,6 +38,43 @@ describe('상태 배지', () => {
     for (const html of [reviewing, unpaid, rejected]) {
       expect(html).not.toContain('<svg');
     }
+  });
+
+  it('고객 화면 상태는 바탕 없이 글자로만, 할 일 · 문제만 색 글자 (S15P31D110-351)', () => {
+    const quoted = renderToStaticMarkup(<QuoteStatusBadge status="QUOTED" />);
+    const expired = renderToStaticMarkup(<QuoteStatusBadge status="EXPIRED" />);
+    const rejected = renderToStaticMarkup(
+      <OrderStatusBadge status="REJECTED" />,
+    );
+    const unpaid = renderToStaticMarkup(
+      <OrderProgressStatus status="RECEIVED" paymentStatus="UNPAID" />,
+    );
+
+    // 진행 중은 진한 글자, 끝남은 흐린 글자. 톤(뜻)은 그대로 남는다
+    expect(attrsOf(quoted, 'span')('data-tone')).toBe('plain');
+    expect(attrsOf(quoted, 'span')('class')).toContain('text-foreground');
+    expect(attrsOf(expired, 'span')('data-tone')).toBe('muted');
+    expect(attrsOf(expired, 'span')('class')).toContain(
+      'text-muted-foreground',
+    );
+    for (const html of [quoted, expired, rejected, unpaid]) {
+      const cls = attrsOf(html, 'span')('class') ?? '';
+      expect(cls).toContain('bg-transparent');
+      expect(cls).toContain('px-0');
+      expect(cls).not.toMatch(
+        /bg-(secondary|info-bg|success-bg|warning-bg|danger-bg)/,
+      );
+    }
+    expect(attrsOf(rejected, 'span')('class')).toContain('text-danger');
+    expect(attrsOf(unpaid, 'span')('class')).toContain('text-warning');
+  });
+
+  it('운영자 화면 배지는 바탕 있는 색 배지 그대로', () => {
+    const html = renderToStaticMarkup(
+      <OrderStatusBadge status="PRINTING" audience="operator" />,
+    );
+    expect(attrsOf(html, 'span')('data-tone')).toBe('info');
+    expect(attrsOf(html, 'span')('class')).toContain('bg-info-bg');
   });
 
   it('운영자 화면의 검토 · 대기는 시계, 완료는 체크 아이콘', () => {
@@ -64,7 +102,7 @@ describe('상태 배지', () => {
     for (const html of [quote, dfm, check]) {
       expect(html).not.toContain('<svg');
     }
-    expect(quote).toContain('주문됨');
+    expect(quote).toContain('주문 완료');
     expect(dfm).toContain('제작 가능');
     expect(check).toContain('통과');
   });
@@ -79,6 +117,18 @@ describe('상태 배지', () => {
 });
 
 describe('DFM 배지', () => {
+  it('검사 목록 표시를 요청해도 운영자 배지는 기존 코드·톤을 유지한다', () => {
+    const html = renderToStaticMarkup(
+      <DfmCheckBadge
+        verdict="PASS"
+        audience="operator"
+        appearance="checklist"
+      />,
+    );
+    expect(html).toContain('PASS');
+    expect(attrsOf(html, 'span')('data-tone')).toBe('success');
+  });
+
   it('고객 화면 기본은 한글', () => {
     const html = renderToStaticMarkup(
       <DfmBadge verdict="WARN" warnCount={3} />,

@@ -9,8 +9,15 @@ import numpy as np
 
 import _paths  # noqa: F401
 from fakes import OutOfMemoryError, box_stl, parts
-from nl3d_gpu.pipeline import OUTPUT_FILES, GpuJob, run_job
-from nl3d_gpu.settings import EDIT_KEEP_SUFFIX, IMAGE_STYLE_SUFFIX
+from nl3d_gpu.pipeline import OUTPUT_FILES, GpuJob, redraw_mm_per_unit, run_job
+from nl3d_gpu.settings import (
+    EDIT_KEEP_SUFFIX,
+    EDIT_SOLID_HINT,
+    EDIT_VIEWS,
+    IMAGE_STYLE_SUFFIX,
+    REDRAW_KEEP_SUFFIX,
+    GpuSettings,
+)
 
 DRAGON = "A cute baby dragon figurine sitting."
 WINGS = "Spread the dragon's wings wide open."
@@ -59,8 +66,12 @@ class PipelineTests(unittest.TestCase):
         trellis = self.host.models["trellis"].calls[0]
         self.assertEqual((trellis["mode"], trellis["seed"]), ("RGBA", 7))
         self.assertEqual(trellis["pipeline_type"], "1024_cascade")
-        # FLUX stays on the GPU for generation; TRELLIS.2 is swapped in
-        self.assertEqual(self.host.flux_device, "cuda")
+        # bundle 53: stronger guidance for structure and shape, texture left alone
+        for key in ("sparse_structure_sampler_params", "shape_slat_sampler_params"):
+            self.assertEqual(trellis["sampler"][key], {"guidance_strength": 11.25})
+        self.assertNotIn("tex_slat_sampler_params", trellis["sampler"])
+        # FLUX waits in RAM for the 3D and bake stages (bundle 41); TRELLIS.2 is swapped in
+        self.assertEqual(self.host.flux_device, "cpu")
         self.assertEqual(
             (record["loadedBefore"], record["loadedAfter"]), (None, "TRELLIS")
         )
@@ -83,27 +94,117 @@ class PipelineTests(unittest.TestCase):
         )
         # RENDERING_SOURCE is Blender, not the worker's GPU
         self.assertNotIn("peak_gib", record["stages"][0])
-        self.assertEqual(record["gpuOutput"]["mmPerUnit"], round(40 / 0.99999, 6))
+        self.assertEqual(  # NOSONAR(S5906) mmPerUnit은 source.py가 round(..., 6)로 정한 결정적 계약값이라 정확히 같아야 한다(근사 비교는 반올림 누락을 못 잡음)
+            record["gpuOutput"]["mmPerUnit"],
+            round(40 / GpuSettings().normalised_longest, 6),
+        )
         self.assertEqual(sha256(source), before)
         alchemy = self.host.models["alchemy"].calls[0]
         self.assertEqual(Path(alchemy["source"]).name, "edit_source.glb")
         # +Z-up upload (40 x 20 x 10) becomes +Y-up glTF (40 x 10 x 20)
         np.testing.assert_allclose(alchemy["mesh"].extents, [40, 10, 20], atol=1e-6)
         flux = self.host.flux.calls[0]
-        self.assertEqual(flux["prompt"], WINGS + EDIT_KEEP_SUFFIX)
+        self.assertEqual(flux["prompt"], WINGS + EDIT_KEEP_SUFFIX + EDIT_SOLID_HINT)
         self.assertEqual(len(flux["image"]), 1)
-        # FLUX is parked in RAM for the edit and comes back for the next job
+        # FLUX is parked in RAM for the edit and comes back for the next job (the fake FLUX
+        # refuses to draw unless it is on the GPU), then waits in RAM again
         self.assertEqual(self.host.flux_device, "cpu")
         self.assertEqual(self.host.active, "alchemy")
         self.assertEqual(self.generate()["status"], "SUCCEEDED")
-        self.assertEqual(self.host.flux_device, "cuda")
+        self.assertEqual(len(self.host.flux.calls), 2)
+        self.assertEqual(self.host.flux_device, "cpu")
         self.assertEqual(self.host.active, "trellis")
+
+    def test_edit_side_picks_the_view_and_is_recorded(self):
+        source = box_stl(self.dir / "upload.stl")
+        job = GpuJob(
+            "e2", "SHAPE_EDIT", WINGS, 11, source_path=source, edit_side="BACK"
+        )
+        record = run_job(job, self.dir / "e2", self.parts)
+        self.assertEqual(record["status"], "SUCCEEDED")
+        self.assertEqual(tuple(self.parts.render.calls[-1]["view"]), EDIT_VIEWS["BACK"])
+        self.assertEqual(record["edit"]["side"], "BACK")
+        self.assertEqual(record["edit"]["view"], list(EDIT_VIEWS["BACK"]))
+        self.assertEqual(
+            record["edit"]["normalisedLongest"], GpuSettings().normalised_longest
+        )
+
+    def test_default_view_without_a_side_and_bad_sides_refused(self):
+        source = box_stl(self.dir / "upload.stl")
+        self.edit(source)
+        self.assertEqual(
+            tuple(self.parts.render.calls[-1]["view"]), GpuSettings().edit_view
+        )
+        with self.assertRaises(ValueError):
+            GpuJob(
+                "e3", "SHAPE_EDIT", WINGS, 1, source_path=source, edit_side="LEFTISH"
+            )
+        with self.assertRaises(ValueError):
+            GpuJob("g3", "GENERATE", DRAGON, 1, edit_side="BACK")
+
+    def test_redraw_builds_a_new_model_from_the_edited_picture(self):
+        """REDRAW (bundle 51): FLUX edits the source picture, TRELLIS.2 builds the model from it;
+        Alchemy3D and the source 3D are not used, and the size follows the source."""
+        source = box_stl(self.dir / "upload.stl")
+        job = GpuJob(
+            "r1", "SHAPE_EDIT", WINGS, 11, source_path=source, edit_route="REDRAW"
+        )
+        record = run_job(job, self.dir / "r1", self.parts)
+        self.assertEqual(record["status"], "SUCCEEDED")
+        stages = [s["stage"] for s in record["stages"]]
+        self.assertEqual(
+            stages,
+            [
+                "RENDERING_SOURCE",
+                "EDITING_IMAGE",
+                "REMOVING_BACKGROUND",
+                "BUILDING_3D",
+                "BAKING",
+            ],
+        )
+        self.assertEqual(len(self.host.models["alchemy"].calls), 0)
+        self.assertEqual(len(self.host.models["trellis"].calls), 1)
+        flux = self.host.flux.calls[-1]
+        self.assertEqual(flux["prompt"], WINGS + REDRAW_KEEP_SUFFIX + EDIT_SOLID_HINT)
+        self.assertEqual(record["edit"]["route"], "REDRAW")
+        # no decoder or shell size from the fakes: the unit grid stands in
+        self.assertEqual(
+            record["gpuOutput"]["mmPerUnit"], record["source"]["longestMm"]
+        )
+
+    def test_redraw_draws_from_the_front_whatever_the_side(self):
+        source = box_stl(self.dir / "upload.stl")
+        job = GpuJob(
+            "r2",
+            "SHAPE_EDIT",
+            WINGS,
+            11,
+            source_path=source,
+            edit_side="BACK",
+            edit_route="REDRAW",
+        )
+        run_job(job, self.dir / "r2", self.parts)
+        self.assertEqual(
+            tuple(self.parts.render.calls[-1]["view"]), GpuSettings().edit_view
+        )
+
+    def test_redraw_scale_follows_the_decoder_mesh(self):
+        decoder = {"low": [-0.2, -0.5, -0.1], "high": [0.2, 0.3, 0.1]}
+        self.assertEqual(redraw_mm_per_unit(40.0, decoder, {}), 50.0)
+        self.assertEqual(redraw_mm_per_unit(40.0, {}, {"extents": [0.5, 0.8]}), 50.0)
+
+    def test_generate_cannot_take_the_redraw_route(self):
+        with self.assertRaises(ValueError):
+            GpuJob("g4", "GENERATE", DRAGON, 1, edit_route="REDRAW")
 
     def test_inch_source_is_measured_in_millimetres(self):
         source = box_stl(self.dir / "inch.stl", extents=(2.0, 1.0, 0.5))
         record = self.edit(source, unit="INCH")
         self.assertEqual(record["source"]["longestMm"], 50.8)
-        self.assertEqual(record["gpuOutput"]["mmPerUnit"], round(50.8 / 0.99999, 6))
+        self.assertEqual(  # NOSONAR(S5906) mmPerUnit은 source.py가 round(..., 6)로 정한 결정적 계약값이라 정확히 같아야 한다(근사 비교는 반올림 누락을 못 잡음)
+            record["gpuOutput"]["mmPerUnit"],
+            round(50.8 / GpuSettings().normalised_longest, 6),
+        )
 
     def test_unreadable_source_fails_before_any_model_runs(self):
         source = self.dir / "broken.stl"
@@ -150,16 +251,18 @@ class PipelineTests(unittest.TestCase):
         def broken_bake(mesh, folder, settings):
             raise RuntimeError(CUDA_FAULT)
 
-        calls = []
+        broken, after = [], []
 
         def release_after_a_broken_context():
-            calls.append(1)
-            if (
-                len(calls) > 1
-            ):  # the release before the bake passes; any later one fails
+            if broken:  # releases before the bake (FLUX parking, sampler) pass
+                after.append(1)
                 raise RuntimeError(CUDA_FAULT)
 
-        self.parts.bake = broken_bake
+        def bake(mesh, folder, settings):
+            broken.append(1)
+            broken_bake(mesh, folder, settings)
+
+        self.parts.bake = bake
         self.host.cuda.release = release_after_a_broken_context
         record = self.generate()
         self.assertEqual(record["failure"]["code"], "CUDA_ERROR")
@@ -167,18 +270,24 @@ class PipelineTests(unittest.TestCase):
         self.assertTrue(record["restartWorker"])
         self.assertNotIn("cleanupFailure", record)
         # no CUDA call after the error
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(after, [])
 
     def test_a_failed_clean_up_after_success_keeps_the_result_and_restarts(self):
         record = self.generate()
         self.assertFalse(record["restartWorker"])
-        calls = []
+        baked = []
+        real_bake = self.parts.bake
+
+        def bake(mesh, folder, settings):
+            result = real_bake(mesh, folder, settings)
+            baked.append(1)
+            return result
 
         def release_fails_after_the_bake():
-            calls.append(1)
-            if len(calls) > 1:  # the bake's own release passes, the final one fails
+            if baked:  # releases up to the bake pass, the final one fails
                 raise RuntimeError(CUDA_FAULT)
 
+        self.parts.bake = bake
         self.host.cuda.release = release_fails_after_the_bake
         record = self.generate("g2")
         self.assertEqual(record["status"], "SUCCEEDED")

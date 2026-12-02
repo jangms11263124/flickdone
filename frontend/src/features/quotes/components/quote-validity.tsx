@@ -10,12 +10,12 @@ export function QuoteValidity({
   validity,
   label,
   className,
-}: {
+}: Readonly<{
   validity: Validity;
   /** validity.text 대신 보일 말 (02 최근 견적 '3일 후 만료') */
   label?: string;
   className?: string;
-}) {
+}>) {
   const { date, soon, ended } = validity;
   const text = label ?? validity.text;
   const until = ended ? null : <span className="sr-only"> ({date}까지)</span>;

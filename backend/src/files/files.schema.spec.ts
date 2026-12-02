@@ -1,5 +1,9 @@
 import { ANALYSIS_SETTINGS, SETTINGS_HASH } from './analysis-request';
-import { fileFormatOf, uploadUrlRequestSchema } from './files.schema';
+import {
+  fileFormatOf,
+  fileRenameRequestSchema,
+  uploadUrlRequestSchema,
+} from './files.schema';
 
 describe('fileFormatOf', () => {
   it('확장자(대소문자 무시)로 형식을 정하고, 종류와 맞아야 한다', () => {
@@ -51,6 +55,60 @@ describe('uploadUrlRequestSchema', () => {
       { ...valid, extra: true },
     ])
       expect(uploadUrlRequestSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('fileRenameRequestSchema', () => {
+  const nameOf = (name: string) => fileRenameRequestSchema.parse({ name }).name;
+  const rejects = (body: unknown) =>
+    expect(fileRenameRequestSchema.safeParse(body).success).toBe(false);
+
+  it('앞뒤 공백을 지우고 끝의 .stl·.obj(대소문자 무시)를 한 번 뗀다', () => {
+    expect(nameOf('  내 고양이  ')).toBe('내 고양이');
+    expect(nameOf('bracket.stl')).toBe('bracket');
+    expect(nameOf('bracket.OBJ')).toBe('bracket');
+    expect(nameOf('bracket .stl ')).toBe('bracket');
+    expect(nameOf('a.stl.stl')).toBe('a.stl');
+    // 다른 확장자·중간 점은 이름의 일부로 둔다
+    expect(nameOf('v1.2 part.png')).toBe('v1.2 part.png');
+  });
+
+  it('이어진 띄어쓰기는 한 칸으로 줄인다', () => {
+    expect(nameOf('내   고양이')).toBe('내 고양이');
+    expect(nameOf('a  b   c.stl')).toBe('a b c');
+    expect(nameOf('bracket  .stl')).toBe('bracket');
+    rejects({ name: 'a\t\tb' });
+  });
+
+  it('줄기는 1~100자: 비었거나 확장자뿐이면 거절, 100자 + .stl은 통과', () => {
+    for (const name of ['', '   ', '.stl', ' .OBJ ', 'a'.repeat(101)])
+      rejects({ name });
+    expect(nameOf('가'.repeat(100))).toHaveLength(100);
+    expect(nameOf(`${'a'.repeat(100)}.stl`)).toBe('a'.repeat(100));
+    rejects({ name: `${'a'.repeat(101)}.stl` });
+  });
+
+  it('경로 구분·Windows 예약 문자·제어문자는 거절', () => {
+    for (const c of [
+      '\\',
+      '/',
+      ':',
+      '*',
+      '?',
+      '"',
+      '<',
+      '>',
+      '|',
+      '\n',
+      '\u007f',
+    ])
+      rejects({ name: `a${c}b` });
+  });
+
+  it('name은 필수 문자열이고 모르는 필드는 거절', () => {
+    rejects({});
+    rejects({ name: 1 });
+    rejects({ name: 'a', fileName: 'a' });
   });
 });
 

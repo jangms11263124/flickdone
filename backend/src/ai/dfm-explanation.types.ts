@@ -3,7 +3,8 @@ import Decimal from 'decimal.js';
 import { dfmRuleCode, dfmVerdict } from '../db/schema/enums';
 import type { DfmCheck } from '../dfm/dfm-rules';
 
-export const EXPLANATION_VERSION = 'dfm-explanation-r1';
+// r2(2026-11-12, S15P31D110-387): 원인 문장을 고객 말로 바꿈(모델 입력 reason도 바뀜). 프롬프트 본문은 r1과 같다
+export const EXPLANATION_VERSION = 'dfm-explanation-r2';
 export const decimalText = z
   .string()
   .min(1)
@@ -83,11 +84,15 @@ function validateComparison(fact: FactFields, context: z.RefinementCtx): void {
     )
   )
     return;
-  const absencePass =
+  // Only MIN_FEATURE may end without a value: approved absence PASS or unmeasured NOT_RUN WARN (S15P31D110-243)
+  const featureWithoutValue =
     fact.ruleCode === 'MIN_FEATURE' &&
-    fact.verdict === 'PASS' &&
+    fact.verdict !== 'FAIL' &&
     fact.measured === null;
-  if (fact.threshold === null || (fact.measured === null && !absencePass))
+  if (
+    fact.threshold === null ||
+    (fact.measured === null && !featureWithoutValue)
+  )
     issue(context, '확정된 수치 판정의 값이 필요합니다');
   if (fact.measured === null || fact.threshold === null) return;
   const pass = numericPass(

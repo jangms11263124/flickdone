@@ -1,0 +1,75 @@
+{
+    auto_https disable_redirects
+}
+
+{$LOGS_DOMAIN} {$GRAFANA_DOMAIN} {
+    tls {
+        issuer acme {
+            disable_http_challenge
+        }
+    }
+    @gpu_logs_ingest {
+        method POST
+        path /gpu-logs/loki/api/v1/push
+    }
+    handle @gpu_logs_ingest {
+        basic_auth {
+            import /etc/caddy/gpu-logs-auth.caddy
+        }
+        rewrite * /loki/api/v1/push
+        reverse_proxy loki:3100 {
+            header_up -Authorization
+        }
+    }
+    handle /gpu-logs/* {
+        respond 404
+    }
+    @runner_metrics_ingest {
+        method POST
+        path /runner-metrics/api/v1/write
+    }
+    handle @runner_metrics_ingest {
+        basic_auth {
+            import /etc/caddy/runner-metrics-auth.caddy
+        }
+        rewrite * /api/v1/write
+        reverse_proxy prometheus:9090 {
+            header_up -Authorization
+        }
+    }
+    handle /runner-metrics/* {
+        respond 404
+    }
+    @metrics_ingest {
+        method POST
+        path /metrics/api/v1/write
+    }
+    handle @metrics_ingest {
+        import /etc/caddy/ingest-auth.caddy
+        rewrite * /api/v1/write
+        reverse_proxy prometheus:9090 {
+            header_up -Authorization
+        }
+    }
+    @internal_metrics path /metrics /metrics/*
+    handle @internal_metrics {
+        respond 404
+    }
+    @ingest {
+        method POST
+        path /loki/api/v1/push
+    }
+    handle @ingest {
+        import /etc/caddy/ingest-auth.caddy
+        reverse_proxy loki:3100 {
+            header_up -Authorization
+        }
+    }
+    # Loki query/admin APIs are only reachable on the internal network.
+    handle /loki/* {
+        respond 404
+    }
+    handle {
+        reverse_proxy grafana:3000
+    }
+}

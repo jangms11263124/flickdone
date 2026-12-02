@@ -16,6 +16,7 @@ function item(itemNo: number, quantity = 5): DraftQuoteItem {
   return {
     itemNo,
     file: { fileId: `fil_${itemNo}`, name: `${itemNo}.stl` },
+    draftOptions: null,
     options: {
       materialCode: 'STD_GREY',
       quantity,
@@ -50,6 +51,7 @@ function line(
       orientation: 'ORIGINAL',
     },
     price,
+    itemTotalWithVat: null,
     leadTimeBusinessDays: 3,
     dfm: { verdict: 'PASS', checks: [] },
   };
@@ -93,6 +95,7 @@ function state(
         reviewRequired: false,
         reviewItemNos: [],
         reviewNotice: null,
+        reviewReasons: [],
       },
       signatures: new Map([
         [1, itemSignature(item(1))],

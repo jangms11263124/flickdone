@@ -1,12 +1,34 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Field } from './field';
+import { Field, controlClassName } from './field';
 import { Input } from './input';
 import { NativeSelect, NativeSelectOption } from './native-select';
 import { Textarea } from './textarea';
 import { attrsOf } from './test-markup';
 
 describe('Field', () => {
+  it('바로 저장되는 칸(announceError)만 오류를 바로 읽고, 보통 칸은 입력에 이어 읽는다', () => {
+    const live = attrsOf(
+      renderToStaticMarkup(
+        <Field label="수량" error="1 ~ 10,000개로 적어주세요" announceError>
+          <Input />
+        </Field>,
+      ),
+      'p',
+    );
+    const plain = attrsOf(
+      renderToStaticMarkup(
+        <Field label="이메일" error="이메일을 입력해주세요">
+          <Input />
+        </Field>,
+      ),
+      'p',
+    );
+
+    expect(live('role')).toBe('alert');
+    expect(plain('role')).toBeUndefined();
+  });
+
   it('label·설명·오류를 입력에 연결하고, 오류가 있으면 aria-invalid를 붙인다', () => {
     const html = renderToStaticMarkup(
       <Field
@@ -97,5 +119,40 @@ describe('Field', () => {
     expect(input('aria-label')).toBe('주문번호 검색');
     expect(input('aria-describedby')).toBeUndefined();
     expect(input('aria-invalid')).toBeUndefined();
+  });
+
+  it('포커스 선은 칸 바깥에 띄우지 않고 테두리 자리를 2px 파랑으로, 오류 칸은 빨강 그대로 (S15P31D110-380)', () => {
+    const classes = controlClassName.split(' ');
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        // outline-none은 고대비 모드에서 포커스 표시를 다 지운다. hidden은 투명 선이라 그 모드에서 보인다
+        'focus-visible:outline-hidden',
+        'focus-visible:border-ring',
+        'focus-visible:inset-ring',
+        'focus-visible:inset-ring-ring',
+        'aria-invalid:focus-visible:border-danger',
+        'aria-invalid:focus-visible:inset-ring-danger',
+      ]),
+    );
+    expect(controlClassName).not.toContain('outline-danger');
+    expect(classes).not.toContain('focus-visible:outline-none');
+  });
+
+  it('오류 칸은 포커스하면 평소 오류 칸과 다르게 안쪽 선을 굵힌다(커서 없는 Select · 날짜 단추도 보이게, WCAG 2.4.7)', () => {
+    const classes = controlClassName.split(' ');
+    const rest = classes
+      .filter(
+        (name) =>
+          name.startsWith('aria-invalid:') &&
+          !name.startsWith('aria-invalid:focus-visible:'),
+      )
+      .map((name) => name.replace('aria-invalid:', ''));
+    const focused = classes
+      .filter((name) => name.startsWith('aria-invalid:focus-visible:'))
+      .map((name) => name.replace('aria-invalid:focus-visible:', ''));
+    expect(focused).toContain('inset-ring-2');
+    expect(rest).not.toContain('inset-ring-2');
+    // 포커스 때 더하는 것이 평소 오류 칸에 이미 있는 것만이면 모양이 같아진다
+    expect(focused.some((name) => !rest.includes(name))).toBe(true);
   });
 });

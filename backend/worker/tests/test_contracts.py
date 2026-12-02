@@ -11,7 +11,12 @@ import httpx
 from analysis_worker.config import Settings, endpoint
 from analysis_worker.models import AnalysisRequest, WorkerError, analysis_key, uuid7
 from analysis_worker.pubsub import KakaoSubscription, Message
-from analysis_worker.results import artifact_path, validate_measurements
+from analysis_worker.results import (
+    artifact_path,
+    mesh_errors,
+    pin_split,
+    validate_measurements,
+)
 from tests.fixtures import (
     claim,
     measurement,
@@ -113,6 +118,80 @@ class MeasurementTests(unittest.TestCase):
             mutate(value)
             with self.assertRaises(WorkerError):
                 validate_measurements(value)
+
+    def test_numeric_range_wall_failure_preserves_basic_measurements(self):
+        value = measurement_v2("FAILED")
+        value["wallThicknessP01Mm"] = None
+        value["measurementStatus"]["wallLocalMinMm"]["reasonCode"] = (
+            "NUMERIC_RANGE_UNSUPPORTED"
+        )
+        self.assertIs(validate_measurements(value), value)
+
+        for change in (
+            {"wallThicknessP01Mm": 0},
+            {"volumeMm3": None},
+            {"surfaceAreaMm2": None},
+            {"isWatertight": None},
+        ):
+            with self.subTest(change=change), self.assertRaises(WorkerError):
+                validate_measurements(value | change)
+        missing = copy.deepcopy(value)
+        del missing["wallThicknessP01Mm"]
+        with self.assertRaises(WorkerError):
+            validate_measurements(missing)
+
+    def test_unexplained_or_malformed_missing_p01_still_fails(self):
+        for state, reason in (
+            ("PROBED", None),
+            ("NOT_RUN", "NUMERIC_RANGE_UNSUPPORTED"),
+            ("FAILED", "WALL_RAYCAST_FAILED"),
+        ):
+            value = measurement_v2(state)
+            value["wallThicknessP01Mm"] = None
+            value["measurementStatus"]["wallLocalMinMm"]["reasonCode"] = reason
+            with (
+                self.subTest(state=state, reason=reason),
+                self.assertRaises(WorkerError),
+            ):
+                validate_measurements(value)
+        value = measurement_v2("FAILED")
+        value["wallThicknessP01Mm"] = None
+        value["measurementStatus"]["wallLocalMinMm"].update(
+            reasonCode="NUMERIC_RANGE_UNSUPPORTED", witness=witness()
+        )
+        with self.assertRaises(WorkerError):
+            validate_measurements(value)
+
+    def test_explained_missing_inspection_measurements_are_saved(self):
+        # 불확실한 제작 검사는 운영자 확인으로 넘긴다: 사유가 있으면 저장하고 BE가 가격을 먼저 낸다 (2026-11-17)
+        value = measurement_v2("NOT_RUN")
+        value["measurementStatus"]["wallLocalMinMm"]["reasonCode"] = (
+            "NO_OPPOSING_WALL_OBSERVATION"
+        )
+        value.update(
+            wallThicknessP01Mm=None,
+            hasEnclosedCavity=None,
+            hasSelfIntersection=None,
+            analysisDiagnostics={
+                "p01Reason": "WALL_BELOW_NUMERIC_RESOLUTION",
+                "cavityReason": "CAVITY_TIMEOUT",
+            },
+        )
+        self.assertIs(validate_measurements(value), value)
+
+    def test_missing_inspection_measurement_without_reason_or_closed_mesh_fails(self):
+        base = measurement_v2("NOT_RUN")
+        base["analysisDiagnostics"] = {"p01Reason": "MULTIPLE_SHELLS_UNSUPPORTED"}
+        for change in (
+            {"hasEnclosedCavity": None},  # cavityReason 없음
+            {"hasSelfIntersection": None, "isWatertight": False},  # 부피를 믿을 수 없음
+            {"wallThicknessP01Mm": None, "analysisDiagnostics": {}},
+            {"wallThicknessP01Mm": None, "analysisDiagnostics": {"p01Reason": ""}},
+        ):
+            with self.subTest(change=change), self.assertRaises(WorkerError):
+                validate_measurements(copy.deepcopy(base) | change)
+        base["wallThicknessP01Mm"] = None
+        self.assertIs(validate_measurements(base), base)
 
     def test_confirmed_absence_feature(self):
         value = measurement()
@@ -298,6 +377,113 @@ class MeasurementTests(unittest.TestCase):
         value["wallLocalMinMm"] = 0.5
         with self.assertRaises(WorkerError):
             validate_measurements(value)
+
+    def test_pin_split_keeps_summary_fields_and_never_fails(self):
+        split = {
+            "state": "APPLIED",
+            "reasonCode": None,
+            "pinFaceCount": 3,
+            "minimumPinWidthMm": 0.145,
+            "p01State": "NOT_NEEDED",
+        }
+        value = {"analysisDiagnostics": {"pinSplit": split}}
+        self.assertEqual(
+            pin_split(value),
+            {
+                "state": "APPLIED",
+                "p01State": "NOT_NEEDED",
+                "minimumPinWidthMm": 0.145,
+                "reasonCode": None,
+                "p01Reason": None,
+            },
+        )
+        # 포기 사유는 BE가 복잡한 모델(시간·후보 상한)을 가르는 데 쓴다. 코드 모양이 아니면 그 값만 null
+        abandoned = pin_split(
+            {
+                "analysisDiagnostics": {
+                    "pinSplit": {
+                        **split,
+                        "state": "ABANDONED",
+                        "reasonCode": "PIN_TIME_LIMIT",
+                        "p01Reason": "private text",
+                    }
+                }
+            }
+        )
+        self.assertEqual(abandoned["reasonCode"], "PIN_TIME_LIMIT")
+        self.assertIsNone(abandoned["p01Reason"])
+        # 처음 보는 상태 이름·null은 그대로 둔다(해석은 BE)
+        for state in ("SOMETHING_NEW", None):
+            with self.subTest(state=state):
+                kept = pin_split(
+                    {"analysisDiagnostics": {"pinSplit": {**split, "state": state}}}
+                )
+                self.assertEqual(kept["state"], state)
+        # 진단값 모양이 다르면 저장하지 않는다(분석은 성공, BE는 지금처럼 동의)
+        for broken in (
+            {},
+            {"analysisDiagnostics": None},
+            {"analysisDiagnostics": {"pinSplit": None}},
+            {"analysisDiagnostics": {"pinSplit": "APPLIED"}},
+            {"analysisDiagnostics": {"pinSplit": {**split, "state": 1}}},
+            {"analysisDiagnostics": {"pinSplit": {**split, "p01State": ""}}},
+            {"analysisDiagnostics": {"pinSplit": {**split, "state": "X" * 65}}},
+            {"analysisDiagnostics": {"pinSplit": {**split, "minimumPinWidthMm": 0}}},
+            {"analysisDiagnostics": {"pinSplit": {**split, "minimumPinWidthMm": True}}},
+            {
+                "analysisDiagnostics": {
+                    "pinSplit": {**split, "minimumPinWidthMm": float("nan")}
+                }
+            },
+            {
+                "analysisDiagnostics": {
+                    "pinSplit": {**split, "minimumPinWidthMm": "0.1"}
+                }
+            },
+        ):
+            with self.subTest(broken=broken):
+                self.assertIsNone(pin_split(broken))
+
+    def test_mesh_errors_keeps_counts_and_never_fails(self):
+        """메시 오류 개수(docs/ai/422)는 진단값이라 모양이 다르면 null (S15P31D110-435)"""
+        errors = {
+            "boundaryEdgeCount": 8,
+            "holeCount": 2,
+            "nonManifoldEdgeCount": 1,
+            "nonManifoldVertexCount": 0,
+            "selfIntersection": "FOUND",
+            "selfIntersectionPair": [4, 9],
+            "selfIntersectionPointMm": [1.0, -2.5, 3.0],
+        }
+
+        def wrap(value):
+            return {"analysisDiagnostics": {"meshErrors": value}}
+
+        self.assertEqual(mesh_errors(wrap(errors)), errors)
+        # 교차가 없거나 확인하지 못했으면 쌍 · 위치를 남기지 않는다
+        for state in ("NONE", "NOT_CHECKED"):
+            with self.subTest(state=state):
+                kept = mesh_errors(wrap({**errors, "selfIntersection": state}))
+                self.assertEqual(kept["selfIntersection"], state)
+                self.assertIsNone(kept["selfIntersectionPair"])
+                self.assertIsNone(kept["selfIntersectionPointMm"])
+        for broken in (
+            {},
+            {"analysisDiagnostics": None},
+            wrap(None),
+            wrap("FOUND"),
+            wrap({**errors, "holeCount": -1}),
+            wrap({**errors, "holeCount": 1.0}),
+            wrap({**errors, "holeCount": True}),
+            wrap({k: v for k, v in errors.items() if k != "boundaryEdgeCount"}),
+            wrap({**errors, "selfIntersection": "MAYBE"}),
+            wrap({**errors, "selfIntersectionPair": None}),
+            wrap({**errors, "selfIntersectionPair": [1]}),
+            wrap({**errors, "selfIntersectionPointMm": [1, 2]}),
+            wrap({**errors, "selfIntersectionPointMm": [1, 2, float("nan")]}),
+        ):
+            with self.subTest(broken=broken):
+                self.assertIsNone(mesh_errors(broken))
 
     def test_artifact_path_rejects_escape(self):
         with tempfile.TemporaryDirectory() as temp:

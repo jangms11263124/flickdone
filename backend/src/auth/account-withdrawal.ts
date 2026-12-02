@@ -5,7 +5,14 @@ import { ApiError } from '../common/api-error';
 import { retryOnceOnDeadlock } from '../common/deadlock';
 import { IdempotencyService, type Tx } from '../common/idempotency.service';
 import { DRIZZLE, type Db } from '../db/drizzle.module';
-import { notifications, quotes, users } from '../db/schema';
+import {
+  notificationDocuments,
+  notifications,
+  orders,
+  quotes,
+  userAddresses,
+  users,
+} from '../db/schema';
 import { FINAL_ORDER_STATUSES } from '../orders/order-final-status';
 import { clearCustomerTexts } from '../quotes/customer-text';
 import { revokeSessions, revokeUserTokens } from './account-tokens';
@@ -150,6 +157,33 @@ export class AccountWithdrawal {
       .update(notifications)
       .set({ recipientEmail: anonymous })
       .where(eq(notifications.userId, actor.id));
+    // 메일에 붙인 PDF 저장본에는 받는 분 이름이 있다. 알림 행을 위에서 잠갔으므로 발송기의 저장이 끝난 뒤 지운다 (S15P31D110-362)
+    await tx
+      .delete(notificationDocuments)
+      .where(
+        inArray(
+          notificationDocuments.notificationId,
+          tx
+            .select({ id: notifications.id })
+            .from(notifications)
+            .where(eq(notifications.userId, actor.id)),
+        ),
+      );
+    // 회원 이름·연락처처럼 주문의 받는 분·배송지도 지운다. 동의 시각은 동의 기록으로 남긴다 (S15P31D110-287).
+    // 탈퇴는 끝난 주문만 있을 때 되므로 이 행을 바꾸는 다른 쓰기와 겹치지 않는다
+    await tx
+      .update(orders)
+      .set({
+        recipientName: null,
+        recipientPhone: null,
+        shippingPostalCode: null,
+        shippingAddress1: null,
+        shippingAddress2: null,
+        shippingNote: null,
+      })
+      .where(eq(orders.customerId, actor.id));
+    // 저장해 둔 배송지도 개인정보라 행째 지운다 (ERD 5.11 · 5.14). 배송지 쓰기도 회원 행을 잠그므로 겹치지 않는다
+    await tx.delete(userAddresses).where(eq(userAddresses.userId, actor.id));
     await this.purgeFiles(tx, actor.id);
     // 여러 견적은 id 순으로 잠근다 (ERD 1.5)
     const open = await tx

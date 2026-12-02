@@ -1,12 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { isApiError } from '@/lib/api';
+import { backoffMs, isApiError, isFatalStreamError } from '@/lib/api';
 import {
   cancelModelJob,
   fetchModelJob,
   isFinished,
-  openModelJobEvents,
+  watchModelJobEvents,
   type ModelJob,
 } from '../api/model-jobs-api';
 import {
@@ -14,10 +14,6 @@ import {
   loadJobErrorMessage,
 } from '../utils/job-messages';
 
-/** 이만큼 아무 이벤트(PING 포함)가 없으면 연결을 닫고 다시 연다 (서버 PING 30초, docs/api.md 14장 화면 규칙 ③) */
-export const SILENCE_MS = 60_000;
-/** 연결이 연달아 실패할 때 다시 여는 간격. 끝은 계속 그 간격 */
-export const RECONNECT_MS = [1000, 3000, 10_000, 30_000];
 /** 연달아 이만큼 실패하면 오류를 보인다 (뒤에서는 계속 다시 연다) */
 const FAILURES_BEFORE_ERROR = 3;
 
@@ -31,14 +27,6 @@ type Tracked = {
 function newer(prev: ModelJob | null, next: ModelJob): ModelJob {
   if (prev?.jobId !== next.jobId) return next;
   return Date.parse(prev.updatedAt) > Date.parse(next.updatedAt) ? prev : next;
-}
-
-/** 다시 열어도 풀리지 않는 실패: 없거나 남의 작업, 로그인 · 권한 */
-function isFatal(error: unknown) {
-  return (
-    isApiError(error) &&
-    (error.status === 404 || error.status === 401 || error.status === 403)
-  );
 }
 
 /**
@@ -79,18 +67,13 @@ export function useModelJob(jobId: string | null, initial?: ModelJob | null) {
   useEffect(() => {
     if (!jobId || done) return;
     const controller = new AbortController();
-    let stream: AbortController | null = null;
-    let silence: ReturnType<typeof setTimeout> | undefined;
-    let reconnect: ReturnType<typeof setTimeout> | undefined;
     let again: ReturnType<typeof setTimeout> | undefined;
-    let failures = 0;
     let fetchFailures = 0;
+    let unwatch: () => void = () => undefined;
 
     const close = () => {
       controller.abort();
-      stream?.abort();
-      clearTimeout(silence);
-      clearTimeout(reconnect);
+      unwatch();
       clearTimeout(again);
     };
     const showError = (error: unknown) =>
@@ -104,8 +87,6 @@ export function useModelJob(jobId: string | null, initial?: ModelJob | null) {
       close();
       showError(error);
     };
-    const backoff = (count: number) =>
-      RECONNECT_MS[Math.min(count - 1, RECONNECT_MS.length - 1)];
 
     const refetch = async () => {
       clearTimeout(again);
@@ -114,65 +95,27 @@ export function useModelJob(jobId: string | null, initial?: ModelJob | null) {
         fetchFailures = 0;
       } catch (error) {
         if (controller.signal.aborted) return;
-        if (isFatal(error)) {
+        if (isFatalStreamError(error)) {
           stop(error);
           return;
         }
         // 끝난 작업은 신호가 더 오지 않고 PING이 연결을 살려 두므로, 조회만 따로 다시 한다
         fetchFailures += 1;
         if (fetchFailures >= FAILURES_BEFORE_ERROR) showError(error);
-        again = setTimeout(() => void refetch(), backoff(fetchFailures));
+        again = setTimeout(() => void refetch(), backoffMs(fetchFailures));
       }
     };
 
-    const watchSilence = () => {
-      clearTimeout(silence);
-      silence = setTimeout(() => stream?.abort(), SILENCE_MS);
-    };
-
-    const schedule = (ms: number) => {
-      if (controller.signal.aborted) return;
-      clearTimeout(silence);
-      clearTimeout(reconnect);
-      reconnect = setTimeout(connect, ms);
-    };
-
-    const connect = () => {
-      const own = new AbortController();
-      stream = own;
-      watchSilence();
-      openModelJobEvents(jobId, {
-        signal: own.signal,
-        onOpen: () => {
-          failures = 0;
-          watchSilence();
-          void refetch();
-        },
-        onEvent: (event) => {
-          watchSilence();
-          if (event.type === 'MODEL_JOB_UPDATED') void refetch();
-        },
-      })
-        // 서버가 연결을 닫았으면 곧 다시 연다
-        .then(() => schedule(RECONNECT_MS[0]))
-        .catch((error: unknown) => {
-          if (controller.signal.aborted) return;
-          // 무신호로 직접 닫은 연결은 바로 다시 연다
-          if (own.signal.aborted) {
-            schedule(0);
-            return;
-          }
-          if (isFatal(error)) {
-            stop(error);
-            return;
-          }
-          failures += 1;
-          if (failures >= FAILURES_BEFORE_ERROR) showError(error);
-          schedule(backoff(failures));
-        });
-    };
-
-    connect();
+    unwatch = watchModelJobEvents(jobId, {
+      onOpen: () => void refetch(),
+      onEvent: (event) => {
+        if (event.type === 'MODEL_JOB_UPDATED') void refetch();
+      },
+      onFatal: stop,
+      onFailure: (error, failures) => {
+        if (failures >= FAILURES_BEFORE_ERROR) showError(error);
+      },
+    });
     return close;
   }, [jobId, done, attempt, apply]);
 
